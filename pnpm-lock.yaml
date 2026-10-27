@@ -6,7 +6,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  packages/web:
     devDependencies:
       '@sveltejs/adapter-auto':
         specifier: ^8.0.0

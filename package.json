@@ -1,0 +1,15 @@
+{
+	"name": "media-crawler-app",
+	"private": true,
+	"scripts": {
+		"dev": "pnpm --filter web dev",
+		"build": "pnpm --filter web build",
+		"preview": "pnpm --filter web preview",
+		"check": "pnpm --filter web check",
+		"db:start": "docker compose up",
+		"db:push": "pnpm --filter web db:push",
+		"db:generate": "pnpm --filter web db:generate",
+		"db:migrate": "pnpm --filter web db:migrate",
+		"db:studio": "pnpm --filter web db:studio"
+	}
+}
