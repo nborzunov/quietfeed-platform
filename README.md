@@ -11,6 +11,7 @@ i was working on:
 
 Backlog
 - domain level
+- /feed/preview
 - database support
 - auth
 - notifications

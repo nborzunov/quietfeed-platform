@@ -3,8 +3,8 @@ import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 
 export class InMemorySourceRepository implements SourceRepository {
     sources: Map<string, Source> = new Map();
-    findByLink(rssLink: string): Promise<Source | null> {
-        throw new Error("Method not implemented.");
+    async findByLink(rssLink: string): Promise<Source | null> {
+        return this.sources.get(rssLink) || null;
     }
     async save(source: Source): Promise<void> {
         if(this.sources.has(source.rssLink)) {

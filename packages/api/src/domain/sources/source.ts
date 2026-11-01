@@ -1,5 +1,35 @@
+import { FRESH_FOR_MS } from "../../application/subscriptions/subscribeToSource.js";
+
+export class InvalidSource extends Error {
+    constructor(message: string) {
+        super(message)
+    }
+}
+
 export class Source {
-    rssLink: string = ""; // primary key since rss links are supposed to be unique for sources
-    title?: string = ""; // empty when there were no first fetch
-    lastFetchAt?: Date;
+    readonly rssLink: string
+    readonly title?: string
+    readonly lastFetchAt: Date
+
+    constructor(input: { rssLink: string; title?: string; lastFetchAt: Date }) {
+        const rssLink = input.rssLink.trim()
+        if (rssLink.length === 0) throw new InvalidSource("Rss link is required")
+        if (Number.isNaN(input.lastFetchAt.getTime())) throw new InvalidSource("lastFetchAt is required")
+
+        this.rssLink = rssLink
+        this.title = input.title
+        this.lastFetchAt = input.lastFetchAt
+    }
+
+    recordFetch(input: { title?: string; fetchedAt: Date }): Source {
+        return new Source({
+            rssLink: this.rssLink,
+            title: input.title ?? this.title,
+            lastFetchAt: input.fetchedAt,
+        })
+    }
+
+    isStale(now: Date): boolean {
+        return now.getTime() - this.lastFetchAt.getTime() >= FRESH_FOR_MS
+    }
 }

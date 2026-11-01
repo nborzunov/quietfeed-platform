@@ -4,8 +4,8 @@ import { feedRoutes } from './api/feed.js'
 import { InMemorySourceRepository } from './infrastructure/sources/inMemorySourceRepository.js'
 import { InMemorySubscriptionRepository } from './infrastructure/subscriptions/inMemorySubscriptionRepository.js'
 import { InMemoryPostRepository } from './infrastructure/posts/inMemoryPostRepository.js'
-// import { InMemoryUserPostRepository } from './infrastructure/userPosts/inMemoryUserPostRepository.js'
-// import { RssFeedFetcher } from './infrastructure/rss/rssFeedFetcher.js'
+import { InMemoryUserPostRepository } from './infrastructure/userPosts/inMemoryUserPostRepository.js'
+import { RssFeedFetcher } from './infrastructure/rss/rssFeedFetcher.js'
 import { swaggerUI } from '@hono/swagger-ui'
 import { openAPIRouteHandler } from 'hono-openapi'
 
@@ -19,8 +19,8 @@ app.route('/', feedRoutes({
     sources: new InMemorySourceRepository(),
     subscriptions: new InMemorySubscriptionRepository(),
     posts: new InMemoryPostRepository(),
-    // userPosts: new InMemoryUserPostRepository(),
-    // feeds: new RssFeedFetcher(),
+    userPosts: new InMemoryUserPostRepository(),
+    feeds: new RssFeedFetcher(),
 }))
 
 app.get('/doc', openAPIRouteHandler(app, {
