@@ -1,12 +1,14 @@
 import type { PostRepository } from "../../domain/posts/postRepository.js"
+import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
 import { MissingSource } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
+import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 
 export interface GetFeedInput {
     userId: string
-    rssLink: string
+    rawRssLink: string
 }
 
 export interface FeedItem {
@@ -25,14 +27,15 @@ export async function getFeed(
         sources: SourceRepository
     },
 ): Promise<FeedItem[]> {
-    const subscription = await deps.subscriptions.find(input.userId, input.rssLink)
-    if (subscription) {
-        const source = await deps.sources.findByLink(input.rssLink)
-        if (!source) throw new MissingSource(input.rssLink, input.userId)
-    }
+    const rssLink = await canonicalizeRssLink(input.rawRssLink)
+    const subscription = await deps.subscriptions.find(input.userId, rssLink)
+    if (!subscription) throw new NotSubscribed()
 
-    const userPosts = await deps.userPosts.listByUserAndLink(input.userId, input.rssLink)
-    const posts = await deps.posts.listByLink(input.rssLink)
+    const source = await deps.sources.findByLink(rssLink)
+    if (!source) throw new MissingSource(rssLink, input.userId)
+
+    const userPosts = await deps.userPosts.listByUserAndLink(input.userId, rssLink)
+    const posts = await deps.posts.listByLink(rssLink)
     const postsById = new Map(posts.map((post) => [post.id, post]))
 
     return userPosts.map((userPost) => ({

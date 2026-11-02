@@ -10,7 +10,7 @@ export class UserPost {
     readonly rssLink: string
     readonly readState: "read" | "unread"
 
-    constructor(input: { userId: string; postId: string; rssLink: string }) {
+    constructor(input: { userId: string; postId: string; rssLink: string; readState: "read" | "unread" }) {
         const userId = input.userId.trim()
         const postId = input.postId.trim()
         const rssLink = input.rssLink.trim()
@@ -21,6 +21,6 @@ export class UserPost {
         this.userId = userId
         this.postId = postId
         this.rssLink = rssLink
-        this.readState = "unread"
+        this.readState = input.readState
     }
 }

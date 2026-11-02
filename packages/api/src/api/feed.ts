@@ -3,7 +3,8 @@ import type { FastifyPluginAsyncZod } from '@fastify/type-provider-zod'
 import { subscribeToSource, AlreadySubscribed, InvalidRssLink } from '../application/subscriptions/subscribeToSource.js'
 import { getTimeline } from '../application/timeline/getTimeline.js'
 import { getFeed } from '../application/feeds/getFeed.js'
-import { MissingSource } from '../domain/sources/source.js'
+import { InvalidRawRssLink, MissingSource } from '../domain/sources/source.js'
+import { NotSubscribed } from '../domain/subscriptions/subscription.js'
 import type { SourceRepository } from '../domain/sources/sourceRepository.js'
 import type { SubscriptionRepository } from '../domain/subscriptions/subscriptionRepository.js'
 import type { PostRepository } from '../domain/posts/postRepository.js'
@@ -24,7 +25,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
             schema: {
                 body: z.object({
                     userId: z.string(),
-                    rssLink: z.string(),
+                    rawRssLink: z.string(),
                 }),
                 response: {
                     200: z.object({
@@ -41,7 +42,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                 const subscription = await subscribeToSource(request.body, deps)
                 return { ok: true as const, rssLink: subscription.rssLink }
             } catch (error) {
-                if (error instanceof AlreadySubscribed || error instanceof InvalidRssLink) {
+                if (error instanceof AlreadySubscribed || error instanceof InvalidRssLink || error instanceof InvalidRawRssLink) {
                     return reply.code(400).send({ message: error.message })
                 }
                 throw error
@@ -93,7 +94,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
             schema: {
                 querystring: z.object({
                     userId: z.string(),
-                    rssLink: z.string(),
+                    rawRssLink: z.string(),
                 }),
                 response: {
                     200: z.object({
@@ -105,6 +106,9 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                             read: z.boolean(),
                         })),
                     }),
+                    400: z.object({
+                        message: z.string(),
+                    }),
                     500: z.object({
                         message: z.string(),
                     }),
@@ -114,7 +118,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
             try {
                 const userPosts = await getFeed({
                     userId: request.query.userId,
-                    rssLink: request.query.rssLink,
+                    rawRssLink: request.query.rawRssLink,
                 }, deps)
                 return {
                     ok: true as const,
@@ -126,6 +130,9 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                     })),
                 }
             } catch (error) {
+                if (error instanceof InvalidRawRssLink || error instanceof NotSubscribed) {
+                    return reply.code(400).send({ message: error.message })
+                }
                 if (error instanceof MissingSource) {
                     request.log.error({ err: error, userId: error.userId, rssLink: error.rssLink }, 'subscription has no source')
                     return reply.code(500).send({ message: error.message })

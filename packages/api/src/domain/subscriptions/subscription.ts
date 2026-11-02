@@ -4,6 +4,12 @@ export class InvalidSubscription extends Error {
     }
 }
 
+export class NotSubscribed extends Error {
+    constructor() {
+        super("User is not subscribed to this source")
+    }
+}
+
 export class Subscription {
     readonly userId: string
     readonly rssLink: string

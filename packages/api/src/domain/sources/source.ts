@@ -1,8 +1,14 @@
-import { FRESH_FOR_MS } from "../../application/subscriptions/subscribeToSource.js";
+export const FRESH_FOR_MS = 15 * 60 * 1000
 
 export class InvalidSource extends Error {
     constructor(message: string) {
         super(message)
+    }
+}
+
+export class InvalidRawRssLink extends Error {
+    constructor() {
+        super("Rss link must be a public http or https URL")
     }
 }
 

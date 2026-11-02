@@ -10,18 +10,13 @@ i was working on:
 - 
 
 bugs to validate:
-- proper error handling on fetch
-- source and post clean up links before saving
-- first fetch posts shouldn't be unread
-- allow only public http/https urls for rsslink
-- rename raw rssLink to rawRssLink (to avoid ambiguity)
 API Backlog
 - unified error handling on domain level across all api part
 - read/unread user post
 - unsubscribe
 - /feed/preview to preview rss feed posts before user subscribes to the source (with rate limiting)
 - database integration 
-- scheduled feed fetches with increasing intervals
+- scheduled feed increasing intervals
 - auth
 - notifications and digests
 - Kinds and Topics 
