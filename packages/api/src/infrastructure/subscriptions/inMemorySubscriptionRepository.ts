@@ -10,10 +10,14 @@ export class InMemorySubscriptionRepository implements SubscriptionRepository {
     async listByUser(userId: string): Promise<Subscription[]> {
         return [...this.subscriptions.values()].filter((subscription) => subscription.userId === userId)
     }
+
+    async listByLink(rssLink: string): Promise<Subscription[]> {
+        return [...this.subscriptions.values()].filter((subscription) => subscription.rssLink === rssLink)
+    }
     async find(userId: string, rssLink: string): Promise<Subscription | null> {
         return this.subscriptions.get(this.key(userId, rssLink)) ?? null
     }
-    async save(subscription: Subscription): Promise<void> {
+    async create(subscription: Subscription): Promise<void> {
         this.subscriptions.set(this.key(subscription.userId, subscription.rssLink), subscription)
     }
 

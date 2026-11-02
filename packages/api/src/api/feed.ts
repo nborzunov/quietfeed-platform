@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncZod } from '@fastify/type-provider-zod'
 import { subscribeToSource, AlreadySubscribed, InvalidRssLink } from '../application/subscriptions/subscribeToSource.js'
 import { getTimeline } from '../application/timeline/getTimeline.js'
 import { getFeed } from '../application/feeds/getFeed.js'
+import { MissingSource } from '../domain/sources/source.js'
 import type { SourceRepository } from '../domain/sources/sourceRepository.js'
 import type { SubscriptionRepository } from '../domain/subscriptions/subscriptionRepository.js'
 import type { PostRepository } from '../domain/posts/postRepository.js'
@@ -62,18 +63,29 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                             postCount: z.number(),
                         })),
                     }),
+                    500: z.object({
+                        message: z.string(),
+                    }),
                 },
             },
-        }, async (request) => {
-            const feeds = await getTimeline({ userId: request.query.userId }, deps)
-            return {
-                ok: true as const,
-                feeds: feeds.map((item) => ({
-                    rssLink: item.rssLink,
-                    feedTitle: item.title,
-                    lastFetchAt: item.lastFetchAt?.toISOString(),
-                    postCount: item.postCount,
-                })),
+        }, async (request, reply) => {
+            try {
+                const feeds = await getTimeline({ userId: request.query.userId }, deps)
+                return {
+                    ok: true as const,
+                    feeds: feeds.map((item) => ({
+                        rssLink: item.rssLink,
+                        feedTitle: item.title,
+                        lastFetchAt: item.lastFetchAt?.toISOString(),
+                        postCount: item.postCount,
+                    })),
+                }
+            } catch (error) {
+                if (error instanceof MissingSource) {
+                    request.log.error({ err: error, userId: error.userId, rssLink: error.rssLink }, 'subscription has no source')
+                    return reply.code(500).send({ message: error.message })
+                }
+                throw error
             }
         })
 
@@ -93,21 +105,32 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                             read: z.boolean(),
                         })),
                     }),
+                    500: z.object({
+                        message: z.string(),
+                    }),
                 },
             },
-        }, async (request) => {
-            const userPosts = await getFeed({
-                userId: request.query.userId,
-                rssLink: request.query.rssLink,
-            }, deps)
-            return {
-                ok: true as const,
-                userPosts: userPosts.map((item) => ({
-                    postId: item.postId,
-                    rssLink: item.rssLink,
-                    title: item.title,
-                    read: item.read,
-                })),
+        }, async (request, reply) => {
+            try {
+                const userPosts = await getFeed({
+                    userId: request.query.userId,
+                    rssLink: request.query.rssLink,
+                }, deps)
+                return {
+                    ok: true as const,
+                    userPosts: userPosts.map((item) => ({
+                        postId: item.postId,
+                        rssLink: item.rssLink,
+                        title: item.title,
+                        read: item.read,
+                    })),
+                }
+            } catch (error) {
+                if (error instanceof MissingSource) {
+                    request.log.error({ err: error, userId: error.userId, rssLink: error.rssLink }, 'subscription has no source')
+                    return reply.code(500).send({ message: error.message })
+                }
+                throw error
             }
         })
     }

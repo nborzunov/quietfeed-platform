@@ -12,7 +12,15 @@ export class InMemoryPostRepository implements PostRepository {
         return [...this.posts.values()].filter((post) => post.rssLink === rssLink)
     }
 
-    async save(post: Post): Promise<void> {
+    async create(post: Post): Promise<void> {
+        if (this.posts.has(post.id)) return
+        this.posts.set(post.id, post)
+    }
+
+    async update(post: Post): Promise<void> {
+        if (!this.posts.has(post.id)) {
+            throw new Error("Cannot update a post that has not been created")
+        }
         this.posts.set(post.id, post)
     }
 }

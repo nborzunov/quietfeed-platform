@@ -5,7 +5,6 @@ export class RssFeedFetcher implements FeedFetcher {
     private parser = new Parser()
 
     async fetch(rssLink: string): Promise<FetchedFeed> {
-        console.log('fetch on ', rssLink)
         const feed = await this.parser.parseURL(rssLink)
         const items: FetchedFeedItem[] = []
 

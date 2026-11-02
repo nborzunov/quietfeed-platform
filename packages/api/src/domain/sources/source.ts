@@ -6,6 +6,17 @@ export class InvalidSource extends Error {
     }
 }
 
+export class MissingSource extends Error {
+    readonly rssLink: string
+    readonly userId: string
+
+    constructor(rssLink: string, userId: string) {
+        super("No source for subscription")
+        this.rssLink = rssLink
+        this.userId = userId
+    }
+}
+
 export class Source {
     readonly rssLink: string
     readonly title?: string

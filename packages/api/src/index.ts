@@ -7,8 +7,10 @@ import {
     validatorCompiler,
     type ZodTypeProvider,
 } from '@fastify/type-provider-zod'
+import closeWithGrace from 'close-with-grace'
 import { z } from 'zod'
 import { feedRoutes } from './api/feed.js'
+import { crawlPlugin } from './infrastructure/crawl/crawlPlugin.js'
 import { InMemorySourceRepository } from './infrastructure/sources/inMemorySourceRepository.js'
 import { InMemorySubscriptionRepository } from './infrastructure/subscriptions/inMemorySubscriptionRepository.js'
 import { InMemoryPostRepository } from './infrastructure/posts/inMemoryPostRepository.js'
@@ -48,24 +50,30 @@ routes.get('/doc', {
     schema: { hide: true },
 }, async () => app.swagger())
 
-await app.register(feedRoutes({
+const deps = {
     sources: new InMemorySourceRepository(),
     subscriptions: new InMemorySubscriptionRepository(),
     posts: new InMemoryPostRepository(),
     userPosts: new InMemoryUserPostRepository(),
     feeds: new RssFeedFetcher(),
-}))
-
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.once(signal, () => {
-        app.close().then(() => process.exit(0), () => process.exit(1))
-    })
 }
+
+await app.register(feedRoutes(deps))
+await app.register(crawlPlugin(deps))
+
+closeWithGrace({ delay: 10_000, logger: false }, async ({ signal, err }) => {
+    if (err) {
+        app.log.error({ err }, 'shutting down because of an error')
+    } else {
+        app.log.info({ signal }, 'shutting down')
+    }
+    await app.close()
+})
 
 try {
     await app.listen({ port: 3000, host: '0.0.0.0' })
-    console.log('Swagger UI: http://localhost:3000/ui')
+    app.log.info('Swagger UI: http://localhost:3000/ui')
 } catch (error) {
-    app.log.error(error)
+    app.log.error({ err: error }, 'failed to start')
     process.exit(1)
 }

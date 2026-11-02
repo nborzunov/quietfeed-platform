@@ -1,4 +1,5 @@
 import type { PostRepository } from "../../domain/posts/postRepository.js"
+import { MissingSource } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 
@@ -26,6 +27,9 @@ export async function getTimeline(
 
     return Promise.all(subscriptions.map(async (subscription) => {
         const source = await deps.sources.findByLink(subscription.rssLink)
+        if (!source) {
+            throw new MissingSource(subscription.rssLink, input.userId)
+        }
         const postCount = await deps.posts.countByLink(subscription.rssLink)
 
         return {

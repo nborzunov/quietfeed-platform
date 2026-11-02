@@ -1,4 +1,7 @@
 import type { PostRepository } from "../../domain/posts/postRepository.js"
+import { MissingSource } from "../../domain/sources/source.js"
+import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
+import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 
 export interface GetFeedInput {
@@ -18,8 +21,16 @@ export async function getFeed(
     deps: {
         userPosts: UserPostRepository
         posts: PostRepository
+        subscriptions: SubscriptionRepository
+        sources: SourceRepository
     },
 ): Promise<FeedItem[]> {
+    const subscription = await deps.subscriptions.find(input.userId, input.rssLink)
+    if (subscription) {
+        const source = await deps.sources.findByLink(input.rssLink)
+        if (!source) throw new MissingSource(input.rssLink, input.userId)
+    }
+
     const userPosts = await deps.userPosts.listByUserAndLink(input.userId, input.rssLink)
     const posts = await deps.posts.listByLink(input.rssLink)
     const postsById = new Map(posts.map((post) => [post.id, post]))

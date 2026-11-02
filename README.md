@@ -12,7 +12,6 @@ i was working on:
 bugs to validate:
 - proper error handling on fetch
 - source and post clean up links before saving
-- crawler should skip sources with no followers
 - first fetch posts shouldn't be unread
 - allow only public http/https urls for rsslink
 - rename raw rssLink to rawRssLink (to avoid ambiguity)

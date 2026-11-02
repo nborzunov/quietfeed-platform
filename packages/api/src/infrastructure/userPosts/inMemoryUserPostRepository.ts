@@ -18,7 +18,7 @@ export class InMemoryUserPostRepository implements UserPostRepository {
         )
     }
 
-    async save(userPost: UserPost): Promise<void> {
+    async create(userPost: UserPost): Promise<void> {
         this.userPosts.set(this.key(userPost.userId, userPost.postId), userPost)
     }
 }
