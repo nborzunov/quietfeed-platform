@@ -1,20 +1,34 @@
-Roadmap
+Roadmap (working on api layer so far)
 
 next step: 
-- error handling & show feed properly
+- 
 
 it is done when:
-- corner cases supported
+- 
 
 i was working on:
-- connect get and post feed apis with ui
+- 
 
-Backlog
-- domain level
-- /feed/preview
-- database support
+bugs to validate:
+- proper error handling on fetch
+- source and post clean up links before saving
+- crawler should skip sources with no followers
+- first fetch posts shouldn't be unread
+- allow only public http/https urls for rsslink
+- rename raw rssLink to rawRssLink (to avoid ambiguity)
+API Backlog
+- unified error handling on domain level across all api part
+- read/unread user post
+- unsubscribe
+- /feed/preview to preview rss feed posts before user subscribes to the source (with rate limiting)
+- database integration 
+- scheduled feed fetches with increasing intervals
 - auth
-- notifications
+- notifications and digests
+- Kinds and Topics 
+
+- read all posts from rss feed and not just latest ones. find possible solutions
+
 
 
 Research

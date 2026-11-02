@@ -1,13 +1,11 @@
-import { Hono } from 'hono'
-import { HTTPException } from 'hono/http-exception'
+import { z } from 'zod'
+import type { FastifyPluginAsyncZod } from '@fastify/type-provider-zod'
 import { subscribeToSource, AlreadySubscribed, InvalidRssLink } from '../application/subscriptions/subscribeToSource.js'
 import { getTimeline } from '../application/timeline/getTimeline.js'
 import { getFeed } from '../application/feeds/getFeed.js'
 import type { SourceRepository } from '../domain/sources/sourceRepository.js'
 import type { SubscriptionRepository } from '../domain/subscriptions/subscriptionRepository.js'
 import type { PostRepository } from '../domain/posts/postRepository.js'
-import { OpenAPIHono, z } from '@hono/zod-openapi'
-import { validator } from 'hono-openapi'
 import type { UserPostRepository } from '../domain/userPosts/userPostRepository.js'
 import type { FeedFetcher } from '../application/feeds/feedFetcher.js'
 
@@ -19,64 +17,98 @@ export type FeedDeps = {
     feeds: FeedFetcher
 }
 
-export function feedRoutes(deps: FeedDeps) {
-    const routes = new OpenAPIHono()
-
-    routes.post('/feed', validator('json', z.object({
-        userId: z.string(),
-        rssLink: z.string(),
-    })), async (c) => {
-        const body = await c.req.json<{ userId: string; rssLink: string }>()
-
-        try {
-            const subscription = await subscribeToSource(
-                { userId: body.userId, rssLink: body.rssLink },
-                deps,
-            )
-            return c.json({ ok: true, rssLink: subscription.rssLink })
-        } catch (error) {
-            if (error instanceof AlreadySubscribed || error instanceof InvalidRssLink) {
-                throw new HTTPException(400, { message: error.message })
+export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
+    return async (app) => {
+        app.post('/feed', {
+            schema: {
+                body: z.object({
+                    userId: z.string(),
+                    rssLink: z.string(),
+                }),
+                response: {
+                    200: z.object({
+                        ok: z.literal(true),
+                        rssLink: z.string(),
+                    }),
+                    400: z.object({
+                        message: z.string(),
+                    }),
+                },
+            },
+        }, async (request, reply) => {
+            try {
+                const subscription = await subscribeToSource(request.body, deps)
+                return { ok: true as const, rssLink: subscription.rssLink }
+            } catch (error) {
+                if (error instanceof AlreadySubscribed || error instanceof InvalidRssLink) {
+                    return reply.code(400).send({ message: error.message })
+                }
+                throw error
             }
-            throw error
-        }
-        c.json({ ok: true })
-    })
-
-    routes.get('/feed', validator('query', z.object({ userId: z.string() })), async (c) => {
-        const userId = c.req.query('userId')!
-
-        const feeds = await getTimeline({ userId }, deps)
-        return c.json({
-            ok: true,
-            feeds: feeds.map((item) => ({
-                rssLink: item.rssLink,
-                feedTitle: item.title,
-                lastFetchAt: item.lastFetchAt?.toISOString(),
-                postCount: item.postCount,
-            })),
         })
-    })
 
-    routes.get('/feed/items', validator('query', z.object({
-        userId: z.string(),
-        rssLink: z.string(),
-    })), async (c) => {
-        const userId = c.req.query('userId')!
-        const rssLink = c.req.query('rssLink')!
-
-        const userPosts = await getFeed({ userId, rssLink }, deps)
-        return c.json({
-            ok: true,
-            userPosts: userPosts.map((item) => ({
-                postId: item.postId,
-                rssLink: item.rssLink,
-                title: item.title,
-                read: item.read,
-            })),
+        app.get('/feed', {
+            schema: {
+                querystring: z.object({
+                    userId: z.string(),
+                }),
+                response: {
+                    200: z.object({
+                        ok: z.literal(true),
+                        feeds: z.array(z.object({
+                            rssLink: z.string(),
+                            feedTitle: z.string().optional(),
+                            lastFetchAt: z.string().optional(),
+                            postCount: z.number(),
+                        })),
+                    }),
+                },
+            },
+        }, async (request) => {
+            const feeds = await getTimeline({ userId: request.query.userId }, deps)
+            return {
+                ok: true as const,
+                feeds: feeds.map((item) => ({
+                    rssLink: item.rssLink,
+                    feedTitle: item.title,
+                    lastFetchAt: item.lastFetchAt?.toISOString(),
+                    postCount: item.postCount,
+                })),
+            }
         })
-        c.json({ ok: true })
-    })
 
-    return routes
+        app.get('/feed/items', {
+            schema: {
+                querystring: z.object({
+                    userId: z.string(),
+                    rssLink: z.string(),
+                }),
+                response: {
+                    200: z.object({
+                        ok: z.literal(true),
+                        userPosts: z.array(z.object({
+                            postId: z.string(),
+                            rssLink: z.string(),
+                            title: z.string().optional(),
+                            read: z.boolean(),
+                        })),
+                    }),
+                },
+            },
+        }, async (request) => {
+            const userPosts = await getFeed({
+                userId: request.query.userId,
+                rssLink: request.query.rssLink,
+            }, deps)
+            return {
+                ok: true as const,
+                userPosts: userPosts.map((item) => ({
+                    postId: item.postId,
+                    rssLink: item.rssLink,
+                    title: item.title,
+                    read: item.read,
+                })),
+            }
+        })
+    }
 }

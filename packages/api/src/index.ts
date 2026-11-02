@@ -1,21 +1,54 @@
-import { serve } from '@hono/node-server'
-import { Hono } from 'hono'
+import Fastify from 'fastify'
+import fastifySwagger from '@fastify/swagger'
+import fastifySwaggerUi from '@fastify/swagger-ui'
+import {
+    jsonSchemaTransform,
+    serializerCompiler,
+    validatorCompiler,
+    type ZodTypeProvider,
+} from '@fastify/type-provider-zod'
+import { z } from 'zod'
 import { feedRoutes } from './api/feed.js'
 import { InMemorySourceRepository } from './infrastructure/sources/inMemorySourceRepository.js'
 import { InMemorySubscriptionRepository } from './infrastructure/subscriptions/inMemorySubscriptionRepository.js'
 import { InMemoryPostRepository } from './infrastructure/posts/inMemoryPostRepository.js'
 import { InMemoryUserPostRepository } from './infrastructure/userPosts/inMemoryUserPostRepository.js'
 import { RssFeedFetcher } from './infrastructure/rss/rssFeedFetcher.js'
-import { swaggerUI } from '@hono/swagger-ui'
-import { openAPIRouteHandler } from 'hono-openapi'
 
-const app = new Hono()
+const app = Fastify({ logger: true })
 
-app.get('/health', (c) => c.json({ ok: true }))
+app.setValidatorCompiler(validatorCompiler)
+app.setSerializerCompiler(serializerCompiler)
 
+await app.register(fastifySwagger, {
+    openapi: {
+        info: {
+            title: 'Media Crawler API',
+            version: '0.1.0',
+        },
+    },
+    transform: jsonSchemaTransform,
+})
 
+await app.register(fastifySwaggerUi, {
+    routePrefix: '/ui',
+})
 
-app.route('/', feedRoutes({
+const routes = app.withTypeProvider<ZodTypeProvider>()
+
+routes.get('/health', {
+    schema: {
+        response: {
+            200: z.object({ ok: z.literal(true) }),
+        },
+    },
+}, async () => ({ ok: true as const }))
+
+routes.get('/doc', {
+    schema: { hide: true },
+}, async () => app.swagger())
+
+await app.register(feedRoutes({
     sources: new InMemorySourceRepository(),
     subscriptions: new InMemorySubscriptionRepository(),
     posts: new InMemoryPostRepository(),
@@ -23,18 +56,16 @@ app.route('/', feedRoutes({
     feeds: new RssFeedFetcher(),
 }))
 
-app.get('/doc', openAPIRouteHandler(app, {
-  documentation: {
-    info: { title: 'Media Crawler API', version: '0.1.0' },
-  },
-  includeEmptyPaths: true,
-  exclude: ['/doc', '/ui'],
-}))
-app.get('/ui', swaggerUI({ url: '/doc' }))
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+        app.close().then(() => process.exit(0), () => process.exit(1))
+    })
+}
 
-
-serve({ fetch: app.fetch, port: 3000 }, (info) => {
-    console.log(`Server is running on http://localhost:${info.port}`)
-    console.log(`Swagger UI: http://localhost:${info.port}/ui`)
-
-})
+try {
+    await app.listen({ port: 3000, host: '0.0.0.0' })
+    console.log('Swagger UI: http://localhost:3000/ui')
+} catch (error) {
+    app.log.error(error)
+    process.exit(1)
+}
