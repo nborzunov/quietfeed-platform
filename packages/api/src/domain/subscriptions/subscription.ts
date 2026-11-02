@@ -6,7 +6,7 @@ export class InvalidSubscription extends Error {
 
 export class NotSubscribed extends Error {
     constructor() {
-        super("User is not subscribed to this source")
+        super("You are not subscribed to this feed")
     }
 }
 

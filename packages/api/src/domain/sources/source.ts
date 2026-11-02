@@ -8,7 +8,7 @@ export class InvalidSource extends Error {
 
 export class InvalidRawRssLink extends Error {
     constructor() {
-        super("Rss link must be a public http or https URL")
+        super("Enter a public http or https feed link")
     }
 }
 
@@ -17,7 +17,7 @@ export class MissingSource extends Error {
     readonly userId: string
 
     constructor(rssLink: string, userId: string) {
-        super("No source for subscription")
+        super("This feed could not be loaded")
         this.rssLink = rssLink
         this.userId = userId
     }

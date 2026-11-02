@@ -21,4 +21,7 @@ export class InMemorySubscriptionRepository implements SubscriptionRepository {
         this.subscriptions.set(this.key(subscription.userId, subscription.rssLink), subscription)
     }
 
+    async delete(userId: string, rssLink: string): Promise<void> {
+        this.subscriptions.delete(this.key(userId, rssLink))
+    }
 }

@@ -10,10 +10,10 @@ i was working on:
 - 
 
 bugs to validate:
+-
 API Backlog
 - unified error handling on domain level across all api part
-- read/unread user post
-- unsubscribe
+
 - /feed/preview to preview rss feed posts before user subscribes to the source (with rate limiting)
 - database integration 
 - scheduled feed increasing intervals

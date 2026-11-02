@@ -21,4 +21,12 @@ export class InMemoryUserPostRepository implements UserPostRepository {
     async create(userPost: UserPost): Promise<void> {
         this.userPosts.set(this.key(userPost.userId, userPost.postId), userPost)
     }
+
+    async update(userPost: UserPost): Promise<void> {
+        const key = this.key(userPost.userId, userPost.postId)
+        if (!this.userPosts.has(key)) {
+            throw new Error("Cannot update a user post that has not been created")
+        }
+        this.userPosts.set(key, userPost)
+    }
 }

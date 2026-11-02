@@ -13,7 +13,7 @@ export { InvalidRssLink } from "../sources/refreshSource.js"
 
 export class AlreadySubscribed extends Error {
     constructor() {
-        super("user already has this rssLink stored")
+        super("You are already subscribed to this feed")
     }
 }
 

@@ -4,6 +4,17 @@ export class InvalidUserPost extends Error {
     }
 }
 
+export class MissingUserPost extends Error {
+    readonly userId: string
+    readonly postId: string
+
+    constructor(userId: string, postId: string) {
+        super("This post is not in your feed")
+        this.userId = userId
+        this.postId = postId
+    }
+}
+
 export class UserPost {
     readonly userId: string
     readonly postId: string
@@ -22,5 +33,15 @@ export class UserPost {
         this.postId = postId
         this.rssLink = rssLink
         this.readState = input.readState
+    }
+
+    toggleRead(): UserPost {
+        const readState = this.readState === "read" ? "unread" : "read"
+        return new UserPost({
+            userId: this.userId,
+            postId: this.postId,
+            rssLink: this.rssLink,
+            readState,
+        })
     }
 }

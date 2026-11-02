@@ -5,5 +5,6 @@ export interface SubscriptionRepository {
     listByLink(rssLink: string): Promise<Subscription[]>
     find(userId: string, rssLink: string): Promise<Subscription | null>
     create(subscription: Subscription): Promise<void>
+    delete(userId: string, rssLink: string): Promise<void>
 }
 

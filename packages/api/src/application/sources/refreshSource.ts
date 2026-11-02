@@ -6,7 +6,7 @@ import type { FeedFetcher } from "../feeds/feedFetcher.js"
 
 export class InvalidRssLink extends Error {
     constructor() {
-        super("RssLink is not a valid RSS feed")
+        super("This link is not a valid RSS feed")
     }
 }
 

@@ -1,10 +1,13 @@
 import { z } from 'zod'
 import type { FastifyPluginAsyncZod } from '@fastify/type-provider-zod'
 import { subscribeToSource, AlreadySubscribed, InvalidRssLink } from '../application/subscriptions/subscribeToSource.js'
+import { unsubscribeFromSource } from '../application/subscriptions/unsubscribeFromSource.js'
 import { getTimeline } from '../application/timeline/getTimeline.js'
 import { getFeed } from '../application/feeds/getFeed.js'
+import { toggleUserPostRead } from '../application/userPosts/toggleUserPostRead.js'
 import { InvalidRawRssLink, MissingSource } from '../domain/sources/source.js'
 import { NotSubscribed } from '../domain/subscriptions/subscription.js'
+import { MissingUserPost } from '../domain/userPosts/userPost.js'
 import type { SourceRepository } from '../domain/sources/sourceRepository.js'
 import type { SubscriptionRepository } from '../domain/subscriptions/subscriptionRepository.js'
 import type { PostRepository } from '../domain/posts/postRepository.js'
@@ -43,6 +46,37 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                 return { ok: true as const, rssLink: subscription.rssLink }
             } catch (error) {
                 if (error instanceof AlreadySubscribed || error instanceof InvalidRssLink || error instanceof InvalidRawRssLink) {
+                    return reply.code(400).send({ message: error.message })
+                }
+                throw error
+            }
+        })
+
+        app.delete('/feed', {
+            schema: {
+                querystring: z.object({
+                    userId: z.string(),
+                    rawRssLink: z.string(),
+                }),
+                response: {
+                    200: z.object({
+                        ok: z.literal(true),
+                        rssLink: z.string(),
+                    }),
+                    400: z.object({
+                        message: z.string(),
+                    }),
+                },
+            },
+        }, async (request, reply) => {
+            try {
+                const subscription = await unsubscribeFromSource({
+                    userId: request.query.userId,
+                    rawRssLink: request.query.rawRssLink,
+                }, deps)
+                return { ok: true as const, rssLink: subscription.rssLink }
+            } catch (error) {
+                if (error instanceof NotSubscribed || error instanceof InvalidRawRssLink) {
                     return reply.code(400).send({ message: error.message })
                 }
                 throw error
@@ -136,6 +170,39 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                 if (error instanceof MissingSource) {
                     request.log.error({ err: error, userId: error.userId, rssLink: error.rssLink }, 'subscription has no source')
                     return reply.code(500).send({ message: error.message })
+                }
+                throw error
+            }
+        })
+
+        app.post('/feed/items/read', {
+            schema: {
+                body: z.object({
+                    userId: z.string(),
+                    postId: z.string(),
+                }),
+                response: {
+                    200: z.object({
+                        ok: z.literal(true),
+                        postId: z.string(),
+                        read: z.boolean(),
+                    }),
+                    400: z.object({
+                        message: z.string(),
+                    }),
+                },
+            },
+        }, async (request, reply) => {
+            try {
+                const userPost = await toggleUserPostRead(request.body, deps)
+                return {
+                    ok: true as const,
+                    postId: userPost.postId,
+                    read: userPost.readState === 'read',
+                }
+            } catch (error) {
+                if (error instanceof MissingUserPost) {
+                    return reply.code(400).send({ message: error.message })
                 }
                 throw error
             }
