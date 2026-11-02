@@ -23,6 +23,15 @@ export class MissingSource extends Error {
     }
 }
 
+export class SourceNotLoaded extends Error {
+    readonly rssLink: string
+
+    constructor(rssLink: string) {
+        super("Preview this feed before subscribing")
+        this.rssLink = rssLink
+    }
+}
+
 export class Source {
     readonly rssLink: string
     readonly title?: string

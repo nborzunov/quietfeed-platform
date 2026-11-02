@@ -13,14 +13,12 @@ bugs to validate:
 -
 API Backlog
 - unified error handling on domain level across all api part
-
 - /feed/preview to preview rss feed posts before user subscribes to the source (with rate limiting)
 - database integration 
 - scheduled feed increasing intervals
 - auth
 - notifications and digests
 - Kinds and Topics 
-
 - read all posts from rss feed and not just latest ones. find possible solutions
 
 

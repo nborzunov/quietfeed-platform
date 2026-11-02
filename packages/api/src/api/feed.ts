@@ -1,12 +1,16 @@
 import { z } from 'zod'
 import type { FastifyPluginAsyncZod } from '@fastify/type-provider-zod'
-import { subscribeToSource, AlreadySubscribed, InvalidRssLink } from '../application/subscriptions/subscribeToSource.js'
+import type { FastifyReply, FastifyRequest } from 'fastify'
+import rateLimit from '@fastify/rate-limit'
+import { subscribeToSource, AlreadySubscribed } from '../application/subscriptions/subscribeToSource.js'
 import { unsubscribeFromSource } from '../application/subscriptions/unsubscribeFromSource.js'
 import { getTimeline } from '../application/timeline/getTimeline.js'
 import { getFeed } from '../application/feeds/getFeed.js'
+import { previewFeed } from '../application/feeds/previewFeed.js'
+import { InvalidRssLink } from '../application/sources/refreshSource.js'
 import { toggleUserPostRead } from '../application/userPosts/toggleUserPostRead.js'
-import { InvalidRawRssLink, MissingSource } from '../domain/sources/source.js'
-import { NotSubscribed } from '../domain/subscriptions/subscription.js'
+import { InvalidRawRssLink, MissingSource, SourceNotLoaded } from '../domain/sources/source.js'
+import { InvalidSubscription, NotSubscribed } from '../domain/subscriptions/subscription.js'
 import { MissingUserPost } from '../domain/userPosts/userPost.js'
 import type { SourceRepository } from '../domain/sources/sourceRepository.js'
 import type { SubscriptionRepository } from '../domain/subscriptions/subscriptionRepository.js'
@@ -22,8 +26,53 @@ export type FeedDeps = {
     feeds: FeedFetcher
 }
 
+const previewWindows = [
+    { max: 50, timeWindow: '1 hour' },
+    { max: 100, timeWindow: '12 hours' },
+    { max: 150, timeWindow: '24 hours' },
+] as const
+
+function previewUserId(request: FastifyRequest): string | undefined {
+    const body = request.body
+    if (typeof body !== 'object' || body === null || !('userId' in body)) return undefined
+    if (typeof body.userId !== 'string') return undefined
+    const userId = body.userId.trim()
+    return userId.length > 0 ? userId : undefined
+}
+
+type PreviewLimitCheck = (request: FastifyRequest) => Promise<
+    | { isAllowed: true }
+    | { isAllowed: false; isExceeded: boolean; ttl: number }
+>
+
+async function limitPreview(request: FastifyRequest, reply: FastifyReply, checks: PreviewLimitCheck[]) {
+    if (!previewUserId(request)) return
+
+    let retryInMs = 0
+    for (const check of checks) {
+        const result = await check(request)
+        if (!result.isAllowed && result.isExceeded) {
+            retryInMs = Math.max(retryInMs, result.ttl)
+        }
+    }
+    if (retryInMs === 0) return
+
+    const retryAfterSeconds = Math.max(1, Math.ceil(retryInMs / 1000))
+    return reply.header('retry-after', String(retryAfterSeconds)).code(429).send({
+        message: 'You have previewed too many feeds. Try again later',
+        retryAt: new Date(Date.now() + retryInMs).toISOString(),
+    })
+}
+
 export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
     return async (app) => {
+        await app.register(rateLimit, { global: false })
+        const checkPreviewLimit = previewWindows.map((window) => app.createRateLimit({
+            max: window.max,
+            timeWindow: window.timeWindow,
+            keyGenerator: (request) => previewUserId(request) ?? request.ip,
+        }))
+
         app.post('/feed', {
             schema: {
                 body: z.object({
@@ -45,7 +94,55 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                 const subscription = await subscribeToSource(request.body, deps)
                 return { ok: true as const, rssLink: subscription.rssLink }
             } catch (error) {
-                if (error instanceof AlreadySubscribed || error instanceof InvalidRssLink || error instanceof InvalidRawRssLink) {
+                if (error instanceof AlreadySubscribed || error instanceof InvalidRawRssLink || error instanceof SourceNotLoaded) {
+                    return reply.code(400).send({ message: error.message })
+                }
+                throw error
+            }
+        })
+
+        app.post('/feed/preview', {
+            preHandler: async (request, reply) => limitPreview(request, reply, checkPreviewLimit),
+            schema: {
+                body: z.object({
+                    userId: z.string(),
+                    rawRssLink: z.string(),
+                }),
+                response: {
+                    200: z.object({
+                        ok: z.literal(true),
+                        rssLink: z.string(),
+                        feedTitle: z.string().optional(),
+                        lastFetchAt: z.string().optional(),
+                        posts: z.array(z.object({
+                            postId: z.string(),
+                            title: z.string(),
+                            link: z.string(),
+                            pubDate: z.string(),
+                            contentSnippet: z.string(),
+                        })),
+                    }),
+                    400: z.object({
+                        message: z.string(),
+                    }),
+                    429: z.object({
+                        message: z.string(),
+                        retryAt: z.string(),
+                    }),
+                },
+            },
+        }, async (request, reply) => {
+            try {
+                const preview = await previewFeed(request.body, deps)
+                return {
+                    ok: true as const,
+                    rssLink: preview.rssLink,
+                    feedTitle: preview.title,
+                    lastFetchAt: preview.lastFetchAt?.toISOString(),
+                    posts: preview.posts,
+                }
+            } catch (error) {
+                if (error instanceof InvalidSubscription || error instanceof InvalidRawRssLink || error instanceof InvalidRssLink) {
                     return reply.code(400).send({ message: error.message })
                 }
                 throw error
