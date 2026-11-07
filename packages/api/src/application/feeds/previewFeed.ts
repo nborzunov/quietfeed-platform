@@ -6,6 +6,7 @@ import { InvalidSubscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import { refreshSource } from "../sources/refreshSource.js"
+import type { Transaction } from "../transaction.js"
 import { addPostsForSubscribers } from "../userPosts/addPostsForSubscribers.js"
 import type { FeedFetcher } from "./feedFetcher.js"
 
@@ -58,6 +59,7 @@ export async function previewFeed(
         posts: PostRepository
         userPosts: UserPostRepository
         feeds: FeedFetcher
+        transaction: Transaction
     },
 ): Promise<PreviewFeedResult> {
     const userId = input.userId.trim()

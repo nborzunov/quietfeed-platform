@@ -3,6 +3,7 @@ import type { PostRepository } from "../../domain/posts/postRepository.js"
 import { Source } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
+import type { Transaction } from "../transaction.js"
 
 export class InvalidRssLink extends Error {
     constructor() {
@@ -14,6 +15,7 @@ export interface RefreshSourceDeps {
     sources: SourceRepository
     posts: PostRepository
     feeds: FeedFetcher
+    transaction: Transaction
 }
 
 export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): Promise<Post[]> {
@@ -35,29 +37,22 @@ export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): P
         summary: item.summary,
     }))
 
-    const existingIds = new Set((await deps.posts.listByLink(rssLink)).map((post) => post.id))
-    for (const post of posts) {
-        if (existingIds.has(post.id)) {
-            await deps.posts.update(post)
-            continue
-        }
-
-        await deps.posts.create(post)
-    }
-
     const existing = await deps.sources.findByLink(rssLink)
-    if (existing) {
-        await deps.sources.update(existing.recordFetch({
-            title: fetched.title,
-            fetchedAt: fetched.fetchedAt,
-        }))
-    } else {
-        await deps.sources.create(new Source({
-            rssLink,
-            title: fetched.title,
-            lastFetchAt: fetched.fetchedAt,
-        }))
-    }
+    await deps.transaction(async () => {
+        if (existing) {
+            await deps.sources.save(existing.recordFetch({
+                title: fetched.title,
+                fetchedAt: fetched.fetchedAt,
+            }))
+        } else {
+            await deps.sources.save(new Source({
+                rssLink,
+                title: fetched.title,
+                lastFetchAt: fetched.fetchedAt,
+            }))
+        }
+        await deps.posts.saveAll(posts)
+    })
 
     return posts
 }

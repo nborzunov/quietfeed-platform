@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { FastifyPluginAsyncZod } from '@fastify/type-provider-zod'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import rateLimit from '@fastify/rate-limit'
-import { subscribeToSource, AlreadySubscribed } from '../application/subscriptions/subscribeToSource.js'
+import { subscribeToSource } from '../application/subscriptions/subscribeToSource.js'
 import { unsubscribeFromSource } from '../application/subscriptions/unsubscribeFromSource.js'
 import { getTimeline } from '../application/timeline/getTimeline.js'
 import { getFeed } from '../application/feeds/getFeed.js'
@@ -10,13 +10,14 @@ import { previewFeed } from '../application/feeds/previewFeed.js'
 import { InvalidRssLink } from '../application/sources/refreshSource.js'
 import { toggleUserPostRead } from '../application/userPosts/toggleUserPostRead.js'
 import { InvalidRawRssLink, MissingSource, SourceNotLoaded } from '../domain/sources/source.js'
-import { InvalidSubscription, NotSubscribed } from '../domain/subscriptions/subscription.js'
+import { AlreadySubscribed, InvalidSubscription, NotSubscribed } from '../domain/subscriptions/subscription.js'
 import { MissingUserPost } from '../domain/userPosts/userPost.js'
 import type { SourceRepository } from '../domain/sources/sourceRepository.js'
 import type { SubscriptionRepository } from '../domain/subscriptions/subscriptionRepository.js'
 import type { PostRepository } from '../domain/posts/postRepository.js'
 import type { UserPostRepository } from '../domain/userPosts/userPostRepository.js'
 import type { FeedFetcher } from '../application/feeds/feedFetcher.js'
+import type { Transaction } from '../application/transaction.js'
 
 export type FeedDeps = {
     sources: SourceRepository
@@ -24,6 +25,7 @@ export type FeedDeps = {
     posts: PostRepository
     userPosts: UserPostRepository
     feeds: FeedFetcher
+    transaction: Transaction
 }
 
 const previewWindows = [

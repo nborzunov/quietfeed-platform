@@ -12,17 +12,11 @@ export async function addUserPosts(
         userPosts: UserPostRepository
     },
 ): Promise<void> {
-    for (const post of input.posts) {
-        for (const userId of input.userIds) {
-            const alreadyThere = await deps.userPosts.find(userId, post.id)
-            if (alreadyThere) continue
-
-            await deps.userPosts.create(new UserPost({
-                userId,
-                postId: post.id,
-                rssLink: post.rssLink,
-                readState: input.readState,
-            }))
-        }
-    }
+    const userPosts = input.posts.flatMap((post) => input.userIds.map((userId) => new UserPost({
+        userId,
+        postId: post.id,
+        rssLink: post.rssLink,
+        readState: input.readState,
+    })))
+    await deps.userPosts.addMissing(userPosts)
 }

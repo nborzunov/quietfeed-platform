@@ -7,9 +7,9 @@
 		"preview": "pnpm --filter web preview",
 		"check": "pnpm --filter web check",
 		"db:start": "docker compose up",
-		"db:push": "pnpm --filter web db:push",
-		"db:generate": "pnpm --filter web db:generate",
-		"db:migrate": "pnpm --filter web db:migrate",
-		"db:studio": "pnpm --filter web db:studio"
+		"db:push": "pnpm --filter api db:push",
+		"db:generate": "pnpm --filter api db:generate",
+		"db:migrate": "pnpm --filter api db:migrate",
+		"db:studio": "pnpm --filter api db:studio"
 	}
 }

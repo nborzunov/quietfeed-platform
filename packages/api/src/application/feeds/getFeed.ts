@@ -35,7 +35,7 @@ export async function getFeed(
     if (!source) throw new MissingSource(rssLink, input.userId)
 
     const userPosts = await deps.userPosts.listByUserAndLink(input.userId, rssLink)
-    const posts = await deps.posts.listByLink(rssLink)
+    const posts = await deps.posts.listByIds(userPosts.map((userPost) => userPost.postId))
     const postsById = new Map(posts.map((post) => [post.id, post]))
 
     return userPosts.map((userPost) => ({

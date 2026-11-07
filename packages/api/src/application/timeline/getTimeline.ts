@@ -24,20 +24,21 @@ export async function getTimeline(
     },
 ): Promise<TimelineItem[]> {
     const subscriptions = await deps.subscriptions.listByUser(input.userId)
+    const rssLinks = subscriptions.map((subscription) => subscription.rssLink)
+    const sources = await deps.sources.listByLinks(rssLinks)
+    const postCounts = await deps.posts.countByLinks(rssLinks)
+    const sourcesByLink = new Map(sources.map((source) => [source.rssLink, source]))
 
-    return Promise.all(subscriptions.map(async (subscription) => {
-        const source = await deps.sources.findByLink(subscription.rssLink)
-        if (!source) {
-            throw new MissingSource(subscription.rssLink, input.userId)
-        }
-        const postCount = await deps.posts.countByLink(subscription.rssLink)
+    return subscriptions.map((subscription) => {
+        const source = sourcesByLink.get(subscription.rssLink)
+        if (!source) throw new MissingSource(subscription.rssLink, input.userId)
 
         return {
             rssLink: subscription.rssLink,
-            title: source?.title,
-            lastFetchAt: source?.lastFetchAt,
-            postCount,
+            title: source.title,
+            lastFetchAt: source.lastFetchAt,
+            postCount: postCounts.get(subscription.rssLink) ?? 0,
         }
-    }))
+    })
 }
   

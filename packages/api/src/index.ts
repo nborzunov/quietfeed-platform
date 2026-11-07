@@ -11,16 +11,26 @@ import closeWithGrace from 'close-with-grace'
 import { z } from 'zod'
 import { feedRoutes } from './api/feed.js'
 import { crawlPlugin } from './infrastructure/crawl/crawlPlugin.js'
-import { InMemorySourceRepository } from './infrastructure/sources/inMemorySourceRepository.js'
-import { InMemorySubscriptionRepository } from './infrastructure/subscriptions/inMemorySubscriptionRepository.js'
-import { InMemoryPostRepository } from './infrastructure/posts/inMemoryPostRepository.js'
-import { InMemoryUserPostRepository } from './infrastructure/userPosts/inMemoryUserPostRepository.js'
+import { configPlugin, loadConfig } from './infrastructure/config/configPlugin.js'
+import { databasePlugin } from './infrastructure/db/databasePlugin.js'
+import { repositoriesPlugin } from './infrastructure/db/repositoriesPlugin.js'
 import { RssFeedFetcher } from './infrastructure/rss/rssFeedFetcher.js'
 
-const app = Fastify({ logger: true })
+const config = loadConfig()
+
+const app = Fastify({
+    logger: {
+        level: config.LOG_LEVEL,
+        redact: ['req.headers.authorization'],
+    },
+})
 
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
+
+await app.register(configPlugin, { config })
+await app.register(databasePlugin)
+await app.register(repositoriesPlugin)
 
 await app.register(fastifySwagger, {
     openapi: {
@@ -46,16 +56,30 @@ routes.get('/health', {
     },
 }, async () => ({ ok: true as const }))
 
+routes.get('/health/ready', {
+    schema: {
+        response: {
+            200: z.object({ ok: z.literal(true) }),
+            503: z.object({ ok: z.literal(false) }),
+        },
+    },
+}, async (_request, reply) => {
+    const ready = await app.checkDatabaseHealth()
+    if (!ready) return reply.code(503).send({ ok: false as const })
+    return { ok: true as const }
+})
+
 routes.get('/doc', {
     schema: { hide: true },
 }, async () => app.swagger())
 
 const deps = {
-    sources: new InMemorySourceRepository(),
-    subscriptions: new InMemorySubscriptionRepository(),
-    posts: new InMemoryPostRepository(),
-    userPosts: new InMemoryUserPostRepository(),
+    sources: app.repositories.sources,
+    subscriptions: app.repositories.subscriptions,
+    posts: app.repositories.posts,
+    userPosts: app.repositories.userPosts,
     feeds: new RssFeedFetcher(),
+    transaction: app.transaction,
 }
 
 await app.register(feedRoutes(deps))
@@ -71,8 +95,8 @@ closeWithGrace({ delay: 10_000, logger: false }, async ({ signal, err }) => {
 })
 
 try {
-    await app.listen({ port: 3000, host: '0.0.0.0' })
-    app.log.info('Swagger UI: http://localhost:3000/ui')
+    await app.listen({ port: config.PORT, host: config.HOST })
+    app.log.info(`Swagger UI: http://localhost:${config.PORT}/ui`)
 } catch (error) {
     app.log.error({ err: error }, 'failed to start')
     process.exit(1)
