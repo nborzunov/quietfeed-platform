@@ -39,3 +39,17 @@ export class Post {
         this.summary = input.summary
     }
 }
+
+export function newestFirst<T extends { id: string; pubDate: string }>(items: readonly T[]): T[] {
+    return [...items].sort((left, right) => {
+        const leftTime = Date.parse(left.pubDate)
+        const rightTime = Date.parse(right.pubDate)
+        const leftKnown = !Number.isNaN(leftTime)
+        const rightKnown = !Number.isNaN(rightTime)
+        if (leftKnown && rightKnown && leftTime !== rightTime) return rightTime - leftTime
+        if (leftKnown !== rightKnown) return leftKnown ? -1 : 1
+        if (left.id < right.id) return -1
+        if (left.id > right.id) return 1
+        return 0
+    })
+}

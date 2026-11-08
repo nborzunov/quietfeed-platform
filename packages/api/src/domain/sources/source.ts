@@ -32,25 +32,57 @@ export class SourceNotLoaded extends Error {
     }
 }
 
+export class InvalidYouTubeChannel extends Error {
+    constructor() {
+        super("Paste a YouTube channel link")
+    }
+}
+
+export class UnreadableYouTubeChannel extends Error {
+    constructor() {
+        super("This YouTube channel could not be read")
+    }
+}
+
+export class InvalidSpotifyShow extends Error {
+    constructor() {
+        super("Paste a Spotify show link")
+    }
+}
+
+export class UnreadableSpotifyShow extends Error {
+    constructor() {
+        super("This Spotify show could not be read")
+    }
+}
+
+export type SourceKind = "video" | "podcast"
+
 export class Source {
     readonly rssLink: string
     readonly title?: string
+    readonly kind?: SourceKind
     readonly lastFetchAt: Date
 
-    constructor(input: { rssLink: string; title?: string; lastFetchAt: Date }) {
+    constructor(input: { rssLink: string; title?: string; kind?: SourceKind; lastFetchAt: Date }) {
         const rssLink = input.rssLink.trim()
         if (rssLink.length === 0) throw new InvalidSource("Rss link is required")
         if (Number.isNaN(input.lastFetchAt.getTime())) throw new InvalidSource("lastFetchAt is required")
+        if (input.kind !== undefined && input.kind !== "video" && input.kind !== "podcast") {
+            throw new InvalidSource("Kind is invalid")
+        }
 
         this.rssLink = rssLink
         this.title = input.title
+        this.kind = input.kind
         this.lastFetchAt = input.lastFetchAt
     }
 
-    recordFetch(input: { title?: string; fetchedAt: Date }): Source {
+    recordFetch(input: { title?: string; fetchedAt: Date; kind?: SourceKind }): Source {
         return new Source({
             rssLink: this.rssLink,
             title: input.title ?? this.title,
+            kind: input.kind ?? this.kind,
             lastFetchAt: input.fetchedAt,
         })
     }

@@ -1,6 +1,7 @@
-import type { Post } from "../../domain/posts/post.js"
+import { newestFirst, type Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
+import type { SourceKind } from "../../domain/sources/source.js"
+import { resolveSourceLink } from "../sources/resolveSourceLink.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { InvalidSubscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
@@ -27,6 +28,7 @@ export interface PreviewPost {
 export interface PreviewFeedResult {
     rssLink: string
     title?: string
+    kind?: SourceKind
     lastFetchAt?: Date
     posts: PreviewPost[]
 }
@@ -34,14 +36,16 @@ export interface PreviewFeedResult {
 function toPreview(
     rssLink: string,
     title: string | undefined,
+    kind: SourceKind | undefined,
     lastFetchAt: Date | undefined,
     posts: Post[],
 ): PreviewFeedResult {
     return {
         rssLink,
         title,
+        kind,
         lastFetchAt,
-        posts: posts.map((post) => ({
+        posts: newestFirst(posts).map((post) => ({
             postId: post.id,
             title: post.title,
             link: post.link,
@@ -66,16 +70,16 @@ export async function previewFeed(
     if (userId.length === 0) throw new InvalidSubscription("User id is required")
 
     const now = input.now ?? new Date()
-    const rssLink = await canonicalizeRssLink(input.rawRssLink)
+    const rssLink = await resolveSourceLink(input.rawRssLink)
     const source = await deps.sources.findByLink(rssLink)
     if (!source || source.isStale(now)) {
         const posts = await refreshSource(rssLink, deps)
         await addPostsForSubscribers(rssLink, posts, deps)
         const loaded = await deps.sources.findByLink(rssLink)
         if (!loaded) throw new Error("Cannot preview a feed that was not stored")
-        return toPreview(rssLink, loaded.title, loaded.lastFetchAt, posts)
+        return toPreview(rssLink, loaded.title, loaded.kind, loaded.lastFetchAt, posts)
     }
 
     const posts = await deps.posts.listByLink(rssLink)
-    return toPreview(rssLink, source.title, source.lastFetchAt, posts)
+    return toPreview(rssLink, source.title, source.kind, source.lastFetchAt, posts)
 }

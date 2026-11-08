@@ -6,6 +6,9 @@ import { defineConfig } from 'vite';
 const apiProxy = {
 	'/auth': {
 		target: 'http://localhost:3000'
+	},
+	'/feed': {
+		target: 'http://localhost:3000'
 	}
 };
 

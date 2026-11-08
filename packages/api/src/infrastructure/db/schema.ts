@@ -28,8 +28,11 @@ export const sessions = pgTable("sessions", {
 export const sources = pgTable("sources", {
     rssLink: text("rss_link").primaryKey(),
     title: text("title"),
+    kind: text("kind"),
     lastFetchAt: timestamp("last_fetch_at", { withTimezone: true, mode: "date" }).notNull(),
-})
+}, (table) => [
+    check("sources_kind_check", sql`${table.kind} is null or ${table.kind} in ('video', 'podcast')`),
+])
 
 export const posts = pgTable("posts", {
     id: text("id").primaryKey(),

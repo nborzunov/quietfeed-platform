@@ -1,13 +1,20 @@
 import { eq, inArray } from "drizzle-orm"
-import { Source } from "../../domain/sources/source.js"
+import { InvalidSource, Source, type SourceKind } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { sources } from "../db/schema.js"
+
+function toKind(value: string | null): SourceKind | undefined {
+    if (value === null) return undefined
+    if (value === "video" || value === "podcast") return value
+    throw new InvalidSource("Kind is invalid")
+}
 
 function toSource(row: typeof sources.$inferSelect): Source {
     return new Source({
         rssLink: row.rssLink,
         title: row.title ?? undefined,
+        kind: toKind(row.kind),
         lastFetchAt: new Date(row.lastFetchAt),
     })
 }
@@ -45,11 +52,13 @@ export class PostgresSourceRepository implements SourceRepository {
         await this.database.current.insert(sources).values({
             rssLink: source.rssLink,
             title: source.title ?? null,
+            kind: source.kind ?? null,
             lastFetchAt: source.lastFetchAt,
         }).onConflictDoUpdate({
             target: sources.rssLink,
             set: {
                 title: source.title ?? null,
+                kind: source.kind ?? null,
                 lastFetchAt: source.lastFetchAt,
             },
         })

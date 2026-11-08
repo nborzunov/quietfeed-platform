@@ -13,14 +13,11 @@ bugs to validate:
 -
 API Backlog
 - scheduled feed increasing intervals
-- auth
 - notifications and digests
 - Kinds and Topics 
 - read all posts from rss feed and not just latest ones. find possible solutions
 - export data
 - support youtube videos
-
-
 
 Research
 What does the system do?
@@ -53,13 +50,13 @@ Subdomains
 
 Ubiquitous Language
 - User - entity - a reader with an account
-- Source - entity - one rss address shared between all Users who follow it
+- Source - entity - one feed shared between all Users who follow it. The address is an RSS link, a YouTube channel, or a Spotify show
 - lastFetchAt - Sources's property - defines when was last fetch done to manage scheduled refetches and to know how fresh the data is.
 - Subscription - entity - a User following a Source, also configuration by user
 - Post - entity - one piece of content from a Source. has unique identifier. refetch updates existing post.
 - UserPost - entity - user's post (since posts are shared same way as sources)
 - Read/Unread - state for each UserPost - read marks automatically once user open a post, unread - only manually
-- Kind - Sources's property - a predefined named set based on type of content (e.g. blogpost, video, podcast, etc)
+- Kind - Source's property - video for a YouTube channel, podcast for a Spotify show. An RSS source has no kind yet
 - Topic - entity - nested folders for subscriptions (user's sources). e.g. Tech/Programming/Python -> some python author gose here
 - Timeline - aggregate of sources + count of posts (so that we do not fetch all posts at once for a user)
 - Feed - aggregate of posts for one source (when user clicks on a source. Timeline -> Feed -> UserPost)

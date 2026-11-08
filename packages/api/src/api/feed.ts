@@ -9,7 +9,7 @@ import { getFeed } from '../application/feeds/getFeed.js'
 import { previewFeed } from '../application/feeds/previewFeed.js'
 import { InvalidRssLink } from '../application/sources/refreshSource.js'
 import { toggleUserPostRead } from '../application/userPosts/toggleUserPostRead.js'
-import { InvalidRawRssLink, MissingSource, SourceNotLoaded } from '../domain/sources/source.js'
+import { InvalidRawRssLink, InvalidSpotifyShow, InvalidYouTubeChannel, MissingSource, SourceNotLoaded, UnreadableSpotifyShow, UnreadableYouTubeChannel } from '../domain/sources/source.js'
 import { AlreadySubscribed, InvalidSubscription, NotSubscribed } from '../domain/subscriptions/subscription.js'
 import { MissingUserPost } from '../domain/userPosts/userPost.js'
 import { MissingUser } from '../domain/users/user.js'
@@ -29,6 +29,17 @@ export type FeedDeps = {
     users: UserRepository
     feeds: FeedFetcher
     transaction: Transaction
+}
+
+const sourceKind = z.enum(['video', 'podcast'])
+
+function rejectedLink(error: unknown): error is Error {
+    return error instanceof InvalidRawRssLink
+        || error instanceof InvalidRssLink
+        || error instanceof InvalidYouTubeChannel
+        || error instanceof UnreadableYouTubeChannel
+        || error instanceof InvalidSpotifyShow
+        || error instanceof UnreadableSpotifyShow
 }
 
 const previewWindows = [
@@ -99,7 +110,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                 const subscription = await subscribeToSource(request.body, deps)
                 return { ok: true as const, rssLink: subscription.rssLink }
             } catch (error) {
-                if (error instanceof AlreadySubscribed || error instanceof InvalidRawRssLink || error instanceof SourceNotLoaded || error instanceof MissingUser) {
+                if (error instanceof AlreadySubscribed || rejectedLink(error) || error instanceof SourceNotLoaded || error instanceof MissingUser) {
                     return reply.code(400).send({ message: error.message })
                 }
                 throw error
@@ -118,6 +129,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                         ok: z.literal(true),
                         rssLink: z.string(),
                         feedTitle: z.string().optional(),
+                        kind: sourceKind.optional(),
                         lastFetchAt: z.string().optional(),
                         posts: z.array(z.object({
                             postId: z.string(),
@@ -143,11 +155,12 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                     ok: true as const,
                     rssLink: preview.rssLink,
                     feedTitle: preview.title,
+                    kind: preview.kind,
                     lastFetchAt: preview.lastFetchAt?.toISOString(),
                     posts: preview.posts,
                 }
             } catch (error) {
-                if (error instanceof InvalidSubscription || error instanceof InvalidRawRssLink || error instanceof InvalidRssLink) {
+                if (error instanceof InvalidSubscription || rejectedLink(error)) {
                     return reply.code(400).send({ message: error.message })
                 }
                 throw error
@@ -178,7 +191,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                 }, deps)
                 return { ok: true as const, rssLink: subscription.rssLink }
             } catch (error) {
-                if (error instanceof NotSubscribed || error instanceof InvalidRawRssLink) {
+                if (error instanceof NotSubscribed || rejectedLink(error)) {
                     return reply.code(400).send({ message: error.message })
                 }
                 throw error
@@ -196,6 +209,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                         feeds: z.array(z.object({
                             rssLink: z.string(),
                             feedTitle: z.string().optional(),
+                            kind: sourceKind.optional(),
                             lastFetchAt: z.string().optional(),
                             postCount: z.number(),
                         })),
@@ -213,6 +227,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                     feeds: feeds.map((item) => ({
                         rssLink: item.rssLink,
                         feedTitle: item.title,
+                        kind: item.kind,
                         lastFetchAt: item.lastFetchAt?.toISOString(),
                         postCount: item.postCount,
                     })),
@@ -239,6 +254,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                             postId: z.string(),
                             rssLink: z.string(),
                             title: z.string().optional(),
+                            pubDate: z.string(),
                             read: z.boolean(),
                         })),
                     }),
@@ -262,11 +278,12 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                         postId: item.postId,
                         rssLink: item.rssLink,
                         title: item.title,
+                        pubDate: item.pubDate,
                         read: item.read,
                     })),
                 }
             } catch (error) {
-                if (error instanceof InvalidRawRssLink || error instanceof NotSubscribed) {
+                if (rejectedLink(error) || error instanceof NotSubscribed) {
                     return reply.code(400).send({ message: error.message })
                 }
                 if (error instanceof MissingSource) {

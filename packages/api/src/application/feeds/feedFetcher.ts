@@ -1,5 +1,8 @@
+import type { SourceKind } from "../../domain/sources/source.js"
+
 export interface FetchedFeed {
     title?: string
+    kind?: SourceKind
     fetchedAt: Date
     items: FetchedFeedItem[]
 }

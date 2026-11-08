@@ -37,7 +37,6 @@ export class PostgresUserPostRepository implements UserPostRepository {
             .select()
             .from(userPosts)
             .where(and(eq(userPosts.userId, userId), eq(userPosts.rssLink, rssLink)))
-            .orderBy(userPosts.postId)
         return rows.map(toUserPost)
     }
 

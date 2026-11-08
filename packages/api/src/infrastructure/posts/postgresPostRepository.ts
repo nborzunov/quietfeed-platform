@@ -1,5 +1,5 @@
 import { eq, inArray, sql } from "drizzle-orm"
-import { Post } from "../../domain/posts/post.js"
+import { newestFirst, Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { posts } from "../db/schema.js"
@@ -44,8 +44,7 @@ export class PostgresPostRepository implements PostRepository {
             .select()
             .from(posts)
             .where(eq(posts.rssLink, rssLink))
-            .orderBy(posts.id)
-        return rows.map(toPost)
+        return newestFirst(rows.map(toPost))
     }
 
     async listByIds(ids: string[]): Promise<Post[]> {

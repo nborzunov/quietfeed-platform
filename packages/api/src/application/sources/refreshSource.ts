@@ -1,6 +1,6 @@
 import { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { Source } from "../../domain/sources/source.js"
+import { Source, UnreadableSpotifyShow, UnreadableYouTubeChannel } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
 import type { Transaction } from "../transaction.js"
@@ -22,7 +22,8 @@ export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): P
     let fetched
     try {
         fetched = await deps.feeds.fetch(rssLink)
-    } catch {
+    } catch (error) {
+        if (error instanceof UnreadableYouTubeChannel || error instanceof UnreadableSpotifyShow) throw error
         throw new InvalidRssLink()
     }
 
@@ -42,12 +43,14 @@ export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): P
         if (existing) {
             await deps.sources.save(existing.recordFetch({
                 title: fetched.title,
+                kind: fetched.kind,
                 fetchedAt: fetched.fetchedAt,
             }))
         } else {
             await deps.sources.save(new Source({
                 rssLink,
                 title: fetched.title,
+                kind: fetched.kind,
                 lastFetchAt: fetched.fetchedAt,
             }))
         }

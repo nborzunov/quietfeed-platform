@@ -1,5 +1,5 @@
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { MissingSource } from "../../domain/sources/source.js"
+import { MissingSource, type SourceKind } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 
@@ -11,6 +11,7 @@ export interface GetTimelineInput {
 export interface TimelineItem {
     rssLink: string
     title?: string
+    kind?: SourceKind
     lastFetchAt?: Date
     postCount: number
 }
@@ -36,6 +37,7 @@ export async function getTimeline(
         return {
             rssLink: subscription.rssLink,
             title: source.title,
+            kind: source.kind,
             lastFetchAt: source.lastFetchAt,
             postCount: postCounts.get(subscription.rssLink) ?? 0,
         }

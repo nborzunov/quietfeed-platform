@@ -1,4 +1,4 @@
-import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
+import { resolveSourceLink } from "../sources/resolveSourceLink.js"
 import type { Subscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 
@@ -13,6 +13,6 @@ export async function unsubscribeFromSource(
         subscriptions: SubscriptionRepository
     },
 ): Promise<Subscription> {
-    const rssLink = await canonicalizeRssLink(input.rawRssLink)
+    const rssLink = await resolveSourceLink(input.rawRssLink)
     return deps.subscriptions.delete(input.userId, rssLink)
 }

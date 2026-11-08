@@ -1,5 +1,5 @@
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
+import { resolveSourceLink } from "../sources/resolveSourceLink.js"
 import { SourceNotLoaded } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
@@ -26,7 +26,7 @@ export async function subscribeToSource(
         transaction: Transaction
     },
 ): Promise<Subscription> {
-    const rssLink = await canonicalizeRssLink(input.rawRssLink)
+    const rssLink = await resolveSourceLink(input.rawRssLink)
     const source = await deps.sources.findByLink(rssLink)
     if (!source) throw new SourceNotLoaded(rssLink)
 

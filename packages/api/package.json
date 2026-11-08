@@ -9,7 +9,7 @@
     "db:migrate": "tsx src/infrastructure/db/migrate.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "test": "node --import tsx --test src/api/auth.test.ts src/infrastructure/mail/mailer.test.ts"
+    "test": "node --import tsx --test src/api/auth.test.ts src/infrastructure/mail/mailer.test.ts src/application/feeds/feedOrder.test.ts src/application/sources/resolveSourceLink.test.ts src/infrastructure/rss/youtubeFeed.test.ts src/infrastructure/rss/spotifyShow.test.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
