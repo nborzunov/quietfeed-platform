@@ -12,6 +12,8 @@ import { toggleUserPostRead } from '../application/userPosts/toggleUserPostRead.
 import { InvalidRawRssLink, MissingSource, SourceNotLoaded } from '../domain/sources/source.js'
 import { AlreadySubscribed, InvalidSubscription, NotSubscribed } from '../domain/subscriptions/subscription.js'
 import { MissingUserPost } from '../domain/userPosts/userPost.js'
+import { MissingUser } from '../domain/users/user.js'
+import type { UserRepository } from '../domain/users/userRepository.js'
 import type { SourceRepository } from '../domain/sources/sourceRepository.js'
 import type { SubscriptionRepository } from '../domain/subscriptions/subscriptionRepository.js'
 import type { PostRepository } from '../domain/posts/postRepository.js'
@@ -24,6 +26,7 @@ export type FeedDeps = {
     subscriptions: SubscriptionRepository
     posts: PostRepository
     userPosts: UserPostRepository
+    users: UserRepository
     feeds: FeedFetcher
     transaction: Transaction
 }
@@ -96,7 +99,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                 const subscription = await subscribeToSource(request.body, deps)
                 return { ok: true as const, rssLink: subscription.rssLink }
             } catch (error) {
-                if (error instanceof AlreadySubscribed || error instanceof InvalidRawRssLink || error instanceof SourceNotLoaded) {
+                if (error instanceof AlreadySubscribed || error instanceof InvalidRawRssLink || error instanceof SourceNotLoaded || error instanceof MissingUser) {
                     return reply.code(400).send({ message: error.message })
                 }
                 throw error

@@ -14,6 +14,19 @@ const schema = Type.Object({
         Type.Literal("error"),
         Type.Literal("fatal"),
     ], { default: "info" }),
+    SESSION_SECRET: Type.String({ minLength: 32 }),
+    WEB_ORIGIN: Type.String({ default: "http://localhost:5173", minLength: 1 }),
+    COOKIE_SECURE: Type.Union([
+        Type.Literal("true"),
+        Type.Literal("false"),
+    ], { default: "false" }),
+    NODE_ENV: Type.Optional(Type.Union([
+        Type.Literal("development"),
+        Type.Literal("test"),
+        Type.Literal("production"),
+    ])),
+    RESEND_API_KEY: Type.Optional(Type.String()),
+    MAIL_FROM: Type.Optional(Type.String()),
 })
 
 export type Config = Static<typeof schema>

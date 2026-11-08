@@ -17,6 +17,8 @@ API Backlog
 - notifications and digests
 - Kinds and Topics 
 - read all posts from rss feed and not just latest ones. find possible solutions
+- export data
+- support youtube videos
 
 
 

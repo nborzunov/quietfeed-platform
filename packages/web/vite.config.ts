@@ -3,7 +3,15 @@ import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
+const apiProxy = {
+	'/auth': {
+		target: 'http://localhost:3000'
+	}
+};
+
 export default defineConfig({
+	server: { proxy: apiProxy },
+	preview: { proxy: apiProxy },
 	plugins: [
 		tailwindcss(),
 		sveltekit({

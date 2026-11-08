@@ -1,4 +1,6 @@
 import Fastify from 'fastify'
+import cookie from '@fastify/cookie'
+import cors from '@fastify/cors'
 import fastifySwagger from '@fastify/swagger'
 import fastifySwaggerUi from '@fastify/swagger-ui'
 import {
@@ -9,7 +11,9 @@ import {
 } from '@fastify/type-provider-zod'
 import closeWithGrace from 'close-with-grace'
 import { z } from 'zod'
+import { authRoutes } from './api/auth.js'
 import { feedRoutes } from './api/feed.js'
+import { createMailer } from './infrastructure/mail/mailer.js'
 import { crawlPlugin } from './infrastructure/crawl/crawlPlugin.js'
 import { configPlugin, loadConfig } from './infrastructure/config/configPlugin.js'
 import { databasePlugin } from './infrastructure/db/databasePlugin.js'
@@ -21,7 +25,7 @@ const config = loadConfig()
 const app = Fastify({
     logger: {
         level: config.LOG_LEVEL,
-        redact: ['req.headers.authorization'],
+        redact: ['req.headers.authorization', 'req.headers.cookie'],
     },
 })
 
@@ -78,10 +82,28 @@ const deps = {
     subscriptions: app.repositories.subscriptions,
     posts: app.repositories.posts,
     userPosts: app.repositories.userPosts,
+    users: app.repositories.users,
     feeds: new RssFeedFetcher(),
     transaction: app.transaction,
 }
 
+await app.register(cookie)
+await app.register(cors, {
+    origin: config.WEB_ORIGIN,
+    credentials: true,
+})
+await app.register(authRoutes({
+    auth: {
+        users: app.repositories.users,
+        signInCodes: app.repositories.signInCodes,
+        sessions: app.repositories.sessions,
+        mailer: createMailer(config, { info: (message) => app.log.info(message) }),
+        sessionSecret: config.SESSION_SECRET,
+        now: () => new Date(),
+        transaction: app.transaction,
+    },
+    secureCookie: config.COOKIE_SECURE === 'true',
+}))
 await app.register(feedRoutes(deps))
 await app.register(crawlPlugin(deps))
 

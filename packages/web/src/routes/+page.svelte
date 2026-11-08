@@ -8,6 +8,8 @@
     $effect(() => console.log(data))
 </script>
 
+<p><a href="/sign-in">Sign in</a></p>
+
 <button onclick={() => invalidate(() => true)}>reload</button>
 
 <form method="POST" use:enhance>

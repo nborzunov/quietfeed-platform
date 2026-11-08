@@ -5,6 +5,8 @@ import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
+import { MissingUser } from "../../domain/users/user.js"
+import type { UserRepository } from "../../domain/users/userRepository.js"
 import type { Transaction } from "../transaction.js"
 import { addUserPosts } from "../userPosts/addUserPosts.js"
 
@@ -20,6 +22,7 @@ export async function subscribeToSource(
         subscriptions: SubscriptionRepository
         posts: PostRepository
         userPosts: UserPostRepository
+        users: UserRepository
         transaction: Transaction
     },
 ): Promise<Subscription> {
@@ -31,6 +34,8 @@ export async function subscribeToSource(
         userId: input.userId,
         rssLink,
     })
+    const user = await deps.users.findById(subscription.userId)
+    if (!user) throw new MissingUser(subscription.userId)
     await deps.transaction(async () => {
         await deps.subscriptions.create(subscription)
         const posts = await deps.posts.listByLink(rssLink)

@@ -1,13 +1,19 @@
 import fp from "fastify-plugin"
 import type { Transaction } from "../../application/transaction.js"
+import type { SessionRepository } from "../../domain/auth/sessionRepository.js"
+import type { SignInCodeRepository } from "../../domain/auth/signInCodeRepository.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
+import type { UserRepository } from "../../domain/users/userRepository.js"
+import { PostgresSessionRepository } from "../auth/postgresSessionRepository.js"
+import { PostgresSignInCodeRepository } from "../auth/postgresSignInCodeRepository.js"
 import { PostgresPostRepository } from "../posts/postgresPostRepository.js"
 import { PostgresSourceRepository } from "../sources/postgresSourceRepository.js"
 import { PostgresSubscriptionRepository } from "../subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../userPosts/postgresUserPostRepository.js"
+import { PostgresUserRepository } from "../users/postgresUserRepository.js"
 import { DatabaseHandle } from "./databaseHandle.js"
 
 declare module "fastify" {
@@ -17,6 +23,9 @@ declare module "fastify" {
             posts: PostRepository
             subscriptions: SubscriptionRepository
             userPosts: UserPostRepository
+            users: UserRepository
+            signInCodes: SignInCodeRepository
+            sessions: SessionRepository
         }
         transaction: Transaction
     }
@@ -29,6 +38,9 @@ export const repositoriesPlugin = fp(async function repositoriesPlugin(fastify) 
         posts: new PostgresPostRepository(database),
         subscriptions: new PostgresSubscriptionRepository(database),
         userPosts: new PostgresUserPostRepository(database),
+        users: new PostgresUserRepository(database),
+        signInCodes: new PostgresSignInCodeRepository(database),
+        sessions: new PostgresSessionRepository(database),
     })
     fastify.decorate("transaction", (work) => database.transaction(work))
 }, {
