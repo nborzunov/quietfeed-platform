@@ -1,50 +1,16 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation'
 	import { ArrowRightIcon } from 'phosphor-svelte'
-	import { errorMessage, requestSignInCode, verifySignInCode } from '#lib/api.ts'
+	import { onDestroy } from 'svelte'
+	import { createSignInState } from '#lib/auth/state.ts'
 	import { fieldClass, primaryButtonClass } from '#lib/reader/styles.ts'
 	import type { PageProps } from './$types'
 
 	let { data }: PageProps = $props()
-	let email = $state('')
-	let code = $state('')
-	let phase = $state<'email' | 'code'>('email')
-	let message = $state('')
-	let busy = $state(false)
-
-	async function sendCode() {
-		message = ''
-		busy = true
-		try {
-			await requestSignInCode(email)
-			phase = 'code'
-			message = 'Check your email for a six-digit code.'
-		} catch (error) {
-			message = errorMessage(error)
-		} finally {
-			busy = false
-		}
-	}
-
-	function requestCode(event: SubmitEvent) {
-		event.preventDefault()
-		void sendCode()
-	}
-
-	async function verifyCode(event: SubmitEvent) {
-		event.preventDefault()
-		message = ''
-		busy = true
-		try {
-			await verifySignInCode(email, code.trim())
-			code = ''
-			await invalidateAll()
-			await goto('/')
-		} catch (error) {
-			message = errorMessage(error)
-			busy = false
-		}
-	}
+	const signIn = createSignInState({
+		onSignedIn: async () => { await invalidateAll(); await goto('/') }
+	})
+	onDestroy(signIn.dispose)
 </script>
 
 <svelte:head>
@@ -69,46 +35,48 @@
 					<span>Go to subscriptions</span>
 					<span class="grid size-7 place-items-center rounded-full bg-canvas/10"><ArrowRightIcon size={17} weight="regular" aria-hidden="true" /></span>
 				</a>
-			{:else if phase === 'email'}
-				<form class="mt-7 grid gap-2" onsubmit={requestCode}>
+			{:else if $signIn.phase === 'email'}
+				<form class="mt-7 grid gap-2" onsubmit={(event) => { event.preventDefault(); void signIn.sendCode() }}>
 					<label class="grid gap-2 text-base font-bold text-ink" for="email">
 						Email address
 						<input
 							id="email"
 							class={fieldClass}
-							bind:value={email}
+							value={$signIn.email}
+							oninput={(event) => signIn.setEmail(event.currentTarget.value)}
 							type="email"
 							autocomplete="email"
 							required
-							disabled={busy}
+							disabled={$signIn.busy}
 						/>
 					</label>
 					<p class="text-sm leading-relaxed text-muted">We’ll email a six-digit sign-in code. No password needed.</p>
-					<button class="{primaryButtonClass} mt-3 w-full justify-between" disabled={busy}>
-						<span>{busy ? 'Sending code…' : 'Send sign-in code'}</span>
+					<button class="{primaryButtonClass} mt-3 w-full justify-between" disabled={$signIn.busy}>
+						<span>{$signIn.busy ? 'Sending code…' : 'Send sign-in code'}</span>
 						<span class="grid size-7 place-items-center rounded-full bg-canvas/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
 							<ArrowRightIcon size={17} weight="regular" aria-hidden="true" />
 						</span>
 					</button>
 				</form>
 			{:else}
-				<form class="mt-7 grid gap-2" onsubmit={verifyCode}>
+				<form class="mt-7 grid gap-2" onsubmit={(event) => { event.preventDefault(); void signIn.verifyCode() }}>
 					<label class="grid gap-2 text-base font-bold text-ink" for="code">
-						Code sent to {email}
+						Code sent to {$signIn.email}
 						<input
 							id="code"
 							class="{fieldClass} text-center font-mono text-xl tracking-[0.3em]"
-							bind:value={code}
+							value={$signIn.code}
+							oninput={(event) => signIn.setCode(event.currentTarget.value)}
 							inputmode="numeric"
 							autocomplete="one-time-code"
 							maxlength="6"
 							required
-							disabled={busy}
+							disabled={$signIn.busy}
 						/>
 					</label>
 					<p class="text-sm leading-relaxed text-muted">The code expires after a short wait.</p>
-					<button class="{primaryButtonClass} mt-3 w-full justify-between" disabled={busy}>
-						<span>{busy ? 'Signing in…' : 'Sign in'}</span>
+					<button class="{primaryButtonClass} mt-3 w-full justify-between" disabled={$signIn.busy}>
+						<span>{$signIn.busy ? 'Signing in…' : 'Sign in'}</span>
 						<span class="grid size-7 place-items-center rounded-full bg-canvas/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
 							<ArrowRightIcon size={17} weight="regular" aria-hidden="true" />
 						</span>
@@ -116,16 +84,16 @@
 					<button
 						class="mt-2 min-h-11 w-fit rounded-full px-3 text-base font-semibold text-muted transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-hover hover:text-ink disabled:opacity-45"
 						type="button"
-						disabled={busy}
-						onclick={() => void sendCode()}
+						disabled={$signIn.busy}
+						onclick={() => void signIn.sendCode()}
 					>
 						Resend code
 					</button>
 				</form>
 			{/if}
 
-			{#if message}
-				<p class="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-base leading-relaxed text-accent" role="status">{message}</p>
+			{#if $signIn.message}
+				<p class="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-base leading-relaxed text-accent" role="status">{$signIn.message}</p>
 			{/if}
 		</div>
 	</section>

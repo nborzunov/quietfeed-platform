@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation'
 	import { ScrollArea, Tabs, Tooltip } from 'bits-ui'
 	import { PlusIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
@@ -14,7 +13,7 @@
 		feeds,
 		kind,
 		source,
-		post,
+		onSelectKind,
 		error,
 		busy,
 		onAdd,
@@ -23,7 +22,7 @@
 		feeds: TimelineFeed[]
 		kind: KindFilter
 		source: string
-		post: string
+		onSelectKind: (kind: string) => void
 		error: string | null
 		busy: boolean
 		onAdd: () => void
@@ -40,20 +39,6 @@
 		podcast: podcastFeeds.length
 	})
 
-	function selectKind(next: string) {
-		if (next !== 'all' && next !== 'posts' && next !== 'video' && next !== 'podcast') return
-		if (next === kind) return
-		const current = feeds.find((feed) => feed.rssLink === source)
-		const keep = current !== undefined && (next === 'all' || sourceKind(current.kind) === next)
-		void goto(
-			readerHref({
-				kind: next,
-				source: keep ? source : undefined,
-				post: keep ? post : undefined
-			}),
-			{ reset: false }
-		)
-	}
 
 	function sourceCountLabel(count: number): string {
 		return `${count} ${count === 1 ? 'subscription' : 'subscriptions'}`
@@ -157,7 +142,7 @@
 {/snippet}
 
 <Tooltip.Provider delayDuration={280}>
-<Tabs.Root value={kind} onValueChange={selectKind} class="flex h-full min-h-0 flex-col">
+<Tabs.Root value={kind} onValueChange={onSelectKind} class="flex h-full min-h-0 flex-col">
 	<header class="shrink-0 px-4 pt-5 pb-4">
 		<div class="flex items-center justify-between gap-3">
 			{#if source}

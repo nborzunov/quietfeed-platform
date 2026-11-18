@@ -1,3 +1,5 @@
+import { resolveSourceLink, type SourceLinkResolver } from "../../application/sources/resolveSourceLink.js"
+import { createSourceFetch } from "./sourceTransport.js"
 import Parser from "rss-parser"
 import type { FeedFetcher, FeedFetchOptions, FetchedFeed, FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { channelIdFromLink, showIdFromLink } from "../../domain/sources/sourceLink.js"
@@ -17,8 +19,12 @@ type RssItem = {
     itunesImage?: ImageValue
 }
 
-export class RssFeedFetcher implements FeedFetcher {
-    constructor(private readonly fetchPage: typeof fetch = fetch) {}
+export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
+    constructor(private readonly fetchPage: typeof fetch = createSourceFetch()) {}
+
+    resolve(rawRssLink: string): Promise<string> {
+        return resolveSourceLink(rawRssLink, this.fetchPage)
+    }
 
     private parser = new Parser<Record<string, never>, RssItem>({
         customFields: {
@@ -36,7 +42,12 @@ export class RssFeedFetcher implements FeedFetcher {
         }
         if (showIdFromLink(rssLink)) return fetchSpotifyShow(rssLink, this.fetchPage)
 
-        const feed = await this.parser.parseURL(rssLink)
+        const response = await this.fetchPage(rssLink, {
+            headers: { accept: "application/rss+xml, application/atom+xml, application/xml, text/xml" },
+            signal: AbortSignal.timeout(15_000),
+        })
+        if (!response.ok) throw new Error("This RSS feed could not be read")
+        const feed = await this.parser.parseString(await response.text())
         const items: FetchedFeedItem[] = []
         const feedImage = imageUrl(feed.itunes?.image) ?? imageUrl(feed.image?.url)
         const sourceImage = feedImage ?? websiteFavicon(feed.link, rssLink)

@@ -6,11 +6,11 @@
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
 	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
 	import { readerHref, type KindFilter } from '#lib/reader/href.ts'
-	import { postThumbnail } from '#lib/reader/media.ts'
 	import { formatWhen, kindLabel, plainSnippet, postCountLabel } from '#lib/reader/text.ts'
 
 	let {
 		items,
+		podcastArtwork,
 		sourceName,
 		sourceKind,
 		sourceLink,
@@ -24,6 +24,7 @@
 		onUnsubscribe
 	}: {
 		items: FeedItem[]
+		podcastArtwork?: string
 		sourceName: string
 		sourceKind: SourceKind | undefined
 		sourceLink: string
@@ -36,33 +37,6 @@
 		showBack: boolean
 		onUnsubscribe: () => void
 	} = $props()
-	let podcastArtwork = $state<string | undefined>()
-	let needsPodcastArtwork = $derived(items.length > 0 && items.some((item) => !item.imageUrl))
-	let safePodcastArtwork = $derived(postThumbnail(podcastArtwork, '', ''))
-
-	$effect(() => {
-		const link = sourceLink
-		if (sourceKind !== 'podcast' || !link || !needsPodcastArtwork) {
-			podcastArtwork = undefined
-			return
-		}
-
-		let cancelled = false
-		podcastArtwork = undefined
-		const endpoint = new URL('https://open.spotify.com/oembed')
-		endpoint.searchParams.set('url', link)
-		void fetch(endpoint)
-			.then((response) => (response.ok ? response.json() : null))
-			.then((body: unknown) => {
-				if (cancelled || typeof body !== 'object' || body === null || !('thumbnail_url' in body)) return
-				if (typeof body.thumbnail_url === 'string') podcastArtwork = body.thumbnail_url
-			})
-			.catch(() => undefined)
-
-		return () => {
-			cancelled = true
-		}
-	})
 </script>
 
 <div class="flex h-full min-h-0 flex-col">
@@ -116,7 +90,7 @@
 								class="pointer-events-none relative z-0 grid min-h-[5.5rem] min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-2 py-3.5 md:px-3"
 								aria-hidden="true"
 							>
-									<PostThumbnail imageUrl={item.imageUrl ?? safePodcastArtwork ?? undefined} link={item.link} content={item.content} kind={sourceKind} sizeClass="size-14" />
+									<PostThumbnail imageUrl={item.imageUrl ?? podcastArtwork ?? undefined} link={item.link} content={item.content} kind={sourceKind} sizeClass="size-14" />
 								<span class="min-w-0">
 									<span class={['block truncate text-[1.0625rem] leading-snug', item.read ? 'font-semibold text-muted' : 'font-bold text-ink']}>
 										{item.title?.trim() || 'Untitled post'}

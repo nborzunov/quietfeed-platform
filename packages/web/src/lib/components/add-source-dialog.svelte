@@ -1,92 +1,24 @@
 <script lang="ts">
 	import { Dialog, Label } from 'bits-ui'
 	import { PlusIcon, XIcon } from 'phosphor-svelte'
-	import {
-		errorMessage,
-		previewFeed,
-		subscribeToSource,
-		type PreviewFeed,
-		type SourceKind
-	} from '#lib/api.ts'
+	import type { AddSourceState } from '#lib/reader/state.ts'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
 	import { fieldClass, primaryButtonClass, quietButtonClass } from '#lib/reader/styles.ts'
 	import { formatWhen, kindLabel, sourceTitle } from '#lib/reader/text.ts'
 
-	let {
-		open = $bindable(false),
-		userId,
-		onSubscribed
-	}: {
-		open: boolean
-		userId: string
-		onSubscribed: (rssLink: string, kind: SourceKind | undefined) => Promise<void>
+	let { state, onOpenChange, onLinkInput, onPreview, onAdd }: {
+		state: AddSourceState
+		onOpenChange: (open: boolean) => void
+		onLinkInput: (link: string) => void
+		onPreview: () => void
+		onAdd: () => void
 	} = $props()
-
-	let rawRssLink = $state('')
-	let preview = $state<PreviewFeed | null>(null)
-	let busy = $state(false)
-	let action = $state<'preview' | 'add' | null>(null)
-	let message = $state('')
-
-	function setOpen(next: boolean) {
-		open = next
-		if (next) return
-		rawRssLink = ''
-		preview = null
-		message = ''
-		busy = false
-		action = null
-	}
-
-	function onLinkInput() {
-		preview = null
-		message = ''
-	}
-
-	async function onPreview() {
-		const link = rawRssLink.trim()
-		if (link.length === 0 || busy) return
-
-		busy = true
-		action = 'preview'
-		message = ''
-		preview = null
-		try {
-			preview = await previewFeed(userId, link)
-		} catch (error) {
-			message = errorMessage(error)
-		} finally {
-			busy = false
-			action = null
-		}
-	}
-
-	async function onAdd(event: SubmitEvent) {
-		event.preventDefault()
-		const link = rawRssLink.trim()
-		if (link.length === 0 || busy) return
-
-		busy = true
-		action = 'add'
-		message = ''
-		try {
-			const current = preview ?? (await previewFeed(userId, link))
-			preview = current
-			const subscribed = await subscribeToSource(userId, current.rssLink)
-			await onSubscribed(subscribed.rssLink, current.kind)
-			setOpen(false)
-		} catch (error) {
-			message = errorMessage(error)
-		} finally {
-			busy = false
-			action = null
-		}
-	}
+	let busy = $derived(state.action !== null)
 </script>
 
-{#if open}
-	<Dialog.Root open onOpenChange={setOpen}>
+{#if state.open}
+	<Dialog.Root open={state.open} {onOpenChange}>
 		<Dialog.Portal>
 			<Dialog.Overlay class="modal-backdrop fixed inset-0 z-50 bg-ink/35 backdrop-blur-sm" />
 			<Dialog.Content
@@ -111,30 +43,30 @@
 						</Dialog.Close>
 					</div>
 
-					<form class="mt-7 grid gap-2" aria-busy={busy} onsubmit={onAdd}>
+					<form class="mt-7 grid gap-2" aria-busy={busy} onsubmit={(event) => { event.preventDefault(); onAdd() }}>
 						<Label.Root class="text-base font-bold text-ink" for="source-link">Link to subscribe</Label.Root>
 						<input
 							id="source-link"
 							class={fieldClass}
-							bind:value={rawRssLink}
-							oninput={onLinkInput}
+							value={state.link}
+							oninput={(event) => onLinkInput(event.currentTarget.value)}
 							type="url"
 							required
 							placeholder="https://…"
 							autocomplete="url"
-							aria-describedby={message.length > 0 ? 'source-link-help source-link-error' : 'source-link-help'}
-							aria-invalid={message.length > 0}
+							aria-describedby={state.message.length > 0 ? 'source-link-help source-link-error' : 'source-link-help'}
+							aria-invalid={state.message.length > 0}
 							disabled={busy}
 						/>
 						<p id="source-link-help" class="text-sm text-muted">
 							Adding directly checks the link first. Preview details whenever you want.
 						</p>
-						{#if message}
-							<p id="source-link-error" class="text-base text-accent" role="alert">{message}</p>
+						{#if state.message}
+							<p id="source-link-error" class="text-base text-accent" role="alert">{state.message}</p>
 						{/if}
 						<div class="mt-3 flex flex-wrap items-center gap-2.5">
 							<button class={primaryButtonClass} type="submit" disabled={busy}>
-								<span>{action === 'add' ? 'Subscribing…' : 'Subscribe'}</span>
+								<span>{state.action === 'add' ? 'Subscribing…' : 'Subscribe'}</span>
 								<span class="grid size-7 place-items-center rounded-full bg-canvas/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
 									<PlusIcon size={17} weight="regular" aria-hidden="true" />
 								</span>
@@ -142,28 +74,28 @@
 							<button
 								class={quietButtonClass}
 								type="button"
-								disabled={busy || rawRssLink.trim().length === 0}
+								disabled={busy || state.link.trim().length === 0}
 								onclick={() => void onPreview()}
 							>
-								{action === 'preview' ? 'Previewing…' : 'Preview details'}
+								{state.action === 'preview' ? 'Previewing…' : 'Preview details'}
 							</button>
 						</div>
 					</form>
 
-					{#if preview}
+					{#if state.preview}
 						<section class="mt-7 border-t border-line/70 pt-5" aria-live="polite">
 							<h3 class="flex items-center gap-2 text-lg font-bold text-ink">
-								<span class="text-muted"><KindIcon kind={preview.kind} /></span>
-								<span class="sr-only">{kindLabel(preview.kind)}</span>
-								<span class="min-w-0 truncate">{sourceTitle(preview.feedTitle, preview.rssLink)}</span>
+								<span class="text-muted"><KindIcon kind={state.preview.kind} /></span>
+								<span class="sr-only">{kindLabel(state.preview.kind)}</span>
+								<span class="min-w-0 truncate">{sourceTitle(state.preview.feedTitle, state.preview.rssLink)}</span>
 							</h3>
-							{#if preview.posts.length === 0}
+							{#if state.preview.posts.length === 0}
 								<p class="mt-3 text-base text-muted">No posts found for this subscription yet.</p>
 							{:else}
 								<ul class="mt-3 grid gap-3">
-									{#each preview.posts.slice(0, 3) as post (post.postId)}
+									{#each state.preview.posts.slice(0, 3) as post (post.postId)}
 										<li class="flex min-w-0 items-center gap-3">
-											<PostThumbnail imageUrl={post.imageUrl} link={post.link} content={post.contentSnippet} kind={preview.kind} />
+											<PostThumbnail imageUrl={post.imageUrl} link={post.link} content={post.contentSnippet} kind={state.preview.kind} />
 											<div class="min-w-0">
 												<p class="truncate text-base font-semibold text-ink">{post.title}</p>
 												{#if post.pubDate}

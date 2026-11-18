@@ -1,14 +1,13 @@
 import { newestFirst, type Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { SourceKind } from "../../domain/sources/source.js"
-import { resolveSourceLink } from "../sources/resolveSourceLink.js"
+import type { SourceLinkResolver } from "../sources/resolveSourceLink.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { InvalidSubscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import { refreshSource } from "../sources/refreshSource.js"
 import type { Transaction } from "../transaction.js"
-import { addPostsForSubscribers } from "../userPosts/addPostsForSubscribers.js"
 import type { FeedFetcher } from "./feedFetcher.js"
 
 export interface PreviewFeedInput {
@@ -66,17 +65,17 @@ export async function previewFeed(
         userPosts: UserPostRepository
         feeds: FeedFetcher
         transaction: Transaction
+        sourceLinks: SourceLinkResolver
     },
 ): Promise<PreviewFeedResult> {
     const userId = input.userId.trim()
     if (userId.length === 0) throw new InvalidSubscription("User id is required")
 
     const now = input.now ?? new Date()
-    const rssLink = await resolveSourceLink(input.rawRssLink)
+    const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
     const source = await deps.sources.findByLink(rssLink)
     if (!source || source.isStale(now)) {
         const posts = await refreshSource(rssLink, deps)
-        await addPostsForSubscribers(rssLink, posts, deps)
         const loaded = await deps.sources.findByLink(rssLink)
         if (!loaded) throw new Error("Cannot preview a feed that was not stored")
         return toPreview(rssLink, loaded.title, loaded.kind, loaded.lastFetchAt, posts)

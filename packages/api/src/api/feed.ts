@@ -20,6 +20,7 @@ import type { PostRepository } from '../domain/posts/postRepository.js'
 import type { UserPostRepository } from '../domain/userPosts/userPostRepository.js'
 import type { FeedFetcher } from '../application/feeds/feedFetcher.js'
 import type { Transaction } from '../application/transaction.js'
+import type { SourceLinkResolver } from '../application/sources/resolveSourceLink.js'
 
 export type FeedDeps = {
     sources: SourceRepository
@@ -29,6 +30,7 @@ export type FeedDeps = {
     users: UserRepository
     feeds: FeedFetcher
     transaction: Transaction
+    sourceLinks: SourceLinkResolver
 }
 
 const sourceKind = z.enum(['video', 'podcast', 'posts'])

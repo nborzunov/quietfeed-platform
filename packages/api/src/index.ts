@@ -77,13 +77,16 @@ routes.get('/doc', {
     schema: { hide: true },
 }, async () => app.swagger())
 
+const sourceReader = new RssFeedFetcher()
+
 const deps = {
     sources: app.repositories.sources,
     subscriptions: app.repositories.subscriptions,
     posts: app.repositories.posts,
     userPosts: app.repositories.userPosts,
     users: app.repositories.users,
-    feeds: new RssFeedFetcher(fetch),
+    feeds: sourceReader,
+    sourceLinks: sourceReader,
     transaction: app.transaction,
 }
 

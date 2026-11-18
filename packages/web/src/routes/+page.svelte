@@ -2,12 +2,8 @@
 	import { goto, invalidateAll } from '$app/navigation'
 	import { navigating } from '$app/state'
 	import { ArticleIcon, ArrowRightIcon, MicrophoneIcon, PlusIcon, VideoCameraIcon } from 'phosphor-svelte'
-	import {
-		errorMessage,
-		signOut as signOutAccount,
-		toggleRead,
-		unsubscribeFromSource
-	} from '#lib/api.ts'
+	import { onDestroy } from 'svelte'
+	import { createReaderState } from '#lib/reader/state.ts'
 	import AddSourceDialog from '#lib/components/add-source-dialog.svelte'
 	import PostList from '#lib/components/post-list.svelte'
 	import PostReader from '#lib/components/post-reader.svelte'
@@ -15,15 +11,16 @@
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import { readerHref } from '#lib/reader/href.ts'
 	import { primaryButtonClass } from '#lib/reader/styles.ts'
-	import { sourceHost, sourceKind, sourceTitle } from '#lib/reader/text.ts'
-	import type { SourceKind } from '#lib/api.ts'
+	import { sourceHost, sourceTitle } from '#lib/reader/text.ts'
 	import type { PageProps } from './$types'
 
 	let { data }: PageProps = $props()
-	let addOpen = $state(false)
-	let busy = $state(false)
-	let signingOut = $state(false)
-	let message = $state('')
+	const reader = createReaderState(() => data, {
+		navigate: goto,
+		reload: invalidateAll
+	})
+	onDestroy(reader.dispose)
+	$effect(() => { void reader.loadArtwork(data.source, selectedFeed?.kind, data.items) })
 
 	let selectedFeed = $derived(data.feeds.find((feed) => feed.rssLink === data.source) ?? null)
 	let selectedPost = $derived(data.items.find((item) => item.postId === data.post) ?? null)
@@ -42,59 +39,6 @@
 		const nextSource = next.url.searchParams.get('source') ?? ''
 		return nextSource !== data.source
 	})
-
-	async function onSignOut() {
-		signingOut = true
-		message = ''
-		try {
-			await signOutAccount()
-			await invalidateAll()
-		} catch (error) {
-			message = errorMessage(error)
-		} finally {
-			signingOut = false
-		}
-	}
-
-	async function onUnsubscribe(rssLink: string) {
-		const account = data.account
-		if (!account) return
-
-		busy = true
-		message = ''
-		try {
-			await unsubscribeFromSource(account.id, rssLink)
-			if (data.source === rssLink) {
-				await goto(readerHref({ kind: data.kind }))
-				return
-			}
-			await invalidateAll()
-		} catch (error) {
-			message = errorMessage(error)
-		} finally {
-			busy = false
-		}
-	}
-
-	async function onToggle(postId = data.post) {
-		const account = data.account
-		if (!account || postId.length === 0) return
-
-		busy = true
-		message = ''
-		try {
-			await toggleRead(account.id, postId)
-			await invalidateAll()
-		} catch (error) {
-			message = errorMessage(error)
-		} finally {
-			busy = false
-		}
-	}
-
-	async function onSubscribed(rssLink: string, kind: SourceKind | undefined) {
-		await goto(readerHref({ kind: sourceKind(kind), source: rssLink }))
-	}
 </script>
 
 <svelte:head>
@@ -144,10 +88,10 @@
 	<div class="mobile-app-shell grid h-[100dvh] min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_4.5rem] overflow-hidden md:grid-cols-[4.25rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
 		<Rail
 			email={data.account.email}
-			{addOpen}
-			{signingOut}
-			onAdd={() => (addOpen = true)}
-			{onSignOut}
+			addOpen={$reader.add.open}
+			signingOut={$reader.signingOut}
+			onAdd={() => reader.setAddOpen(true)}
+			onSignOut={reader.signOut}
 		/>
 		<main id="reader" tabindex="-1" class="order-1 flex h-full min-h-0 flex-col outline-none md:order-2">
 			{#if navigating.to}
@@ -155,8 +99,8 @@
 					<div class="motion-sweep absolute inset-y-0 left-0 w-1/3 bg-accent"></div>
 				</div>
 			{/if}
-			{#if message}
-				<p class="shrink-0 bg-accent-soft px-4 py-2 text-base text-accent" role="status">{message}</p>
+			{#if $reader.message}
+				<p class="shrink-0 bg-accent-soft px-4 py-2 text-base text-accent" role="status">{$reader.message}</p>
 			{/if}
 			<div class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)] 2xl:grid-cols-[23rem_minmax(0,1fr)]">
 				<aside
@@ -170,11 +114,11 @@
 						feeds={data.feeds}
 						kind={data.kind}
 						source={data.source}
-						post={data.post}
+						onSelectKind={reader.selectKind}
 						error={data.error}
-						{busy}
-						onAdd={() => (addOpen = true)}
-						{onUnsubscribe}
+						busy={$reader.busy}
+						onAdd={() => reader.setAddOpen(true)}
+						onUnsubscribe={reader.unsubscribe}
 					/>
 				</aside>
 				<section
@@ -226,7 +170,7 @@
 								<p class="mx-auto mt-3 max-w-[36ch] text-base leading-relaxed text-muted">
 									Choose a source to browse its latest posts, videos, or episodes. Add one if your library is empty.
 								</p>
-								<button type="button" class="{primaryButtonClass} mt-6" onclick={() => (addOpen = true)}>
+								<button type="button" class="{primaryButtonClass} mt-6" onclick={() => reader.setAddOpen(true)}>
 									<span>Add a subscription</span>
 									<span class="grid size-7 place-items-center rounded-full bg-canvas/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5">
 										<PlusIcon size={17} weight="regular" aria-hidden="true" />
@@ -239,17 +183,18 @@
 							<div class={['h-full min-h-0', data.post && 'hidden']}>
 								<PostList
 									items={data.items}
+									podcastArtwork={$reader.artwork}
 									sourceName={openTitle}
 									sourceKind={selectedFeed?.kind}
 									sourceLink={data.source}
 									kind={data.kind}
 									selectedPostId={data.post}
 									error={data.itemsError}
-									{busy}
+									busy={$reader.busy}
 									heading={data.post ? 'h2' : 'h1'}
 								showBack={true}
-								onToggle={(postId) => onToggle(postId)}
-									onUnsubscribe={() => onUnsubscribe(data.source)}
+								onToggle={reader.toggleRead}
+									onUnsubscribe={() => reader.unsubscribe(data.source)}
 								/>
 							</div>
 							{#if data.post}
@@ -260,8 +205,8 @@
 											sourceName={openTitle}
 											sourceKind={selectedFeed?.kind}
 											backHref={readerHref({ kind: data.kind, source: data.source })}
-											{busy}
-										onToggle={() => onToggle()}
+											busy={$reader.busy}
+										onToggle={() => reader.toggleRead()}
 										/>
 									{:else}
 										<p class="px-4 py-10 text-base text-accent md:px-10" role="status">This post is not in the source.</p>
@@ -274,5 +219,5 @@
 			</div>
 		</main>
 	</div>
-	<AddSourceDialog bind:open={addOpen} userId={data.account.id} {onSubscribed} />
+	<AddSourceDialog state={$reader.add} onOpenChange={reader.setAddOpen} onLinkInput={reader.setAddLink} onPreview={reader.previewSource} onAdd={reader.subscribeToSource} />
 {/if}

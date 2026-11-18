@@ -1,9 +1,10 @@
+import { createSourceFetch } from "./sourceTransport.js"
 import type { FetchedFeed, FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { UnreadableSpotifyShow } from "../../domain/sources/source.js"
 import { showIdFromLink } from "../../domain/sources/sourceLink.js"
 import { feedText } from "./feedText.js"
 
-export async function fetchSpotifyShow(showLink: string, fetchPage: typeof fetch = fetch): Promise<FetchedFeed> {
+export async function fetchSpotifyShow(showLink: string, fetchPage: typeof fetch = createSourceFetch()): Promise<FetchedFeed> {
     const showId = showIdFromLink(showLink)
     if (!showId) throw new UnreadableSpotifyShow()
 
@@ -46,7 +47,7 @@ export async function fetchSpotifyShow(showLink: string, fetchPage: typeof fetch
     return readSpotifyShow(state, showId, new Date(), openGraphImage(html))
 }
 
-export function readSpotifyShow(state: unknown, showId: string, fetchedAt: Date, showImageUrl?: string): FetchedFeed {
+function readSpotifyShow(state: unknown, showId: string, fetchedAt: Date, showImageUrl?: string): FetchedFeed {
     const show = spotifyShow(state, showId)
     if (!show) throw new UnreadableSpotifyShow()
 

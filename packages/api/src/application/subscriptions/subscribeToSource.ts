@@ -1,14 +1,14 @@
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { resolveSourceLink } from "../sources/resolveSourceLink.js"
+import type { SourceLinkResolver } from "../sources/resolveSourceLink.js"
 import { SourceNotLoaded } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
+import { postsForNewSubscription } from "../../domain/userPosts/postDistribution.js"
 import { MissingUser } from "../../domain/users/user.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
 import type { Transaction } from "../transaction.js"
-import { addUserPosts } from "../userPosts/addUserPosts.js"
 
 export interface SubscribeToSourceInput {
     rawRssLink: string
@@ -24,9 +24,10 @@ export async function subscribeToSource(
         userPosts: UserPostRepository
         users: UserRepository
         transaction: Transaction
+        sourceLinks: SourceLinkResolver
     },
 ): Promise<Subscription> {
-    const rssLink = await resolveSourceLink(input.rawRssLink)
+    const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
     const source = await deps.sources.findByLink(rssLink)
     if (!source) throw new SourceNotLoaded(rssLink)
 
@@ -39,11 +40,7 @@ export async function subscribeToSource(
     await deps.transaction(async () => {
         await deps.subscriptions.create(subscription)
         const posts = await deps.posts.listByLink(rssLink)
-        await addUserPosts({
-            userIds: [input.userId],
-            posts,
-            readState: "read",
-        }, deps)
+        await deps.userPosts.addMissing(postsForNewSubscription(subscription, posts))
     })
     return subscription
 }

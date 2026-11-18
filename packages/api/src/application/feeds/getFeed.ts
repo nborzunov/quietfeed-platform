@@ -1,6 +1,6 @@
 import { newestFirst } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { resolveSourceLink } from "../sources/resolveSourceLink.js"
+import type { SourceLinkResolver } from "../sources/resolveSourceLink.js"
 import { MissingSource } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
@@ -27,13 +27,14 @@ export interface FeedItem {
 export async function getFeed(
     input: GetFeedInput,
     deps: {
+        sourceLinks: SourceLinkResolver
         userPosts: UserPostRepository
         posts: PostRepository
         subscriptions: SubscriptionRepository
         sources: SourceRepository
     },
 ): Promise<FeedItem[]> {
-    const rssLink = await resolveSourceLink(input.rawRssLink)
+    const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
     const subscription = await deps.subscriptions.find(input.userId, rssLink)
     if (!subscription) throw new NotSubscribed()
 

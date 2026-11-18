@@ -14,15 +14,20 @@ import {
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
 
+export interface SourceLinkResolver {
+    resolve(rawRssLink: string): Promise<string>
+}
+
 const CHANNEL_FEED = /feeds\/videos\.xml\?channel_id=(UC[\w-]{22})/
 
-export async function resolveSourceLink(rawRssLink: string, fetchPage: typeof fetch = fetch): Promise<string> {
-    const canonical = await canonicalizeRssLink(rawRssLink)
+export async function resolveSourceLink(rawRssLink: string, fetchPage?: typeof fetch): Promise<string> {
+    const canonical = canonicalizeRssLink(rawRssLink)
     const channelId = channelIdFromLink(canonical)
     if (channelId) return youtubeFeedLink(channelId)
 
     const page = youtubePageLink(canonical)
     if (page) {
+        if (!fetchPage) throw new UnreadableYouTubeChannel()
         const id = await readYoutubeChannelId(page, fetchPage)
         return youtubeFeedLink(id)
     }

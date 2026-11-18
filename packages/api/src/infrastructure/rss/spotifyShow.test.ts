@@ -1,13 +1,12 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { UnreadableSpotifyShow } from "../../domain/sources/source.js"
-import { readSpotifyShow } from "./spotifyShow.js"
+import { RssFeedFetcher } from "./rssFeedFetcher.js"
 
 const showId = "5R4tKNUYdD3OfF1bU40aVR"
 
-test("a spotify show is a podcast source", () => {
-    const fetchedAt = new Date("2026-11-08T12:00:00Z")
-    const feed = readSpotifyShow({
+test("a spotify show is a podcast source", async () => {
+    const state = {
         entities: {
             items: {
                 [`spotify:show:${showId}`]: {
@@ -27,12 +26,14 @@ test("a spotify show is a podcast source", () => {
                 },
             },
         },
-    }, showId, fetchedAt)
+    }
+    const reader = new RssFeedFetcher(async () => spotifyPage(state))
+    const feed = await reader.fetch(`https://open.spotify.com/show/${showId}`)
 
     assert.equal(feed.kind, "podcast")
     assert.equal(feed.title, "The Idea Roastery")
-    assert.equal(feed.fetchedAt, fetchedAt)
-    assert.deepEqual(feed.items, [{
+    assert.equal(feed.items.length, 1)
+    const expected = {
         id: "0pkPS0ks7Yx8fupXRqnPkj",
         title: "Why does reading still matter?",
         link: "https://open.spotify.com/episode/0pkPS0ks7Yx8fupXRqnPkj",
@@ -40,9 +41,18 @@ test("a spotify show is a podcast source", () => {
         content: "Jason and Herman discuss their reading habits.",
         contentSnippet: "Jason and Herman discuss their reading habits.",
         summary: "Jason and Herman discuss their reading habits.",
-    }])
+    }
+    for (const key of Object.keys(expected) as (keyof typeof expected)[]) {
+        assert.equal(feed.items[0]?.[key], expected[key])
+    }
 })
 
-test("a spotify page without the show cannot be read", () => {
-    assert.throws(() => readSpotifyShow({}, showId, new Date()), UnreadableSpotifyShow)
+test("a spotify page without the show cannot be read", async () => {
+    const reader = new RssFeedFetcher(async () => spotifyPage({}))
+    await assert.rejects(() => reader.fetch(`https://open.spotify.com/show/${showId}`), UnreadableSpotifyShow)
 })
+
+function spotifyPage(state: unknown): Response {
+    const encoded = Buffer.from(JSON.stringify(state)).toString("base64")
+    return new Response(`<script id="initialState">${encoded}</script>`)
+}

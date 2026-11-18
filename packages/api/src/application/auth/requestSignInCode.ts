@@ -1,6 +1,6 @@
 import { InvalidEmail, normalizeEmail } from "../../domain/users/user.js"
+import { SignInChallenge } from "../../domain/auth/signIn.js"
 import type { AuthDeps } from "./authDeps.js"
-import { CODE_TTL_MS, RESEND_AFTER_MS } from "./policy.js"
 import { hashSecret, sixDigitCode } from "./secrets.js"
 
 export type RequestSignInCodeResult =
@@ -20,29 +20,19 @@ export async function requestSignInCode(emailInput: string, deps: AuthDeps): Pro
 
     const now = deps.now()
     const latest = await deps.signInCodes.latest(email)
-    if (latest) {
-        const elapsed = now.getTime() - latest.createdAt.getTime()
-        if (elapsed < RESEND_AFTER_MS) {
-            return {
-                error: "too-soon",
-                retryAfterSeconds: Math.max(1, Math.ceil((RESEND_AFTER_MS - elapsed) / 1000)),
-            }
-        }
-    }
+    const retryAfterSeconds = latest ? new SignInChallenge(latest).retryAfterSeconds(now) : 0
+    if (retryAfterSeconds > 0) return { error: "too-soon", retryAfterSeconds }
 
     const code = sixDigitCode()
     const id = crypto.randomUUID()
     await deps.transaction(async () => {
         await deps.signInCodes.invalidateUnused(email, now)
-        await deps.signInCodes.insert({
+        const challenge = SignInChallenge.issue({
             id,
             email,
             codeHash: hashSecret(deps.sessionSecret, code),
-            expiresAt: new Date(now.getTime() + CODE_TTL_MS),
-            attempts: 0,
-            createdAt: now,
-            usedAt: null,
-        })
+        }, now)
+        await deps.signInCodes.insert(challenge.state)
     })
 
     try {

@@ -1,6 +1,6 @@
 import { User, InvalidEmail, normalizeEmail } from "../../domain/users/user.js"
+import { issueSession, SignInChallenge } from "../../domain/auth/signIn.js"
 import type { AuthDeps } from "./authDeps.js"
-import { MAX_ATTEMPTS, SESSION_TTL_MS } from "./policy.js"
 import { hashSecret, newSessionToken, secretsMatch } from "./secrets.js"
 
 export type VerifySignInCodeResult =
@@ -19,15 +19,17 @@ export async function verifySignInCode(
         if (error instanceof InvalidEmail) return { error: "invalid-email" }
         throw error
     }
-    if (!/^\d{6}$/.test(input.code)) return { error: "invalid-code" }
-
     return deps.transaction(async () => {
         const now = deps.now()
         const pending = await deps.signInCodes.latest(email)
-        if (!pending || pending.usedAt || pending.attempts >= MAX_ATTEMPTS || pending.expiresAt.getTime() <= now.getTime()) {
-            return { error: "invalid-code" }
-        }
-        if (!secretsMatch(pending.codeHash, hashSecret(deps.sessionSecret, input.code))) {
+        if (!pending) return { error: "invalid-code" }
+        const decision = new SignInChallenge(pending).verify(
+            input.code,
+            secretsMatch(pending.codeHash, hashSecret(deps.sessionSecret, input.code)),
+            now,
+        )
+        if (decision === "reject") return { error: "invalid-code" }
+        if (decision === "record-failed-attempt") {
             await deps.signInCodes.incrementAttempts(pending.id)
             return { error: "invalid-code" }
         }
@@ -45,11 +47,10 @@ export async function verifySignInCode(
         }
 
         const token = newSessionToken()
-        await deps.sessions.insert({
+        await deps.sessions.insert(issueSession({
             tokenHash: hashSecret(deps.sessionSecret, token),
             userId: user.id,
-            expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
-        })
+        }, now))
         return { id: user.id, email: user.email, token }
     })
 }

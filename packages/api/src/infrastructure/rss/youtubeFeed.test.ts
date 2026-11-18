@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { parseYoutube } from "./youtubeFeed.js"
+import { RssFeedFetcher } from "./rssFeedFetcher.js"
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
@@ -18,12 +18,15 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
 </feed>`
 
 test("a youtube feed is a video source", async () => {
-    const fetchedAt = new Date("2026-11-08T12:00:00Z")
-    const feed = await parseYoutube(xml, fetchedAt)
+    const reader = new RssFeedFetcher(async () => new Response(xml))
+    const feed = await reader.fetch("https://www.youtube.com/feeds/videos.xml?channel_id=UCQXaIyeRqHjK9EK41b8J3yQ", {
+        existingSourceImageUrl: "https://yt3.googleusercontent.com/channel-avatar",
+    })
     assert.equal(feed.kind, "video")
     assert.equal(feed.title, "Brett Codes")
-    assert.equal(feed.fetchedAt, fetchedAt)
-    assert.deepEqual(feed.items, [{
+    assert.equal(feed.items.length, 1)
+    assert.equal(feed.imageUrl, "https://yt3.googleusercontent.com/channel-avatar")
+    const expected = {
         id: "C0GdnnJ7uTs",
         title: "How to reconnect with coding if you're feeling disillusioned",
         link: "https://www.youtube.com/watch?v=C0GdnnJ7uTs",
@@ -31,5 +34,9 @@ test("a youtube feed is a video source", async () => {
         content: "project ideas",
         contentSnippet: "project ideas",
         summary: "project ideas",
-    }])
+        imageUrl: "https://i.ytimg.com/vi/C0GdnnJ7uTs/mqdefault.jpg",
+    }
+    for (const key of Object.keys(expected) as (keyof typeof expected)[]) {
+        assert.equal(feed.items[0]?.[key], expected[key])
+    }
 })

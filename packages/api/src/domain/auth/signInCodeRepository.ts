@@ -1,12 +1,6 @@
-export type SignInCode = {
-    id: string
-    email: string
-    codeHash: string
-    expiresAt: Date
-    attempts: number
-    createdAt: Date
-    usedAt: Date | null
-}
+import type { SignInCode } from "./signIn.js"
+
+export type { SignInCode } from "./signIn.js"
 
 export interface SignInCodeRepository {
     latest(email: string): Promise<SignInCode | null>

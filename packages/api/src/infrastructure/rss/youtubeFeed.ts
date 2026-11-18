@@ -1,3 +1,4 @@
+import { createSourceFetch } from "./sourceTransport.js"
 import Parser from "rss-parser"
 import type { FetchedFeed, FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { UnreadableYouTubeChannel } from "../../domain/sources/source.js"
@@ -30,12 +31,17 @@ const parser = new Parser<Record<string, never>, YoutubeItem>({
 
 export async function fetchYoutubeFeed(
     rssLink: string,
-    fetchPage: typeof fetch = fetch,
+    fetchPage: typeof fetch = createSourceFetch(),
     existingSourceImageUrl?: string,
 ): Promise<FetchedFeed> {
     let feed
     try {
-        feed = await parser.parseURL(rssLink)
+        const response = await fetchPage(rssLink, {
+            headers: { accept: "application/atom+xml, application/xml, text/xml" },
+            signal: AbortSignal.timeout(15_000),
+        })
+        if (!response.ok) throw new UnreadableYouTubeChannel()
+        feed = await parser.parseString(await response.text())
     } catch {
         throw new UnreadableYouTubeChannel()
     }
@@ -43,11 +49,6 @@ export async function fetchYoutubeFeed(
         ? existingSourceImageUrl
         : await fetchChannelAvatar(rssLink, fetchPage)
     return toYoutubeFeed(feed, new Date(), imageUrl)
-}
-
-export async function parseYoutube(xml: string, fetchedAt: Date): Promise<FetchedFeed> {
-    const feed = await parser.parseString(xml)
-    return toYoutubeFeed(feed, fetchedAt)
 }
 
 function toYoutubeFeed(

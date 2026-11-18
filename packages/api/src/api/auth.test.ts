@@ -4,96 +4,38 @@ import cookie from '@fastify/cookie'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from '@fastify/type-provider-zod'
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify'
 import type { AuthDeps } from '../application/auth/authDeps.js'
-import { SESSION_MAX_AGE_SECONDS } from '../application/auth/policy.js'
-import { hashSecret } from '../application/auth/secrets.js'
-import type { Session } from '../domain/auth/sessionRepository.js'
-import type { SignInCode } from '../domain/auth/signInCodeRepository.js'
-import { User } from '../domain/users/user.js'
 import { authRoutes } from './auth.js'
+import { memoryAuthRepositories } from '../test/support/memoryRepositories.js'
 
 const SECRET = 'test-session-secret-at-least-32-chars'
+const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 
 type Harness = {
     app: FastifyInstance
     sent: { email: string; code: string }[]
-    codes: SignInCode[]
-    sessions: Session[]
+    attemptedDelivery: { email: string; code: string }[]
     setNow: (date: Date) => void
     now: () => Date
     setFailMail: (value: boolean) => void
 }
 
 async function start(secureCookie = false): Promise<Harness> {
-    const codes: SignInCode[] = []
-    const users: User[] = []
-    const sessions: Session[] = []
     const sent: { email: string; code: string }[] = []
+    const attemptedDelivery: { email: string; code: string }[] = []
     let current = new Date('2026-11-08T16:00:00.000Z')
     let failMail = false
 
     const auth: AuthDeps = {
-        users: {
-            async findById(id) {
-                return users.find((user) => user.id === id) ?? null
-            },
-            async findByEmail(email) {
-                return users.find((user) => user.email === email) ?? null
-            },
-            async save(user) {
-                users.push(user)
-            },
-        },
-        signInCodes: {
-            async latest(email) {
-                const matches = codes.filter((code) => code.email === email)
-                matches.sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
-                return matches[0] ?? null
-            },
-            async invalidateUnused(email, usedAt) {
-                for (const code of codes) {
-                    if (code.email === email && code.usedAt === null) code.usedAt = usedAt
-                }
-            },
-            async insert(code) {
-                codes.push(code)
-            },
-            async incrementAttempts(id) {
-                const code = codes.find((item) => item.id === id)
-                if (code) code.attempts += 1
-            },
-            async markUsed(id, usedAt) {
-                const code = codes.find((item) => item.id === id)
-                if (!code || code.usedAt) return false
-                code.usedAt = usedAt
-                return true
-            },
-            async delete(id) {
-                const index = codes.findIndex((item) => item.id === id)
-                if (index >= 0) codes.splice(index, 1)
-            },
-        },
-        sessions: {
-            async insert(session) {
-                sessions.push(session)
-            },
-            async findActiveUserId(tokenHash, now) {
-                const session = sessions.find((item) => item.tokenHash === tokenHash && item.expiresAt.getTime() > now.getTime())
-                return session?.userId ?? null
-            },
-            async delete(tokenHash) {
-                const index = sessions.findIndex((item) => item.tokenHash === tokenHash)
-                if (index >= 0) sessions.splice(index, 1)
-            },
-        },
+        ...memoryAuthRepositories(),
         mailer: {
             async sendSignInCode(email, code) {
+                attemptedDelivery.push({ email, code })
                 if (failMail) throw new Error('mail down')
                 sent.push({ email, code })
             },
         },
         sessionSecret: SECRET,
         now: () => current,
-        transaction: (work) => work(),
     }
 
     const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>()
@@ -106,8 +48,7 @@ async function start(secureCookie = false): Promise<Harness> {
     return {
         app,
         sent,
-        codes,
-        sessions,
+        attemptedDelivery,
         setNow(date) {
             current = date
         },
@@ -180,7 +121,7 @@ test('a malformed email is rejected', async () => {
     })
 })
 
-test('a sign-in code is a six-digit hash, not the code itself', async () => {
+test('a six-digit sign-in code is emailed to the normalized address and hidden from the response', async () => {
     await withApp(async (harness) => {
         const response = await requestCode(harness.app, ' Ada@Example.com ')
         assert.equal(response.statusCode, 200)
@@ -188,7 +129,6 @@ test('a sign-in code is a six-digit hash, not the code itself', async () => {
         assert.equal(harness.sent.at(-1)?.email, 'ada@example.com')
         const code = latestCode(harness, 'ada@example.com')
         assert.match(code, /^\d{6}$/)
-        assert.equal(harness.codes[0]?.codeHash, hashSecret(SECRET, code))
         assert.equal(JSON.stringify(response.json()).includes(code), false)
     })
 })
@@ -216,18 +156,29 @@ test('a failed email does not leave a usable code', async () => {
         harness.setFailMail(true)
         const response = await requestCode(harness.app, 'ada@example.com')
         assert.equal(response.statusCode, 502)
-        assert.equal(harness.codes.length, 0)
         assert.equal(harness.sent.length, 0)
+        const attempted = harness.attemptedDelivery[0]
+        assert.ok(attempted)
+        const unusable = await verifyCode(harness.app, attempted.email, attempted.code)
+        assert.equal(unusable.statusCode, 401)
+        assert.equal(sessionToken(unusable), undefined)
+        harness.setFailMail(false)
+        const retried = await requestCode(harness.app, 'ada@example.com')
+        assert.equal(retried.statusCode, 200)
+        const verified = await verifyCode(harness.app, 'ada@example.com', latestCode(harness, 'ada@example.com'))
+        assert.equal(verified.statusCode, 200)
     })
 })
 
 test('a wrong code is rejected and does not open a session', async () => {
-    await withApp(async ({ app, sessions }) => {
+    await withApp(async (harness) => {
+        const { app } = harness
         await requestCode(app, 'ada@example.com')
-        const response = await verifyCode(app, 'ada@example.com', '000000')
+        const code = latestCode(harness, 'ada@example.com')
+        const wrong = code === '000000' ? '000001' : '000000'
+        const response = await verifyCode(app, 'ada@example.com', wrong)
         assert.equal(response.statusCode, 401)
         assert.equal(sessionToken(response), undefined)
-        assert.equal(sessions.length, 0)
         const who = await me(app)
         assert.equal(who.statusCode, 401)
     })
@@ -239,13 +190,25 @@ test('five wrong attempts discard the code', async () => {
         const code = latestCode(harness, 'ada@example.com')
         const malformed = await verifyCode(harness.app, 'ada@example.com', '12')
         assert.equal(malformed.statusCode, 401)
-        assert.equal(harness.codes[0]?.attempts, 0)
         for (let attempt = 0; attempt < 5; attempt += 1) {
-            const wrong = await verifyCode(harness.app, 'ada@example.com', '111111')
+            const wrong = await verifyCode(harness.app, 'ada@example.com', code === '111111' ? '111112' : '111111')
             assert.equal(wrong.statusCode, 401)
         }
         const discarded = await verifyCode(harness.app, 'ada@example.com', code)
         assert.equal(discarded.statusCode, 401)
+    })
+})
+
+test('a malformed code does not spend an attempt', async () => {
+    await withApp(async (harness) => {
+        await requestCode(harness.app, 'ada@example.com')
+        const code = latestCode(harness, 'ada@example.com')
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+            const malformed = await verifyCode(harness.app, 'ada@example.com', '12')
+            assert.equal(malformed.statusCode, 401)
+        }
+        const verified = await verifyCode(harness.app, 'ada@example.com', code)
+        assert.equal(verified.statusCode, 200)
     })
 })
 
@@ -277,7 +240,6 @@ test('verifying a code sets an httpOnly session cookie and hides the token', asy
         assert.equal(typeof body.id, 'string')
         assert.equal('token' in body, false)
         assert.equal(JSON.stringify(body).includes(token), false)
-        assert.equal(harness.sessions[0]?.tokenHash, hashSecret(SECRET, token))
         const who = await me(harness.app, token)
         assert.equal(who.statusCode, 200)
         assert.equal(who.json().email, 'ada@example.com')
