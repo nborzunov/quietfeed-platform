@@ -42,7 +42,7 @@ No repository-to-Railway mapping was verified. The `kino` service exposes no con
 
 ## Last reviewed
 
-2026-11-19 — Published implementation PR #7 from a feature branch, restored local main to origin/main, and recorded the verified implementation checks and limitations above. The earlier management review follows for history.
+2026-11-18 — Published implementation PR #7 from a feature branch, restored local main to origin/main, and recorded the verified implementation checks and limitations above. The earlier management review follows for history.
 
 2026-11-18 — GitHub CLI authenticates as nborzunov and reads this private repository. Open issues, labels, all milestones, default branch (main), and discussion setting (disabled) inspected. Management setup milestone and review created; application development phase remains unconfirmed. Projects access works, all open issues are imported, and the next handoff-review issue is Ready. Portfolio state is owner-confirmed above. Built-in auto-add, initial Backlog, and closed-to-Done are enabled and verified; evidence: [automation verification](https://github.com/nborzunov/media-crawler-app/issues/5). No application tests/builds or live behavior checks run in this continuation. Railway evidence above is from the earlier review.
 
