@@ -6,47 +6,57 @@ A reader for shared RSS, YouTube, and Spotify sources, intended for mindful cons
 
 ## Current working state
 
+Owner-confirmed portfolio state: **Active** (2026-11-18). The architecture refactor is merged in [PR #1](https://github.com/nborzunov/media-crawler-app/pull/1). Management documentation was merged in [PR #4](https://github.com/nborzunov/media-crawler-app/pull/4).
+
 Reader organization and refresh controls for [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6) are implemented on `feat/reader-organization-refresh` and awaiting review in [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7). The owner confirmed the consolidated scope and test seams. The implementation was moved off local main before publication; local main matches origin/main. Verified: 59 API tests including PostgreSQL concurrency/persistence, 11 web tests, both typechecks, and production build under Node 24. Desktop/mobile visual checks used isolated fixture data; no deployment or production-timezone verification was performed. Standards and Spec reviews have no outstanding findings.
-
-Previous management handoff (historical):
-
-Owner-confirmed portfolio state: **Active** (2026-11-18). Management documentation is published in an open draft PR; application main remains unchanged. [Project board](https://github.com/users/nborzunov/projects/10) has Backlog, Ready, In progress, Blocked, Done and a Phase field. Application phase remains unconfirmed. The application snapshot below describes the checkout before the management commit.
-
-At continuation start, main was clean at dcaf88c after merged PR #1; the management branch remains based on the already-merged refactor. An unrelated README.md edit appeared during this session and is preserved without staging. Before the original setup, the checkout was clean on `refactor/deepen-modules-and-state` at `5d6a565` (domain ownership, UI state, and interface-test refactor). The README describes authentication, feed kinds, and scheduled fetching as implemented; those are documentation claims, not behavior verified in this session. The API README explicitly says its in-memory transaction tests do not establish PostgreSQL adapter behavior. No application tests or builds were run for this documentation-only setup.
 
 ## Current phase and iteration
 
-Current development phase: unconfirmed. Current management setup iteration: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1); [iteration review](https://github.com/nborzunov/media-crawler-app/issues/3). Application iteration remains unconfirmed. GitHub CLI verified repository access on 2026-11-18; Projects access is verified; open issues were imported and the handoff-review issue is Ready. Auto-add (is:issue is:open), initial Backlog, and closed-to-Done workflows are enabled and behavior-verified on 2026-11-18; see [automation verification](https://github.com/nborzunov/media-crawler-app/issues/5). Existing application milestones and issues are preserved.
+Application phase and iteration: unconfirmed. Management iteration: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1); [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3).
+
+[Project board](https://github.com/users/nborzunov/projects/10): Backlog, Ready, In progress, Blocked, Done, plus Phase. Auto-add, initial Backlog, and closed-to-Done workflows were verified on 2026-11-18; see [automation verification #5](https://github.com/nborzunov/media-crawler-app/issues/5). [Handoff review #2](https://github.com/nborzunov/media-crawler-app/issues/2) was last recorded as the unblocked Ready issue.
 
 ## Where to resume
 
-Next concrete action: review [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7) against [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6). Application phase and iteration remain unconfirmed.
+Next action: review [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7) against [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6). Acceptance checklists belong in the issue.
 
-Existing Ready handoff issue: [Review the project handoff and choose the next development outcome](https://github.com/nborzunov/media-crawler-app/issues/2). Review the documentation PR and current working tree, then reconcile existing issues and roadmap before selecting application work. This issue is Ready on the linked project board. For Paused projects, this is the resume action when the owner restarts work.
+Settled behavior decisions:
+
+- Resubscription preserves prior read states; Posts discovered while unsubscribed start read. First subscriptions start existing Posts read.
+- Post title search applies within the current Source/Favorites/Later view.
+- Sorting/filter preferences persist in the browser, not across devices; search text remains local to the view.
+- In Post details, an unfollowed Source label is gray, has an explanation, and opens Subscribe. Saved Posts remain accessible.
+- Retention reasoning is recorded in [ADR 0001](docs/adr/0001-retain-removed-domain-entities.md).
+
+The implementation adds adaptive refresh scheduling, shared manual cooldown, and retained Subscriptions. Daily reset uses the server runtime timezone; the deployment runtime timezone remains unverified.
 
 Relevant files: `packages/api/README.md`, `packages/api/src/application/sources/refreshSource.ts`, `packages/api/src/infrastructure/`, `packages/web/src/`, `justfile`.
 
-Unresolved questions: Which application development phase and outcome iteration should follow the handoff review? Board automation is verified; evidence: [automation verification](https://github.com/nborzunov/media-crawler-app/issues/5).
+Unresolved: selection of the application phase and outcome iteration. [Handoff review #2](https://github.com/nborzunov/media-crawler-app/issues/2) tracks the broader project handoff.
 
 ## Important decisions
 
-Keep domain rules in domain modules and UI state outside presentation components, as required by AGENTS.md. Shared Source / Post data and per-user UserPost state remain distinct. Preserve the glossary below. Repository issues hold task checklists; this file is a handoff. See [management conventions](docs/project-management.md).
+Domain modules own business rules; presentation uses a separate UI state module or container. Shared Source/Post data remains distinct from per-user UserPost state. Repository issues hold task checklists; this file holds the handoff. See [management conventions](docs/project-management.md).
+
+## Verification and remaining gaps
+
+Issue #6 passed 59 API tests, including PostgreSQL attempt persistence and concurrent refresh checks, 11 UI state tests, both typechecks, and the web production build under Node 24. Desktop and mobile visual checks used isolated fixture data. These checks were run during implementation, not rerun for this documentation-only reconciliation. Live PostgreSQL rollback remains unverified; the integration coverage establishes attempt persistence and coalescing rather than general rollback behavior.
+
+The retrospective found no checked-in CI workflow or active default local Git hooks. Root check/build commands cover only web, and web tests use an explicit file list. These are improvement candidates, not implemented guardrails.
 
 ## Local run and checks
 
-Install with `pnpm install`. Start PostgreSQL with `docker compose up -d`, then `pnpm db:migrate` after it is ready. Run `pnpm api:dev` and `pnpm dev` separately. Checks: `pnpm check`, `pnpm build`, `pnpm --filter api test`, `pnpm --filter api exec tsc --noEmit`. See `justfile` for database readiness and migration recipes. Commands were read from repository files, not executed in this review.
+Install with `pnpm install`. Start PostgreSQL with `docker compose up -d`, then `pnpm db:migrate` after it is ready. Run `pnpm api:dev` and `pnpm dev` separately.
+
+Checks: `pnpm check`, `pnpm build`, `pnpm --filter api test`, `pnpm --filter api exec tsc --noEmit`, `pnpm --filter web test`. See `justfile` for database readiness and migration recipes.
 
 ## Deployment and infrastructure
 
-No repository-to-Railway mapping was verified. The `kino` service exposes no configured source repository; its name is insufficient evidence. Do not record it as this app.
+No repository-to-Railway mapping is verified.
 
 ## Last reviewed
 
-2026-11-18 — Published implementation PR #7 from a feature branch, restored local main to origin/main, and recorded the verified implementation checks and limitations above. The earlier management review follows for history.
-
-2026-11-18 — GitHub CLI authenticates as nborzunov and reads this private repository. Open issues, labels, all milestones, default branch (main), and discussion setting (disabled) inspected. Management setup milestone and review created; application development phase remains unconfirmed. Projects access works, all open issues are imported, and the next handoff-review issue is Ready. Portfolio state is owner-confirmed above. Built-in auto-add, initial Backlog, and closed-to-Done are enabled and verified; evidence: [automation verification](https://github.com/nborzunov/media-crawler-app/issues/5). No application tests/builds or live behavior checks run in this continuation. Railway evidence above is from the earlier review.
-
-A reader for feeds shared across users.
+2026-11-18 — Reconciled the previously uncommitted discovery notes, README cleanup, and retention ADR with the implementation awaiting review in PR #7. Preserved the glossary, decisions, management links, and verified checks. Board states were not rechecked during this documentation edit. No application tests/builds rerun for these documentation-only changes.
 
 ## Language
 
@@ -63,10 +73,18 @@ One piece of content from a source. A video and a podcast episode are both posts
 _Avoid_: Item, entry
 
 **Subscription**:
-A user following a Source. Existing Posts start read when the user subscribes.
+A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read.
 
 **UserPost**:
 A user's read state for a shared Post. Newly discovered Posts start unread for existing subscribers; refreshing a Source preserves existing read states.
+
+**Favorite**:
+A Post a user personally marks as a favorite, independently of its read state or continued Subscription to its Source. Represented by a heart.
+_Avoid_: Bookmark, saved post
+
+**Later**:
+A personal collection of Posts intended for future consumption, independent of Favorites and read state. Posts remain until explicitly removed, including after unsubscribing from their Source; represented by a clock.
+_Avoid_: Read later, queue, bookmark
 
 **Sign-in challenge**:
 A single-use email code with an expiry, resend cooldown, and failed-attempt limit.
