@@ -29,3 +29,9 @@ You MUST use this tool whenever writing Svelte code before sending it to the use
 Important rules:
 - Avoid leaking Domain Logic to other layers, like application or infrastructure - We need to utilize DDD on api level as much as possible
 - Avoid leaking Client state logic to components - we must move it out to container components or state. Regular components are just for presentation
+
+## Project continuity
+
+Read `CONTEXT.md` before exploring or changing this repository, then open its linked next issue and relevant ADRs. Repository issues are the task source of truth; keep acceptance checklists there. Read `docs/project-management.md` for board, phase, iteration, and switching conventions.
+
+Before pausing, update the working state, verified checks and limitations, unresolved questions, next concrete action/issue, current phase and milestone links, and last-reviewed date in `CONTEXT.md`. Leave one unblocked issue Ready when GitHub is accessible. If access is blocked, record that explicitly rather than inventing an issue URL or claiming a board update. Preserve existing vocabulary, decisions, documentation, and unrelated working-tree changes. Do not infer Active/Paused state or deployment mappings from recent commits or names.
