@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
@@ -15,32 +15,60 @@ function toUserPost(row: typeof userPosts.$inferSelect): UserPost {
         postId: row.postId,
         rssLink: row.rssLink,
         readState: toReadState(row.readState),
+        favoriteAt: row.favoriteAt ?? undefined,
+        laterAt: row.laterAt ?? undefined,
     })
 }
 
 export class PostgresUserPostRepository implements UserPostRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
+    async listCollection(
+        userId: string,
+        collection: "favorite" | "later",
+    ): Promise<UserPost[]> {
+        const column =
+            collection === "favorite" ? userPosts.favoriteAt : userPosts.laterAt
+        const rows = await this.database.current
+            .select()
+            .from(userPosts)
+            .where(and(eq(userPosts.userId, userId), isNotNull(column)))
+        return rows.map(toUserPost)
+    }
+
     async find(userId: string, postId: string): Promise<UserPost | null> {
         const rows = await this.database.current
             .select()
             .from(userPosts)
-            .where(and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)))
+            .where(
+                and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)),
+            )
             .limit(1)
         const row = rows[0]
         if (!row) return null
         return toUserPost(row)
     }
 
-    async listByUserAndLink(userId: string, rssLink: string): Promise<UserPost[]> {
+    async listByUserAndLink(
+        userId: string,
+        rssLink: string,
+    ): Promise<UserPost[]> {
         const rows = await this.database.current
             .select()
             .from(userPosts)
-            .where(and(eq(userPosts.userId, userId), eq(userPosts.rssLink, rssLink)))
+            .where(
+                and(
+                    eq(userPosts.userId, userId),
+                    eq(userPosts.rssLink, rssLink),
+                ),
+            )
         return rows.map(toUserPost)
     }
 
-    async countUnreadByLinks(userId: string, rssLinks: string[]): Promise<Map<string, number>> {
+    async countUnreadByLinks(
+        userId: string,
+        rssLinks: string[],
+    ): Promise<Map<string, number>> {
         const counts = new Map<string, number>()
         if (rssLinks.length === 0) return counts
 
@@ -50,11 +78,13 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 unreadCount: sql<number>`cast(count(*) as int)`,
             })
             .from(userPosts)
-            .where(and(
-                eq(userPosts.userId, userId),
-                eq(userPosts.readState, "unread"),
-                inArray(userPosts.rssLink, rssLinks),
-            ))
+            .where(
+                and(
+                    eq(userPosts.userId, userId),
+                    eq(userPosts.readState, "unread"),
+                    inArray(userPosts.rssLink, rssLinks),
+                ),
+            )
             .groupBy(userPosts.rssLink)
 
         for (const row of rows) {
@@ -71,24 +101,45 @@ export class PostgresUserPostRepository implements UserPostRepository {
         const rows = [...byKey.values()]
         if (rows.length === 0) return
 
-        await this.database.current.insert(userPosts).values(rows.map((userPost) => ({
-            userId: userPost.userId,
-            postId: userPost.postId,
-            rssLink: userPost.rssLink,
-            readState: userPost.readState,
-        }))).onConflictDoNothing({
-            target: [userPosts.userId, userPosts.postId],
-        })
+        await this.database.current
+            .insert(userPosts)
+            .values(
+                rows.map((userPost) => ({
+                    userId: userPost.userId,
+                    postId: userPost.postId,
+                    rssLink: userPost.rssLink,
+                    readState: userPost.readState,
+                })),
+            )
+            .onConflictDoNothing({
+                target: [userPosts.userId, userPosts.postId],
+            })
     }
 
-    async update(userPost: UserPost): Promise<void> {
+    async update(
+        userPost: UserPost,
+        collection?: "favorite" | "later",
+    ): Promise<void> {
         const rows = await this.database.current
             .update(userPosts)
-            .set({ readState: userPost.readState })
-            .where(and(eq(userPosts.userId, userPost.userId), eq(userPosts.postId, userPost.postId)))
+            .set(
+                collection === "favorite"
+                    ? { favoriteAt: userPost.favoriteAt ?? null }
+                    : collection === "later"
+                      ? { laterAt: userPost.laterAt ?? null }
+                      : { readState: userPost.readState },
+            )
+            .where(
+                and(
+                    eq(userPosts.userId, userPost.userId),
+                    eq(userPosts.postId, userPost.postId),
+                ),
+            )
             .returning({ userId: userPosts.userId })
         if (rows.length === 0) {
-            throw new Error("Cannot update a user post that has not been created")
+            throw new Error(
+                "Cannot update a user post that has not been created",
+            )
         }
     }
 }

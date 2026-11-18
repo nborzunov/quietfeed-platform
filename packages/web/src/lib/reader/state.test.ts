@@ -1,3 +1,4 @@
+import { createFilters, filterPosts } from './filters.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
@@ -6,20 +7,36 @@ import { createReaderState } from './state.ts'
 
 function deferred<T>() {
 	let resolve!: (value: T) => void
-	const promise = new Promise<T>((done) => { resolve = done })
+	const promise = new Promise<T>((done) => {
+		resolve = done
+	})
 	return { promise, resolve }
 }
-const preview: PreviewFeed = { rssLink: 'https://example.com/feed', kind: 'posts', posts: [] }
+const preview: PreviewFeed = {
+	rssLink: 'https://example.com/feed',
+	kind: 'posts',
+	posts: [],
+}
 const account = { id: 'user', email: 'reader@example.com' }
-function harness(overrides: Partial<Parameters<typeof createReaderState>[1]> = {}) {
-	const context = { account, kind: 'all' as const, source: '', post: '', feeds: [] }
+function harness(
+	overrides: Partial<Parameters<typeof createReaderState>[1]> = {},
+) {
+	const context = {
+		account,
+		kind: 'all' as const,
+		source: '',
+		post: '',
+		feeds: [],
+	}
 	const visited: string[] = []
 	const reader = createReaderState(() => context, {
-		navigate: async (href) => { visited.push(href) },
+		navigate: async (href) => {
+			visited.push(href)
+		},
 		reload: async () => {},
 		preview: async () => preview,
 		subscribe: async (_user, rssLink) => ({ rssLink }),
-		...overrides
+		...overrides,
 	})
 	reader.setAddOpen(true)
 	reader.setAddLink(preview.rssLink)
@@ -45,7 +62,10 @@ test('closing during a preview for submission prevents stale subscription effect
 	let subscribed = false
 	const { reader, visited } = harness({
 		preview: () => pending.promise,
-		subscribe: async (_user, rssLink) => { subscribed = true; return { rssLink } }
+		subscribe: async (_user, rssLink) => {
+			subscribed = true
+			return { rssLink }
+		},
 	})
 	const work = reader.subscribeToSource()
 	reader.setAddOpen(false)
@@ -57,27 +77,48 @@ test('closing during a preview for submission prevents stale subscription effect
 
 test('failed subscription can be retried with the valid preview', async () => {
 	let failed = false
-	const { reader, visited } = harness({ subscribe: async (_user, rssLink) => {
-		if (!failed) { failed = true; throw new ApiError('Please retry', 503) }
-		return { rssLink }
-	} })
+	const { reader, visited } = harness({
+		subscribe: async (_user, rssLink) => {
+			if (!failed) {
+				failed = true
+				throw new ApiError('Please retry', 503)
+			}
+			return { rssLink }
+		},
+	})
 	await reader.subscribeToSource()
 	assert.equal(get(reader).add.message, 'Please retry')
 	assert.equal(get(reader).add.action, null)
 	await reader.subscribeToSource()
 	assert.equal(get(reader).add.open, false)
 	assert.equal(visited.length, 1)
-	assert.equal(new URL(visited[0], 'https://reader.example').searchParams.get('source'), preview.rssLink)
+	assert.equal(
+		new URL(visited[0], 'https://reader.example').searchParams.get('source'),
+		preview.rssLink,
+	)
 })
 
 test('changing Kind keeps only a compatible Source and Post selection', async () => {
 	const context = {
-		account, kind: 'all' as const, source: 'https://video.example/feed', post: 'post',
-		feeds: [{ rssLink: 'https://video.example/feed', kind: 'video' as const, postCount: 1, unreadCount: 1 }]
+		account,
+		kind: 'all' as const,
+		source: 'https://video.example/feed',
+		post: 'post',
+		feeds: [
+			{
+				rssLink: 'https://video.example/feed',
+				kind: 'video' as const,
+				postCount: 1,
+				unreadCount: 1,
+			},
+		],
 	}
 	const visited: string[] = []
 	const reader = createReaderState(() => context, {
-		navigate: async (href) => { visited.push(href) }, reload: async () => {}
+		navigate: async (href) => {
+			visited.push(href)
+		},
+		reload: async () => {},
 	})
 	await reader.selectKind('video')
 	let next = new URL(visited[0], 'https://reader.example')
@@ -91,7 +132,10 @@ test('changing Kind keeps only a compatible Source and Post selection', async ()
 
 test('artwork from an older Source cannot replace the current Source artwork', async () => {
 	const old = deferred<string | undefined>()
-	const { reader } = harness({ fetchArtwork: async (source) => source === 'old' ? old.promise : 'https://images.example/new.jpg' })
+	const { reader } = harness({
+		fetchArtwork: async (source) =>
+			source === 'old' ? old.promise : 'https://images.example/new.jpg',
+	})
 	const posts = [{ imageUrl: undefined }] as FeedItem[]
 	const first = reader.loadArtwork('old', 'podcast', posts)
 	await reader.loadArtwork('new', 'podcast', posts)
@@ -110,4 +154,80 @@ test('disposing reader suppresses pending workflow navigation', async () => {
 	pending.resolve(preview)
 	await work
 	assert.deepEqual(visited, [])
+})
+
+test('browser preferences survive reopening per user and view, while search stays in the view', () => {
+	const values = new Map<string, string>()
+	const storage = {
+		getItem: (key: string) => values.get(key) ?? null,
+		setItem: (key: string, value: string) => {
+			values.set(key, value)
+		},
+	}
+	const filters = createFilters(storage)
+	filters.open('ada', 'sources')
+	filters.set({
+		kind: 'video',
+		unread: true,
+		sort: 'unread',
+		search: 'temporary',
+	})
+	const reopened = createFilters(storage)
+	reopened.open('ada', 'sources')
+	assert.equal(get(reopened).kind, 'video')
+	assert.equal(get(reopened).unread, true)
+	assert.equal(get(reopened).search, '')
+	reopened.open('grace', 'sources')
+	assert.equal(get(reopened).kind, 'all')
+	reopened.open('ada', 'later')
+	assert.equal(get(reopened).sort, 'oldest')
+	reopened.open('ada', 'favorite')
+	assert.equal(get(reopened).sort, 'favorite')
+})
+test('collection title, source and kind filters compose without excluding read Favorites', () => {
+	const filters = createFilters()
+	filters.open('ada', 'favorite')
+	filters.set({
+		search: 'target',
+		kind: 'video',
+		source: 'channel',
+		unread: true,
+	})
+	const base: FeedItem = {
+		postId: 'p',
+		rssLink: 'channel',
+		title: 'Target video',
+		link: 'https://example.com',
+		pubDate: '',
+		content: '',
+		contentSnippet: '',
+		read: true,
+		kind: 'video',
+		favoriteAt: '2026-11-18',
+	}
+	assert.deepEqual(
+		filterPosts(
+			[base, { ...base, postId: 'other', rssLink: 'other' }],
+			get(filters),
+			'favorite',
+		).map((item) => item.postId),
+		['p'],
+	)
+})
+test('restoring Source Kind retains an open personal collection and Post', async () => {
+	const visited: string[] = []
+	const reader = createReaderState(
+		() => ({ account, kind: 'all', source: 'later', post: 'saved', feeds: [] }),
+		{
+			navigate: async (href) => {
+				visited.push(href)
+			},
+			reload: async () => {},
+		},
+	)
+	await reader.selectKind('video')
+	const url = new URL(visited[0], 'https://reader.example')
+	assert.equal(url.searchParams.get('source'), 'later')
+	assert.equal(url.searchParams.get('post'), 'saved')
+	reader.dispose()
 })

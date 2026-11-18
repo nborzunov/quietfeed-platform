@@ -1,17 +1,27 @@
 <script lang="ts">
 	import { Tooltip } from 'bits-ui'
-	import { BooksIcon, MoonIcon, PlusIcon, SignOutIcon, SunIcon } from 'phosphor-svelte'
+	import {
+		HeartIcon,
+		ClockIcon,
+		BooksIcon,
+		MoonIcon,
+		PlusIcon,
+		SignOutIcon,
+		SunIcon,
+	} from 'phosphor-svelte'
 	import { tooltipClass } from '#lib/reader/styles.ts'
 	import { initials } from '#lib/reader/text.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
 
 	let {
+		view,
 		email,
 		addOpen,
 		signingOut,
 		onAdd,
-		onSignOut
+		onSignOut,
 	}: {
+		view: string
 		email: string
 		addOpen: boolean
 		signingOut: boolean
@@ -29,7 +39,33 @@
 		class="mobile-nav order-2 flex h-full w-full items-center justify-between border-t border-line/80 bg-reader px-2 pb-1 md:order-1 md:w-[4.25rem] md:flex-col md:items-center md:border-t-0 md:border-r md:px-2 md:py-4"
 		aria-label="Main navigation"
 	>
-		<div class="flex flex-1 items-center justify-around md:flex-none md:flex-col md:gap-2">
+		<div
+			class="flex flex-1 items-center justify-around md:flex-none md:flex-col md:gap-2"
+		>
+			<a
+				href="/?source=favorite"
+				class="{iconButton} {view === 'favorite'
+					? 'bg-accent-soft text-accent'
+					: ''}"
+				aria-current={view === 'favorite' ? 'page' : undefined}
+				aria-label="Favorites"
+			>
+				<HeartIcon size={22} aria-hidden="true" /><span class={navLabel}>
+					Favorites
+				</span>
+			</a>
+			<a
+				href="/?source=later"
+				class="{iconButton} {view === 'later'
+					? 'bg-accent-soft text-accent'
+					: ''}"
+				aria-current={view === 'later' ? 'page' : undefined}
+				aria-label="Later"
+			>
+				<ClockIcon size={22} aria-hidden="true" /><span class={navLabel}>
+					Later
+				</span>
+			</a>
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props })}
@@ -37,8 +73,12 @@
 							{...props}
 							href="/"
 							aria-label="Subscriptions"
-							aria-current="page"
-							class="{iconButton} bg-accent-soft text-accent"
+							aria-current={view !== 'favorite' && view !== 'later'
+								? 'page'
+								: undefined}
+							class="{iconButton} {view !== 'favorite' && view !== 'later'
+								? 'bg-accent-soft text-accent'
+								: ''}"
 						>
 							<BooksIcon size={22} weight="regular" aria-hidden="true" />
 							<span class={navLabel}>Subscriptions</span>
@@ -46,18 +86,20 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<Tooltip.Content side="top" sideOffset={8} class={tooltipClass}>Subscriptions</Tooltip.Content>
+					<Tooltip.Content side="top" sideOffset={8} class={tooltipClass}>
+						Subscriptions
+					</Tooltip.Content>
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
 			<Tooltip.Root>
-			<Tooltip.Trigger
-				class="{iconButton} {addOpen ? 'bg-accent-soft text-accent' : ''}"
-				aria-label="Add a subscription"
-				aria-haspopup="dialog"
-				aria-expanded={addOpen}
-				onclick={onAdd}
-			>
+				<Tooltip.Trigger
+					class="{iconButton} {addOpen ? 'bg-accent-soft text-accent' : ''}"
+					aria-label="Add a subscription"
+					aria-haspopup="dialog"
+					aria-expanded={addOpen}
+					onclick={onAdd}
+				>
 					<PlusIcon size={22} weight="regular" aria-hidden="true" />
 					<span class={navLabel}>Add</span>
 				</Tooltip.Trigger>
@@ -69,7 +111,9 @@
 			</Tooltip.Root>
 		</div>
 
-		<div class="flex flex-1 items-center justify-around md:flex-none md:flex-col md:gap-2">
+		<div
+			class="flex flex-1 items-center justify-around md:flex-none md:flex-col md:gap-2"
+		>
 			<Tooltip.Root>
 				<Tooltip.Trigger
 					class={iconButton}
@@ -99,17 +143,21 @@
 			</span>
 
 			<Tooltip.Root>
-			<Tooltip.Trigger
-				class={iconButton}
-				aria-label="Sign out {email}"
-				disabled={signingOut}
-				onclick={onSignOut}
-			>
+				<Tooltip.Trigger
+					class={iconButton}
+					aria-label="Sign out {email}"
+					disabled={signingOut}
+					onclick={onSignOut}
+				>
 					<SignOutIcon size={22} weight="regular" aria-hidden="true" />
 					<span class={navLabel}>Sign out</span>
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<Tooltip.Content side="top" sideOffset={8} class="{tooltipClass} max-w-52">
+					<Tooltip.Content
+						side="top"
+						sideOffset={8}
+						class="{tooltipClass} max-w-52"
+					>
 						<span class="block truncate text-canvas/70">{email}</span>
 						Sign out
 					</Tooltip.Content>

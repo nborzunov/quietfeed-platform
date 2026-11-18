@@ -1,17 +1,25 @@
 import { eq, inArray } from "drizzle-orm"
-import { InvalidSource, Source, type SourceKind } from "../../domain/sources/source.js"
+import {
+    InvalidSource,
+    Source,
+    type SourceKind,
+} from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { sources } from "../db/schema.js"
 
 function toKind(value: string | null): SourceKind | undefined {
     if (value === null) return undefined
-    if (value === "video" || value === "podcast" || value === "posts") return value
+    if (value === "video" || value === "podcast" || value === "posts")
+        return value
     throw new InvalidSource("Kind is invalid")
 }
 
 function toSource(row: typeof sources.$inferSelect): Source {
     return new Source({
+        refreshState: row.refreshState
+            ? JSON.parse(row.refreshState)
+            : undefined,
         rssLink: row.rssLink,
         title: row.title ?? undefined,
         kind: toKind(row.kind),
@@ -22,6 +30,13 @@ function toSource(row: typeof sources.$inferSelect): Source {
 
 export class PostgresSourceRepository implements SourceRepository {
     constructor(private readonly database: DatabaseHandle) {}
+
+    async serializeRefresh<T>(
+        rssLink: string,
+        work: (overlapped?: boolean) => Promise<T>,
+    ): Promise<T> {
+        return this.database.withLock(rssLink, work)
+    }
 
     async list(): Promise<Source[]> {
         const rows = await this.database.current.select().from(sources)
@@ -50,20 +65,25 @@ export class PostgresSourceRepository implements SourceRepository {
     }
 
     async save(source: Source): Promise<void> {
-        await this.database.current.insert(sources).values({
-            rssLink: source.rssLink,
-            title: source.title ?? null,
-            kind: source.kind ?? null,
-            imageUrl: source.imageUrl ?? null,
-            lastFetchAt: source.lastFetchAt,
-        }).onConflictDoUpdate({
-            target: sources.rssLink,
-            set: {
+        await this.database.current
+            .insert(sources)
+            .values({
+                rssLink: source.rssLink,
                 title: source.title ?? null,
                 kind: source.kind ?? null,
                 imageUrl: source.imageUrl ?? null,
                 lastFetchAt: source.lastFetchAt,
-            },
-        })
+                refreshState: JSON.stringify(source.refresh.state),
+            })
+            .onConflictDoUpdate({
+                target: sources.rssLink,
+                set: {
+                    title: source.title ?? null,
+                    kind: source.kind ?? null,
+                    imageUrl: source.imageUrl ?? null,
+                    lastFetchAt: source.lastFetchAt,
+                    refreshState: JSON.stringify(source.refresh.state),
+                },
+            })
     }
 }

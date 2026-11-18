@@ -1,18 +1,32 @@
-import { resolveSourceLink, type SourceLinkResolver } from "../../application/sources/resolveSourceLink.js"
+import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    resolveSourceLink,
+    type SourceLinkResolver,
+} from "../../application/sources/resolveSourceLink.js"
 import { createSourceFetch } from "./sourceTransport.js"
 import Parser from "rss-parser"
-import type { FeedFetcher, FeedFetchOptions, FetchedFeed, FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
-import { channelIdFromLink, showIdFromLink } from "../../domain/sources/sourceLink.js"
+import type {
+    FeedFetcher,
+    FeedFetchOptions,
+    FetchedFeed,
+    FetchedFeedItem,
+} from "../../application/feeds/feedFetcher.js"
+import {
+    channelIdFromLink,
+    showIdFromLink,
+} from "../../domain/sources/sourceLink.js"
 import { fetchSpotifyShow } from "./spotifyShow.js"
 import { fetchYoutubeFeed } from "./youtubeFeed.js"
 
-type ImageValue = string | {
-    url?: string
-    href?: string
-    type?: string
-    medium?: string
-    $?: { url?: string; href?: string; type?: string; medium?: string }
-}
+type ImageValue =
+    | string
+    | {
+          url?: string
+          href?: string
+          type?: string
+          medium?: string
+          $?: { url?: string; href?: string; type?: string; medium?: string }
+      }
 type RssItem = {
     mediaThumbnail?: ImageValue | ImageValue[]
     mediaContent?: ImageValue | ImageValue[]
@@ -20,7 +34,9 @@ type RssItem = {
 }
 
 export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
-    constructor(private readonly fetchPage: typeof fetch = createSourceFetch()) {}
+    constructor(
+        private readonly fetchPage: typeof fetch = createSourceFetch(),
+    ) {}
 
     resolve(rawRssLink: string): Promise<string> {
         return resolveSourceLink(rawRssLink, this.fetchPage)
@@ -36,54 +52,91 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         },
     })
 
-    async fetch(rssLink: string, options?: FeedFetchOptions): Promise<FetchedFeed> {
-        if (channelIdFromLink(rssLink) && new URL(rssLink).pathname.endsWith("/videos.xml")) {
-            return fetchYoutubeFeed(rssLink, this.fetchPage, options?.existingSourceImageUrl)
+    async fetch(
+        rssLink: string,
+        options?: FeedFetchOptions,
+    ): Promise<FetchedFeed> {
+        let failure: SourceUnavailable | undefined
+        const fetchProvider: typeof fetch = async (...args) => {
+            try {
+                return await this.fetchPage(...args)
+            } catch (error) {
+                if (error instanceof SourceUnavailable) failure = error
+                throw error
+            }
         }
-        if (showIdFromLink(rssLink)) return fetchSpotifyShow(rssLink, this.fetchPage)
+        try {
+            if (
+                channelIdFromLink(rssLink) &&
+                new URL(rssLink).pathname.endsWith("/videos.xml")
+            ) {
+                return await fetchYoutubeFeed(
+                    rssLink,
+                    fetchProvider,
+                    options?.existingSourceImageUrl,
+                )
+            }
+            if (showIdFromLink(rssLink))
+                return await fetchSpotifyShow(rssLink, fetchProvider)
 
-        const response = await this.fetchPage(rssLink, {
-            headers: { accept: "application/rss+xml, application/atom+xml, application/xml, text/xml" },
-            signal: AbortSignal.timeout(15_000),
-        })
-        if (!response.ok) throw new Error("This RSS feed could not be read")
-        const feed = await this.parser.parseString(await response.text())
-        const items: FetchedFeedItem[] = []
-        const feedImage = imageUrl(feed.itunes?.image) ?? imageUrl(feed.image?.url)
-        const sourceImage = feedImage ?? websiteFavicon(feed.link, rssLink)
-
-        for (const item of feed.items) {
-            const id = item.guid ?? item.link
-            if (!id) continue
-            const itemImage = imageUrl(item.mediaThumbnail)
-                ?? imageUrl(item.mediaContent)
-                ?? imageUrl(item.itunesImage)
-                ?? imageUrl(item.enclosure?.type?.startsWith("image/") ? item.enclosure.url : undefined)
-                ?? imageFromHtml(item.content ?? "")
-                ?? imageFromHtml(item.summary ?? "")
-            items.push({
-                id,
-                title: item.title ?? "",
-                link: item.link ?? "",
-                pubDate: item.pubDate ?? "",
-                content: item.content ?? "",
-                contentSnippet: item.contentSnippet ?? "",
-                summary: item.summary ?? "",
-                ...((itemImage ?? feedImage) ? { imageUrl: itemImage ?? feedImage } : {}),
+            const response = await fetchProvider(rssLink, {
+                headers: {
+                    accept: "application/rss+xml, application/atom+xml, application/xml, text/xml",
+                },
+                signal: AbortSignal.timeout(15_000),
             })
-        }
+            if (!response.ok) throw new Error("This RSS feed could not be read")
+            const feed = await this.parser.parseString(await response.text())
+            const items: FetchedFeedItem[] = []
+            const feedImage =
+                imageUrl(feed.itunes?.image) ?? imageUrl(feed.image?.url)
+            const sourceImage = feedImage ?? websiteFavicon(feed.link, rssLink)
 
-        return {
-            title: feed.title,
-            kind: "posts",
-            ...(sourceImage ? { imageUrl: sourceImage } : {}),
-            fetchedAt: new Date(),
-            items,
+            for (const item of feed.items) {
+                const id = item.guid ?? item.link
+                if (!id) continue
+                const itemImage =
+                    imageUrl(item.mediaThumbnail) ??
+                    imageUrl(item.mediaContent) ??
+                    imageUrl(item.itunesImage) ??
+                    imageUrl(
+                        item.enclosure?.type?.startsWith("image/")
+                            ? item.enclosure.url
+                            : undefined,
+                    ) ??
+                    imageFromHtml(item.content ?? "") ??
+                    imageFromHtml(item.summary ?? "")
+                items.push({
+                    id,
+                    title: item.title ?? "",
+                    link: item.link ?? "",
+                    pubDate: item.pubDate ?? "",
+                    content: item.content ?? "",
+                    contentSnippet: item.contentSnippet ?? "",
+                    summary: item.summary ?? "",
+                    ...((itemImage ?? feedImage)
+                        ? { imageUrl: itemImage ?? feedImage }
+                        : {}),
+                })
+            }
+
+            return {
+                title: feed.title,
+                kind: "posts",
+                ...(sourceImage ? { imageUrl: sourceImage } : {}),
+                fetchedAt: new Date(),
+                items,
+            }
+        } catch (error) {
+            throw failure ?? error
         }
     }
 }
 
-function websiteFavicon(websiteLink: unknown, rssLink: string): string | undefined {
+function websiteFavicon(
+    websiteLink: unknown,
+    rssLink: string,
+): string | undefined {
     for (const candidate of [websiteLink, rssLink]) {
         if (typeof candidate !== "string") continue
         try {
@@ -100,17 +153,19 @@ function websiteFavicon(websiteLink: unknown, rssLink: string): string | undefin
 function imageUrl(value: unknown): string | undefined {
     const values = Array.isArray(value) ? value : [value]
     for (const entry of values) {
-        const candidates = typeof entry === "string"
-            ? [entry]
-            : isRecord(entry)
-                ? [entry, isRecord(entry.$) ? entry.$ : undefined]
-                : []
+        const candidates =
+            typeof entry === "string"
+                ? [entry]
+                : isRecord(entry)
+                  ? [entry, isRecord(entry.$) ? entry.$ : undefined]
+                  : []
         for (const candidate of candidates) {
-            const value = typeof candidate === "string"
-                ? candidate
-                : isRecord(candidate)
-                    ? candidate.url ?? candidate.href
-                    : undefined
+            const value =
+                typeof candidate === "string"
+                    ? candidate
+                    : isRecord(candidate)
+                      ? (candidate.url ?? candidate.href)
+                      : undefined
             const type = isRecord(candidate) ? candidate.type : undefined
             const medium = isRecord(candidate) ? candidate.medium : undefined
             if (typeof value !== "string") continue
@@ -128,7 +183,9 @@ function imageUrl(value: unknown): string | undefined {
 }
 
 function imageFromHtml(value: string): string | undefined {
-    const match = value.match(/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i)
+    const match = value.match(
+        /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
+    )
     const source = match?.[1] ?? match?.[2] ?? match?.[3]
     return imageUrl(source?.replaceAll("&amp;", "&"))
 }

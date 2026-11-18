@@ -29,7 +29,7 @@ export async function subscribeToSource(
 ): Promise<Subscription> {
     const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
     const source = await deps.sources.findByLink(rssLink)
-    if (!source) throw new SourceNotLoaded(rssLink)
+    if (!source || !source.canSubscribe()) throw new SourceNotLoaded(rssLink)
 
     const subscription = new Subscription({
         userId: input.userId,
@@ -40,7 +40,9 @@ export async function subscribeToSource(
     await deps.transaction(async () => {
         await deps.subscriptions.create(subscription)
         const posts = await deps.posts.listByLink(rssLink)
-        await deps.userPosts.addMissing(postsForNewSubscription(subscription, posts))
+        await deps.userPosts.addMissing(
+            postsForNewSubscription(subscription, posts),
+        )
     })
     return subscription
 }

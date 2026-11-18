@@ -36,7 +36,8 @@ async function fetchArtwork(source: string): Promise<string | undefined> {
 	endpoint.searchParams.set('url', source)
 	const response = await fetch(endpoint)
 	const body: unknown = response.ok ? await response.json() : null
-	if (typeof body !== 'object' || body === null || !('thumbnail_url' in body)) return
+	if (typeof body !== 'object' || body === null || !('thumbnail_url' in body))
+		return
 	if (typeof body.thumbnail_url === 'string') return body.thumbnail_url
 }
 
@@ -47,7 +48,7 @@ function emptyAdd(open = false): AddSourceState {
 /** Owns reader workflows; views observe values and dispatch user actions. */
 export function createReaderState(
 	context: () => ReaderContext,
-	effects: Pick<ReaderEffects, 'navigate' | 'reload'> & Partial<ReaderEffects>
+	effects: Pick<ReaderEffects, 'navigate' | 'reload'> & Partial<ReaderEffects>,
 ) {
 	const deps: ReaderEffects = {
 		preview: api.previewFeed,
@@ -56,19 +57,35 @@ export function createReaderState(
 		toggleRead: api.toggleRead,
 		signOut: api.signOut,
 		fetchArtwork,
-		...effects
+		...effects,
 	}
 	const state = writable({
-		add: emptyAdd(), busy: false, signingOut: false, message: '', artwork: undefined as string | undefined
+		now: Date.now(),
+		add: emptyAdd(),
+		busy: false,
+		signingOut: false,
+		message: '',
+		artwork: undefined as string | undefined,
 	})
 	let current: Parameters<typeof state.set>[0]
 	// Keep action guards synchronous, independent of when views render updates.
-	state.subscribe((value) => { current = value })
+	state.subscribe((value) => {
+		current = value
+	})
+	const timer =
+		typeof window === 'undefined'
+			? undefined
+			: setInterval(
+					() => state.update((s) => ({ ...s, now: Date.now() })),
+					1000,
+				)
 	let addRevision = 0
 	let artworkRevision = 0
 	let disposed = false
-	const patchAdd = (patch: Partial<AddSourceState>) => state.update((s) => ({ ...s, add: { ...s.add, ...patch } }))
-	const active = (revision: number) => !disposed && current.add.open && revision === addRevision
+	const patchAdd = (patch: Partial<AddSourceState>) =>
+		state.update((s) => ({ ...s, add: { ...s.add, ...patch } }))
+	const active = (revision: number) =>
+		!disposed && current.add.open && revision === addRevision
 
 	function setAddOpen(open: boolean) {
 		if (disposed || open === current.add.open) return
@@ -85,18 +102,37 @@ export function createReaderState(
 	async function addSource(action: 'preview' | 'add') {
 		const account = context().account
 		const link = current.add.link.trim()
-		if (disposed || !account || !current.add.open || current.add.action || !link) return
+		if (
+			disposed ||
+			!account ||
+			!current.add.open ||
+			current.add.action ||
+			!link
+		)
+			return
 		const revision = ++addRevision
 		const cached = current.add.preview
-		patchAdd({ action, message: '', ...(action === 'preview' ? { preview: null } : {}) })
+		patchAdd({
+			action,
+			message: '',
+			...(action === 'preview' ? { preview: null } : {}),
+		})
 		try {
-			const preview = action === 'add' && cached ? cached : await deps.preview(account.id, link)
+			const preview =
+				action === 'add' && cached
+					? cached
+					: await deps.preview(account.id, link)
 			if (!active(revision)) return
 			patchAdd({ preview })
 			if (action === 'preview') return
 			const subscribed = await deps.subscribe(account.id, preview.rssLink)
 			if (!active(revision)) return
-			await deps.navigate(readerHref({ kind: sourceKind(preview.kind), source: subscribed.rssLink }))
+			await deps.navigate(
+				readerHref({
+					kind: sourceKind(preview.kind),
+					source: subscribed.rssLink,
+				}),
+			)
 			if (active(revision)) setAddOpen(false)
 		} catch (error) {
 			if (active(revision)) patchAdd({ message: api.errorMessage(error) })
@@ -108,9 +144,11 @@ export function createReaderState(
 	async function mutate(work: () => Promise<void>) {
 		if (disposed || current.busy) return
 		state.update((s) => ({ ...s, busy: true, message: '' }))
-		try { await work() }
-		catch (error) {
-			if (!disposed) state.update((s) => ({ ...s, message: api.errorMessage(error) }))
+		try {
+			await work()
+		} catch (error) {
+			if (!disposed)
+				state.update((s) => ({ ...s, message: api.errorMessage(error) }))
 		} finally {
 			if (!disposed) state.update((s) => ({ ...s, busy: false }))
 		}
@@ -123,12 +161,25 @@ export function createReaderState(
 		previewSource: () => addSource('preview'),
 		subscribeToSource: () => addSource('add'),
 		async selectKind(next: string) {
-			if (disposed || !['all', 'posts', 'video', 'podcast'].includes(next)) return
+			if (disposed || !['all', 'posts', 'video', 'podcast'].includes(next))
+				return
 			const { kind, source, post, feeds } = context()
 			if (next === kind) return
 			const selected = feeds.find((feed) => feed.rssLink === source)
-			const keep = selected && (next === 'all' || sourceKind(selected.kind) === next)
-			await mutate(() => deps.navigate(readerHref({ kind: next as KindFilter, source: keep ? source : undefined, post: keep ? post : undefined }), { reset: false }))
+			const keep =
+				source === 'favorite' ||
+				source === 'later' ||
+				(selected && (next === 'all' || sourceKind(selected.kind) === next))
+			await mutate(() =>
+				deps.navigate(
+					readerHref({
+						kind: next as KindFilter,
+						source: keep ? source : undefined,
+						post: keep ? post : undefined,
+					}),
+					{ reset: false },
+				),
+			)
 		},
 		async unsubscribe(rssLink: string) {
 			const account = context().account
@@ -139,6 +190,25 @@ export function createReaderState(
 				const { source, kind } = context()
 				if (source === rssLink) await deps.navigate(readerHref({ kind }))
 				else await deps.reload()
+			})
+		},
+		async refresh() {
+			const { account, source } = context()
+			if (!account) return
+			await mutate(async () => {
+				try {
+					await api.refreshFeed(account.id, source)
+				} finally {
+					if (!disposed) await deps.reload()
+				}
+			})
+		},
+		async toggleCollection(postId: string, collection: 'favorite' | 'later') {
+			const account = context().account
+			if (!account) return
+			await mutate(async () => {
+				await api.toggleCollection(account.id, postId, collection)
+				if (!disposed) await deps.reload()
 			})
 		},
 		async toggleRead(postId = context().post) {
@@ -156,21 +226,40 @@ export function createReaderState(
 				await deps.signOut()
 				if (!disposed) await deps.reload()
 			} catch (error) {
-				if (!disposed) state.update((s) => ({ ...s, message: api.errorMessage(error) }))
+				if (!disposed)
+					state.update((s) => ({ ...s, message: api.errorMessage(error) }))
 			} finally {
 				if (!disposed) state.update((s) => ({ ...s, signingOut: false }))
 			}
 		},
-		async loadArtwork(source: string, kind: api.SourceKind | undefined, items: api.FeedItem[]) {
+		async loadArtwork(
+			source: string,
+			kind: api.SourceKind | undefined,
+			items: api.FeedItem[],
+		) {
 			const revision = ++artworkRevision
 			if (disposed) return
 			state.update((s) => ({ ...s, artwork: undefined }))
-			if (kind !== 'podcast' || !source || !items.some((item) => !item.imageUrl)) return
+			if (
+				kind !== 'podcast' ||
+				!source ||
+				!items.some((item) => !item.imageUrl)
+			)
+				return
 			try {
-				const image = postThumbnail(await deps.fetchArtwork(source), '', '') ?? undefined
-				if (!disposed && revision === artworkRevision) state.update((s) => ({ ...s, artwork: image }))
-			} catch { /* Artwork is optional; keep the regular fallback. */ }
+				const image =
+					postThumbnail(await deps.fetchArtwork(source), '', '') ?? undefined
+				if (!disposed && revision === artworkRevision)
+					state.update((s) => ({ ...s, artwork: image }))
+			} catch {
+				/* Artwork is optional; keep the regular fallback. */
+			}
 		},
-		dispose() { disposed = true; addRevision += 1; artworkRevision += 1 }
+		dispose() {
+			clearInterval(timer)
+			disposed = true
+			addRevision += 1
+			artworkRevision += 1
+		},
 	}
 }

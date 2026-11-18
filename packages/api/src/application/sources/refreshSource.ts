@@ -1,6 +1,14 @@
+import {
+    SourceUnavailable,
+    type RefreshMode,
+} from "../../domain/sources/refreshPolicy.js"
 import { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { Source, UnreadableSpotifyShow, UnreadableYouTubeChannel } from "../../domain/sources/source.js"
+import {
+    Source,
+    UnreadableSpotifyShow,
+    UnreadableYouTubeChannel,
+} from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import { postsForSubscribers } from "../../domain/userPosts/postDistribution.js"
@@ -23,45 +31,62 @@ export interface RefreshSourceDeps {
     transaction: Transaction
 }
 
-export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): Promise<Post[]> {
+async function fetchAndStoreSource(
+    rssLink: string,
+    deps: RefreshSourceDeps,
+): Promise<Post[]> {
     const existing = await deps.sources.findByLink(rssLink)
     let fetched
     try {
-        fetched = await deps.feeds.fetch(rssLink, { existingSourceImageUrl: existing?.imageUrl })
+        fetched = await deps.feeds.fetch(rssLink, {
+            existingSourceImageUrl: existing?.imageUrl,
+        })
     } catch (error) {
-        if (error instanceof UnreadableYouTubeChannel || error instanceof UnreadableSpotifyShow) throw error
+        if (
+            error instanceof SourceUnavailable ||
+            error instanceof UnreadableYouTubeChannel ||
+            error instanceof UnreadableSpotifyShow
+        )
+            throw error
         throw new InvalidRssLink()
     }
 
-    const posts = fetched.items.map((item) => new Post({
-        id: item.id,
-        rssLink,
-        title: item.title,
-        link: item.link,
-        pubDate: item.pubDate,
-        content: item.content,
-        contentSnippet: item.contentSnippet,
-        summary: item.summary,
-        imageUrl: item.imageUrl,
-    }))
+    const posts = fetched.items.map(
+        (item) =>
+            new Post({
+                id: item.id,
+                rssLink,
+                title: item.title,
+                link: item.link,
+                pubDate: item.pubDate,
+                content: item.content,
+                contentSnippet: item.contentSnippet,
+                summary: item.summary,
+                imageUrl: item.imageUrl,
+            }),
+    )
 
     await deps.transaction(async () => {
         if (existing) {
-            await deps.sources.save(existing.recordFetch({
-                title: fetched.title,
-                kind: fetched.kind,
-                // Replace legacy post-derived thumbnails; missing source artwork clears the old value.
-                imageUrl: fetched.imageUrl ?? null,
-                fetchedAt: fetched.fetchedAt,
-            }))
+            await deps.sources.save(
+                existing.recordFetch({
+                    title: fetched.title,
+                    kind: fetched.kind,
+                    // Replace legacy post-derived thumbnails; missing source artwork clears the old value.
+                    imageUrl: fetched.imageUrl ?? null,
+                    fetchedAt: fetched.fetchedAt,
+                }),
+            )
         } else {
-            await deps.sources.save(new Source({
-                rssLink,
-                title: fetched.title,
-                kind: fetched.kind,
-                imageUrl: fetched.imageUrl,
-                lastFetchAt: fetched.fetchedAt,
-            }))
+            await deps.sources.save(
+                new Source({
+                    rssLink,
+                    title: fetched.title,
+                    kind: fetched.kind,
+                    imageUrl: fetched.imageUrl,
+                    lastFetchAt: fetched.fetchedAt,
+                }),
+            )
         }
         await deps.posts.saveAll(posts)
         const subscribers = await deps.subscriptions.listByLink(rssLink)
@@ -69,4 +94,97 @@ export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): P
     })
 
     return posts
+}
+
+const running = new WeakMap<SourceRepository, Map<string, Promise<Post[]>>>()
+export async function refreshSource(
+    rssLink: string,
+    deps: RefreshSourceDeps,
+    mode: RefreshMode = "preview",
+    now = new Date(),
+): Promise<Post[]> {
+    const requestedAt = performance.timeOrigin + performance.now()
+    let requests = running.get(deps.sources)
+    if (!requests) {
+        requests = new Map()
+        running.set(deps.sources, requests)
+    }
+    const pending = requests.get(rssLink)
+    if (pending) return pending
+    const work = async (overlapped = false) => {
+        const existing = await deps.sources.findByLink(rssLink)
+        let source =
+            existing ?? new Source({ rssLink, lastFetchAt: new Date(0) })
+        if (mode === "automatic")
+            source = new Source({
+                ...source,
+                refreshState: source.refresh.dailyReset(now, 0).state,
+            })
+        if (
+            overlapped ||
+            (existing?.refresh.state.completedAt ?? -Infinity) >= requestedAt ||
+            (existing?.refresh.state.attemptAt ?? -Infinity) >= now.getTime() ||
+            !source.refresh.canAttempt(now, mode)
+        ) {
+            if (
+                source.lastFetchAt.getTime() === 0 &&
+                source.refresh.state.error
+            )
+                return {
+                    error: new SourceUnavailable(source.refresh.state.error),
+                }
+            return { posts: await deps.posts.listByLink(rssLink) }
+        }
+        const attempted = source.refresh.attempt(now, mode)
+        await deps.sources.save(
+            new Source({ ...source, refreshState: attempted.state }),
+        )
+        try {
+            const before = new Set(
+                (await deps.posts.listByLink(rssLink)).map((post) => post.id),
+            )
+            const posts = await fetchAndStoreSource(rssLink, deps)
+            const loaded = await deps.sources.findByLink(rssLink)
+            if (!loaded) throw new Error("Source was not stored")
+            const policy = attempted
+                .succeeded(
+                    now,
+                    posts.some((post) => !before.has(post.id)),
+                    mode,
+                )
+                .completed(performance.timeOrigin + performance.now())
+            await deps.sources.save(
+                new Source({ ...loaded, refreshState: policy.state }),
+            )
+            return { posts }
+        } catch (error) {
+            const policy = attempted
+                .failed(
+                    now,
+                    error instanceof Error ? error.message : "Refresh failed",
+                    error instanceof SourceUnavailable
+                        ? error.retryAt
+                        : undefined,
+                    error instanceof SourceUnavailable && error.removed,
+                )
+                .completed(performance.timeOrigin + performance.now())
+            await deps.sources.save(
+                new Source({ ...source, refreshState: policy.state }),
+            )
+            return { error }
+        }
+    }
+    const request = (async () => {
+        const result = deps.sources.serializeRefresh
+            ? await deps.sources.serializeRefresh(rssLink, work)
+            : await deps.transaction(work)
+        if ("error" in result) throw result.error
+        return result.posts
+    })()
+    requests.set(rssLink, request)
+    try {
+        return await request
+    } finally {
+        requests.delete(rssLink)
+    }
 }

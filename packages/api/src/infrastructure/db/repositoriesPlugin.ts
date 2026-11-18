@@ -31,19 +31,22 @@ declare module "fastify" {
     }
 }
 
-export const repositoriesPlugin = fp(async function repositoriesPlugin(fastify) {
-    const database = new DatabaseHandle(fastify.db)
-    fastify.decorate("repositories", {
-        sources: new PostgresSourceRepository(database),
-        posts: new PostgresPostRepository(database),
-        subscriptions: new PostgresSubscriptionRepository(database),
-        userPosts: new PostgresUserPostRepository(database),
-        users: new PostgresUserRepository(database),
-        signInCodes: new PostgresSignInCodeRepository(database),
-        sessions: new PostgresSessionRepository(database),
-    })
-    fastify.decorate("transaction", (work) => database.transaction(work))
-}, {
-    name: "repositories",
-    dependencies: ["database"],
-})
+export const repositoriesPlugin = fp(
+    async function repositoriesPlugin(fastify) {
+        const database = new DatabaseHandle(fastify.db, fastify.pg.pool)
+        fastify.decorate("repositories", {
+            sources: new PostgresSourceRepository(database),
+            posts: new PostgresPostRepository(database),
+            subscriptions: new PostgresSubscriptionRepository(database),
+            userPosts: new PostgresUserPostRepository(database),
+            users: new PostgresUserRepository(database),
+            signInCodes: new PostgresSignInCodeRepository(database),
+            sessions: new PostgresSessionRepository(database),
+        })
+        fastify.decorate("transaction", (work) => database.transaction(work))
+    },
+    {
+        name: "repositories",
+        dependencies: ["database"],
+    },
+)
