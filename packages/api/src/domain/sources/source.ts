@@ -56,33 +56,36 @@ export class UnreadableSpotifyShow extends Error {
     }
 }
 
-export type SourceKind = "video" | "podcast"
+export type SourceKind = "video" | "podcast" | "posts"
 
 export class Source {
     readonly rssLink: string
     readonly title?: string
     readonly kind?: SourceKind
+    readonly imageUrl?: string
     readonly lastFetchAt: Date
 
-    constructor(input: { rssLink: string; title?: string; kind?: SourceKind; lastFetchAt: Date }) {
+    constructor(input: { rssLink: string; title?: string; kind?: SourceKind; imageUrl?: string; lastFetchAt: Date }) {
         const rssLink = input.rssLink.trim()
         if (rssLink.length === 0) throw new InvalidSource("Rss link is required")
         if (Number.isNaN(input.lastFetchAt.getTime())) throw new InvalidSource("lastFetchAt is required")
-        if (input.kind !== undefined && input.kind !== "video" && input.kind !== "podcast") {
+        if (input.kind !== undefined && input.kind !== "video" && input.kind !== "podcast" && input.kind !== "posts") {
             throw new InvalidSource("Kind is invalid")
         }
 
         this.rssLink = rssLink
         this.title = input.title
         this.kind = input.kind
+        this.imageUrl = input.imageUrl
         this.lastFetchAt = input.lastFetchAt
     }
 
-    recordFetch(input: { title?: string; fetchedAt: Date; kind?: SourceKind }): Source {
+    recordFetch(input: { title?: string; fetchedAt: Date; kind?: SourceKind; imageUrl?: string | null }): Source {
         return new Source({
             rssLink: this.rssLink,
             title: input.title ?? this.title,
             kind: input.kind ?? this.kind,
+            imageUrl: input.imageUrl === undefined ? this.imageUrl : input.imageUrl ?? undefined,
             lastFetchAt: input.fetchedAt,
         })
     }

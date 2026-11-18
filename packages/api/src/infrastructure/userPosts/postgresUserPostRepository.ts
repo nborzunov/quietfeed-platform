@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
@@ -38,6 +38,29 @@ export class PostgresUserPostRepository implements UserPostRepository {
             .from(userPosts)
             .where(and(eq(userPosts.userId, userId), eq(userPosts.rssLink, rssLink)))
         return rows.map(toUserPost)
+    }
+
+    async countUnreadByLinks(userId: string, rssLinks: string[]): Promise<Map<string, number>> {
+        const counts = new Map<string, number>()
+        if (rssLinks.length === 0) return counts
+
+        const rows = await this.database.current
+            .select({
+                rssLink: userPosts.rssLink,
+                unreadCount: sql<number>`cast(count(*) as int)`,
+            })
+            .from(userPosts)
+            .where(and(
+                eq(userPosts.userId, userId),
+                eq(userPosts.readState, "unread"),
+                inArray(userPosts.rssLink, rssLinks),
+            ))
+            .groupBy(userPosts.rssLink)
+
+        for (const row of rows) {
+            counts.set(row.rssLink, Number(row.unreadCount))
+        }
+        return counts
     }
 
     async addMissing(input: UserPost[]): Promise<void> {

@@ -6,7 +6,7 @@ import { sources } from "../db/schema.js"
 
 function toKind(value: string | null): SourceKind | undefined {
     if (value === null) return undefined
-    if (value === "video" || value === "podcast") return value
+    if (value === "video" || value === "podcast" || value === "posts") return value
     throw new InvalidSource("Kind is invalid")
 }
 
@@ -15,6 +15,7 @@ function toSource(row: typeof sources.$inferSelect): Source {
         rssLink: row.rssLink,
         title: row.title ?? undefined,
         kind: toKind(row.kind),
+        imageUrl: row.imageUrl ?? undefined,
         lastFetchAt: new Date(row.lastFetchAt),
     })
 }
@@ -53,12 +54,14 @@ export class PostgresSourceRepository implements SourceRepository {
             rssLink: source.rssLink,
             title: source.title ?? null,
             kind: source.kind ?? null,
+            imageUrl: source.imageUrl ?? null,
             lastFetchAt: source.lastFetchAt,
         }).onConflictDoUpdate({
             target: sources.rssLink,
             set: {
                 title: source.title ?? null,
                 kind: source.kind ?? null,
+                imageUrl: source.imageUrl ?? null,
                 lastFetchAt: source.lastFetchAt,
             },
         })

@@ -12,12 +12,16 @@ export type Account = {
 	email: string
 }
 
+export type SourceKind = 'video' | 'podcast' | 'posts'
+
 export type TimelineFeed = {
 	rssLink: string
 	feedTitle?: string
-	kind?: 'video' | 'podcast'
+	kind?: SourceKind
+	imageUrl?: string
 	lastFetchAt?: string
 	postCount: number
+	unreadCount: number
 }
 
 export type PreviewPost = {
@@ -26,12 +30,13 @@ export type PreviewPost = {
 	link: string
 	pubDate: string
 	contentSnippet: string
+	imageUrl?: string
 }
 
 export type PreviewFeed = {
 	rssLink: string
 	feedTitle?: string
-	kind?: 'video' | 'podcast'
+	kind?: SourceKind
 	lastFetchAt?: string
 	posts: PreviewPost[]
 }
@@ -40,7 +45,11 @@ export type FeedItem = {
 	postId: string
 	rssLink: string
 	title?: string
+	link: string
 	pubDate: string
+	content: string
+	contentSnippet: string
+	imageUrl?: string
 	read: boolean
 }
 

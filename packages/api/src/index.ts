@@ -83,7 +83,7 @@ const deps = {
     posts: app.repositories.posts,
     userPosts: app.repositories.userPosts,
     users: app.repositories.users,
-    feeds: new RssFeedFetcher(),
+    feeds: new RssFeedFetcher(fetch),
     transaction: app.transaction,
 }
 

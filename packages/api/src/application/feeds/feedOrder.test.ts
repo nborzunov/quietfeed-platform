@@ -49,6 +49,9 @@ test("an open feed lists posts newest first", async () => {
         "november",
         "january",
     ])
+    assert.equal(items[0]?.link, "https://example.com/zzz")
+    assert.equal(items[0]?.content, "")
+    assert.equal(items[0]?.contentSnippet, "")
 })
 
 function sources(): SourceRepository {
@@ -93,6 +96,7 @@ function userPosts(): UserPostRepository {
     return {
         find: unused,
         listByUserAndLink: async () => stored,
+        countUnreadByLinks: async () => new Map(),
         addMissing: unused,
         update: unused,
     }

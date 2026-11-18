@@ -16,7 +16,11 @@ export interface FeedItem {
     postId: string
     rssLink: string
     title?: string
+    link: string
     pubDate: string
+    content: string
+    contentSnippet: string
+    imageUrl?: string
     read: boolean
 }
 
@@ -39,19 +43,30 @@ export async function getFeed(
     const userPosts = await deps.userPosts.listByUserAndLink(input.userId, rssLink)
     const posts = await deps.posts.listByIds(userPosts.map((userPost) => userPost.postId))
     const postsById = new Map(posts.map((post) => [post.id, post]))
-    const ordered = newestFirst(userPosts.map((userPost) => ({
-        id: userPost.postId,
-        pubDate: postsById.get(userPost.postId)?.pubDate ?? "",
-        rssLink: userPost.rssLink,
-        title: postsById.get(userPost.postId)?.title,
-        read: userPost.readState === "read",
-    })))
+    const ordered = newestFirst(userPosts.map((userPost) => {
+        const post = postsById.get(userPost.postId)
+        return {
+            id: userPost.postId,
+            pubDate: post?.pubDate ?? "",
+            rssLink: userPost.rssLink,
+            title: post?.title,
+            link: post?.link ?? "",
+            content: post?.content ?? "",
+            contentSnippet: post?.contentSnippet ?? "",
+            imageUrl: post?.imageUrl,
+            read: userPost.readState === "read",
+        }
+    }))
 
     return ordered.map((item) => ({
         postId: item.id,
         rssLink: item.rssLink,
         title: item.title,
+        link: item.link,
         pubDate: item.pubDate,
+        content: item.content,
+        contentSnippet: item.contentSnippet,
+        ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
         read: item.read,
     }))
 }

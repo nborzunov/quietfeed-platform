@@ -1,4 +1,4 @@
-Roadmap (working on api layer so far)
+Roadmap
 
 next step: 
 - 
@@ -11,13 +11,31 @@ i was working on:
 
 bugs to validate:
 -
-API Backlog
-- scheduled feed increasing intervals
-- notifications and digests
-- Kinds and Topics 
-- read all posts from rss feed and not just latest ones. find possible solutions
-- export data
-- support youtube videos
+
+Backlog
+- Scheduled feed increasing intervals
+- Digests
+- Notifications
+- Topics 
+- Export data
+- Localization
+- First deploy
+- Shared auth layer across other pet projects
+- Sources sorting and filtering
+- Posts sorting and filtering
+- Manual refresh for a source (with cooldown)
+- Optimize db queries and inserts
+- Favorite posts (bookmark)
+- Let's call Sources as Subscriptions on UI (for simplicity for end users)
+
+
+
+Already implemented:
+- Auth
+- RSS Feed: Posts, Spotify Podcasts, Youtube Videos
+- Kinds of Sources: Posts, Videos, Podcasts
+- Scheduled rss fetches with rate limiting
+
 
 Research
 What does the system do?
@@ -56,7 +74,7 @@ Ubiquitous Language
 - Post - entity - one piece of content from a Source. has unique identifier. refetch updates existing post.
 - UserPost - entity - user's post (since posts are shared same way as sources)
 - Read/Unread - state for each UserPost - read marks automatically once user open a post, unread - only manually
-- Kind - Source's property - video for a YouTube channel, podcast for a Spotify show. An RSS source has no kind yet
+- Kind - Source's property - video for a YouTube channel, podcast for a Spotify show, posts for an RSS source
 - Topic - entity - nested folders for subscriptions (user's sources). e.g. Tech/Programming/Python -> some python author gose here
 - Timeline - aggregate of sources + count of posts (so that we do not fetch all posts at once for a user)
 - Feed - aggregate of posts for one source (when user clicks on a source. Timeline -> Feed -> UserPost)

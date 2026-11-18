@@ -9,7 +9,7 @@ A feed shared by every user who follows it. Its address is an RSS link, a YouTub
 _Avoid_: Feed address, subscription
 
 **Kind**:
-What a source carries. A YouTube channel is video. A Spotify show is podcast.
+What a source carries. A YouTube channel is video. A Spotify show is podcast. An RSS source is posts.
 _Avoid_: Type, category, topic
 
 **Post**:

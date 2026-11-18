@@ -23,6 +23,7 @@ export interface PreviewPost {
     link: string
     pubDate: string
     contentSnippet: string
+    imageUrl?: string
 }
 
 export interface PreviewFeedResult {
@@ -51,6 +52,7 @@ function toPreview(
             link: post.link,
             pubDate: post.pubDate,
             contentSnippet: post.contentSnippet,
+            ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
         })),
     }
 }

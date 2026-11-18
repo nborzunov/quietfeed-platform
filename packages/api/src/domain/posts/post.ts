@@ -13,6 +13,7 @@ export class Post {
     readonly content: string
     readonly contentSnippet: string
     readonly summary: string
+    readonly imageUrl?: string
 
     constructor(input: {
         id: string
@@ -23,6 +24,7 @@ export class Post {
         content: string
         contentSnippet: string
         summary: string
+        imageUrl?: string
     }) {
         const id = input.id.trim()
         const rssLink = input.rssLink.trim()
@@ -37,6 +39,7 @@ export class Post {
         this.content = input.content
         this.contentSnippet = input.contentSnippet
         this.summary = input.summary
+        if (input.imageUrl) this.imageUrl = input.imageUrl
     }
 }
 

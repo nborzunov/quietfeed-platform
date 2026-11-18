@@ -14,6 +14,7 @@ function toPost(row: typeof posts.$inferSelect): Post {
         content: row.content,
         contentSnippet: row.contentSnippet,
         summary: row.summary,
+        imageUrl: row.imageUrl ?? undefined,
     })
 }
 
@@ -74,6 +75,7 @@ export class PostgresPostRepository implements PostRepository {
             content: post.content,
             contentSnippet: post.contentSnippet,
             summary: post.summary,
+            imageUrl: post.imageUrl ?? null,
         }))).onConflictDoUpdate({
             target: posts.id,
             set: {
@@ -84,6 +86,7 @@ export class PostgresPostRepository implements PostRepository {
                 content: sql`excluded.content`,
                 contentSnippet: sql`excluded.content_snippet`,
                 summary: sql`excluded.summary`,
+                imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
             },
         })
     }

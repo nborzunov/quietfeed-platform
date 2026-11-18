@@ -43,18 +43,19 @@ export async function fetchSpotifyShow(showLink: string, fetchPage: typeof fetch
         throw new UnreadableSpotifyShow()
     }
 
-    return readSpotifyShow(state, showId, new Date())
+    return readSpotifyShow(state, showId, new Date(), openGraphImage(html))
 }
 
-export function readSpotifyShow(state: unknown, showId: string, fetchedAt: Date): FetchedFeed {
+export function readSpotifyShow(state: unknown, showId: string, fetchedAt: Date, showImageUrl?: string): FetchedFeed {
     const show = spotifyShow(state, showId)
     if (!show) throw new UnreadableSpotifyShow()
 
+    const imageUrl = spotifyImage(show) ?? safeImageUrl(showImageUrl)
     const pages = isRecord(show.pages) ? show.pages : undefined
     const entries = pages && Array.isArray(pages.items) ? pages.items : []
     const items: FetchedFeedItem[] = []
     for (const entry of entries) {
-        const item = episode(entry)
+        const item = episode(entry, imageUrl)
         if (item) items.push(item)
     }
 
@@ -62,6 +63,7 @@ export function readSpotifyShow(state: unknown, showId: string, fetchedAt: Date)
     return {
         title: title.length > 0 ? title : undefined,
         kind: "podcast",
+        ...(imageUrl ? { imageUrl } : {}),
         fetchedAt,
         items,
     }
@@ -76,7 +78,7 @@ function spotifyShow(state: unknown, showId: string): Record<string, unknown> | 
     return show
 }
 
-function episode(value: unknown): FetchedFeedItem | undefined {
+function episode(value: unknown, fallbackImageUrl?: string): FetchedFeedItem | undefined {
     if (!isRecord(value) || !isRecord(value.entity) || !isRecord(value.entity.data)) return undefined
     const data = value.entity.data
 
@@ -86,12 +88,52 @@ function episode(value: unknown): FetchedFeedItem | undefined {
 
     const release = isRecord(data.releaseDate) ? data.releaseDate : undefined
     const description = text(data.description)
+    const imageUrl = spotifyImage(data) ?? safeImageUrl(fallbackImageUrl)
     return {
         id,
         title,
         link: `https://open.spotify.com/episode/${id}`,
         pubDate: text(release?.isoString),
         ...feedText(description),
+        ...(imageUrl ? { imageUrl } : {}),
+    }
+}
+
+function spotifyImage(data: Record<string, unknown>): string | undefined {
+    const candidates = [data.coverArt, data.image, data.images]
+    for (const candidate of candidates) {
+        const entries = Array.isArray(candidate) ? candidate : [candidate]
+        for (const entry of entries) {
+            if (typeof entry === "string") {
+                const imageUrl = safeImageUrl(entry)
+                if (imageUrl) return imageUrl
+                continue
+            }
+            if (!isRecord(entry)) continue
+            const sources = Array.isArray(entry.sources) ? entry.sources : [entry]
+            for (const source of sources) {
+                if (!isRecord(source)) continue
+                const imageUrl = safeImageUrl(source.url)
+                if (imageUrl) return imageUrl
+            }
+        }
+    }
+    return undefined
+}
+
+function openGraphImage(html: string): string | undefined {
+    const tag = html.match(/<meta\b(?=[^>]*\bproperty=["']og:image["'])[^>]*>/i)?.[0]
+    const value = tag?.match(/\bcontent=["']([^"']+)["']/i)?.[1]
+    return safeImageUrl(value?.replaceAll("&amp;", "&"))
+}
+
+function safeImageUrl(value: unknown): string | undefined {
+    if (typeof value !== "string") return undefined
+    try {
+        const url = new URL(value.trim())
+        return url.protocol === "https:" ? url.toString() : undefined
+    } catch {
+        return undefined
     }
 }
 

@@ -29,9 +29,10 @@ export const sources = pgTable("sources", {
     rssLink: text("rss_link").primaryKey(),
     title: text("title"),
     kind: text("kind"),
+    imageUrl: text("image_url"),
     lastFetchAt: timestamp("last_fetch_at", { withTimezone: true, mode: "date" }).notNull(),
 }, (table) => [
-    check("sources_kind_check", sql`${table.kind} is null or ${table.kind} in ('video', 'podcast')`),
+    check("sources_kind_check", sql`${table.kind} is null or ${table.kind} in ('video', 'podcast', 'posts')`),
 ])
 
 export const posts = pgTable("posts", {
@@ -43,6 +44,7 @@ export const posts = pgTable("posts", {
     content: text("content").notNull(),
     contentSnippet: text("content_snippet").notNull(),
     summary: text("summary").notNull(),
+    imageUrl: text("image_url"),
 }, (table) => [
     unique("posts_id_rss_link_unique").on(table.id, table.rssLink),
     index("posts_rss_link_idx").on(table.rssLink),

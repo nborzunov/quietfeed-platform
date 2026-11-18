@@ -19,9 +19,10 @@ export interface RefreshSourceDeps {
 }
 
 export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): Promise<Post[]> {
+    const existing = await deps.sources.findByLink(rssLink)
     let fetched
     try {
-        fetched = await deps.feeds.fetch(rssLink)
+        fetched = await deps.feeds.fetch(rssLink, { existingSourceImageUrl: existing?.imageUrl })
     } catch (error) {
         if (error instanceof UnreadableYouTubeChannel || error instanceof UnreadableSpotifyShow) throw error
         throw new InvalidRssLink()
@@ -36,14 +37,16 @@ export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): P
         content: item.content,
         contentSnippet: item.contentSnippet,
         summary: item.summary,
+        imageUrl: item.imageUrl,
     }))
 
-    const existing = await deps.sources.findByLink(rssLink)
     await deps.transaction(async () => {
         if (existing) {
             await deps.sources.save(existing.recordFetch({
                 title: fetched.title,
                 kind: fetched.kind,
+                // Replace legacy post-derived thumbnails; missing source artwork clears the old value.
+                imageUrl: fetched.imageUrl ?? null,
                 fetchedAt: fetched.fetchedAt,
             }))
         } else {
@@ -51,6 +54,7 @@ export async function refreshSource(rssLink: string, deps: RefreshSourceDeps): P
                 rssLink,
                 title: fetched.title,
                 kind: fetched.kind,
+                imageUrl: fetched.imageUrl,
                 lastFetchAt: fetched.fetchedAt,
             }))
         }

@@ -3,6 +3,8 @@
 	"private": true,
 	"scripts": {
 		"dev": "pnpm --filter web dev",
+		"web:dev": "pnpm --filter web dev",
+		"api:dev": "pnpm --filter api dev",
 		"build": "pnpm --filter web build",
 		"preview": "pnpm --filter web preview",
 		"check": "pnpm --filter web check",

@@ -1,17 +1,12 @@
-import { errorMessage, getFeedItems, type FeedItem } from '#lib/api.ts'
+import { redirect } from '@sveltejs/kit'
 import type { PageLoad } from './$types'
 
-export const load: PageLoad = async ({ url, parent, fetch }) => {
-	const { account } = await parent()
-	const rss = url.searchParams.get('rss') ?? ''
-	if (!account || rss.length === 0) {
-		return { rss, items: [] as FeedItem[], error: null as string | null }
-	}
-
-	try {
-		const items = await getFeedItems(account.id, rss, fetch)
-		return { rss, items, error: null }
-	} catch (error) {
-		return { rss, items: [] as FeedItem[], error: errorMessage(error) }
-	}
+export const load: PageLoad = ({ url }) => {
+	const source = url.searchParams.get('rss') ?? ''
+	const post = url.searchParams.get('post') ?? ''
+	const params = new URLSearchParams()
+	if (source.length > 0) params.set('source', source)
+	if (post.length > 0) params.set('post', post)
+	const query = params.toString()
+	redirect(307, query.length > 0 ? `/?${query}` : '/')
 }

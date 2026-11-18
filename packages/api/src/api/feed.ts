@@ -31,7 +31,7 @@ export type FeedDeps = {
     transaction: Transaction
 }
 
-const sourceKind = z.enum(['video', 'podcast'])
+const sourceKind = z.enum(['video', 'podcast', 'posts'])
 
 function rejectedLink(error: unknown): error is Error {
     return error instanceof InvalidRawRssLink
@@ -137,6 +137,7 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                             link: z.string(),
                             pubDate: z.string(),
                             contentSnippet: z.string(),
+                            imageUrl: z.string().optional(),
                         })),
                     }),
                     400: z.object({
@@ -210,8 +211,10 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                             rssLink: z.string(),
                             feedTitle: z.string().optional(),
                             kind: sourceKind.optional(),
+                            imageUrl: z.string().optional(),
                             lastFetchAt: z.string().optional(),
                             postCount: z.number(),
+                            unreadCount: z.number(),
                         })),
                     }),
                     500: z.object({
@@ -228,8 +231,10 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                         rssLink: item.rssLink,
                         feedTitle: item.title,
                         kind: item.kind,
+                        imageUrl: item.imageUrl,
                         lastFetchAt: item.lastFetchAt?.toISOString(),
                         postCount: item.postCount,
+                        unreadCount: item.unreadCount,
                     })),
                 }
             } catch (error) {
@@ -254,7 +259,11 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                             postId: z.string(),
                             rssLink: z.string(),
                             title: z.string().optional(),
+                            link: z.string(),
                             pubDate: z.string(),
+                            content: z.string(),
+                            contentSnippet: z.string(),
+                            imageUrl: z.string().optional(),
                             read: z.boolean(),
                         })),
                     }),
@@ -278,7 +287,11 @@ export function feedRoutes(deps: FeedDeps): FastifyPluginAsyncZod {
                         postId: item.postId,
                         rssLink: item.rssLink,
                         title: item.title,
+                        link: item.link,
                         pubDate: item.pubDate,
+                        content: item.content,
+                        contentSnippet: item.contentSnippet,
+                        ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
                         read: item.read,
                     })),
                 }
