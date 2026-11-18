@@ -1,0 +1,186 @@
+export class ApiError extends Error {
+	readonly status: number
+
+	constructor(message: string, status: number) {
+		super(message)
+		this.status = status
+	}
+}
+
+export type Account = {
+	id: string
+	email: string
+}
+
+export type SourceKind = 'video' | 'podcast' | 'posts'
+
+export type TimelineFeed = {
+	rssLink: string
+	feedTitle?: string
+	kind?: SourceKind
+	imageUrl?: string
+	lastFetchAt?: string
+	postCount: number
+	unreadCount: number
+}
+
+export type PreviewPost = {
+	postId: string
+	title: string
+	link: string
+	pubDate: string
+	contentSnippet: string
+	imageUrl?: string
+}
+
+export type PreviewFeed = {
+	rssLink: string
+	feedTitle?: string
+	kind?: SourceKind
+	lastFetchAt?: string
+	posts: PreviewPost[]
+}
+
+export type FeedItem = {
+	postId: string
+	rssLink: string
+	title?: string
+	link: string
+	pubDate: string
+	content: string
+	contentSnippet: string
+	imageUrl?: string
+	read: boolean
+}
+
+type FailureBody = {
+	message?: string
+}
+
+export function errorMessage(error: unknown): string {
+	if (error instanceof ApiError) return error.message
+	return 'Request failed'
+}
+
+export async function readAccount(
+	fetchImpl: typeof fetch = fetch
+): Promise<{ account: Account | null; apiDown: boolean }> {
+	try {
+		const response = await fetchImpl('/auth/me', { credentials: 'include' })
+		if (response.status === 401) return { account: null, apiDown: false }
+		if (!response.ok) return { account: null, apiDown: true }
+		const account = (await response.json()) as Account
+		return { account, apiDown: false }
+	} catch {
+		return { account: null, apiDown: true }
+	}
+}
+
+export function requestSignInCode(email: string, fetchImpl: typeof fetch = fetch): Promise<{ ok: true }> {
+	return request('/auth/sign-in/request', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ email })
+	}, fetchImpl)
+}
+
+export function verifySignInCode(
+	email: string,
+	code: string,
+	fetchImpl: typeof fetch = fetch
+): Promise<Account> {
+	return request('/auth/sign-in/verify', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ email, code })
+	}, fetchImpl)
+}
+
+export function signOut(fetchImpl: typeof fetch = fetch): Promise<{ ok: true }> {
+	return request('/auth/sign-out', { method: 'POST' }, fetchImpl)
+}
+
+export function previewFeed(
+	userId: string,
+	rawRssLink: string,
+	fetchImpl: typeof fetch = fetch
+): Promise<PreviewFeed> {
+	return request('/feed/preview', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ userId, rawRssLink })
+	}, fetchImpl)
+}
+
+export function subscribeToSource(
+	userId: string,
+	rawRssLink: string,
+	fetchImpl: typeof fetch = fetch
+): Promise<{ rssLink: string }> {
+	return request('/feed', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ userId, rawRssLink })
+	}, fetchImpl)
+}
+
+export function unsubscribeFromSource(
+	userId: string,
+	rawRssLink: string,
+	fetchImpl: typeof fetch = fetch
+): Promise<{ rssLink: string }> {
+	const query = new URLSearchParams({ userId, rawRssLink })
+	return request(`/feed?${query}`, { method: 'DELETE' }, fetchImpl)
+}
+
+export async function getTimeline(
+	userId: string,
+	fetchImpl: typeof fetch = fetch
+): Promise<TimelineFeed[]> {
+	const query = new URLSearchParams({ userId })
+	const body = await request<{ feeds: TimelineFeed[] }>(`/feed?${query}`, undefined, fetchImpl)
+	return body.feeds
+}
+
+export async function getFeedItems(
+	userId: string,
+	rawRssLink: string,
+	fetchImpl: typeof fetch = fetch
+): Promise<FeedItem[]> {
+	const query = new URLSearchParams({ userId, rawRssLink })
+	const body = await request<{ userPosts: FeedItem[] }>(`/feed/items?${query}`, undefined, fetchImpl)
+	return body.userPosts
+}
+
+export function toggleRead(
+	userId: string,
+	postId: string,
+	fetchImpl: typeof fetch = fetch
+): Promise<{ postId: string; read: boolean }> {
+	return request('/feed/items/read', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ userId, postId })
+	}, fetchImpl)
+}
+
+async function request<T>(path: string, init: RequestInit | undefined, fetchImpl: typeof fetch): Promise<T> {
+	let response: Response
+	try {
+		response = await fetchImpl(path, {
+			...init,
+			credentials: 'include'
+		})
+	} catch {
+		throw new ApiError('The API is not running', 0)
+	}
+
+	const body = (await response.json().catch(() => null)) as (T & FailureBody) | null
+	if (response.ok && body) return body
+	if (response.ok) throw new ApiError('Empty response', response.status)
+	const message = body?.message ?? 'Request failed'
+	if (response.status >= 500 && message.length > 180) {
+		throw new ApiError('The API failed', response.status)
+	}
+	throw new ApiError(message, response.status)
+}

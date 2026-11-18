@@ -10,6 +10,12 @@ export class NotSubscribed extends Error {
     }
 }
 
+export class AlreadySubscribed extends Error {
+    constructor() {
+        super("You are already subscribed to this feed")
+    }
+}
+
 export class Subscription {
     readonly userId: string
     readonly rssLink: string

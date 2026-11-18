@@ -1,5 +1,5 @@
-import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
-import { NotSubscribed, type Subscription } from "../../domain/subscriptions/subscription.js"
+import type { SourceLinkResolver } from "../sources/resolveSourceLink.js"
+import type { Subscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 
 export interface UnsubscribeFromSourceInput {
@@ -10,13 +10,10 @@ export interface UnsubscribeFromSourceInput {
 export async function unsubscribeFromSource(
     input: UnsubscribeFromSourceInput,
     deps: {
+        sourceLinks: SourceLinkResolver
         subscriptions: SubscriptionRepository
     },
 ): Promise<Subscription> {
-    const rssLink = await canonicalizeRssLink(input.rawRssLink)
-    const subscription = await deps.subscriptions.find(input.userId, rssLink)
-    if (!subscription) throw new NotSubscribed()
-
-    await deps.subscriptions.delete(input.userId, rssLink)
-    return subscription
+    const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
+    return deps.subscriptions.delete(input.userId, rssLink)
 }

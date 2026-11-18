@@ -1,0 +1,69 @@
+import { eq, inArray } from "drizzle-orm"
+import { InvalidSource, Source, type SourceKind } from "../../domain/sources/source.js"
+import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
+import type { DatabaseHandle } from "../db/databaseHandle.js"
+import { sources } from "../db/schema.js"
+
+function toKind(value: string | null): SourceKind | undefined {
+    if (value === null) return undefined
+    if (value === "video" || value === "podcast" || value === "posts") return value
+    throw new InvalidSource("Kind is invalid")
+}
+
+function toSource(row: typeof sources.$inferSelect): Source {
+    return new Source({
+        rssLink: row.rssLink,
+        title: row.title ?? undefined,
+        kind: toKind(row.kind),
+        imageUrl: row.imageUrl ?? undefined,
+        lastFetchAt: new Date(row.lastFetchAt),
+    })
+}
+
+export class PostgresSourceRepository implements SourceRepository {
+    constructor(private readonly database: DatabaseHandle) {}
+
+    async list(): Promise<Source[]> {
+        const rows = await this.database.current.select().from(sources)
+        return rows.map(toSource)
+    }
+
+    async listByLinks(rssLinks: string[]): Promise<Source[]> {
+        if (rssLinks.length === 0) return []
+
+        const rows = await this.database.current
+            .select()
+            .from(sources)
+            .where(inArray(sources.rssLink, rssLinks))
+        return rows.map(toSource)
+    }
+
+    async findByLink(rssLink: string): Promise<Source | null> {
+        const rows = await this.database.current
+            .select()
+            .from(sources)
+            .where(eq(sources.rssLink, rssLink))
+            .limit(1)
+        const row = rows[0]
+        if (!row) return null
+        return toSource(row)
+    }
+
+    async save(source: Source): Promise<void> {
+        await this.database.current.insert(sources).values({
+            rssLink: source.rssLink,
+            title: source.title ?? null,
+            kind: source.kind ?? null,
+            imageUrl: source.imageUrl ?? null,
+            lastFetchAt: source.lastFetchAt,
+        }).onConflictDoUpdate({
+            target: sources.rssLink,
+            set: {
+                title: source.title ?? null,
+                kind: source.kind ?? null,
+                imageUrl: source.imageUrl ?? null,
+                lastFetchAt: source.lastFetchAt,
+            },
+        })
+    }
+}

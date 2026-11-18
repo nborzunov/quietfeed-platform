@@ -1,4 +1,3 @@
-import { lookup } from "node:dns/promises"
 import { BlockList, isIP } from "node:net"
 import { InvalidRawRssLink } from "./source.js"
 
@@ -32,7 +31,7 @@ function isLocalName(hostname: string): boolean {
     return name === "localhost" || name.endsWith(".localhost") || name.endsWith(".local")
 }
 
-function isPublicAddress(address: string): boolean {
+export function isPublicAddress(address: string): boolean {
     const mapped = address.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i)
     if (mapped) return !blocked.check(mapped[1], "ipv4")
     const family = isIP(address)
@@ -41,7 +40,8 @@ function isPublicAddress(address: string): boolean {
     return false
 }
 
-export async function canonicalizeRssLink(rawRssLink: string): Promise<string> {
+// Source identity is deterministic; DNS and HTTP checks belong to the transport adapter.
+export function canonicalizeRssLink(rawRssLink: string): string {
     let url: URL
     try {
         url = new URL(rawRssLink.trim())
@@ -55,16 +55,6 @@ export async function canonicalizeRssLink(rawRssLink: string): Promise<string> {
     if (host.length === 0 || isLocalName(host)) throw new InvalidRawRssLink()
     if (isIP(host) !== 0) {
         if (!isPublicAddress(host)) throw new InvalidRawRssLink()
-    } else {
-        let records
-        try {
-            records = await lookup(host, { all: true, verbatim: true })
-        } catch {
-            throw new InvalidRawRssLink()
-        }
-        if (records.length === 0 || records.some((record) => !isPublicAddress(record.address))) {
-            throw new InvalidRawRssLink()
-        }
     }
 
     url.hash = ""

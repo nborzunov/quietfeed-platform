@@ -1,0 +1,176 @@
+import { writable } from 'svelte/store'
+import * as api from '../api.ts'
+import { readerHref, type KindFilter } from './href.ts'
+import { postThumbnail } from './media.ts'
+import { sourceKind } from './text.ts'
+
+export type AddSourceState = {
+	open: boolean
+	link: string
+	preview: api.PreviewFeed | null
+	action: 'preview' | 'add' | null
+	message: string
+}
+
+type ReaderContext = {
+	account: api.Account | null
+	kind: KindFilter
+	source: string
+	post: string
+	feeds: api.TimelineFeed[]
+}
+
+type ReaderEffects = {
+	preview: typeof api.previewFeed
+	subscribe: typeof api.subscribeToSource
+	unsubscribe: typeof api.unsubscribeFromSource
+	toggleRead: typeof api.toggleRead
+	signOut: typeof api.signOut
+	navigate: (href: string, options?: { reset: boolean }) => Promise<void>
+	reload: () => Promise<void>
+	fetchArtwork: (source: string) => Promise<string | undefined>
+}
+
+async function fetchArtwork(source: string): Promise<string | undefined> {
+	const endpoint = new URL('https://open.spotify.com/oembed')
+	endpoint.searchParams.set('url', source)
+	const response = await fetch(endpoint)
+	const body: unknown = response.ok ? await response.json() : null
+	if (typeof body !== 'object' || body === null || !('thumbnail_url' in body)) return
+	if (typeof body.thumbnail_url === 'string') return body.thumbnail_url
+}
+
+function emptyAdd(open = false): AddSourceState {
+	return { open, link: '', preview: null, action: null, message: '' }
+}
+
+/** Owns reader workflows; views observe values and dispatch user actions. */
+export function createReaderState(
+	context: () => ReaderContext,
+	effects: Pick<ReaderEffects, 'navigate' | 'reload'> & Partial<ReaderEffects>
+) {
+	const deps: ReaderEffects = {
+		preview: api.previewFeed,
+		subscribe: api.subscribeToSource,
+		unsubscribe: api.unsubscribeFromSource,
+		toggleRead: api.toggleRead,
+		signOut: api.signOut,
+		fetchArtwork,
+		...effects
+	}
+	const state = writable({
+		add: emptyAdd(), busy: false, signingOut: false, message: '', artwork: undefined as string | undefined
+	})
+	let current: Parameters<typeof state.set>[0]
+	// Keep action guards synchronous, independent of when views render updates.
+	state.subscribe((value) => { current = value })
+	let addRevision = 0
+	let artworkRevision = 0
+	let disposed = false
+	const patchAdd = (patch: Partial<AddSourceState>) => state.update((s) => ({ ...s, add: { ...s.add, ...patch } }))
+	const active = (revision: number) => !disposed && current.add.open && revision === addRevision
+
+	function setAddOpen(open: boolean) {
+		if (disposed || open === current.add.open) return
+		addRevision += 1
+		state.update((s) => ({ ...s, add: emptyAdd(open) }))
+	}
+
+	function setAddLink(link: string) {
+		if (disposed) return
+		addRevision += 1
+		patchAdd({ link, preview: null, message: '', action: null })
+	}
+
+	async function addSource(action: 'preview' | 'add') {
+		const account = context().account
+		const link = current.add.link.trim()
+		if (disposed || !account || !current.add.open || current.add.action || !link) return
+		const revision = ++addRevision
+		const cached = current.add.preview
+		patchAdd({ action, message: '', ...(action === 'preview' ? { preview: null } : {}) })
+		try {
+			const preview = action === 'add' && cached ? cached : await deps.preview(account.id, link)
+			if (!active(revision)) return
+			patchAdd({ preview })
+			if (action === 'preview') return
+			const subscribed = await deps.subscribe(account.id, preview.rssLink)
+			if (!active(revision)) return
+			await deps.navigate(readerHref({ kind: sourceKind(preview.kind), source: subscribed.rssLink }))
+			if (active(revision)) setAddOpen(false)
+		} catch (error) {
+			if (active(revision)) patchAdd({ message: api.errorMessage(error) })
+		} finally {
+			if (active(revision)) patchAdd({ action: null })
+		}
+	}
+
+	async function mutate(work: () => Promise<void>) {
+		if (disposed || current.busy) return
+		state.update((s) => ({ ...s, busy: true, message: '' }))
+		try { await work() }
+		catch (error) {
+			if (!disposed) state.update((s) => ({ ...s, message: api.errorMessage(error) }))
+		} finally {
+			if (!disposed) state.update((s) => ({ ...s, busy: false }))
+		}
+	}
+
+	return {
+		subscribe: state.subscribe,
+		setAddOpen,
+		setAddLink,
+		previewSource: () => addSource('preview'),
+		subscribeToSource: () => addSource('add'),
+		async selectKind(next: string) {
+			if (disposed || !['all', 'posts', 'video', 'podcast'].includes(next)) return
+			const { kind, source, post, feeds } = context()
+			if (next === kind) return
+			const selected = feeds.find((feed) => feed.rssLink === source)
+			const keep = selected && (next === 'all' || sourceKind(selected.kind) === next)
+			await mutate(() => deps.navigate(readerHref({ kind: next as KindFilter, source: keep ? source : undefined, post: keep ? post : undefined }), { reset: false }))
+		},
+		async unsubscribe(rssLink: string) {
+			const account = context().account
+			if (!account) return
+			await mutate(async () => {
+				await deps.unsubscribe(account.id, rssLink)
+				if (disposed) return
+				const { source, kind } = context()
+				if (source === rssLink) await deps.navigate(readerHref({ kind }))
+				else await deps.reload()
+			})
+		},
+		async toggleRead(postId = context().post) {
+			const account = context().account
+			if (!account || !postId) return
+			await mutate(async () => {
+				await deps.toggleRead(account.id, postId)
+				if (!disposed) await deps.reload()
+			})
+		},
+		async signOut() {
+			if (disposed || current.signingOut) return
+			state.update((s) => ({ ...s, signingOut: true, message: '' }))
+			try {
+				await deps.signOut()
+				if (!disposed) await deps.reload()
+			} catch (error) {
+				if (!disposed) state.update((s) => ({ ...s, message: api.errorMessage(error) }))
+			} finally {
+				if (!disposed) state.update((s) => ({ ...s, signingOut: false }))
+			}
+		},
+		async loadArtwork(source: string, kind: api.SourceKind | undefined, items: api.FeedItem[]) {
+			const revision = ++artworkRevision
+			if (disposed) return
+			state.update((s) => ({ ...s, artwork: undefined }))
+			if (kind !== 'podcast' || !source || !items.some((item) => !item.imageUrl)) return
+			try {
+				const image = postThumbnail(await deps.fetchArtwork(source), '', '') ?? undefined
+				if (!disposed && revision === artworkRevision) state.update((s) => ({ ...s, artwork: image }))
+			} catch { /* Artwork is optional; keep the regular fallback. */ }
+		},
+		dispose() { disposed = true; addRevision += 1; artworkRevision += 1 }
+	}
+}

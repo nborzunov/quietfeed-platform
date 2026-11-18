@@ -1,0 +1,50 @@
+import { writable } from 'svelte/store'
+import { errorMessage, requestSignInCode, verifySignInCode } from '../api.ts'
+
+/** Sign-in state and effects are independent of form rendering. */
+export function createSignInState(effects: {
+	onSignedIn: () => Promise<void>
+	request?: typeof requestSignInCode
+	verify?: typeof verifySignInCode
+}) {
+	const request = effects.request ?? requestSignInCode
+	const verify = effects.verify ?? verifySignInCode
+	const state = writable({ email: '', code: '', phase: 'email' as 'email' | 'code', message: '', busy: false })
+	let current: Parameters<typeof state.set>[0]
+	state.subscribe((value) => { current = value })
+	let disposed = false
+	return {
+		subscribe: state.subscribe,
+		setEmail(email: string) { if (!disposed && !current.busy) state.update((s) => ({ ...s, email })) },
+		setCode(code: string) { if (!disposed && !current.busy) state.update((s) => ({ ...s, code })) },
+		async sendCode() {
+			if (disposed || current.busy) return
+			const email = current.email
+			state.update((s) => ({ ...s, busy: true, message: '' }))
+			try {
+				await request(email)
+				if (!disposed) state.update((s) => ({ ...s, phase: 'code', message: 'Check your email for a six-digit code.' }))
+			} catch (error) {
+				if (!disposed) state.update((s) => ({ ...s, message: errorMessage(error) }))
+			} finally {
+				if (!disposed) state.update((s) => ({ ...s, busy: false }))
+			}
+		},
+		async verifyCode() {
+			if (disposed || current.busy || current.phase !== 'code') return
+			const { email, code } = current
+			state.update((s) => ({ ...s, busy: true, message: '' }))
+			try {
+				await verify(email, code.trim())
+				if (disposed) return
+				state.update((s) => ({ ...s, code: '' }))
+				await effects.onSignedIn()
+			} catch (error) {
+				if (!disposed) state.update((s) => ({ ...s, message: errorMessage(error) }))
+			} finally {
+				if (!disposed) state.update((s) => ({ ...s, busy: false }))
+			}
+		},
+		dispose() { disposed = true }
+	}
+}

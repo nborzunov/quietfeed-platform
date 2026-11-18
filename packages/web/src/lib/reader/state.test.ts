@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { get } from 'svelte/store'
+import { ApiError, type FeedItem, type PreviewFeed } from '../api.ts'
+import { createReaderState } from './state.ts'
+
+function deferred<T>() {
+	let resolve!: (value: T) => void
+	const promise = new Promise<T>((done) => { resolve = done })
+	return { promise, resolve }
+}
+const preview: PreviewFeed = { rssLink: 'https://example.com/feed', kind: 'posts', posts: [] }
+const account = { id: 'user', email: 'reader@example.com' }
+function harness(overrides: Partial<Parameters<typeof createReaderState>[1]> = {}) {
+	const context = { account, kind: 'all' as const, source: '', post: '', feeds: [] }
+	const visited: string[] = []
+	const reader = createReaderState(() => context, {
+		navigate: async (href) => { visited.push(href) },
+		reload: async () => {},
+		preview: async () => preview,
+		subscribe: async (_user, rssLink) => ({ rssLink }),
+		...overrides
+	})
+	reader.setAddOpen(true)
+	reader.setAddLink(preview.rssLink)
+	return { reader, visited }
+}
+
+test('closing and reopening discards a pending preview result', async () => {
+	const pending = deferred<PreviewFeed>()
+	const { reader } = harness({ preview: () => pending.promise })
+	const work = reader.previewSource()
+	reader.setAddOpen(false)
+	reader.setAddOpen(true)
+	reader.setAddLink('https://other.example/feed')
+	pending.resolve(preview)
+	await work
+	assert.equal(get(reader).add.link, 'https://other.example/feed')
+	assert.equal(get(reader).add.preview, null)
+	assert.equal(get(reader).add.action, null)
+})
+
+test('closing during a preview for submission prevents stale subscription effects', async () => {
+	const pending = deferred<PreviewFeed>()
+	let subscribed = false
+	const { reader, visited } = harness({
+		preview: () => pending.promise,
+		subscribe: async (_user, rssLink) => { subscribed = true; return { rssLink } }
+	})
+	const work = reader.subscribeToSource()
+	reader.setAddOpen(false)
+	pending.resolve(preview)
+	await work
+	assert.equal(subscribed, false)
+	assert.deepEqual(visited, [])
+})
+
+test('failed subscription can be retried with the valid preview', async () => {
+	let failed = false
+	const { reader, visited } = harness({ subscribe: async (_user, rssLink) => {
+		if (!failed) { failed = true; throw new ApiError('Please retry', 503) }
+		return { rssLink }
+	} })
+	await reader.subscribeToSource()
+	assert.equal(get(reader).add.message, 'Please retry')
+	assert.equal(get(reader).add.action, null)
+	await reader.subscribeToSource()
+	assert.equal(get(reader).add.open, false)
+	assert.equal(visited.length, 1)
+	assert.equal(new URL(visited[0], 'https://reader.example').searchParams.get('source'), preview.rssLink)
+})
+
+test('changing Kind keeps only a compatible Source and Post selection', async () => {
+	const context = {
+		account, kind: 'all' as const, source: 'https://video.example/feed', post: 'post',
+		feeds: [{ rssLink: 'https://video.example/feed', kind: 'video' as const, postCount: 1, unreadCount: 1 }]
+	}
+	const visited: string[] = []
+	const reader = createReaderState(() => context, {
+		navigate: async (href) => { visited.push(href) }, reload: async () => {}
+	})
+	await reader.selectKind('video')
+	let next = new URL(visited[0], 'https://reader.example')
+	assert.equal(next.searchParams.get('source'), context.source)
+	assert.equal(next.searchParams.get('post'), context.post)
+	await reader.selectKind('posts')
+	next = new URL(visited[1], 'https://reader.example')
+	assert.equal(next.searchParams.get('source'), null)
+	assert.equal(next.searchParams.get('post'), null)
+})
+
+test('artwork from an older Source cannot replace the current Source artwork', async () => {
+	const old = deferred<string | undefined>()
+	const { reader } = harness({ fetchArtwork: async (source) => source === 'old' ? old.promise : 'https://images.example/new.jpg' })
+	const posts = [{ imageUrl: undefined }] as FeedItem[]
+	const first = reader.loadArtwork('old', 'podcast', posts)
+	await reader.loadArtwork('new', 'podcast', posts)
+	old.resolve('https://images.example/old.jpg')
+	await first
+	assert.equal(get(reader).artwork, 'https://images.example/new.jpg')
+	await reader.loadArtwork('article', 'posts', posts)
+	assert.equal(get(reader).artwork, undefined)
+})
+
+test('disposing reader suppresses pending workflow navigation', async () => {
+	const pending = deferred<PreviewFeed>()
+	const { reader, visited } = harness({ preview: () => pending.promise })
+	const work = reader.subscribeToSource()
+	reader.dispose()
+	pending.resolve(preview)
+	await work
+	assert.deepEqual(visited, [])
+})

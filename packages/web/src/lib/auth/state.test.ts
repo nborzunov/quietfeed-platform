@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { get } from 'svelte/store'
+import { ApiError } from '../api.ts'
+import { createSignInState } from './state.ts'
+
+test('sign-in preserves the phase on failure and supports verification retry', async () => {
+	let fail = true
+	let signedIn = 0
+	const signIn = createSignInState({
+		request: async () => ({ ok: true }),
+		verify: async () => {
+			if (fail) { fail = false; throw new ApiError('Invalid code', 401) }
+			return { id: 'user', email: 'reader@example.com' }
+		},
+		onSignedIn: async () => { signedIn += 1 }
+	})
+	signIn.setEmail('reader@example.com')
+	await signIn.sendCode()
+	assert.equal(get(signIn).phase, 'code')
+	signIn.setCode('123456')
+	await signIn.verifyCode()
+	assert.equal(get(signIn).message, 'Invalid code')
+	assert.equal(get(signIn).busy, false)
+	await signIn.verifyCode()
+	assert.equal(signedIn, 1)
+	assert.equal(get(signIn).code, '')
+})
+
+test('disposing sign-in ignores a pending response', async () => {
+	let resolve!: (value: { ok: true }) => void
+	const signIn = createSignInState({
+		request: () => new Promise((done) => { resolve = done }),
+		onSignedIn: async () => { assert.fail('disposed sign-in must not navigate') }
+	})
+	signIn.setEmail('reader@example.com')
+	const pending = signIn.sendCode()
+	signIn.dispose()
+	resolve({ ok: true })
+	await pending
+	assert.equal(get(signIn).phase, 'email')
+})

@@ -1,0 +1,50 @@
+import { lookup } from "node:dns/promises"
+import { isIP } from "node:net"
+import { canonicalizeRssLink, isPublicAddress } from "../../domain/sources/canonicalizeRssLink.js"
+import { InvalidRawRssLink } from "../../domain/sources/source.js"
+
+// One transport seam owns DNS and every HTTP hop, including redirects.
+// Injecting it into a Source reader also controls RSS XML requests and artwork discovery.
+export function createSourceFetch(options: {
+    fetchPage?: typeof fetch
+    resolveHost?: (hostname: string) => Promise<readonly string[]>
+} = {}): typeof fetch {
+    const fetchPage = options.fetchPage ?? fetch
+    const resolveHost = options.resolveHost ?? (async (hostname) => {
+        const records = await lookup(hostname, { all: true, verbatim: true })
+        return records.map((record) => record.address)
+    })
+
+    return async (input, init) => {
+        let target = new URL(input instanceof Request ? input.url : String(input))
+        for (let redirects = 0; redirects <= 5; redirects += 1) {
+            canonicalizeRssLink(target.toString())
+            const hostname = target.hostname.replace(/^\[|\]$/g, "")
+            if (isIP(hostname) === 0) {
+                let addresses: readonly string[]
+                try {
+                    addresses = await resolveHost(hostname)
+                } catch {
+                    throw new InvalidRawRssLink()
+                }
+                if (addresses.length === 0 || addresses.some((address) => !isPublicAddress(address))) {
+                    throw new InvalidRawRssLink()
+                }
+            }
+
+            const request = input instanceof Request ? new Request(target, input) : target
+            const response = await fetchPage(request, {
+                ...init,
+                redirect: "manual",
+                signal: init?.signal ?? (input instanceof Request ? input.signal : AbortSignal.timeout(15_000)),
+            })
+            if (![301, 302, 303, 307, 308].includes(response.status)) return response
+            const location = response.headers.get("location")
+            if (!location) return response
+            await response.body?.cancel()
+            if (redirects === 5) throw new InvalidRawRssLink()
+            target = new URL(location, target)
+        }
+        throw new InvalidRawRssLink()
+    }
+}

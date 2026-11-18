@@ -1,0 +1,60 @@
+const CHANNEL_ID = /^UC[\w-]{22}$/
+const SHOW_ID = /^[A-Za-z0-9]{22}$/
+
+export function youtubeFeedLink(channelId: string): string {
+    return `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`
+}
+
+export function spotifyShowLink(showId: string): string {
+    return `https://open.spotify.com/show/${showId}`
+}
+
+export function isYoutubeHost(hostname: string): boolean {
+    const host = hostname.toLowerCase().replace(/\.$/, "")
+    return host === "youtube.com" || host === "www.youtube.com" || host === "m.youtube.com"
+}
+
+export function isSpotifyHost(hostname: string): boolean {
+    const host = hostname.toLowerCase().replace(/\.$/, "")
+    return host === "open.spotify.com"
+}
+
+export function channelIdFromLink(link: string): string | undefined {
+    const url = new URL(link)
+    if (!isYoutubeHost(url.hostname)) return undefined
+
+    const parts = url.pathname.split("/").filter(Boolean)
+    if (parts[0] === "channel" && parts[1] && CHANNEL_ID.test(parts[1])) return parts[1]
+    if (parts[0] === "feeds" && parts[1] === "videos.xml") {
+        const id = url.searchParams.get("channel_id")
+        if (id && CHANNEL_ID.test(id)) return id
+    }
+    return undefined
+}
+
+export function youtubePageLink(link: string): string | undefined {
+    const url = new URL(link)
+    if (!isYoutubeHost(url.hostname)) return undefined
+    if (channelIdFromLink(link)) return undefined
+
+    const parts = url.pathname.split("/").filter(Boolean)
+    const handle = parts[0]?.startsWith("@") && parts[0].length > 1
+    const legacy = (parts[0] === "c" || parts[0] === "user") && (parts[1]?.length ?? 0) > 0
+    if (!handle && !legacy) return undefined
+
+    url.search = ""
+    url.hash = ""
+    return url.toString()
+}
+
+export function showIdFromLink(link: string): string | undefined {
+    const url = new URL(link)
+    if (!isSpotifyHost(url.hostname)) return undefined
+
+    const parts = url.pathname.split("/").filter(Boolean)
+    const index = parts.indexOf("show")
+    if (index < 0) return undefined
+    const id = parts[index + 1]
+    if (!id || !SHOW_ID.test(id)) return undefined
+    return id
+}

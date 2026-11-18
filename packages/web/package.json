@@ -14,9 +14,11 @@
 		"db:push": "drizzle-kit push",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
-		"db:studio": "drizzle-kit studio"
+		"db:studio": "drizzle-kit studio",
+		"test": "node --experimental-strip-types --test src/lib/reader/state.test.ts src/lib/auth/state.test.ts"
 	},
 	"devDependencies": {
+		"@fontsource-variable/source-sans-3": "^5.3.1",
 		"@sveltejs/adapter-auto": "^8.0.0",
 		"@sveltejs/kit": "^3.0.0",
 		"@sveltejs/vite-plugin-svelte": "^7.2.0",
@@ -36,5 +38,11 @@
 	"imports": {
 		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"
+	},
+	"dependencies": {
+		"@internationalized/date": "^3.12.4",
+		"bits-ui": "^2.21.0",
+		"dompurify": "^3.4.17",
+		"phosphor-svelte": "^3.1.1"
 	}
 }

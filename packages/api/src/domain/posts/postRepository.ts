@@ -1,8 +1,8 @@
 import type { Post } from "./post.js"
 
 export interface PostRepository {
-    countByLink(rssLink: string): Promise<number>
+    countByLinks(rssLinks: string[]): Promise<Map<string, number>>
     listByLink(rssLink: string): Promise<Post[]>
-    create(post: Post): Promise<void>
-    update(post: Post): Promise<void>
+    listByIds(ids: string[]): Promise<Post[]>
+    saveAll(posts: Post[]): Promise<void>
 }

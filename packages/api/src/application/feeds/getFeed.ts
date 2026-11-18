@@ -1,5 +1,6 @@
+import { newestFirst } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
+import type { SourceLinkResolver } from "../sources/resolveSourceLink.js"
 import { MissingSource } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
@@ -15,19 +16,25 @@ export interface FeedItem {
     postId: string
     rssLink: string
     title?: string
+    link: string
+    pubDate: string
+    content: string
+    contentSnippet: string
+    imageUrl?: string
     read: boolean
 }
 
 export async function getFeed(
     input: GetFeedInput,
     deps: {
+        sourceLinks: SourceLinkResolver
         userPosts: UserPostRepository
         posts: PostRepository
         subscriptions: SubscriptionRepository
         sources: SourceRepository
     },
 ): Promise<FeedItem[]> {
-    const rssLink = await canonicalizeRssLink(input.rawRssLink)
+    const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
     const subscription = await deps.subscriptions.find(input.userId, rssLink)
     if (!subscription) throw new NotSubscribed()
 
@@ -35,13 +42,32 @@ export async function getFeed(
     if (!source) throw new MissingSource(rssLink, input.userId)
 
     const userPosts = await deps.userPosts.listByUserAndLink(input.userId, rssLink)
-    const posts = await deps.posts.listByLink(rssLink)
+    const posts = await deps.posts.listByIds(userPosts.map((userPost) => userPost.postId))
     const postsById = new Map(posts.map((post) => [post.id, post]))
+    const ordered = newestFirst(userPosts.map((userPost) => {
+        const post = postsById.get(userPost.postId)
+        return {
+            id: userPost.postId,
+            pubDate: post?.pubDate ?? "",
+            rssLink: userPost.rssLink,
+            title: post?.title,
+            link: post?.link ?? "",
+            content: post?.content ?? "",
+            contentSnippet: post?.contentSnippet ?? "",
+            imageUrl: post?.imageUrl,
+            read: userPost.readState === "read",
+        }
+    }))
 
-    return userPosts.map((userPost) => ({
-        postId: userPost.postId,
-        rssLink: userPost.rssLink,
-        title: postsById.get(userPost.postId)?.title,
-        read: userPost.readState === "read",
+    return ordered.map((item) => ({
+        postId: item.id,
+        rssLink: item.rssLink,
+        title: item.title,
+        link: item.link,
+        pubDate: item.pubDate,
+        content: item.content,
+        contentSnippet: item.contentSnippet,
+        ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+        read: item.read,
     }))
 }

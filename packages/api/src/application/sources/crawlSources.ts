@@ -1,13 +1,7 @@
-import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
-import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
-import { addPostsForSubscribers } from "../userPosts/addPostsForSubscribers.js"
 import type { RefreshSourceDeps } from "./refreshSource.js"
 import { InvalidRssLink, refreshSource } from "./refreshSource.js"
 
-export interface CrawlSourcesDeps extends RefreshSourceDeps {
-    subscriptions: SubscriptionRepository
-    userPosts: UserPostRepository
-}
+export type CrawlSourcesDeps = RefreshSourceDeps
 
 function yieldEventLoop(): Promise<void> {
     return new Promise((resolve) => {
@@ -33,8 +27,7 @@ export async function crawlSources(
         if (!source.isStale(now)) continue
 
         try {
-            const posts = await refreshSource(source.rssLink, deps)
-            await addPostsForSubscribers(source.rssLink, posts, deps)
+            await refreshSource(source.rssLink, deps)
         } catch (error) {
             if (!(error instanceof InvalidRssLink)) throw error
             options.onFeedError(source.rssLink, error)

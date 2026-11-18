@@ -1,0 +1,134 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { Post } from "../../domain/posts/post.js"
+import { Source } from "../../domain/sources/source.js"
+import { Subscription } from "../../domain/subscriptions/subscription.js"
+import { UserPost } from "../../domain/userPosts/userPost.js"
+import { User } from "../../domain/users/user.js"
+import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import type { FeedFetcher } from "../feeds/feedFetcher.js"
+import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
+import { InvalidRssLink, refreshSource } from "./refreshSource.js"
+
+const rssLink = "https://example.com/feed"
+const before = new Date("2026-11-08T10:00:00Z")
+const now = new Date("2026-11-08T12:00:00Z")
+
+function post(id: string): Post {
+    return new Post({
+        id,
+        rssLink,
+        title: id,
+        link: `https://example.com/${id}`,
+        pubDate: now.toISOString(),
+        content: "",
+        contentSnippet: "",
+        summary: "",
+    })
+}
+
+function following(userId: string): Subscription {
+    return new Subscription({ userId, rssLink })
+}
+
+function fetched(posts: Post[]): FeedFetcher {
+    return { fetch: async () => ({ title: "Updated Source", fetchedAt: now, items: posts }) }
+}
+
+test("a failed refresh leaves the Source stale and exposes no partially distributed Posts; retry completes it", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, title: "Original Source", lastFetchAt: before })],
+        subscriptions: [following("ada"), following("grace")],
+    })
+    const feeds = fetched([post("new")])
+    const failure = new Error("distribution unavailable")
+    const failing = {
+        ...store,
+        feeds,
+        userPosts: {
+            ...store.userPosts,
+            async addMissing(input: UserPost[]) {
+                await store.userPosts.addMissing(input)
+                throw failure
+            },
+        },
+    }
+
+    await assert.rejects(refreshSource(rssLink, failing), failure)
+    const unchanged = await store.sources.findByLink(rssLink)
+    assert.equal(unchanged?.title, "Original Source")
+    assert.equal(unchanged?.isStale(now), true)
+    assert.deepEqual(await store.posts.listByLink(rssLink), [])
+    assert.deepEqual(await store.userPosts.listByUserAndLink("ada", rssLink), [])
+    assert.deepEqual(await store.userPosts.listByUserAndLink("grace", rssLink), [])
+
+    await refreshSource(rssLink, { ...store, feeds })
+    assert.equal((await store.sources.findByLink(rssLink))?.isStale(now), false)
+    assert.deepEqual((await store.posts.listByLink(rssLink)).map((post) => post.id), ["new"])
+    assert.equal((await store.userPosts.find("ada", "new"))?.readState, "unread")
+    assert.equal((await store.userPosts.find("grace", "new"))?.readState, "unread")
+})
+
+test("refresh distributes new Posts to every subscriber and repeated refresh preserves each reader's state", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: before })],
+        posts: [post("older")],
+        subscriptions: [following("ada"), following("grace")],
+        userPosts: [
+            new UserPost({ userId: "ada", postId: "older", rssLink, readState: "read" }),
+            new UserPost({ userId: "grace", postId: "older", rssLink, readState: "unread" }),
+        ],
+    })
+    const deps = { ...store, feeds: fetched([post("older"), post("new")]) }
+
+    await refreshSource(rssLink, deps)
+    const readNew = (await store.userPosts.find("ada", "new"))!.toggleRead()
+    await store.userPosts.update(readNew)
+    await refreshSource(rssLink, deps)
+
+    assert.equal((await store.userPosts.find("ada", "older"))?.readState, "read")
+    assert.equal((await store.userPosts.find("grace", "older"))?.readState, "unread")
+    assert.equal((await store.userPosts.find("ada", "new"))?.readState, "read")
+    assert.equal((await store.userPosts.find("grace", "new"))?.readState, "unread")
+    assert.equal((await store.userPosts.listByUserAndLink("ada", rssLink)).length, 2)
+    assert.equal((await store.userPosts.listByUserAndLink("grace", rssLink)).length, 2)
+})
+
+test("a failed fetch does not advance Source freshness or remove existing Posts", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: before })],
+        posts: [post("older")],
+    })
+    await assert.rejects(refreshSource(rssLink, {
+        ...store,
+        feeds: { fetch: async () => { throw new Error("upstream unavailable") } },
+    }), InvalidRssLink)
+
+    assert.equal((await store.sources.findByLink(rssLink))?.isStale(now), true)
+    assert.deepEqual((await store.posts.listByLink(rssLink)).map((post) => post.id), ["older"])
+})
+
+test("a first refresh stores a Source even when it has no subscribers", async () => {
+    const store = memoryRepositories()
+    await refreshSource(rssLink, { ...store, feeds: fetched([post("first")]) })
+
+    assert.equal((await store.sources.findByLink(rssLink))?.title, "Updated Source")
+    assert.deepEqual((await store.posts.listByLink(rssLink)).map((post) => post.id), ["first"])
+})
+
+test("a new subscription starts caught up and subsequently discovered Posts start unread", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: before })],
+        posts: [post("historical")],
+        users: [new User({ id: "ada", email: "ada@example.com", createdAt: before })],
+    })
+    await subscribeToSource({ rawRssLink: rssLink, userId: "ada" }, {
+        ...store,
+        sourceLinks: { resolve: async () => rssLink },
+    })
+    assert.equal((await store.userPosts.find("ada", "historical"))?.readState, "read")
+
+    await refreshSource(rssLink, { ...store, feeds: fetched([post("historical"), post("new")]) })
+    assert.equal((await store.userPosts.find("ada", "historical"))?.readState, "read")
+    assert.equal((await store.userPosts.find("ada", "new"))?.readState, "unread")
+})

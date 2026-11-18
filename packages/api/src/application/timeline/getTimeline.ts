@@ -1,8 +1,8 @@
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { MissingSource } from "../../domain/sources/source.js"
+import { MissingSource, type SourceKind } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
-
+import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 
 export interface GetTimelineInput {
     userId: string
@@ -11,8 +11,11 @@ export interface GetTimelineInput {
 export interface TimelineItem {
     rssLink: string
     title?: string
+    kind?: SourceKind
+    imageUrl?: string
     lastFetchAt?: Date
     postCount: number
+    unreadCount: number
 }
 
 export async function getTimeline(
@@ -21,23 +24,30 @@ export async function getTimeline(
         subscriptions: SubscriptionRepository
         sources: SourceRepository
         posts: PostRepository
+        userPosts: UserPostRepository
     },
 ): Promise<TimelineItem[]> {
     const subscriptions = await deps.subscriptions.listByUser(input.userId)
+    const rssLinks = subscriptions.map((subscription) => subscription.rssLink)
+    const [sources, postCounts, unreadCounts] = await Promise.all([
+        deps.sources.listByLinks(rssLinks),
+        deps.posts.countByLinks(rssLinks),
+        deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
+    ])
+    const sourcesByLink = new Map(sources.map((source) => [source.rssLink, source]))
 
-    return Promise.all(subscriptions.map(async (subscription) => {
-        const source = await deps.sources.findByLink(subscription.rssLink)
-        if (!source) {
-            throw new MissingSource(subscription.rssLink, input.userId)
-        }
-        const postCount = await deps.posts.countByLink(subscription.rssLink)
+    return subscriptions.map((subscription) => {
+        const source = sourcesByLink.get(subscription.rssLink)
+        if (!source) throw new MissingSource(subscription.rssLink, input.userId)
 
         return {
             rssLink: subscription.rssLink,
-            title: source?.title,
-            lastFetchAt: source?.lastFetchAt,
-            postCount,
+            title: source.title,
+            kind: source.kind,
+            imageUrl: source.imageUrl,
+            lastFetchAt: source.lastFetchAt,
+            postCount: postCounts.get(subscription.rssLink) ?? 0,
+            unreadCount: unreadCounts.get(subscription.rssLink) ?? 0,
         }
-    }))
+    })
 }
-  
