@@ -6,21 +6,21 @@ A reader for shared RSS, YouTube, and Spotify sources, intended for mindful cons
 
 ## Current working state
 
-Management documentation is on local branch `chore/project-management-setup`, unpublished. The application snapshot below describes the checkout before the management commit.
+Owner-confirmed portfolio state: **Active** (2026-11-18). Management documentation is published in an open draft PR; application main remains unchanged. [Project board](https://github.com/users/nborzunov/projects/10) has Backlog, Ready, In progress, Blocked, Done and a Phase field. Application phase remains unconfirmed. The application snapshot below describes the checkout before the management commit.
 
 At continuation start, main was clean at dcaf88c after merged PR #1; the management branch remains based on the already-merged refactor. An unrelated README.md edit appeared during this session and is preserved without staging. Before the original setup, the checkout was clean on `refactor/deepen-modules-and-state` at `5d6a565` (domain ownership, UI state, and interface-test refactor). The README describes authentication, feed kinds, and scheduled fetching as implemented; those are documentation claims, not behavior verified in this session. The API README explicitly says its in-memory transaction tests do not establish PostgreSQL adapter behavior. No application tests or builds were run for this documentation-only setup.
 
 ## Current phase and iteration
 
-Current development phase: unconfirmed. Current management setup iteration: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1); [iteration review](https://github.com/nborzunov/media-crawler-app/issues/3). Application iteration remains unconfirmed. GitHub CLI verified repository access on 2026-11-18; Projects inspection/configuration requires the missing project token scope. Existing application milestones and issues are preserved.
+Current development phase: unconfirmed. Current management setup iteration: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1); [iteration review](https://github.com/nborzunov/media-crawler-app/issues/3). Application iteration remains unconfirmed. GitHub CLI verified repository access on 2026-11-18; Projects access is verified; open issues were imported and the handoff-review issue is Ready. Auto-add and closed-to-Done workflow configuration remains pending browser access. Existing application milestones and issues are preserved.
 
 ## Where to resume
 
-Next issue: [Review the project handoff and choose the next development outcome](https://github.com/nborzunov/media-crawler-app/issues/2). Review the documentation PR and current working tree, then reconcile existing issues and roadmap before selecting application work. This issue can be reviewed now; board Ready status cannot yet be set because Projects scope is missing.
+Next issue: [Review the project handoff and choose the next development outcome](https://github.com/nborzunov/media-crawler-app/issues/2). Review the documentation PR and current working tree, then reconcile existing issues and roadmap before selecting application work. This issue is Ready on the linked project board. For Paused projects, this is the resume action when the owner restarts work.
 
 Relevant files: `packages/api/README.md`, `packages/api/src/application/sources/refreshSource.ts`, `packages/api/src/infrastructure/`, `packages/web/src/`, `justfile`.
 
-Unresolved questions: Which existing board/milestone is current, which issue should be Ready, and what is the owner-confirmed Active / Paused / Maintenance / Archived state?
+Unresolved questions: Which application development phase and outcome iteration should follow the handoff review? Board auto-add and closed-to-Done automation still need enabling and verification.
 
 ## Important decisions
 
@@ -36,7 +36,7 @@ No repository-to-Railway mapping was verified. The `kino` service exposes no con
 
 ## Last reviewed
 
-2026-11-18 — GitHub CLI authenticates as nborzunov and reads this private repository. Open issues, labels, all milestones, default branch (main), and discussion setting (disabled) inspected. Management setup milestone and review created; application phase/state remain unconfirmed. Projects API returns INSUFFICIENT_SCOPES. No application tests/builds or live behavior checks run in this continuation. Railway evidence above is from the earlier review.
+2026-11-18 — GitHub CLI authenticates as nborzunov and reads this private repository. Open issues, labels, all milestones, default branch (main), and discussion setting (disabled) inspected. Management setup milestone and review created; application development phase remains unconfirmed. Projects access works, all open issues are imported, and the next handoff-review issue is Ready. Portfolio state is owner-confirmed above. Built-in auto-add and closed-to-Done are not yet enabled or verified. No application tests/builds or live behavior checks run in this continuation. Railway evidence above is from the earlier review.
 
 A reader for feeds shared across users.
 
