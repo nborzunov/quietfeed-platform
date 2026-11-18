@@ -6,6 +6,10 @@ A reader for shared RSS, YouTube, and Spotify sources, intended for mindful cons
 
 ## Current working state
 
+Reader organization and refresh controls for [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6) are implemented on `feat/reader-organization-refresh` and awaiting review in [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7). The owner confirmed the consolidated scope and test seams. The implementation was moved off local main before publication; local main matches origin/main. Verified: 59 API tests including PostgreSQL concurrency/persistence, 11 web tests, both typechecks, and production build under Node 24. Desktop/mobile visual checks used isolated fixture data; no deployment or production-timezone verification was performed. Standards and Spec reviews have no outstanding findings.
+
+Previous management handoff (historical):
+
 Owner-confirmed portfolio state: **Active** (2026-11-18). Management documentation is published in an open draft PR; application main remains unchanged. [Project board](https://github.com/users/nborzunov/projects/10) has Backlog, Ready, In progress, Blocked, Done and a Phase field. Application phase remains unconfirmed. The application snapshot below describes the checkout before the management commit.
 
 At continuation start, main was clean at dcaf88c after merged PR #1; the management branch remains based on the already-merged refactor. An unrelated README.md edit appeared during this session and is preserved without staging. Before the original setup, the checkout was clean on `refactor/deepen-modules-and-state` at `5d6a565` (domain ownership, UI state, and interface-test refactor). The README describes authentication, feed kinds, and scheduled fetching as implemented; those are documentation claims, not behavior verified in this session. The API README explicitly says its in-memory transaction tests do not establish PostgreSQL adapter behavior. No application tests or builds were run for this documentation-only setup.
@@ -16,7 +20,9 @@ Current development phase: unconfirmed. Current management setup iteration: [Mak
 
 ## Where to resume
 
-Next issue: [Review the project handoff and choose the next development outcome](https://github.com/nborzunov/media-crawler-app/issues/2). Review the documentation PR and current working tree, then reconcile existing issues and roadmap before selecting application work. This issue is Ready on the linked project board. For Paused projects, this is the resume action when the owner restarts work.
+Next concrete action: review [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7) against [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6). Application phase and iteration remain unconfirmed.
+
+Existing Ready handoff issue: [Review the project handoff and choose the next development outcome](https://github.com/nborzunov/media-crawler-app/issues/2). Review the documentation PR and current working tree, then reconcile existing issues and roadmap before selecting application work. This issue is Ready on the linked project board. For Paused projects, this is the resume action when the owner restarts work.
 
 Relevant files: `packages/api/README.md`, `packages/api/src/application/sources/refreshSource.ts`, `packages/api/src/infrastructure/`, `packages/web/src/`, `justfile`.
 
@@ -35,6 +41,8 @@ Install with `pnpm install`. Start PostgreSQL with `docker compose up -d`, then 
 No repository-to-Railway mapping was verified. The `kino` service exposes no configured source repository; its name is insufficient evidence. Do not record it as this app.
 
 ## Last reviewed
+
+2026-11-19 — Published implementation PR #7 from a feature branch, restored local main to origin/main, and recorded the verified implementation checks and limitations above. The earlier management review follows for history.
 
 2026-11-18 — GitHub CLI authenticates as nborzunov and reads this private repository. Open issues, labels, all milestones, default branch (main), and discussion setting (disabled) inspected. Management setup milestone and review created; application development phase remains unconfirmed. Projects access works, all open issues are imported, and the next handoff-review issue is Ready. Portfolio state is owner-confirmed above. Built-in auto-add, initial Backlog, and closed-to-Done are enabled and verified; evidence: [automation verification](https://github.com/nborzunov/media-crawler-app/issues/5). No application tests/builds or live behavior checks run in this continuation. Railway evidence above is from the earlier review.
 
