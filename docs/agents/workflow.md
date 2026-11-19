@@ -4,11 +4,11 @@
 
 Before edits, inspect `git status --short --branch` and `git worktree list --porcelain`. Check each relevant worktree's status before reconciling local changes. Keep existing feature work on its feature branch; when starting on main/master, create a feature branch before changing files.
 
-`pnpm hooks:install` installs the checked-in pre-commit branch guard. It also runs during dependency installation, preserves an existing custom hooks path, and explains how to chain the guard there. The guard blocks main/master commits and detached HEAD commits. It is a local guardrail; server-side branch protection is separate and has not been configured by this workflow.
+`pnpm hooks:install` copies the checked-in branch guard into the shared Git metadata directory and installs an absolute hooks path, so protection survives branch switches and applies to linked worktrees. It also runs during dependency installation, preserves active default hooks and an existing custom hooks path, and explains how to chain the guard there. The guard blocks main/master commits and detached HEAD commits. It is a local guardrail; server-side branch protection is separate and has not been configured by this workflow.
 
 ## Checks
 
-- `pnpm check`: typechecks API and web.
+- `pnpm check`: typechecks API, web, and browser tooling.
 - `pnpm test`: discovers package unit/service tests plus tooling tests. The PostgreSQL test skips without `TEST_DATABASE_URL`.
 - `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: runs both typechecks, all tests with PostgreSQL required, the production web build, and browser tests. The PostgreSQL test applies migrations; use a disposable database.
 - `pnpm exec playwright install chromium`: installs the browser used by the UI suite; CI installs Linux system dependencies too.

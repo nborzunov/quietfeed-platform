@@ -7,7 +7,7 @@
 		"api:dev": "pnpm --filter api dev",
 		"build": "pnpm --filter web build",
 		"preview": "pnpm --filter web preview",
-		"check": "pnpm --filter api check && pnpm --filter web check",
+		"check": "pnpm --filter api check && pnpm --filter web check && pnpm --filter web exec tsc --project ../../tsconfig.tooling.json",
 		"db:start": "docker compose up",
 		"db:push": "pnpm --filter api db:push",
 		"db:generate": "pnpm --filter api db:generate",
@@ -26,6 +26,7 @@
 	"devDependencies": {
 		"@playwright/test": "1.65.1",
 		"@sveltejs/mcp": "0.1.31",
+		"@types/node": "24.19.2",
 		"prettier": "3.10.1",
 		"prettier-plugin-svelte": "4.2.0"
 	}

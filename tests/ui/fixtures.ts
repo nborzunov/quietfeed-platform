@@ -9,36 +9,38 @@ export async function readerFixture(
 	options: { failItems?: boolean } = {},
 ) {
 	await page.clock.setFixedTime(now)
-	const feeds: TimelineFeed[] = [
-		{
-			rssLink: source,
-			feedTitle: 'Increment',
-			kind: 'posts',
-			postCount: 3,
-			unreadCount: 2,
-		},
-		{
-			rssLink: 'https://worksinprogress.co/feed',
-			feedTitle: 'Works in Progress',
-			kind: 'posts',
-			postCount: 1,
-			unreadCount: 1,
-		},
-		{
-			rssLink: 'https://youtube.com/channel/practical',
-			feedTitle: 'Practical Engineering',
-			kind: 'video',
-			postCount: 1,
-			unreadCount: 1,
-		},
-		{
-			rssLink: 'https://spotify.com/show/material',
-			feedTitle: 'Material Matters',
-			kind: 'podcast',
-			postCount: 1,
-			unreadCount: 0,
-		},
-	].map((feed) => ({
+	const feeds: TimelineFeed[] = (
+		[
+			{
+				rssLink: source,
+				feedTitle: 'Increment',
+				kind: 'posts',
+				postCount: 3,
+				unreadCount: 2,
+			},
+			{
+				rssLink: 'https://worksinprogress.co/feed',
+				feedTitle: 'Works in Progress',
+				kind: 'posts',
+				postCount: 1,
+				unreadCount: 1,
+			},
+			{
+				rssLink: 'https://youtube.com/channel/practical',
+				feedTitle: 'Practical Engineering',
+				kind: 'video',
+				postCount: 1,
+				unreadCount: 1,
+			},
+			{
+				rssLink: 'https://spotify.com/show/material',
+				feedTitle: 'Material Matters',
+				kind: 'podcast',
+				postCount: 1,
+				unreadCount: 0,
+			},
+		] satisfies TimelineFeed[]
+	).map((feed) => ({
 		...feed,
 		lastFetchAt: new Date(+now - 7 * 60000).toISOString(),
 		refresh: { manualAt: +now - 60000 },
