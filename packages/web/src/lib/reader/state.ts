@@ -107,7 +107,8 @@ export function createReaderState(
 			!account ||
 			!current.add.open ||
 			current.add.action ||
-			!link
+			!link ||
+			(action === 'add' && !current.add.preview)
 		)
 			return
 		const revision = ++addRevision
@@ -158,6 +159,10 @@ export function createReaderState(
 		subscribe: state.subscribe,
 		setAddOpen,
 		setAddLink,
+		editSourceLink() {
+			if (disposed || current.add.action) return
+			patchAdd({ preview: null, message: '' })
+		},
 		previewSource: () => addSource('preview'),
 		subscribeToSource: () => addSource('add'),
 		async selectKind(next: string) {
@@ -218,6 +223,9 @@ export function createReaderState(
 				await deps.toggleRead(account.id, postId)
 				if (!disposed) await deps.reload()
 			})
+		},
+		async retryPosts() {
+			await mutate(() => deps.reload())
 		},
 		async signOut() {
 			if (disposed || current.signingOut) return

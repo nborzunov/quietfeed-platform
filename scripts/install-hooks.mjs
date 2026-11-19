@@ -43,7 +43,7 @@ if (
 			hooks.some((name) => !ownLegacyHook || name !== 'pre-commit'))
 	) {
 		console.warn(
-			`Existing hooks preserved: ${active}. Chain scripts/branch-guard.mjs from your pre-commit hook.`,
+			`Existing hooks preserved: ${active}. Chain scripts/branch-guard.mjs from pre-commit and scripts/setup-env.mjs from post-checkout.`,
 		)
 	} else {
 		mkdirSync(target, { recursive: true })
@@ -62,7 +62,25 @@ if (
 			'Reader feature-branch guard\n',
 		)
 		chmodSync(join(target, 'pre-commit'), 0o755)
+		copyFileSync(
+			join(dirname(fileURLToPath(import.meta.url)), 'setup-env.mjs'),
+			join(target, 'setup-env.mjs'),
+		)
+		const setup = join(target, 'setup-env.mjs').replaceAll("'", "'\\''")
+		const checkoutHook = join(target, 'post-checkout')
+		const checkoutScript = `#!/bin/sh\nexec node '${setup}'\n`
+		if (!existsSync(checkoutHook)) {
+			writeFileSync(checkoutHook, checkoutScript, {
+				mode: 0o755,
+			})
+		} else if (readFileSync(checkoutHook, 'utf8') !== checkoutScript) {
+			console.warn(
+				`Existing post-checkout preserved. Chain node '${setup}' from ${checkoutHook} to enable environment setup.`,
+			)
+		}
 		execFileSync('git', ['config', '--local', 'core.hooksPath', target])
-		console.log('Installed checkout-independent feature-branch commit guard.')
+		console.log(
+			'Installed shared branch guard and workspace environment setup.',
+		)
 	}
 }

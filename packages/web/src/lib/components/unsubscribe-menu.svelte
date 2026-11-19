@@ -66,7 +66,8 @@
 				</Dialog.Title>
 				<Dialog.Description class="mt-3 text-base leading-relaxed text-muted">
 					This subscription will be removed from your list. You can add it again
-					later.
+					later. Favorites and Later stay available, and your read history is
+					kept.
 				</Dialog.Description>
 				<div class="mt-7 flex flex-wrap justify-end gap-2.5">
 					<Dialog.Close type="button" class={quietButtonClass}>

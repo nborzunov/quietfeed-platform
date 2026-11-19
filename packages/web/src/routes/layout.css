@@ -5,6 +5,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+	--ease-control: cubic-bezier(0.22, 1, 0.36, 1);
+	--duration-control: 300ms;
 	--font-sans: 'Source Sans 3 Variable', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: ui-monospace, monospace;
 	--color-canvas: oklch(0.955 0.01 78);
@@ -52,7 +54,9 @@ body {
 @supports (padding-bottom: env(safe-area-inset-bottom)) {
 	@media (max-width: 767px) {
 		.mobile-app-shell {
-			grid-template-rows: minmax(0, 1fr) calc(4.5rem + env(safe-area-inset-bottom));
+			grid-template-rows: minmax(0, 1fr) calc(
+					4.5rem + env(safe-area-inset-bottom)
+				);
 		}
 
 		.mobile-nav {
@@ -68,11 +72,16 @@ input {
 }
 
 a {
-	text-decoration: none !important;
-	-webkit-text-decoration: none !important;
+	text-decoration: none;
+	-webkit-text-decoration: none;
 }
 
-:where(a[href], button:not(:disabled), [role='button']:not([aria-disabled='true']), summary) {
+:where(
+	a[href],
+	button:not(:disabled),
+	[role='button']:not([aria-disabled='true']),
+	summary
+) {
 	cursor: pointer;
 }
 
@@ -132,13 +141,14 @@ a {
 .prose a {
 	color: var(--color-accent);
 	font-weight: 600;
-	text-decoration: none;
+	text-decoration: underline;
+	text-underline-offset: 0.18em;
 }
 
 .prose a:hover,
 .prose a:focus-visible {
 	color: var(--color-ink);
-	text-decoration: none;
+	text-decoration: underline;
 }
 
 .prose :where(img) {
@@ -148,6 +158,7 @@ a {
 }
 
 .prose :where(blockquote) {
+	/* impeccable-disable-next-line side-tab: DESIGN.md retains this article quotation treatment. */
 	border-left: 3px solid var(--color-accent);
 	border-radius: 0 1rem 1rem 0;
 	background: var(--color-sunken);
@@ -256,7 +267,7 @@ a {
 }
 
 .modal-backdrop[data-state='open'] {
-	animation: modal-overlay-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: modal-overlay-in 180ms var(--ease-control) both;
 }
 
 .modal-backdrop[data-state='closed'] {
@@ -268,7 +279,7 @@ a {
 }
 
 .modal-panel[data-state='open'] {
-	animation: modal-panel-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: modal-panel-in 320ms var(--ease-control) both;
 }
 
 .modal-panel[data-state='closed'] {

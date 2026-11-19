@@ -6,6 +6,7 @@
 		ClockIcon,
 		DotsThreeIcon,
 		HeartIcon,
+		ArrowSquareOutIcon,
 	} from 'phosphor-svelte'
 	import {
 		iconButtonClass,
@@ -21,11 +22,13 @@
 		busy,
 		onToggle,
 		onCollection,
+		original,
 	}: {
 		title: string
 		read: boolean
 		favorite: boolean
 		later: boolean
+		original?: string
 		busy: boolean
 		onToggle: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
@@ -82,6 +85,19 @@
 				/>
 				{later ? 'Remove from Later' : 'Save for Later'}
 			</DropdownMenu.CheckboxItem>
+			{#if original}<DropdownMenu.Separator
+					class="my-1 h-px bg-line/70"
+				/><DropdownMenu.Item>
+					{#snippet child({ props })}<a
+							{...props}
+							class={menuItemClass}
+							href={original}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							<ArrowSquareOutIcon size={19} aria-hidden="true" />Open original
+						</a>{/snippet}
+				</DropdownMenu.Item>{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Portal>
 </DropdownMenu.Root>

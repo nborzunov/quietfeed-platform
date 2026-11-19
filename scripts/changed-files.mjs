@@ -14,6 +14,11 @@ export function changedFiles(args = process.argv.slice(2)) {
 		ref = execFileSync('git', ['merge-base', args[index + 1], 'HEAD'], {
 			encoding: 'utf8',
 		}).trim()
+	if (args.includes('--all')) {
+		if (staged || index !== -1)
+			throw new Error('Choose --all, --staged or --base, not a combination.')
+		return git(['ls-files', '-z'])
+	}
 	const paths = git([
 		'diff',
 		'--name-only',

@@ -41,6 +41,8 @@ export function createFilters(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
 					if (typeof saved[field] === 'boolean') value[field] = saved[field]
 				for (const field of ['kind', 'source', 'sort'] as const)
 					if (typeof saved[field] === 'string') value[field] = saved[field]
+				value.sort =
+					saved.reverse === true ? oppositeSort(value.sort) : value.sort
 			} catch {
 				/* Storage is optional. */
 			}
@@ -77,14 +79,15 @@ export function filterPosts(items: FeedItem[], filter: Filters, view: string) {
 		)
 		.sort(
 			(a, b) =>
-				(filter.sort === 'favorite'
+				sortDirection(filter.sort) *
+				((filter.sort.split('-')[0] === 'favorite'
 					? date(b.favoriteAt) - date(a.favoriteAt)
 					: filter.sort === 'oldest'
 						? date(a.laterAt) - date(b.laterAt)
 						: filter.sort === 'newest'
 							? date(b.laterAt) - date(a.laterAt)
 							: date(b.pubDate) - date(a.pubDate)) ||
-				a.postId.localeCompare(b.postId),
+					a.postId.localeCompare(b.postId)),
 		)
 }
 export function filterSources(feeds: TimelineFeed[], filter: Filters) {
@@ -99,13 +102,66 @@ export function filterSources(feeds: TimelineFeed[], filter: Filters) {
 		)
 		.sort(
 			(a, b) =>
-				(filter.sort === 'alphabetical'
+				sortDirection(filter.sort) *
+				((filter.sort.split('-')[0] === 'alphabetical'
 					? (a.feedTitle ?? a.rssLink).localeCompare(b.feedTitle ?? b.rssLink)
-					: filter.sort === 'unread'
+					: filter.sort.split('-')[0] === 'unread'
 						? b.unreadCount - a.unreadCount
-						: filter.sort === 'subscribed'
+						: filter.sort.split('-')[0] === 'subscribed'
 							? date(b.subscribedAt) - date(a.subscribedAt)
 							: date(b.latestPostAt) - date(a.latestPostAt)) ||
-				a.rssLink.localeCompare(b.rssLink),
+					a.rssLink.localeCompare(b.rssLink)),
 		)
+}
+
+const opposite: Record<string, string> = {
+	publication: 'publication-asc',
+	'publication-asc': 'publication',
+	alphabetical: 'alphabetical-desc',
+	'alphabetical-desc': 'alphabetical',
+	unread: 'unread-asc',
+	'unread-asc': 'unread',
+	subscribed: 'subscribed-asc',
+	'subscribed-asc': 'subscribed',
+	favorite: 'favorite-asc',
+	'favorite-asc': 'favorite',
+	oldest: 'newest',
+	newest: 'oldest',
+}
+function oppositeSort(sort: string) {
+	return opposite[sort] ?? sort
+}
+function sortDirection(sort: string) {
+	return sort.endsWith('-asc') || sort === 'alphabetical-desc' ? -1 : 1
+}
+
+/** Each choice includes its direction; legacy reverse preferences migrate on open. */
+export function sortOptions(scope: 'sources' | 'posts', view = '') {
+	return scope === 'sources'
+		? [
+				{ value: 'publication', label: 'Newest posts' },
+				{ value: 'publication-asc', label: 'Oldest posts' },
+				{ value: 'alphabetical', label: 'Title A–Z' },
+				{ value: 'alphabetical-desc', label: 'Title Z–A' },
+				{ value: 'unread', label: 'Most unread' },
+				{ value: 'unread-asc', label: 'Fewest unread' },
+				{ value: 'subscribed', label: 'Newest subscriptions' },
+				{ value: 'subscribed-asc', label: 'Oldest subscriptions' },
+			]
+		: [
+				{ value: 'publication', label: 'Newest posts' },
+				{ value: 'publication-asc', label: 'Oldest posts' },
+				...(view === 'favorite'
+					? [
+							{ value: 'favorite', label: 'Recently favorited' },
+							{ value: 'favorite-asc', label: 'First favorited' },
+						]
+					: []),
+				...(view === 'later'
+					? [
+							{ value: 'newest', label: 'Newest added' },
+							{ value: 'oldest', label: 'Oldest added' },
+						]
+					: []),
+			]
 }

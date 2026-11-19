@@ -9,23 +9,46 @@ export function createSignInState(effects: {
 }) {
 	const request = effects.request ?? requestSignInCode
 	const verify = effects.verify ?? verifySignInCode
-	const state = writable({ email: '', code: '', phase: 'email' as 'email' | 'code', message: '', busy: false })
+	const state = writable({
+		email: '',
+		code: '',
+		phase: 'email' as 'email' | 'code',
+		message: '',
+		busy: false,
+	})
 	let current: Parameters<typeof state.set>[0]
-	state.subscribe((value) => { current = value })
+	state.subscribe((value) => {
+		current = value
+	})
 	let disposed = false
 	return {
 		subscribe: state.subscribe,
-		setEmail(email: string) { if (!disposed && !current.busy) state.update((s) => ({ ...s, email })) },
-		setCode(code: string) { if (!disposed && !current.busy) state.update((s) => ({ ...s, code })) },
+		setEmail(email: string) {
+			if (!disposed && !current.busy) state.update((s) => ({ ...s, email }))
+		},
+		setCode(code: string) {
+			if (!disposed && !current.busy) state.update((s) => ({ ...s, code }))
+		},
+		changeEmail() {
+			if (disposed || current.busy) return
+			state.update((s) => ({ ...s, phase: 'email', code: '', message: '' }))
+		},
 		async sendCode() {
 			if (disposed || current.busy) return
 			const email = current.email
+			const resending = current.phase === 'code'
 			state.update((s) => ({ ...s, busy: true, message: '' }))
 			try {
 				await request(email)
-				if (!disposed) state.update((s) => ({ ...s, phase: 'code', message: 'Check your email for a six-digit code.' }))
+				if (!disposed)
+					state.update((s) => ({
+						...s,
+						phase: 'code',
+						message: resending ? 'A new code is on its way.' : '',
+					}))
 			} catch (error) {
-				if (!disposed) state.update((s) => ({ ...s, message: errorMessage(error) }))
+				if (!disposed)
+					state.update((s) => ({ ...s, message: errorMessage(error) }))
 			} finally {
 				if (!disposed) state.update((s) => ({ ...s, busy: false }))
 			}
@@ -40,11 +63,14 @@ export function createSignInState(effects: {
 				state.update((s) => ({ ...s, code: '' }))
 				await effects.onSignedIn()
 			} catch (error) {
-				if (!disposed) state.update((s) => ({ ...s, message: errorMessage(error) }))
+				if (!disposed)
+					state.update((s) => ({ ...s, message: errorMessage(error) }))
 			} finally {
 				if (!disposed) state.update((s) => ({ ...s, busy: false }))
 			}
 		},
-		dispose() { disposed = true }
+		dispose() {
+			disposed = true
+		},
 	}
 }

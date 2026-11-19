@@ -1,20 +1,292 @@
+---
+name: Media Crawler
+description: A quiet workspace for deliberate reading
+colors:
+  canvas: 'oklch(0.955 0.01 78)'
+  reader: 'oklch(0.992 0.006 78)'
+  hover: 'oklch(0.97 0.012 78)'
+  sunken: 'oklch(0.92 0.015 78)'
+  ink: 'oklch(0.22 0.015 270)'
+  muted: 'oklch(0.4 0.015 270)'
+  faint: 'oklch(0.49 0.01 270)'
+  line: 'oklch(0.875 0.012 78)'
+  accent: 'oklch(0.47 0.14 29)'
+  accent-soft: 'oklch(0.92 0.045 55)'
+  dark-canvas: 'oklch(0.2 0.012 270)'
+  dark-reader: 'oklch(0.25 0.012 270)'
+  dark-hover: 'oklch(0.31 0.014 270)'
+  dark-sunken: 'oklch(0.17 0.01 270)'
+  dark-ink: 'oklch(0.95 0.008 78)'
+  dark-muted: 'oklch(0.79 0.012 78)'
+  dark-faint: 'oklch(0.69 0.01 78)'
+  dark-line: 'oklch(0.36 0.012 270)'
+  dark-accent: 'oklch(0.77 0.12 54)'
+  dark-accent-soft: 'oklch(0.34 0.06 54)'
+typography:
+  body:
+    fontFamily: 'Source Sans 3 Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '1rem'
+    fontWeight: 400
+    lineHeight: '1.65'
+  article:
+    fontFamily: 'Source Sans 3 Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '1.125rem'
+    fontWeight: 400
+    lineHeight: '1.75'
+  title:
+    fontFamily: 'Source Sans 3 Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '1.25rem'
+    fontWeight: 700
+    lineHeight: '1.4'
+  post-title:
+    fontFamily: 'Source Sans 3 Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '1.0625rem'
+    fontWeight: 700
+    lineHeight: '1.375'
+  label:
+    fontFamily: 'Source Sans 3 Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '0.875rem'
+    fontWeight: 600
+    lineHeight: '1.428571'
+  metadata:
+    fontFamily: 'Source Sans 3 Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '0.75rem'
+    fontWeight: 600
+    lineHeight: '1.333333'
+  headline:
+    fontFamily: 'Source Sans 3 Variable, ui-sans-serif, system-ui, sans-serif'
+    fontSize: '1.5rem'
+    fontWeight: 700
+    lineHeight: '1.25'
+rounded:
+  control: '0.75rem'
+  surface: '1rem'
+  dialog: '2rem'
+  pill: '2147483647px'
+spacing:
+  xs: '0.5rem'
+  sm: '0.75rem'
+  md: '1rem'
+  lg: '1.5rem'
+  xl: '2rem'
+components:
+  button-primary:
+    backgroundColor: '{colors.ink}'
+    textColor: '{colors.canvas}'
+    rounded: '{rounded.pill}'
+    padding: '0.625rem 1.25rem'
+  button-quiet:
+    backgroundColor: '{colors.reader}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.pill}'
+    padding: '0.625rem 1.25rem'
+  button-text:
+    textColor: '{colors.muted}'
+    padding: '0'
+  button-saved:
+    backgroundColor: '{colors.accent-soft}'
+    textColor: '{colors.accent}'
+    rounded: '{rounded.pill}'
+  input:
+    backgroundColor: '{colors.reader}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.surface}'
+    padding: '0.75rem 1rem'
+  search:
+    textColor: '{colors.ink}'
+    rounded: '{rounded.control}'
+    height: '2.5rem'
+  icon-button:
+    textColor: '{colors.muted}'
+    rounded: '{rounded.control}'
+    size: '2.5rem'
+  nav-selected:
+    backgroundColor: '{colors.accent-soft}'
+    textColor: '{colors.accent}'
+    rounded: '{rounded.control}'
+  source-chip:
+    backgroundColor: '{colors.sunken}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.pill}'
+    padding: '0 0.75rem'
+---
+
 # Reader design
 
-The reader is a quiet workspace for deliberate reading. Extend the existing Svelte interface and its tokens rather than importing a landing-page layout or another framework's component system.
+## Overview
 
-## Existing system
+**Creative North Star: "Quiet workspace"**
 
-- Colors and typography: `packages/web/src/routes/layout.css`. Keep its warm neutral surfaces, single rust accent, Source Sans 3 typography, and both themes.
-- Shared controls: `packages/web/src/lib/reader/styles.ts`. Use the existing Bits UI primitives and Phosphor Svelte icons. Standard icon weight is regular; saved/selected collection icons use fill.
-- Reader navigation: Subscriptions, Favorites, Later, then Add. Desktop uses the rail; mobile uses bottom navigation with text labels.
-- Lists use spacing and subtle separators. Elevation belongs to menus and dialogs. Preserve a readable title/snippet hierarchy without turning every row into a card.
-- Source and Post headings precede their controls. `reader-toolbar.svelte` owns the shared search/filter/sort presentation; stores in `reader/` own preferences and behavior.
-- Post rows expose one options menu. Read, Favorite, and Later actions share that menu's treatment. Small saved-state indicators may remain visible; use the same icon language in Post details.
-- Format dates through `reader/text.ts`. Keep refresh status secondary to the title and expose both success and availability. Show explicit loading, empty, and error states.
+The reader is a quiet workspace for deliberate reading. Extend the existing Svelte interface and its tokens rather than importing a landing-page layout or another framework's component system. Content leads; navigation, personal marks, and refresh feedback support the reading task.
 
-## Review UI changes
+**Key Characteristics:**
 
-Run `pnpm test:ui` for interaction contracts and `pnpm ui:review` for screenshots. Open the PNGs in `test-results/`; CI uploads them as `reader-ui-evidence`. Screenshots are review evidence, not an aesthetic pass/fail oracle.
+- Warm neutral surfaces, a single rust accent, Source Sans 3, and coordinated light/dark themes.
+- A persistent desktop rail and Source column; labeled bottom navigation and one main view at a time on mobile.
+- Readable title/snippet hierarchy, quiet list rows, and independent read, Favorite, and Later states.
+
+This document merges the established decisions with the current implementation. Token values above are normative documentation of `packages/web/src/routes/layout.css`; implementation remains in CSS and shared controls, not in a second runtime theme. Update the documentation with intentional source changes. The `.impeccable/design.json` sidecar adds motion, elevation, breakpoints, and isolated component previews; it does not replace application components.
+
+## Colors
+
+### Primary
+
+`accent` is the rust action/selection color; `accent-soft` is its supporting tint for active navigation, saved marks, counts, and scoped feedback. Their dark equivalents preserve the same roles with a lighter accent. Use role names and CSS variables rather than copying literal color values into components.
+
+### Neutral
+
+- `canvas`: warm workspace and Source-column surface; deep neutral workspace in dark mode.
+- `reader`: near-paper reading surface and form controls; raised dark reading surface in dark mode.
+- `hover`: interactive hover surface.
+- `sunken`: inset areas, artwork fallbacks, article code, and Source chips.
+- `ink`: primary text and primary-button fill.
+- `muted`: secondary text, read titles, and inactive controls.
+- `faint`: tertiary text, placeholder text, and scrollbar thumbs.
+- `line`: structural borders and dividers; opacity modifiers soften individual uses.
+
+The frontmatter lists light roles directly and dark overrides with `dark-` prefixes. Runtime components use the same `--color-*` names in both themes; `html.dark` supplies overrides and `color-scheme: dark`. Do not reference `dark-*` as new application variables.
+
+**The Semantic Color Rule.** Use the role required by the element and let the theme resolve its value. Do not introduce another accent or independent light/dark palette for a local component.
+
+Text selection uses accent-soft with ink. Prose links use accent and remain underlined, including hover/focus; hover/focus changes their foreground to ink.
+
+## Typography
+
+Source Sans 3 Variable is the shared interface and article family, self-hosted through `@fontsource-variable/source-sans-3`. Monospace is reserved for code and code-entry content. The frontmatter captures recurring implemented roles, including default Tailwind line heights; these are roles rather than a claim that every heading shares a fixed scale.
+
+- **Body:** regular interface copy, with lining numerals.
+- **Article:** larger, relaxed prose, with maximum measure of 75ch. Paragraphs, lists, figures, quotations, and code blocks have 1.25em block margins.
+- **Headline:** the Post detail title, 1.5rem below 640px and 1.875rem above, weight 700, line height 1.25, and Tailwind tight tracking (-0.025em). It shares a row with the Back icon and wraps without truncation.
+- **Title:** Source/Post view headings. Headings precede their controls.
+- **Post title:** weight 700 for unread, 600 with muted foreground for read; clamp to two lines in lists.
+- **Label / metadata:** compact supporting controls and publication/read/collection context. Metadata uses semibold text and wide tracking (0.025em).
+
+Article subheadings use weight 700 and line height 1.3. H2 uses `clamp(1.5rem, 3vw, 1.9rem)` and H3 uses `clamp(1.25rem, 2.5vw, 1.5rem)`; H4 uses the article size. More space precedes headings than follows them. Mobile navigation labels use 0.75rem semibold text with a unit line height. Keep four equal-width targets and visible labels.
+
+## Layout
+
+The signed-in reader fills 100dvh and keeps scrolling inside the active panels. The spacing frontmatter records common reused steps from the existing utility scale, not every one-off measurement. Standard group gaps are 0.5–0.75rem; panel padding is generally 1–1.5rem and grows for the article on wider screens.
+
+- **Below 768px:** one main view plus a 4.5rem bottom-navigation row. Safe-area support adds the bottom inset and at least 0.25rem bottom padding. Opening a Source hides the Subscriptions panel; Post detail replaces the list and provides Back to posts.
+- **From 768px (`md`):** a 4.25rem vertical rail, then Source and reading columns. The Source column starts at 19rem; the reading column consumes remaining space.
+- **From 1280px (`xl`):** Source column becomes 21rem.
+- **From 1536px (`2xl`):** Source column becomes 23rem. Article padding increases from desktop 2rem/2.5rem to 3rem.
+- **From 640px (`sm`):** existing article/dialog padding expands where declared; this does not switch the navigation layout.
+- **Toolbar container from 32rem (`@lg`):** search and filter/sort controls share a row. Narrow containers stack them independently of viewport width.
+
+Post rows pair a 3.5rem artwork/fallback lane with flexible text and one options button. In mobile collection rows, Source gets its own line; publication dates remain intact. Preserve title/snippet priority and allow deliberate wrapping instead of horizontal overflow.
+
+Dialogs stay within the viewport. Add uses the smaller of 34rem and viewport width minus 1.5rem, with viewport-height scrolling. Unsubscribe uses the smaller of 30rem and viewport width minus 1.5rem. A genuinely empty library shows one centered Subscriptions empty state across the available area, hides its unused filters/tabs/sorting, and omits the unselected Posts pane. Filtered-out Subscriptions retain their controls and split layout. A populated unselected library retains its Source-selection cue. Add remains available in the Source header and desktop rail/mobile More menu.
+
+## Elevation & Depth
+
+Lists use spacing and subtle separators. Keep normal reading surfaces flat; elevation belongs principally to menus and dialogs. Preserve the incumbent primary-button hover lift, and tooltip shadow as existing component treatments rather than spreading them to list rows.
+
+The sidecar records existing menu, tooltip, and dialog shadows exactly. Focus is a functional indicator, not decorative elevation: the global outline is 3px accent with 3px offset, inset to -3px inside the specified overflow containers. Dropdown content delegates focus presentation to highlighted menu items.
+
+Repeated control transitions use `--duration-control` (300ms) and `--ease-control` (`cubic-bezier(0.22, 1, 0.36, 1)`) from the CSS theme. Callers use `duration-(--duration-control)` and `ease-control`; modal opening reuses the easing while retaining its distinct duration.
+
+Motion is existing state feedback: row rise, loading sweep/breathe, and modal transitions. Reduced motion disables row/loading animations and minimizes modal/transition durations; loading/status meaning remains available as text. Do not add motion merely to decorate a new control.
+
+## Shapes
+
+Shared icon controls and tooltips use the control radius; fields, menus, and Post rows use the surface radius. Pill-shaped primary/quiet actions and Source chips retain their distinct roles. The pill radius records the compiled Tailwind `rounded-full` value; it is a fully rounded shape, not a new hand-authored radius. Dialog shells use the larger dialog radius and an inner radius reduced by their 0.375rem inset.
+
+Keep the article quotation treatment: a narrow accent rule, sunken surface, and rounded trailing corners. It identifies quoted content and is not a selected-list-row pattern. Article images use the surface radius, object-fit contain, and a maximum height of 36rem.
+
+## Components
+
+### Shared presentation helpers
+
+Use `ButtonIcon` from `packages/web/src/lib/components/button-icon.svelte` for the repeated circular glyph inside a primary action. It owns the decorative wrapper and forward hover movement, not the button's action, accessible name, or icon. Pass `animate={false}` for the existing static use. Post detail controls use the shared icon action style directly rather than a decorative circular ButtonIcon wrapper.
+
+```svelte
+<button class={primaryButtonClass} onclick={onSubscribe}>
+	Subscribe
+	<ButtonIcon><PlusIcon size={17} aria-hidden="true" /></ButtonIcon>
+</button>
+```
+
+Use `TooltipContent` from `packages/web/src/lib/components/tooltip-content.svelte` inside an existing Bits UI `Tooltip.Root`, after its Trigger. It owns the Portal, shared tooltip styling, default top placement, and 8px offset. It accepts `side`, `sideOffset`, and an additive `class` for the existing bottom placement and constrained sign-out content. Root/Trigger semantics and interaction state remain with Bits UI.
+
+```svelte
+<Tooltip.Root>
+	<Tooltip.Trigger aria-label="Add a subscription" onclick={onAdd}>
+		<PlusIcon size={20} aria-hidden="true" />
+	</Tooltip.Trigger>
+	<TooltipContent side="bottom">Add a subscription</TooltipContent>
+</Tooltip.Root>
+```
+
+The repeated introduction examples use `introFeatureClass` from the existing shared styles module. That presentation belongs to public introduction content; it is not the Source/Post row pattern.
+
+### Shared actions
+
+Use `packages/web/src/lib/reader/styles.ts` and existing Bits UI primitives. Primary actions use ink on canvas, bold body-size text, pill shape, minimum height 2.75rem, and the documented padding. Hover uses ink at 90% plus the existing soft shadow; press scales to 0.98; disabled actions dim to 45% and suppress pointer interaction.
+
+Quiet actions use reader/ink with a line border at 80%, the same padding/minimum height, hover surface, press scale, and disabled treatment. Saved collection toggles extend the quiet variant with accent-soft fill, accent text, and accent border at 30%; expose `aria-pressed` and use filled heart/clock icons. Icon actions are 2.5rem square, muted, with hover/press feedback and 40% disabled opacity. Desktop rail icons are 2.75rem square.
+
+Text actions use `textButtonClass` for low-emphasis form recovery such as Change email and Resend code. The bordered quiet variant competes with the submit action in these small forms, so this variant uses underlined muted text without a surface or border. It retains a 2.75rem touch target, semibold small text, ink hover, global keyboard focus, and disabled opacity/pointer behavior. Its owner is `reader/styles.ts`; do not use it for the primary submit action.
+
+Sign-in uses a single column capped at 24rem on the canvas, without a card, badge, or decorative glyph. Each step has one primary action. Email entry explains passwordless sign-in; code entry identifies the recipient and groups Change email and Resend code in one wrapping row below submission. Status and errors remain inline and announced. The signed-in state retains the link to Subscriptions.
+
+### Fields and search
+
+General fields use the shared field style: minimum height 3rem, reader surface, line border at 80%, body text, faint placeholder, and surface radius. Focus adds accent border and a 2px accent ring at 25%; disabled fields dim to 55%. Search is a compact 2.5rem-high control with control radius, sunken fill at 35%, and a leading search icon. Keep accessible labels even where visible placeholders carry short wording.
+
+### Navigation and Kind tabs
+
+Desktop preserves the rail order Subscriptions, Favorites, Later, then Add, with theme/account/sign-out below. Mobile uses four equal-width bottom targets: Subscriptions, Favorites, Later, More. The three destinations have 24px icons, 12px labels, 56px minimum target height and accent text/filled icons for selection; avoid full-tab pill backgrounds. More opens a shared Bits UI menu with the account email, Add subscription, theme and sign-out. Add also remains in the Subscriptions header. Desktop selection retains accent-soft fill and hover/focus tooltips. Use `aria-current` for location and preserve safe-area insets.
+
+Kind tabs are All, Posts, Video, Podcast, using Bits UI Tabs. Each has a KindIcon; subscription row metadata repeats the KindIcon beside the host, even when artwork is available. The selected tab uses the reader surface and ink text against a sunken group. Use Phosphor regular icons throughout, with fill for saved/selected collection states. Do not substitute another icon family.
+
+### Reader toolbar, switches, and menus
+
+`reader-toolbar.svelte` owns search/filter/sort presentation; state modules own preference behavior. Sort menus use radio semantics. One sort menu offers explicit complete orders: Newest/Oldest posts, Title A–Z/Z–A, Most/Fewest unread, Newest/Oldest subscriptions, Recently/First favorited, and Newest/Oldest added where relevant. The selected label shows the full order. There is no separate direction toggle. Existing saved sort + reverse preferences migrate to equivalent explicit choices, preserving per-user/view order and reversed tie-breakers. Filters use labeled switches with checked state, an accent track when enabled, and an active-filter count. The visible sort label and filter state must remain understandable without opening the popup.
+
+Menus use the shared surface radius, line border, existing elevation, and viewport-constrained width. Items have minimum height 2.75rem; highlighted items use hover fill and disabled items dim. Post rows expose one options menu. Read, Favorite, and Later actions share that menu's treatment; small saved-state indicators may remain visible. Use the same icon language in Post details.
+
+### Post rows and details
+
+Keep readable title/snippet hierarchy without turning every row into a card. Selected rows use accent-soft at 65%; other rows use hover fill. Each accessible Post link has a concise description including Source, publication date, read state, and personal marks, while redundant visuals remain decorative.
+
+Post detail puts Back, the wrapping main title and right-aligned actions in one header row. When the article container is at least 42rem wide (`@2xl`), show the shared icon Favorite/Later/read/original controls directly, with accessible names and title tooltips. In narrower panes, including mobile and split desktop layouts, reuse PostActions as one overflow button beside the title, including Open original, so a long title retains room to wrap. Use 1rem vertical article padding and compact Source/date metadata. Do not add a second action row below the title. Optional original/media content follows. The sanitization boundary remains unchanged. Source chips use the sunken pill variant. Unfollowed/unavailable Source explanations remain visible and accessible, with Subscribe only where possible. Opening a Post does not remove it from Later.
+
+Format dates through `reader/text.ts`. Keep refresh status secondary to the title and expose both last success and next availability. Show explicit loading, empty, error, busy, and disabled states. Post-load errors include Retry; in-flight work disables the relevant actions. Sign-in code entry includes Change email; subscription dialogs explain initial read state and retained history/collections.
+
+### Empty views and navigation
+
+`EmptyState` owns the title, description and optional action snippet; `EmptyIllustration` owns the contextual artwork. Use the media composition for Subscriptions, the open book for Posts, the heart collection for Favorites, the clock for Later, and the magnifier for filtered results. All share semantic palette tokens and the same compact illustration frame; pass context explicitly instead of deriving it from copy. Reuse it for an unselected library, empty Kind/subscription lists, search/filter results, empty Source/Favorites/Later lists, missing Posts, preview Sources without Posts, and Posts without written content. Illustrations are decorative; each state explains its cause and available recovery in text. Keep errors/retries distinct from empty results.
+
+Reader links use stable compact `r_` references for URL-shaped Source/Post identifiers, resolved from fresh API data rather than browser-local storage. Collections and existing simple IDs retain their names; legacy full-URL links continue to load. Unknown or ambiguous compact references show an unavailable state rather than selecting another record.
+
+### Dialogs and feedback
+
+Use Bits UI Dialog for focus management, accessible title/description, and close/cancel paths. Overlay uses ink at 35% with the existing background blur. Add subscription is a two-step form: URL entry has one Continue action, which fetches a preview; review shows the Source and up to three Posts, initial read/history guidance, and one Subscribe action. Back to link is a text recovery action that preserves the URL and clears the old preview. Preview/save failures stay on their own step and can be retried. Closing invalidates pending work. No subscription is created before a successful preview and explicit confirmation. Scoped errors/status messages stay near the affected content and use semantic announcement roles.
+
+## Do's and Don'ts
+
+**The Existing System Rule.** Reuse current tokens, shared controls, component states, and icon conventions before introducing a new variant. Domain rules stay in API domain modules; client workflows/preferences stay in state modules or containers, with presentation receiving state and callbacks.
+
+### Do
+
+- Preserve warm neutrals, the single accent, Source Sans 3, and both themes.
+- Keep Source and Post headings before their controls, and use established Source, Kind, Post, Subscription, Favorite, and Later vocabulary.
+- Preserve independent collection/read states and expose their meanings to assistive technology.
+- Use subtle separators and typography to organize lists; reserve the dominant hierarchy for content.
+- Extend the existing Svelte/Bits UI system and verify neighboring controls together.
+
+### Don't
+
+- Import a landing-page layout or another framework's component system into the reader.
+- Add local palettes, fonts, or icon sets that compete with the shared system.
+- Turn every list row into an elevated card or spread dialog elevation to ordinary reading surfaces.
+- Rely on color/icon shape alone for selected state, collection meaning, errors, or control names.
+- Treat passing typechecks, detector results, or screenshots as proof of visual quality.
+
+### Review UI changes
+
+Run `pnpm test:ui` for interaction contracts and `pnpm ui:review` for screenshots. Use each visual run’s `test-results/review-*/index.json` to locate its PNGs and HTML report; normal interaction evidence stays in `test-results/interaction/`. CI uploads evidence as `reader-ui-evidence`. Screenshots are review evidence, not an aesthetic pass/fail oracle.
 
 Review Subscriptions, a Source, Favorites, Later, and Post details at 1440px and 390px in light and dark themes. Check menus, focus, filter state, formatted dates, title wrapping, spacing, and overflow. For altered loading/empty/error flows, capture those states too. Compare new controls with adjacent existing controls and inspect a saved toggle in both states. Record the inspected scenarios and any limitations in the PR evidence.
 

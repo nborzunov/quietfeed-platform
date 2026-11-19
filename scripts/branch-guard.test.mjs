@@ -1,4 +1,10 @@
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import {
+	mkdtempSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+	rmSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -40,6 +46,7 @@ function blocked(cwd) {
 test('actual installation survives switching branches and protects other worktrees', () =>
 	repository((cwd, git) => {
 		git('switch', '-c', 'feat/guard-test')
+		writeFileSync(join(cwd, '.env'), 'WORKTREE_TEST=local-only\n')
 		execFileSync(process.execPath, [installer], { cwd })
 		git('commit', '--allow-empty', '-m', 'feature allowed')
 		git('switch', 'main')
@@ -49,6 +56,10 @@ test('actual installation survives switching branches and protects other worktre
 		git('switch', 'feat/guard-test')
 		const other = join(cwd, 'other-worktree')
 		git('worktree', 'add', other, 'main')
+		assert.equal(
+			readFileSync(join(other, '.env'), 'utf8'),
+			'WORKTREE_TEST=local-only\n',
+		)
 		blocked(other)
 		assert.equal(git('log', '-1', '--format=%s'), 'feature allowed')
 	}))

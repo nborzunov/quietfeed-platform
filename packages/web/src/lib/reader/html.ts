@@ -20,7 +20,7 @@ const allowedTags = [
 	'img',
 	'figure',
 	'figcaption',
-	'span'
+	'span',
 ]
 
 let hooksReady = false
@@ -42,7 +42,17 @@ function purify(html: string): string {
 			}
 			if (node.tagName === 'IMG') {
 				const src = node.getAttribute('src') ?? ''
-				if (!src.startsWith('https://')) node.remove()
+				if (!src.startsWith('https://')) {
+					node.remove()
+					return
+				}
+				node.setAttribute('loading', 'lazy')
+				node.setAttribute('decoding', 'async')
+				for (const dimension of ['width', 'height']) {
+					const value = node.getAttribute(dimension)
+					if (value !== null && !/^[1-9]\d{0,4}$/.test(value))
+						node.removeAttribute(dimension)
+				}
 			}
 		})
 		hooksReady = true
@@ -50,7 +60,16 @@ function purify(html: string): string {
 
 	return DOMPurify.sanitize(html, {
 		ALLOWED_TAGS: allowedTags,
-		ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'rel', 'target']
+		ALLOWED_ATTR: [
+			'href',
+			'src',
+			'alt',
+			'title',
+			'rel',
+			'target',
+			'width',
+			'height',
+		],
 	})
 }
 
@@ -61,7 +80,9 @@ function looksLikeHtml(value: string): boolean {
 function plainToHtml(value: string): string {
 	return value
 		.split(/\n{2,}/)
-		.map((paragraph) => `<p>${escapeHtml(paragraph).replaceAll('\n', '<br>')}</p>`)
+		.map(
+			(paragraph) => `<p>${escapeHtml(paragraph).replaceAll('\n', '<br>')}</p>`,
+		)
 		.join('')
 }
 

@@ -1,0 +1,7 @@
+---
+description: Use the reader design system and required visual verification for frontend changes
+globs: packages/web/src/**
+alwaysApply: false
+---
+
+Read root DESIGN.md and docs/agents/design-guardrails.md before changing UI, styling, or component variants. Those files own the design rules and verification requirements. Reuse the existing components, shared styles, and semantic tokens.

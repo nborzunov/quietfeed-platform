@@ -10,8 +10,13 @@ for (const path of changedFiles()) {
 	})
 	if (info.ignored || !info.inferredParser) continue
 	const before = await readFile(path, 'utf8')
+	const options = (await prettier.resolveConfig(path)) ?? {}
 	const after = await prettier.format(before, {
-		...(await prettier.resolveConfig(path)),
+		...options,
+		parser: info.inferredParser,
+		plugins: [
+			...new Set([...(options.plugins ?? []), 'prettier-plugin-svelte']),
+		],
 		filepath: path,
 	})
 	if (before === after) continue

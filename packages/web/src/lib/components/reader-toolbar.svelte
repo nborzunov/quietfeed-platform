@@ -7,7 +7,7 @@
 		SlidersHorizontalIcon,
 		XIcon,
 	} from 'phosphor-svelte'
-	import type { Filters } from '#lib/reader/filters.ts'
+	import { sortOptions, type Filters } from '#lib/reader/filters.ts'
 	import {
 		iconButtonClass,
 		menuClass,
@@ -35,26 +35,9 @@
 				? Number(value.kind !== 'all') + Number(!!value.source)
 				: Number(value.favorites),
 	)
-	let sorts = $derived(
-		scope === 'sources'
-			? [
-					{ value: 'publication', label: 'Latest post' },
-					{ value: 'alphabetical', label: 'Alphabetical' },
-					{ value: 'unread', label: 'Unread count' },
-					{ value: 'subscribed', label: 'Recently subscribed' },
-				]
-			: [
-					{ value: 'publication', label: 'Newest publication' },
-					...(view === 'favorite'
-						? [{ value: 'favorite', label: 'Recently favorited' }]
-						: []),
-					...(view === 'later'
-						? [
-								{ value: 'oldest', label: 'Oldest added' },
-								{ value: 'newest', label: 'Newest added' },
-							]
-						: []),
-				],
+	let sorts = $derived(sortOptions(scope, view))
+	let sortLabel = $derived(
+		sorts.find((sort) => sort.value === value.sort)?.label ?? 'Sort',
 	)
 	const selectClass =
 		'min-h-11 w-full rounded-xl border border-line bg-reader py-2 pl-3 pr-9 text-sm text-ink focus:border-accent focus:ring-accent/20'
@@ -208,13 +191,18 @@
 				<DropdownMenu.Trigger
 					class="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-hover hover:text-ink"
 					aria-label="Sort {scope}"
+					title={sortLabel}
 				>
 					<span class="truncate">
-						{sorts.find((sort) => sort.value === value.sort)?.label ?? 'Sort'}
+						{sortLabel}
 					</span><ArrowDownIcon size={14} class="shrink-0" aria-hidden="true" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
-					<DropdownMenu.Content class={menuClass} align="end" sideOffset={6}>
+					<DropdownMenu.Content
+						class="{menuClass} max-h-80 overflow-y-auto"
+						align="end"
+						sideOffset={6}
+					>
 						<DropdownMenu.Group>
 							<DropdownMenu.GroupHeading
 								class="px-3 pt-2 pb-1 text-xs font-semibold text-faint"

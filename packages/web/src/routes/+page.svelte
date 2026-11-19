@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import { afterNavigate, goto, invalidateAll } from '$app/navigation'
 	import { navigating } from '$app/state'
 	import {
@@ -18,12 +19,17 @@
 	import AddSourceDialog from '#lib/components/add-source-dialog.svelte'
 	import ReaderToolbar from '#lib/components/reader-toolbar.svelte'
 	import RefreshStatus from '#lib/components/refresh-status.svelte'
+	import EmptyState from '#lib/components/empty-state.svelte'
 	import PostList from '#lib/components/post-list.svelte'
 	import PostReader from '#lib/components/post-reader.svelte'
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
-	import { readerHref } from '#lib/reader/href.ts'
-	import { primaryButtonClass } from '#lib/reader/styles.ts'
+	import { readerHref, routeKey } from '#lib/reader/href.ts'
+	import {
+		primaryButtonClass,
+		introFeatureClass,
+		textButtonClass,
+	} from '#lib/reader/styles.ts'
 	import { sourceHost, sourceTitle } from '#lib/reader/text.ts'
 	import type { PageProps } from './$types'
 
@@ -46,6 +52,9 @@
 		}
 		void reader.loadArtwork(data.source, selectedFeed?.kind, data.items)
 	})
+	let emptyLibrary = $derived(
+		!data.error && data.feeds.length === 0 && !data.source,
+	)
 	let visibleItems = $derived(filterPosts(data.items, $filters, data.source))
 	let visibleFeeds = $derived(filterSources(data.feeds, $sourceFilters))
 	onDestroy(reader.dispose)
@@ -63,7 +72,9 @@
 				? 'Later'
 				: selectedFeed
 					? sourceTitle(selectedFeed.feedTitle, selectedFeed.rssLink)
-					: sourceHost(data.source),
+					: data.source.startsWith('r_')
+						? 'Source unavailable'
+						: sourceHost(data.source),
 	)
 	let documentTitle = $derived.by(() => {
 		const postTitle = selectedPost?.title?.trim()
@@ -75,7 +86,7 @@
 		const next = navigating.to
 		if (!next || next.url.pathname !== '/') return false
 		const nextSource = next.url.searchParams.get('source') ?? ''
-		return nextSource !== data.source
+		return nextSource !== data.source && nextSource !== routeKey(data.source)
 	})
 </script>
 
@@ -94,7 +105,7 @@
 		>
 			<a
 				href="/"
-				class="inline-flex min-h-11 w-fit items-center rounded-full px-3 text-base font-bold text-ink transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-hover"
+				class="inline-flex min-h-11 w-fit items-center rounded-full px-3 text-base font-bold text-ink transition-colors duration-(--duration-control) ease-control hover:bg-hover"
 			>
 				Media crawler
 			</a>
@@ -115,11 +126,9 @@
 				</p>
 				<a href="/sign-in" class="{primaryButtonClass} mt-8">
 					<span>Sign in</span>
-					<span
-						class="grid size-7 place-items-center rounded-full bg-canvas/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5"
-					>
+					<ButtonIcon>
 						<ArrowRightIcon size={17} weight="regular" aria-hidden="true" />
-					</span>
+					</ButtonIcon>
 				</a>
 			</div>
 			<p class="text-sm font-medium text-muted">
@@ -134,9 +143,7 @@
 				Three ways to follow
 			</p>
 			<div class="grid gap-2.5">
-				<div
-					class="flex items-center gap-4 rounded-2xl bg-reader p-4 shadow-[0_12px_32px_-28px_rgba(24,24,27,0.35)]"
-				>
+				<div class={introFeatureClass}>
 					<span
 						class="grid size-11 place-items-center rounded-xl bg-accent-soft text-accent"
 					>
@@ -150,9 +157,7 @@
 						</span>
 					</span>
 				</div>
-				<div
-					class="flex items-center gap-4 rounded-2xl bg-reader p-4 shadow-[0_12px_32px_-28px_rgba(24,24,27,0.35)]"
-				>
+				<div class={introFeatureClass}>
 					<span
 						class="grid size-11 place-items-center rounded-xl bg-accent-soft text-accent"
 					>
@@ -166,9 +171,7 @@
 						</span>
 					</span>
 				</div>
-				<div
-					class="flex items-center gap-4 rounded-2xl bg-reader p-4 shadow-[0_12px_32px_-28px_rgba(24,24,27,0.35)]"
-				>
+				<div class={introFeatureClass}>
 					<span
 						class="grid size-11 place-items-center rounded-xl bg-accent-soft text-accent"
 					>
@@ -221,7 +224,11 @@
 				</p>
 			{/if}
 			<div
-				class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)] 2xl:grid-cols-[23rem_minmax(0,1fr)]"
+				class={[
+					'grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]',
+					!emptyLibrary &&
+						'md:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)] 2xl:grid-cols-[23rem_minmax(0,1fr)]',
+				]}
 			>
 				<aside
 					class={[
@@ -255,275 +262,148 @@
 						</SourceColumn>
 					</div>
 				</aside>
-				<section
-					class={[
-						'h-full min-h-0 overflow-hidden bg-reader',
-						data.source || openingSource ? 'block' : 'hidden md:block',
-					]}
-					aria-label="Posts"
-					aria-busy={openingSource}
-				>
-					{#if openingSource}
-						<p class="sr-only" role="status">Loading posts</p>
-						<div class="px-4 py-4 md:px-6" aria-hidden="true">
-							{#each [0, 1, 2, 3, 4, 5] as index (index)}
-								<div
-									class="motion-rise grid gap-2 border-b border-line py-4"
-									style:--i={index}
-								>
-									<div class="h-3 w-16 rounded-full bg-sunken"></div>
-									<div class="h-4 w-4/5 rounded-full bg-hover"></div>
-									<div class="h-3 w-2/5 rounded-full bg-sunken"></div>
-								</div>
-							{/each}
-						</div>
-					{:else if data.source.length === 0}
-						<div class="grid h-full place-items-center px-5 py-8 md:px-12">
-							<div class="w-full max-w-md text-center">
-								<svg
-									class="mx-auto mb-7 h-auto w-64 max-w-full sm:w-72"
-									viewBox="0 0 320 210"
-									fill="none"
-									aria-hidden="true"
-								>
-									<ellipse
-										cx="160"
-										cy="181"
-										rx="112"
-										ry="13"
-										fill="var(--color-sunken)"
-									/>
-									<circle
-										cx="158"
-										cy="104"
-										r="84"
-										fill="var(--color-accent-soft)"
-										opacity=".45"
-									/>
-									<rect
-										x="74"
-										y="34"
-										width="172"
-										height="136"
-										rx="19"
-										fill="var(--color-reader)"
-										stroke="var(--color-line)"
-										stroke-width="1.5"
-									/>
-									<rect
-										x="89"
-										y="49"
-										width="142"
-										height="61"
-										rx="12"
-										fill="var(--color-sunken)"
-									/>
-									<circle
-										cx="205"
-										cy="67"
-										r="8"
-										fill="var(--color-accent)"
-										opacity=".78"
-									/>
-									<path
-										d="m89 101 35-34 27 25 20-18 30 36H89Z"
-										fill="var(--color-accent)"
-										opacity=".44"
-									/>
-									<rect
-										x="90"
-										y="123"
-										width="91"
-										height="7"
-										rx="3.5"
-										fill="var(--color-ink)"
-										opacity=".76"
-									/>
-									<rect
-										x="90"
-										y="139"
-										width="119"
-										height="5"
-										rx="2.5"
-										fill="var(--color-muted)"
-										opacity=".4"
-									/>
-									<rect
-										x="90"
-										y="151"
-										width="78"
-										height="5"
-										rx="2.5"
-										fill="var(--color-muted)"
-										opacity=".28"
-									/>
-									<g transform="rotate(-7 57 98)">
-										<rect
-											x="20"
-											y="69"
-											width="72"
-											height="59"
-											rx="14"
-											fill="var(--color-reader)"
-											stroke="var(--color-line)"
-											stroke-width="1.5"
-										/>
-										<rect
-											x="28"
-											y="77"
-											width="56"
-											height="42"
-											rx="9"
-											fill="var(--color-accent)"
-											opacity=".18"
-										/>
-										<path
-											d="m49 88 16 10-16 10V88Z"
-											fill="var(--color-accent)"
-										/>
-									</g>
-									<g transform="rotate(6 267 76)">
-										<rect
-											x="229"
-											y="49"
-											width="72"
-											height="55"
-											rx="14"
-											fill="var(--color-reader)"
-											stroke="var(--color-line)"
-											stroke-width="1.5"
-										/>
-										<path
-											d="M241 77h3m5-8v16m6-12v8m6-14v20m6-13v6m6-10v14m6-7v2m6-12v10"
-											stroke="var(--color-accent)"
-											stroke-width="3"
-											stroke-linecap="round"
-										/>
-									</g>
-									<circle cx="251" cy="148" r="19" fill="var(--color-ink)" />
-									<path
-										d="m248 140 11 8-11 8v-16Z"
-										fill="var(--color-canvas)"
-									/>
-								</svg>
-								<p
-									class="inline-flex rounded-full bg-accent-soft px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-accent"
-								>
-									Your library
-								</p>
-								<h2
-									class="mt-4 text-2xl font-bold leading-tight text-ink md:text-3xl"
-								>
-									What would you like to catch up on?
-								</h2>
-								<p
-									class="mx-auto mt-3 max-w-[36ch] text-base leading-relaxed text-muted"
-								>
-									Choose a source to browse its latest posts, videos, or
-									episodes. Add one if your library is empty.
-								</p>
-								<button
-									type="button"
-									class="{primaryButtonClass} mt-6"
-									onclick={() => reader.setAddOpen(true)}
-								>
-									<span>Add a subscription</span>
-									<span
-										class="grid size-7 place-items-center rounded-full bg-canvas/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5"
+				{#if !emptyLibrary}
+					<section
+						class={[
+							'h-full min-h-0 overflow-hidden bg-reader',
+							data.source || openingSource ? 'block' : 'hidden md:block',
+						]}
+						aria-label="Posts"
+						aria-busy={openingSource}
+					>
+						{#if openingSource}
+							<p class="sr-only" role="status">Loading posts</p>
+							<div class="px-4 py-4 md:px-6" aria-hidden="true">
+								{#each [0, 1, 2, 3, 4, 5] as index (index)}
+									<div
+										class="motion-rise grid gap-2 border-b border-line py-4"
+										style:--i={index}
 									>
-										<PlusIcon size={17} weight="regular" aria-hidden="true" />
-									</span>
-								</button>
+										<div class="h-3 w-16 rounded-full bg-sunken"></div>
+										<div class="h-4 w-4/5 rounded-full bg-hover"></div>
+										<div class="h-3 w-2/5 rounded-full bg-sunken"></div>
+									</div>
+								{/each}
 							</div>
-						</div>
-					{:else}
-						<div
-							class="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]"
-						>
-							<div class={['h-full min-h-0', data.post && 'hidden']}>
-								<PostList
-									items={visibleItems}
-									totalCount={data.items.length}
-									podcastArtwork={$reader.artwork}
-									sourceName={openTitle}
-									sourceKind={selectedFeed?.kind}
-									sourceLink={data.source}
-									kind={data.kind}
-									selectedPostId={data.post}
-									error={data.itemsError}
-									busy={$reader.busy}
-									heading={data.post ? 'h2' : 'h1'}
-									showBack={true}
-									onCollection={reader.toggleCollection}
-									onToggle={reader.toggleRead}
-									onUnsubscribe={() => reader.unsubscribe(data.source)}
+						{:else if data.source.length === 0}
+							<div class="grid h-full place-items-center overflow-y-auto">
+								<EmptyState
+									title={data.feeds.length
+										? 'Choose a Source to start reading'
+										: 'What would you like to catch up on?'}
+									description={data.feeds.length
+										? 'Your Subscriptions are on the left. Choose one to browse its Posts, or open Favorites or Later.'
+										: 'Add a Source to browse its posts, videos, or episodes.'}
 								>
-									{#snippet toolbar()}
-										<ReaderToolbar
-											value={$filters}
-											onChange={filters.set}
-											scope="posts"
-											view={data.source}
-											sources={Array.from(
-												new Map(
-													data.items.map((item) => [
-														item.rssLink,
-														{
-															value: item.rssLink,
-															label:
-																item.sourceTitle ?? sourceHost(item.rssLink),
-														},
-													]),
-												).values(),
-											)}
-										/>
-									{/snippet}
-									{#snippet status()}
-										{#if selectedFeed}<RefreshStatus
-												feed={selectedFeed}
-												now={$reader.now}
-												busy={$reader.busy}
-												onRefresh={reader.refresh}
-											/>{/if}
-									{/snippet}
-								</PostList>
-							</div>
-							{#if data.post}
-								<div class="h-full min-h-0">
-									{#if selectedPost}
-										<PostReader
-											post={selectedPost}
-											sourceName={selectedPost.sourceTitle ?? openTitle}
-											onSubscribe={() => {
-												reader.setAddOpen(true)
-												reader.setAddLink(selectedPost!.rssLink)
-											}}
-											sourceKind={selectedPost.kind ?? selectedFeed?.kind}
-											backHref={readerHref({
-												kind: data.kind,
-												source: data.source,
-											})}
-											busy={$reader.busy}
-											onCollection={(collection) =>
-												reader.toggleCollection(
-													selectedPost!.postId,
-													collection,
-												)}
-											onToggle={() => reader.toggleRead()}
-										/>
-									{:else}
-										<p
-											class="px-4 py-10 text-base text-accent md:px-10"
-											role="status"
+									{#if data.feeds.length === 0}<button
+											type="button"
+											class={primaryButtonClass}
+											onclick={() => reader.setAddOpen(true)}
 										>
-											This post is not in the source.
-										</p>
-									{/if}
+											Add a subscription<ButtonIcon>
+												<PlusIcon size={17} aria-hidden="true" />
+											</ButtonIcon>
+										</button>{/if}
+								</EmptyState>
+							</div>
+						{:else}
+							<div
+								class="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]"
+							>
+								<div class={['h-full min-h-0', data.post && 'hidden']}>
+									<PostList
+										onRetry={reader.retryPosts}
+										items={visibleItems}
+										totalCount={data.items.length}
+										podcastArtwork={$reader.artwork}
+										sourceName={openTitle}
+										sourceKind={selectedFeed?.kind}
+										sourceLink={data.source}
+										kind={data.kind}
+										selectedPostId={data.post}
+										error={data.itemsError}
+										busy={$reader.busy}
+										heading={data.post ? 'h2' : 'h1'}
+										showBack={true}
+										onCollection={reader.toggleCollection}
+										onToggle={reader.toggleRead}
+										onUnsubscribe={() => reader.unsubscribe(data.source)}
+									>
+										{#snippet toolbar()}
+											<ReaderToolbar
+												value={$filters}
+												onChange={filters.set}
+												scope="posts"
+												view={data.source}
+												sources={Array.from(
+													new Map(
+														data.items.map((item) => [
+															item.rssLink,
+															{
+																value: item.rssLink,
+																label:
+																	item.sourceTitle ?? sourceHost(item.rssLink),
+															},
+														]),
+													).values(),
+												)}
+											/>
+										{/snippet}
+										{#snippet status()}
+											{#if selectedFeed}<RefreshStatus
+													feed={selectedFeed}
+													now={$reader.now}
+													busy={$reader.busy}
+													onRefresh={reader.refresh}
+												/>{/if}
+										{/snippet}
+									</PostList>
 								</div>
-							{/if}
-						</div>
-					{/if}
-				</section>
+								{#if data.post}
+									<div class="h-full min-h-0">
+										{#if selectedPost}
+											<PostReader
+												post={selectedPost}
+												sourceName={selectedPost.sourceTitle ?? openTitle}
+												onSubscribe={() => {
+													reader.setAddOpen(true)
+													reader.setAddLink(selectedPost!.rssLink)
+												}}
+												sourceKind={selectedPost.kind ?? selectedFeed?.kind}
+												backHref={readerHref({
+													kind: data.kind,
+													source: data.source,
+												})}
+												busy={$reader.busy}
+												onCollection={(collection) =>
+													reader.toggleCollection(
+														selectedPost!.postId,
+														collection,
+													)}
+												onToggle={() => reader.toggleRead()}
+											/>
+										{:else}
+											<EmptyState
+												title="Post unavailable"
+												description="This post is not in the source. Go back to the Post list to choose another."
+											>
+												<a
+													class={textButtonClass}
+													href={readerHref({
+														kind: data.kind,
+														source: data.source,
+													})}
+												>
+													Back to posts
+												</a>
+											</EmptyState>
+										{/if}
+									</div>
+								{/if}
+							</div>
+						{/if}
+					</section>
+				{/if}
 			</div>
 		</main>
 	</div>
@@ -532,6 +412,7 @@
 		onOpenChange={reader.setAddOpen}
 		onLinkInput={reader.setAddLink}
 		onPreview={reader.previewSource}
+		onEdit={reader.editSourceLink}
 		onAdd={reader.subscribeToSource}
 	/>
 {/if}

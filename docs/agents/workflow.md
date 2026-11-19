@@ -6,6 +6,14 @@ Before edits, inspect `git status --short --branch` and `git worktree list --por
 
 `pnpm hooks:install` copies the checked-in branch guard into the shared Git metadata directory and installs an absolute hooks path, so protection survives branch switches and applies to linked worktrees. It also runs during dependency installation, preserves active default hooks and an existing custom hooks path, and explains how to chain the guard there. The guard blocks main/master commits and detached HEAD commits. It is a local guardrail; server-side branch protection is separate and has not been configured by this workflow.
 
+## Workspace environment setup
+
+Run `pnpm setup` once to create missing environment files and install the shared Git hooks. Dependency installation also runs these steps through `prepare`. The shared `post-checkout` hook creates missing environment files automatically when Git/Orca creates a worktree, even when that branch predates the setup script. It also safely runs on ordinary checkouts. Existing custom hook paths and post-checkout hooks are preserved; the installer prints chaining instructions when needed.
+
+`pnpm setup:env` can be run separately from the repository root. It copies `.env`, `packages/api/.env`, and `packages/web/.env` from the main Git checkout when available, otherwise uses the destination checkout's corresponding `.env.example`. The root `.env` is optional. Existing destination files and symlinks are never replaced. Generated files are ignored by Git, created with owner-only permissions, and their values are never printed. Template-based API setup generates a random local session secret once.
+
+Copies retain the main checkout's connection settings, including its database; this does not create a database per workspace. Changing a main-checkout file later does not update existing workspace copies. Runtime installation, database provisioning and migrations remain separate.
+
 ## Checks
 
 - `pnpm check`: typechecks API, web, and browser tooling.
@@ -13,7 +21,7 @@ Before edits, inspect `git status --short --branch` and `git worktree list --por
 - `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: runs both typechecks, all tests with PostgreSQL required, the production web build, and browser tests. The PostgreSQL test applies migrations; use a disposable database.
 - `pnpm exec playwright install chromium`: installs the browser used by the UI suite; CI installs Linux system dependencies too.
 - `pnpm test:ui`: reader interaction contracts across desktop/mobile and light/dark themes using per-test API fixtures.
-- `pnpm ui:review`: generates the review screenshots described in `DESIGN.md`.
+- `pnpm ui:review`: runs the existing reader, dialog, error, public and sign-in fixtures in all four viewport/theme projects. Each run writes `test-results/review-<timestamp>-<id>/index.json`, screenshot paths and a local HTML report; interaction tests use a separate output directory.
 
 CI executes the same `pnpm verify` entry point with a PostgreSQL service. Inspect the actual run before claiming CI passed. `pnpm check` and browser contracts do not establish visual quality.
 
@@ -24,3 +32,15 @@ CI executes the same `pnpm verify` entry point with a PostgreSQL service. Inspec
 `pnpm svelte:changed` analyzes only changed Svelte files using the pinned local MCP handler. It accepts the same selection flags. Use `pnpm exec svelte-mcp list-sections` and `get-documentation <sections>` for targeted documentation; avoid repeatedly fetching entire sections already read. The only analyzer exception is the existing sanitized article HTML expression in `post-reader.svelte`; changes to its DOMPurify boundary in `reader/html.ts` require explicit review. Other raw HTML diagnostics fail the command.
 
 Formatting or analysis of the entire repository is an explicit separate task. Keep unrelated local files out of commits.
+
+## Design checks
+
+Frontend changes follow `docs/agents/design-guardrails.md`. `pnpm design:check` enforces the exact-value policy; `pnpm design:detect --github` runs the pinned project detector and emits CI annotations. Full verification includes both. The dedicated `Design guardrails` job provides a stable required-check name in addition to `verify`; branch protection availability is recorded in the guardrails document. Browser contracts and artifact upload remain required parts of the existing workflow.
+
+## Preflight and comparison revisions
+
+`pnpm preflight` reports Node 24+ and disposable TEST_DATABASE_URL prerequisites without installing or provisioning anything. `pnpm test`, `pnpm build`, `pnpm ui:review` and `pnpm verify` check their own prerequisites before starting; standalone builds need DATABASE_URL. Full verification defaults DATABASE_URL to the disposable TEST_DATABASE_URL when no explicit build value is provided.
+
+`pnpm check:changed` runs existing formatting and Svelte analysis together. Locally it checks working changes by default; pass `--base <ref>` for a committed range. CI fetches full history and sets CHECK_BASE to the PR base SHA or the push before SHA. A first push with a zero before SHA checks all tracked files. CI without a comparison revision fails instead of silently inspecting a clean working tree. Keep builds, type generation and fixture browser runs sequential where they share SvelteKit output.
+
+Review capture indexes remain available after later interaction runs. Read the index to find screenshots rather than relying on a hard-coded output folder. The fixtures match exact API path prefixes and expose signed-out state; reuse them instead of broad `**/auth/**` mocks that also intercept source modules.

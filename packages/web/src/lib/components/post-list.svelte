@@ -1,5 +1,7 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/empty-state.svelte'
 	import type { Snippet } from 'svelte'
+	import { quietButtonClass } from '#lib/reader/styles.ts'
 	import PostActions from '#lib/components/post-actions.svelte'
 	import { ScrollArea } from 'bits-ui'
 	import { ArrowLeftIcon, ClockIcon, HeartIcon } from 'phosphor-svelte'
@@ -16,6 +18,7 @@
 	} from '#lib/reader/text.ts'
 
 	let {
+		onRetry,
 		items,
 		podcastArtwork,
 		sourceName,
@@ -34,6 +37,7 @@
 		status,
 		totalCount,
 	}: {
+		onRetry: () => void
 		toolbar: Snippet
 		status: Snippet
 		totalCount: number
@@ -52,6 +56,7 @@
 		showBack: boolean
 		onUnsubscribe: () => void
 	} = $props()
+	const descriptionId = $props.id()
 </script>
 
 <div class="flex h-full min-h-0 flex-col">
@@ -94,6 +99,7 @@
 			{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<UnsubscribeMenu
 					disabled={busy}
 					label="Unsubscribe from {sourceName}"
+					{sourceName}
 					{onUnsubscribe}
 				/>{/if}
 		</div>
@@ -102,17 +108,38 @@
 	</header>
 
 	{#if error}
-		<p class="px-4 py-6 text-base text-accent md:px-6" role="status">{error}</p>
+		<div class="px-4 py-6 md:px-6" aria-busy={busy}>
+			<p class="text-base text-accent" role="status">{error}</p>
+			<button class="{quietButtonClass} mt-3" disabled={busy} onclick={onRetry}>
+				{busy ? 'Retrying…' : 'Retry'}
+			</button>
+		</div>
 	{:else if items.length === 0}
-		<p class="px-4 py-14 text-base leading-relaxed text-muted md:px-6">
-			{totalCount > 0
-				? 'No posts match this view. Try clearing your search or filters.'
-				: sourceLink === 'favorite'
-					? 'No favorites here yet. Add a post to Favorites from its options menu.'
-					: sourceLink === 'later'
-						? 'Nothing saved for Later. Save a post from its options menu.'
-						: 'This subscription has no posts yet.'}
-		</p>
+		<div class="min-h-0 flex-1 overflow-y-auto">
+			<EmptyState
+				illustration={totalCount > 0
+					? 'search'
+					: sourceLink === 'favorite'
+						? 'favorites'
+						: sourceLink === 'later'
+							? 'later'
+							: 'posts'}
+				title={totalCount > 0
+					? 'No matching posts'
+					: sourceLink === 'favorite'
+						? 'No Favorites yet'
+						: sourceLink === 'later'
+							? 'Nothing saved for Later'
+							: 'No posts yet'}
+				description={totalCount > 0
+					? 'No posts match this view. Try clearing your search or filters.'
+					: sourceLink === 'favorite'
+						? 'Add a post to Favorites from its options menu.'
+						: sourceLink === 'later'
+							? 'Save a post for Later from its options menu.'
+							: 'This subscription has no posts yet.'}
+			/>
+		</div>
 	{:else}
 		<ScrollArea.Root class="min-h-0 flex-1">
 			<ScrollArea.Viewport class="h-full w-full">
@@ -121,7 +148,7 @@
 						{@const snippet = plainSnippet(item.contentSnippet)}
 						<li
 							class={[
-								'motion-rise relative grid grid-cols-[minmax(0,1fr)_auto] items-center rounded-2xl transition-[background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+								'motion-rise relative grid grid-cols-[minmax(0,1fr)_auto] items-center rounded-2xl transition-[background-color,box-shadow] duration-(--duration-control) ease-control',
 								item.postId === selectedPostId
 									? 'bg-accent-soft/65'
 									: 'hover:bg-hover',
@@ -139,7 +166,17 @@
 									? 'page'
 									: undefined}
 								aria-label="Open post: {item.title?.trim() || 'Untitled post'}"
+								aria-describedby={`${descriptionId}-${index}`}
 							></a>
+							<span class="sr-only" id={`${descriptionId}-${index}`}>
+								{item.sourceTitle || sourceName}. {item.pubDate
+									? formatWhen(item.pubDate) + '.'
+									: ''}
+								{item.read ? 'Read' : 'Unread'}. {item.favoriteAt
+									? 'In Favorites.'
+									: ''}
+								{item.laterAt ? 'Saved for Later.' : ''}
+							</span>
 							<div
 								class="pointer-events-none relative z-0 grid min-h-[5.5rem] min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-2 py-3.5 md:px-3"
 								aria-hidden="true"
@@ -163,10 +200,10 @@
 										{item.title?.trim() || 'Untitled post'}
 									</span>
 									<span
-										class="mt-1.5 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted"
+										class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold tracking-wide text-muted"
 									>
 										{#if sourceLink === 'favorite' || sourceLink === 'later'}<span
-												class="max-w-40 truncate"
+												class="w-full truncate md:w-auto md:max-w-40"
 											>
 												{item.sourceTitle}
 											</span>{/if}
@@ -181,7 +218,10 @@
 												class="text-accent"
 											/>{/if}
 										{#if item.pubDate}
-											<time datetime={item.pubDate}>
+											<time
+												class="shrink-0 whitespace-nowrap"
+												datetime={item.pubDate}
+											>
 												{formatWhen(item.pubDate)}
 											</time>
 										{/if}
