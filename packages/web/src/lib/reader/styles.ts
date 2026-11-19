@@ -9,3 +9,12 @@ export const quietButtonClass =
 
 export const tooltipClass =
 	'z-50 rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-canvas shadow-[0_12px_32px_-18px_rgba(24,24,27,0.6)]'
+
+export const iconButtonClass =
+	'inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-ink active:scale-95 disabled:opacity-40'
+
+export const menuClass =
+	'z-50 min-w-56 max-w-[calc(100vw-2rem)] rounded-2xl border border-line/80 bg-reader p-1.5 text-sm shadow-[0_16px_48px_-16px_rgba(24,24,27,0.22)] outline-none'
+
+export const menuItemClass =
+	'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 font-semibold text-ink outline-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40'

@@ -16,18 +16,18 @@
 	} from '#lib/reader/filters.ts'
 	import { createReaderState } from '#lib/reader/state.ts'
 	import AddSourceDialog from '#lib/components/add-source-dialog.svelte'
+	import ReaderToolbar from '#lib/components/reader-toolbar.svelte'
+	import RefreshStatus from '#lib/components/refresh-status.svelte'
 	import PostList from '#lib/components/post-list.svelte'
 	import PostReader from '#lib/components/post-reader.svelte'
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import { readerHref } from '#lib/reader/href.ts'
-	import { primaryButtonClass, quietButtonClass } from '#lib/reader/styles.ts'
+	import { primaryButtonClass } from '#lib/reader/styles.ts'
 	import { sourceHost, sourceTitle } from '#lib/reader/text.ts'
 	import type { PageProps } from './$types'
 
 	let { data }: PageProps = $props()
-	const filterControl =
-		'min-h-11 min-w-0 max-w-full rounded-xl border border-line bg-reader px-3 py-2 text-sm text-ink'
 	const reader = createReaderState(() => data, {
 		navigate: goto,
 		reload: invalidateAll,
@@ -230,44 +230,10 @@
 					]}
 					aria-label="Subscriptions"
 				>
-					<div class="flex shrink-0 flex-wrap gap-2 p-3">
-						<input
-							class={filterControl}
-							aria-label="Search source titles"
-							placeholder="Search sources"
-							value={$sourceFilters.search}
-							oninput={(event) =>
-								sourceFilters.set({ search: event.currentTarget.value })}
-						/>
-						<label>
-							<input
-								type="checkbox"
-								checked={$sourceFilters.unread}
-								onchange={(event) =>
-									sourceFilters.set({ unread: event.currentTarget.checked })}
-							/>Unread only
-						</label>
-						<select
-							class={filterControl}
-							aria-label="Sort sources"
-							value={$sourceFilters.sort}
-							onchange={(event) =>
-								sourceFilters.set({ sort: event.currentTarget.value })}
-						>
-							<option value="publication">Latest post</option><option
-								value="alphabetical"
-							>
-								Alphabetical
-							</option><option value="unread">Unread count</option><option
-								value="subscribed"
-							>
-								Recently subscribed
-							</option>
-						</select>
-					</div>
 					<div class="min-h-0 flex-1">
 						<SourceColumn
 							feeds={visibleFeeds}
+							totalCount={data.feeds.length}
 							kind={data.kind}
 							source={data.source}
 							onSelectKind={(kind) => {
@@ -278,7 +244,15 @@
 							busy={$reader.busy}
 							onAdd={() => reader.setAddOpen(true)}
 							onUnsubscribe={reader.unsubscribe}
-						/>
+						>
+							{#snippet toolbar()}
+								<ReaderToolbar
+									value={$sourceFilters}
+									onChange={sourceFilters.set}
+									scope="sources"
+								/>
+							{/snippet}
+						</SourceColumn>
 					</div>
 				</aside>
 				<section
@@ -467,104 +441,9 @@
 							class="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]"
 						>
 							<div class={['h-full min-h-0', data.post && 'hidden']}>
-								<div class="flex flex-wrap gap-3 border-b border-line p-3">
-									{#if data.source !== 'favorite' && data.source !== 'later'}<button
-											disabled={$reader.busy ||
-												Math.max(
-													(selectedFeed?.refresh?.manualAt ?? 0) + 300000,
-													selectedFeed?.refresh?.retryAt ?? 0,
-												) > $reader.now}
-											class={quietButtonClass}
-											onclick={reader.refresh}
-										>
-											Refresh
-										</button>
-										<span class="text-sm text-muted">
-											Last success: {selectedFeed?.lastFetchAt
-												? new Date(selectedFeed.lastFetchAt).toLocaleString()
-												: 'Never'}. Manual refresh available: {selectedFeed
-												?.refresh?.manualAt
-												? new Date(
-														Math.max(
-															selectedFeed.refresh.manualAt + 300000,
-															selectedFeed.refresh.retryAt ?? 0,
-														),
-													).toLocaleString()
-												: 'Now'}.
-										</span>
-										{#if selectedFeed?.refresh?.error}<span role="status">
-												{selectedFeed.refresh.error}
-											</span>{/if}{/if}
-									<input
-										class={filterControl}
-										aria-label="Search post titles"
-										placeholder="Search posts"
-										value={$filters.search}
-										oninput={(event) =>
-											filters.set({ search: event.currentTarget.value })}
-									/>
-									{#if data.source !== 'favorite' && data.source !== 'later'}
-										<label>
-											<input
-												type="checkbox"
-												checked={$filters.favorites}
-												onchange={(event) =>
-													filters.set({
-														favorites: event.currentTarget.checked,
-													})}
-											/>Favorites only
-										</label>
-									{:else}
-										<select
-											class={filterControl}
-											aria-label="Filter by source"
-											value={$filters.source}
-											onchange={(event) =>
-												filters.set({ source: event.currentTarget.value })}
-										>
-											<option value="">All sources</option>
-											{#each Array.from(new Map(data.items.map( (item) => [item.rssLink, item] )).values()) as item (item.rssLink)}<option
-													value={item.rssLink}
-												>
-													{item.sourceTitle ?? item.rssLink}
-												</option>{/each}
-										</select>
-										<select
-											class={filterControl}
-											aria-label="Filter post kind"
-											value={$filters.kind}
-											onchange={(event) =>
-												filters.set({ kind: event.currentTarget.value })}
-										>
-											<option value="all">All kinds</option><option
-												value="posts"
-											>
-												Posts
-											</option><option value="video">Video</option><option
-												value="podcast"
-											>
-												Podcast
-											</option>
-										</select>
-									{/if}
-									<select
-										class={filterControl}
-										aria-label="Sort posts"
-										value={$filters.sort}
-										onchange={(event) =>
-											filters.set({ sort: event.currentTarget.value })}
-									>
-										<option value="publication">Newest publication</option>
-										{#if data.source === 'favorite'}<option value="favorite">
-												Recently favorited
-											</option>{/if}
-										{#if data.source === 'later'}<option value="oldest">
-												Oldest added
-											</option><option value="newest">Newest added</option>{/if}
-									</select>
-								</div>
 								<PostList
 									items={visibleItems}
+									totalCount={data.items.length}
 									podcastArtwork={$reader.artwork}
 									sourceName={openTitle}
 									sourceKind={selectedFeed?.kind}
@@ -578,7 +457,36 @@
 									onCollection={reader.toggleCollection}
 									onToggle={reader.toggleRead}
 									onUnsubscribe={() => reader.unsubscribe(data.source)}
-								/>
+								>
+									{#snippet toolbar()}
+										<ReaderToolbar
+											value={$filters}
+											onChange={filters.set}
+											scope="posts"
+											view={data.source}
+											sources={Array.from(
+												new Map(
+													data.items.map((item) => [
+														item.rssLink,
+														{
+															value: item.rssLink,
+															label:
+																item.sourceTitle ?? sourceHost(item.rssLink),
+														},
+													]),
+												).values(),
+											)}
+										/>
+									{/snippet}
+									{#snippet status()}
+										{#if selectedFeed}<RefreshStatus
+												feed={selectedFeed}
+												now={$reader.now}
+												busy={$reader.busy}
+												onRefresh={reader.refresh}
+											/>{/if}
+									{/snippet}
+								</PostList>
 							</div>
 							{#if data.post}
 								<div class="h-full min-h-0">

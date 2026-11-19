@@ -1,0 +1,47 @@
+<script lang="ts">
+	import { ArrowClockwiseIcon } from 'phosphor-svelte'
+	import type { TimelineFeed } from '#lib/api.ts'
+	import { formatUpdated, formatDateTime } from '#lib/reader/text.ts'
+
+	let {
+		feed,
+		now,
+		busy,
+		onRefresh,
+	}: { feed: TimelineFeed; now: number; busy: boolean; onRefresh: () => void } =
+		$props()
+	let availableAt = $derived(
+		Math.max(
+			feed.refresh?.manualAt ? feed.refresh.manualAt + 300000 : 0,
+			feed.refresh?.retryAt ?? 0,
+		),
+	)
+	let coolingDown = $derived(availableAt > now)
+</script>
+
+<div
+	class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-faint"
+>
+	<span title={formatDateTime(feed.lastFetchAt)}>
+		Updated {formatUpdated(feed.lastFetchAt, now)}
+	</span>
+	<button
+		class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-muted transition-colors hover:bg-hover hover:text-ink active:scale-[0.98] disabled:opacity-50"
+		disabled={busy || coolingDown}
+		onclick={onRefresh}
+		title={coolingDown
+			? `Available ${formatDateTime(new Date(availableAt).toISOString())}`
+			: 'Check for new posts'}
+	>
+		<ArrowClockwiseIcon size={14} aria-hidden="true" />
+		{coolingDown
+			? `Refresh in ${Math.ceil((availableAt - now) / 60000)} min`
+			: 'Refresh'}
+	</button>
+</div>
+{#if feed.refresh?.error}<p
+		class="mt-2 rounded-lg bg-accent-soft/60 px-3 py-2 text-sm text-accent"
+		role="status"
+	>
+		{feed.refresh.error}
+	</p>{/if}

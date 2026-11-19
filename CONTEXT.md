@@ -10,6 +10,8 @@ Owner-confirmed portfolio state: **Active** (2026-11-18). The architecture refac
 
 Reader organization and refresh controls for [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6) are implemented on `feat/reader-organization-refresh` and awaiting review in [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7). The owner confirmed the consolidated scope and test seams. The implementation was moved off local main before publication; local main matches origin/main. Verified: 59 API tests including PostgreSQL concurrency/persistence, 11 web tests, both typechecks, and production build under Node 24. Desktop/mobile visual checks used isolated fixture data; no deployment or production-timezone verification was performed. Standards and Spec reviews have no outstanding findings.
 
+UI review follow-up (2026-11-19): refined the existing reader with shared header search/filter/sort controls, styled filter switches, compact Kind tabs, contextual Post options, filled Favorite/Later states, and relative refresh status with formatted timestamps. Favorites and Later follow Subscriptions in navigation. Verified 11 web tests, zero Svelte/typecheck errors or warnings, and the production build under Node 24; desktop and 390px mobile fixture checks covered both themes, filtering, sorting, empty search, read actions, and Later removal/re-addition. No API changes or API test rerun. The Svelte autofixer still flags the existing sanitized article `{@html}` rendering; its DOMPurify boundary was inspected. Temporary QA servers/config/data were removed. [Handoff review #2](https://github.com/nborzunov/media-crawler-app/issues/2) was verified Ready on the board. The UI follow-up has not had a separate code-review skill pass.
+
 ## Current phase and iteration
 
 Application phase and iteration: unconfirmed. Management iteration: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1); [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3).
@@ -56,7 +58,7 @@ No repository-to-Railway mapping is verified.
 
 ## Last reviewed
 
-2026-11-18 — Reconciled the previously uncommitted discovery notes, README cleanup, and retention ADR with the implementation awaiting review in PR #7. Preserved the glossary, decisions, management links, and verified checks. Board states were not rechecked during this documentation edit. No application tests/builds rerun for these documentation-only changes.
+2026-11-19 — Addressed owner UI feedback on the feature branch for PR #7. Web checks and isolated desktop/mobile interaction checks passed; the earlier API verification remains unchanged. Next action: owner review of PR #7. Application phase and outcome iteration remain unconfirmed; management milestone and Ready handoff issue remain linked above.
 
 ## Language
 

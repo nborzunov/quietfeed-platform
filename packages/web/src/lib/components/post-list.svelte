@@ -1,6 +1,8 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte'
+	import PostActions from '#lib/components/post-actions.svelte'
 	import { ScrollArea } from 'bits-ui'
-	import { ArrowLeftIcon, CheckCircleIcon, CircleIcon } from 'phosphor-svelte'
+	import { ArrowLeftIcon, ClockIcon, HeartIcon } from 'phosphor-svelte'
 	import type { FeedItem, SourceKind } from '#lib/api.ts'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
@@ -28,7 +30,13 @@
 		heading,
 		showBack,
 		onUnsubscribe,
+		toolbar,
+		status,
+		totalCount,
 	}: {
+		toolbar: Snippet
+		status: Snippet
+		totalCount: number
 		items: FeedItem[]
 		podcastArtwork?: string
 		sourceName: string
@@ -47,51 +55,63 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col">
-	<header
-		class="flex shrink-0 items-start justify-between gap-3 border-b border-line/70 px-4 py-5 md:px-5"
-	>
-		<div class="min-w-0">
+	<header class="shrink-0 border-b border-line/70 px-4 pt-5 pb-3 md:px-5">
+		<div class="flex items-start justify-between gap-3">
 			{#if showBack}
 				<a
 					href={readerHref({ kind })}
-					class="mb-4 inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-base font-semibold text-muted transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-hover hover:text-ink md:hidden"
+					class="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-hover hover:text-ink md:hidden"
+					aria-label="Back to subscriptions"
 				>
-					<ArrowLeftIcon size={16} weight="regular" aria-hidden="true" />
-					Subscriptions
+					<ArrowLeftIcon size={19} aria-hidden="true" />
 				</a>
 			{/if}
-			<svelte:element
-				this={heading}
-				class="flex min-w-0 items-center gap-2 text-xl font-bold text-ink"
-			>
-				{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<span
-						class="text-muted"
-					>
-						<KindIcon kind={sourceKind} />
-					</span>{/if}
-				{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<span
-						class="sr-only"
-					>
-						{kindLabel(sourceKind)}
-					</span>{/if}
-				<span class="truncate">{sourceName}</span>
-			</svelte:element>
-			{#if !error}
-				<p class="mt-2 text-sm text-muted">{postCountLabel(items.length)}</p>
-			{/if}
+			<div class="min-w-0 flex-1">
+				<svelte:element
+					this={heading}
+					class="flex min-w-0 items-center gap-2 text-xl font-bold text-ink"
+				>
+					{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<span
+							class="text-muted"
+						>
+							<KindIcon kind={sourceKind} />
+						</span>{/if}
+					{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<span
+							class="sr-only"
+						>
+							{kindLabel(sourceKind)}
+						</span>{/if}
+					<span class="truncate">{sourceName}</span>
+				</svelte:element>
+				{#if !error}
+					<p class="mt-1 text-sm text-muted">
+						{items.length !== totalCount
+							? `${items.length} of ${postCountLabel(totalCount)}`
+							: postCountLabel(items.length)}
+					</p>
+				{/if}
+			</div>
+			{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<UnsubscribeMenu
+					disabled={busy}
+					label="Unsubscribe from {sourceName}"
+					{onUnsubscribe}
+				/>{/if}
 		</div>
-		{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<UnsubscribeMenu
-				disabled={busy}
-				label="Unsubscribe from {sourceName}"
-				{onUnsubscribe}
-			/>{/if}
+		{@render status()}
+		{@render toolbar()}
 	</header>
 
 	{#if error}
 		<p class="px-4 py-6 text-base text-accent md:px-6" role="status">{error}</p>
 	{:else if items.length === 0}
 		<p class="px-4 py-14 text-base leading-relaxed text-muted md:px-6">
-			This subscription has no posts yet.
+			{totalCount > 0
+				? 'No posts match this view. Try clearing your search or filters.'
+				: sourceLink === 'favorite'
+					? 'No favorites here yet. Add a post to Favorites from its options menu.'
+					: sourceLink === 'later'
+						? 'Nothing saved for Later. Save a post from its options menu.'
+						: 'This subscription has no posts yet.'}
 		</p>
 	{:else}
 		<ScrollArea.Root class="min-h-0 flex-1">
@@ -128,13 +148,13 @@
 									imageUrl={item.imageUrl ?? podcastArtwork ?? undefined}
 									link={item.link}
 									content={item.content}
-									kind={sourceKind}
+									kind={item.kind ?? sourceKind}
 									sizeClass="size-14"
 								/>
 								<span class="min-w-0">
 									<span
 										class={[
-											'block truncate text-[1.0625rem] leading-snug',
+											'line-clamp-2 text-[1.0625rem] leading-snug',
 											item.read
 												? 'font-semibold text-muted'
 												: 'font-bold text-ink',
@@ -145,6 +165,21 @@
 									<span
 										class="mt-1.5 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted"
 									>
+										{#if sourceLink === 'favorite' || sourceLink === 'later'}<span
+												class="max-w-40 truncate"
+											>
+												{item.sourceTitle}
+											</span>{/if}
+										{#if item.favoriteAt}<HeartIcon
+												size={13}
+												weight="fill"
+												class="text-accent"
+											/>{/if}
+										{#if item.laterAt}<ClockIcon
+												size={13}
+												weight="fill"
+												class="text-accent"
+											/>{/if}
 										{#if item.pubDate}
 											<time datetime={item.pubDate}>
 												{formatWhen(item.pubDate)}
@@ -165,47 +200,17 @@
 									{/if}
 								</span>
 							</div>
-							<div class="relative z-10 flex">
-								<button
-									class="p-3"
-									aria-label="Favorite"
-									aria-pressed={!!item.favoriteAt}
-									disabled={busy}
-									onclick={() => onCollection(item.postId, 'favorite')}
-								>
-									{item.favoriteAt ? '♥' : '♡'}
-								</button>
-								<button
-									class="p-3"
-									aria-label="Save for later"
-									aria-pressed={!!item.laterAt}
-									disabled={busy}
-									onclick={() => onCollection(item.postId, 'later')}
-								>
-									◷
-								</button>
-								<button
-									type="button"
-									class={[
-										'relative z-10 mr-1 grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-reader hover:text-accent active:scale-[0.97] disabled:opacity-45',
-										!item.read && 'text-accent',
-									]}
-									aria-label="Mark {item.read
-										? 'unread'
-										: 'read'}: {item.title?.trim() || 'Untitled post'}"
-									disabled={busy}
-									onclick={() => onToggle(item.postId)}
-								>
-									{#if item.read}
-										<CheckCircleIcon
-											size={22}
-											weight="regular"
-											aria-hidden="true"
-										/>
-									{:else}
-										<CircleIcon size={22} weight="regular" aria-hidden="true" />
-									{/if}
-								</button>
+							<div class="relative z-10 pr-1">
+								<PostActions
+									title={item.title?.trim() || 'Untitled post'}
+									read={item.read}
+									favorite={!!item.favoriteAt}
+									later={!!item.laterAt}
+									{busy}
+									onToggle={() => onToggle(item.postId)}
+									onCollection={(collection) =>
+										onCollection(item.postId, collection)}
+								/>
 							</div>
 						</li>
 					{/each}

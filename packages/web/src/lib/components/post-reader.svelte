@@ -3,6 +3,8 @@
 		ArrowLeftIcon,
 		ArrowSquareOutIcon,
 		CheckCircleIcon,
+		HeartIcon,
+		ClockIcon,
 	} from 'phosphor-svelte'
 	import type { FeedItem, SourceKind } from '#lib/api.ts'
 	import KindIcon from '#lib/components/kind-icon.svelte'
@@ -99,20 +101,30 @@
 
 	<div class="mt-6 flex flex-wrap gap-2.5">
 		<button
-			class={quietButtonClass}
+			class="{quietButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
 			aria-pressed={!!post.favoriteAt}
 			disabled={busy}
 			onclick={() => onCollection('favorite')}
 		>
-			{post.favoriteAt ? '♥ Favorited' : '♡ Favorite'}
+			<HeartIcon
+				size={19}
+				weight={post.favoriteAt ? 'fill' : 'regular'}
+				aria-hidden="true"
+			/>
+			{post.favoriteAt ? 'Favorited' : 'Favorite'}
 		</button>
 		<button
-			class={quietButtonClass}
+			class="{quietButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
 			aria-pressed={!!post.laterAt}
 			disabled={busy}
 			onclick={() => onCollection('later')}
 		>
-			{post.laterAt ? 'Remove from Later' : '◷ Later'}
+			<ClockIcon
+				size={19}
+				weight={post.laterAt ? 'fill' : 'regular'}
+				aria-hidden="true"
+			/>
+			{post.laterAt ? 'Saved for Later' : 'Later'}
 		</button>
 		<button
 			type="button"

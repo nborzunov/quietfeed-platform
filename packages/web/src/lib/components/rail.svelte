@@ -30,8 +30,8 @@
 	} = $props()
 
 	const iconButton =
-		'flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-muted transition-[background-color,color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-hover hover:text-ink active:scale-[0.98] disabled:opacity-45 md:grid md:size-11 md:place-items-center md:rounded-xl md:p-0'
-	const navLabel = 'text-[0.6875rem] font-semibold leading-none md:sr-only'
+		'flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-muted transition-[background-color,color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-hover hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent active:scale-[0.98] disabled:opacity-45 md:grid md:size-11 md:place-items-center md:rounded-xl md:p-0'
+	const navLabel = 'text-[0.625rem] font-semibold leading-none md:sr-only'
 </script>
 
 <Tooltip.Provider delayDuration={280}>
@@ -40,32 +40,8 @@
 		aria-label="Main navigation"
 	>
 		<div
-			class="flex flex-1 items-center justify-around md:flex-none md:flex-col md:gap-2"
+			class="flex flex-[2] items-center justify-around md:flex-none md:flex-col md:gap-2"
 		>
-			<a
-				href="/?source=favorite"
-				class="{iconButton} {view === 'favorite'
-					? 'bg-accent-soft text-accent'
-					: ''}"
-				aria-current={view === 'favorite' ? 'page' : undefined}
-				aria-label="Favorites"
-			>
-				<HeartIcon size={22} aria-hidden="true" /><span class={navLabel}>
-					Favorites
-				</span>
-			</a>
-			<a
-				href="/?source=later"
-				class="{iconButton} {view === 'later'
-					? 'bg-accent-soft text-accent'
-					: ''}"
-				aria-current={view === 'later' ? 'page' : undefined}
-				aria-label="Later"
-			>
-				<ClockIcon size={22} aria-hidden="true" /><span class={navLabel}>
-					Later
-				</span>
-			</a>
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props })}
@@ -91,6 +67,35 @@
 					</Tooltip.Content>
 				</Tooltip.Portal>
 			</Tooltip.Root>
+
+			<a
+				href="/?source=favorite"
+				class="{iconButton} {view === 'favorite'
+					? 'bg-accent-soft text-accent'
+					: ''}"
+				aria-current={view === 'favorite' ? 'page' : undefined}
+				aria-label="Favorites"
+			>
+				<HeartIcon
+					size={22}
+					weight={view === 'favorite' ? 'fill' : 'regular'}
+					aria-hidden="true"
+				/><span class={navLabel}> Favorites </span>
+			</a>
+			<a
+				href="/?source=later"
+				class="{iconButton} {view === 'later'
+					? 'bg-accent-soft text-accent'
+					: ''}"
+				aria-current={view === 'later' ? 'page' : undefined}
+				aria-label="Later"
+			>
+				<ClockIcon
+					size={22}
+					weight={view === 'later' ? 'fill' : 'regular'}
+					aria-hidden="true"
+				/><span class={navLabel}> Later </span>
+			</a>
 
 			<Tooltip.Root>
 				<Tooltip.Trigger
