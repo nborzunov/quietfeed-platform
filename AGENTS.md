@@ -37,3 +37,7 @@ Before implementation, follow `docs/agents/workflow.md` for branch/worktree chec
 Read `CONTEXT.md` before exploring or changing this repository, then open its linked next issue and relevant ADRs. Repository issues are the task source of truth; keep acceptance checklists there. Read `docs/project-management.md` for board, phase, iteration, and switching conventions.
 
 Before pausing, update the working state, verified checks and limitations, unresolved questions, next concrete action/issue, current phase and milestone links, and last-reviewed date in `CONTEXT.md`. Leave one unblocked issue Ready when GitHub is accessible. If access is blocked, record that explicitly rather than inventing an issue URL or claiming a board update. Preserve existing vocabulary, decisions, documentation, and unrelated working-tree changes. Do not infer Active/Paused state or deployment mappings from recent commits or names.
+
+## Frontend design enforcement
+
+Before changing UI, CSS, shared styling, or a component variant in `packages/web/src`, read root `DESIGN.md` and follow `docs/agents/design-guardrails.md`. Reuse the documented tokens and shared components, justify new variants in the review evidence, and verify the rendered result in both themes at desktop/mobile sizes. A passing detector does not replace visual inspection.

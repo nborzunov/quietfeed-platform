@@ -1,8 +1,12 @@
 <script lang="ts">
+	import TooltipContent from '#lib/components/tooltip-content.svelte'
+	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import type { Snippet } from 'svelte'
 	import { ScrollArea, Tabs, Tooltip } from 'bits-ui'
 	import { PlusIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
+	import EmptyState from '#lib/components/empty-state.svelte'
+	import KindIcon from '#lib/components/kind-icon.svelte'
 	import SourceArtwork from '#lib/components/source-artwork.svelte'
 	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
 	import { readerHref, type KindFilter } from '#lib/reader/href.ts'
@@ -12,7 +16,7 @@
 		sourceKind,
 		sourceTitle,
 	} from '#lib/reader/text.ts'
-	import { primaryButtonClass, tooltipClass } from '#lib/reader/styles.ts'
+	import { primaryButtonClass } from '#lib/reader/styles.ts'
 
 	let {
 		feeds,
@@ -64,8 +68,9 @@
 	<Tabs.Trigger
 		{value}
 		aria-label="{label}: {sourceCountLabel(counts[value])}"
-		class="flex min-h-10 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold text-muted transition-[background-color,color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-ink active:scale-[0.99] data-[state=active]:bg-reader data-[state=active]:text-ink data-[state=active]:shadow-[0_8px_20px_-14px_rgba(24,24,27,0.32)]"
+		class="flex min-h-10 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold text-muted transition-[background-color,color,box-shadow,transform] duration-(--duration-control) ease-control hover:text-ink active:scale-[0.99] data-[state=active]:bg-reader data-[state=active]:text-ink data-[state=active]:shadow-[0_8px_20px_-14px_rgba(24,24,27,0.32)]"
 	>
+		<KindIcon kind={value} size={15} />
 		<span>{label}</span>
 	</Tabs.Trigger>
 {/snippet}
@@ -74,23 +79,26 @@
 	{#if error}
 		<div class="h-full"></div>
 	{:else if list.length === 0}
-		<div class="px-5 py-14">
-			<p class="text-lg font-bold text-ink">{totalCount > 0 && feeds.length === 0 ? 'No matching subscriptions' : emptyLabel}</p>
-			{#if totalCount > 0 && feeds.length === 0}
-				<p class="mt-2 text-sm leading-relaxed text-muted">Try another search or clear your filters.</p>
-			{:else if emptyLabel === 'No subscriptions yet'}
-				<p class="mt-2 max-w-[28ch] text-base leading-relaxed text-muted">
-					Add a YouTube channel, a Spotify show, or an RSS link.
-				</p>
-				<button type="button" class="{primaryButtonClass} mt-6" onclick={onAdd}>
-					<span>Add a subscription</span>
-					<span
-						class="grid size-7 place-items-center rounded-full bg-canvas/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5"
-					>
-						<PlusIcon size={17} weight="regular" aria-hidden="true" />
-					</span>
-				</button>
-			{/if}
+		<div class="grid h-full place-items-center overflow-y-auto">
+			<EmptyState
+				illustration={totalCount > 0 && feeds.length === 0
+					? 'search'
+					: 'subscriptions'}
+				title={totalCount > 0 && feeds.length === 0
+					? 'No matching subscriptions'
+					: emptyLabel}
+				description={totalCount > 0 && feeds.length === 0
+					? 'Try another search or clear your filters.'
+					: 'Add a YouTube channel, a Spotify show, or an RSS link.'}
+			>
+				{#if !(totalCount > 0 && feeds.length === 0)}
+					<button type="button" class={primaryButtonClass} onclick={onAdd}>
+						Add a subscription<ButtonIcon>
+							<PlusIcon size={17} aria-hidden="true" />
+						</ButtonIcon>
+					</button>
+				{/if}
+			</EmptyState>
 		</div>
 	{:else}
 		<ScrollArea.Root class="h-full">
@@ -99,7 +107,7 @@
 					{#each list as feed, index (feed.rssLink)}
 						<li
 							class={[
-								'motion-rise relative flex items-stretch border-b border-line/55 transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+								'motion-rise relative flex items-stretch border-b border-line/55 transition-colors duration-(--duration-control) ease-control',
 								feed.rssLink === source
 									? 'bg-accent-soft/55'
 									: 'hover:bg-hover',
@@ -132,8 +140,11 @@
 											</span>
 										{/if}
 									</span>
-									<span class="mt-1 block min-w-0 truncate text-sm text-muted">
-										{sourceHost(feed.rssLink)}
+									<span
+										class="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-muted"
+									>
+										<KindIcon kind={feed.kind} size={14} />
+										<span class="truncate">{sourceHost(feed.rssLink)}</span>
 									</span>
 								</span>
 							</div>
@@ -177,29 +188,27 @@
 				{/if}
 				<Tooltip.Root>
 					<Tooltip.Trigger
-						class="grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-hover hover:text-ink active:scale-[0.98]"
+						class="grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.98]"
 						aria-label="Add a subscription"
 						onclick={onAdd}
 					>
 						<PlusIcon size={20} weight="regular" aria-hidden="true" />
 					</Tooltip.Trigger>
-					<Tooltip.Portal>
-						<Tooltip.Content side="bottom" sideOffset={8} class={tooltipClass}>
-							Add a subscription
-						</Tooltip.Content>
-					</Tooltip.Portal>
+					<TooltipContent side="bottom">Add a subscription</TooltipContent>
 				</Tooltip.Root>
 			</div>
-			<Tabs.List
-				class="mt-4 grid grid-cols-4 gap-0.5 rounded-xl bg-sunken/60 p-1"
-				aria-label="Filter subscriptions by type"
-			>
-				{@render tab('all', 'All')}
-				{@render tab('posts', 'Posts')}
-				{@render tab('video', 'Video')}
-				{@render tab('podcast', 'Podcast')}
-			</Tabs.List>
-			{@render toolbar()}
+			{#if totalCount > 0 || error}
+				<Tabs.List
+					class="mt-4 grid grid-cols-4 gap-0.5 rounded-xl bg-sunken/60 p-1"
+					aria-label="Filter subscriptions by Kind"
+				>
+					{@render tab('all', 'All')}
+					{@render tab('posts', 'Posts')}
+					{@render tab('video', 'Video')}
+					{@render tab('podcast', 'Podcast')}
+				</Tabs.List>
+				{@render toolbar()}
+			{/if}
 			{#if error}
 				<p
 					class="mt-4 rounded-xl bg-accent-soft px-3 py-2 text-base text-accent"
@@ -210,17 +219,34 @@
 			{/if}
 		</header>
 
-		<Tabs.Content value="all" class="min-h-0 flex-1">
-			{@render rows(feeds, 'No subscriptions yet')}
-		</Tabs.Content>
-		<Tabs.Content value="posts" class="min-h-0 flex-1">
-			{@render rows(postFeeds, 'No post subscriptions')}
-		</Tabs.Content>
-		<Tabs.Content value="video" class="min-h-0 flex-1">
-			{@render rows(videoFeeds, 'No video subscriptions')}
-		</Tabs.Content>
-		<Tabs.Content value="podcast" class="min-h-0 flex-1">
-			{@render rows(podcastFeeds, 'No podcast subscriptions')}
-		</Tabs.Content>
+		{#if totalCount === 0 && !error}
+			<div class="min-h-0 flex-1">
+				{@render rows(feeds, 'No subscriptions yet')}
+			</div>
+		{:else}
+			<Tabs.Content value="all" class="min-h-0 flex-1">
+				{@render rows(feeds, 'No subscriptions yet')}
+			</Tabs.Content>
+			<Tabs.Content value="posts" class="min-h-0 flex-1">
+				{@render rows(
+					postFeeds,
+					totalCount === 0 ? 'No subscriptions yet' : 'No post subscriptions',
+				)}
+			</Tabs.Content>
+			<Tabs.Content value="video" class="min-h-0 flex-1">
+				{@render rows(
+					videoFeeds,
+					totalCount === 0 ? 'No subscriptions yet' : 'No video subscriptions',
+				)}
+			</Tabs.Content>
+			<Tabs.Content value="podcast" class="min-h-0 flex-1">
+				{@render rows(
+					podcastFeeds,
+					totalCount === 0
+						? 'No subscriptions yet'
+						: 'No podcast subscriptions',
+				)}
+			</Tabs.Content>
+		{/if}
 	</Tabs.Root>
 </Tooltip.Provider>

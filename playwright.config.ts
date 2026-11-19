@@ -2,13 +2,25 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
 	testDir: './tests/ui',
+	outputDir: './test-results/interaction',
 	fullyParallel: true,
 	workers: 2,
 	timeout: 60_000,
 	expect: { timeout: 15_000 },
 	forbidOnly: !!process.env.CI,
 	retries: 0,
-	reporter: [['list'], ['html', { open: 'never' }]],
+	reporter: [
+		['list'],
+		[
+			'html',
+			{
+				open: 'never',
+				outputFolder: process.env.UI_REVIEW_RUN_DIR
+					? `${process.env.UI_REVIEW_RUN_DIR}/report`
+					: 'playwright-report',
+			},
+		],
+	],
 	use: {
 		baseURL: 'http://127.0.0.1:5187',
 		browserName: 'chromium',

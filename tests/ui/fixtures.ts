@@ -1,12 +1,28 @@
 import type { Page } from '@playwright/test'
 import type { FeedItem, TimelineFeed } from '../../packages/web/src/lib/api.ts'
 
+export const fixtureOrigin = 'http://127.0.0.1:5187'
+
+export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
+	return (
+		url.origin === origin && /^\/(?:auth\/|feed(?:\/|$))/.test(url.pathname)
+	)
+}
+
 export const source = 'https://increment.com/feed'
 export const now = new Date('2026-11-19T09:00:00Z')
 
 export async function readerFixture(
 	page: Page,
-	options: { failItems?: boolean } = {},
+	options: {
+		failItems?: boolean
+		signedOut?: boolean
+		emptyFeeds?: boolean
+		emptyPosts?: boolean
+		urlPostIds?: boolean
+		noContent?: boolean
+		origin?: string
+	} = {},
 ) {
 	await page.clock.setFixedTime(now)
 	const feeds: TimelineFeed[] = (
@@ -97,6 +113,10 @@ export async function readerFixture(
 		},
 	].map((post) => ({
 		...post,
+		postId:
+			options.urlPostIds && post.postId === 'craft'
+				? 'https://example.com/the-quiet-craft/'
+				: post.postId,
 		kind: feeds.find((feed) => feed.rssLink === post.rssLink)!.kind,
 		sourceTitle: feeds.find((feed) => feed.rssLink === post.rssLink)!.feedTitle,
 		subscribed: true,
@@ -107,11 +127,13 @@ export async function readerFixture(
 			'<p>Good tools make space for the work itself. The best interfaces help us stay with an idea.</p><h2>A little less friction</h2><p>Small details add up: a clear hierarchy, a considered rhythm, and controls that appear where they are needed.</p>',
 	}))
 	await page.route(
-		(url) =>
-			url.origin === 'http://127.0.0.1:5187' &&
-			(url.pathname.startsWith('/auth/') || url.pathname.startsWith('/feed')),
+		(url) => isFixtureApiUrl(url, options.origin),
 		async (route) => {
 			const url = new URL(route.request().url())
+			if (url.pathname === '/auth/sign-in/request')
+				return route.fulfill({ json: { ok: true } })
+			if (url.pathname === '/auth/me' && options.signedOut)
+				return route.fulfill({ status: 401, json: {} })
 			if (url.pathname === '/auth/me')
 				return route.fulfill({
 					json: { id: 'visual-review', email: 'reader@local.test' },
@@ -142,9 +164,15 @@ export async function readerFixture(
 			if (url.pathname === '/feed/items')
 				return route.fulfill({
 					json: {
-						userPosts: posts.filter(
-							(post) => post.rssLink === url.searchParams.get('rawRssLink'),
-						),
+						userPosts: (options.emptyPosts ? [] : posts)
+							.map((post) =>
+								options.noContent
+									? { ...post, content: '', contentSnippet: '' }
+									: post,
+							)
+							.filter(
+								(post) => post.rssLink === url.searchParams.get('rawRssLink'),
+							),
 					},
 				})
 			if (url.pathname === '/feed/collection') {
@@ -153,10 +181,21 @@ export async function readerFixture(
 						? 'favoriteAt'
 						: 'laterAt'
 				return route.fulfill({
-					json: { userPosts: posts.filter((post) => post[key]) },
+					json: {
+						userPosts: (options.emptyPosts ? [] : posts)
+							.map((post) =>
+								options.noContent
+									? { ...post, content: '', contentSnippet: '' }
+									: post,
+							)
+							.filter((post) => post[key]),
+					},
 				})
 			}
-			if (url.pathname === '/feed') return route.fulfill({ json: { feeds } })
+			if (url.pathname === '/feed')
+				return route.fulfill({
+					json: { feeds: options.emptyFeeds ? [] : feeds },
+				})
 			return route.fulfill({
 				status: 404,
 				json: { message: 'Unexpected fixture request' },

@@ -1,3 +1,4 @@
+import { routeKey } from './href.ts'
 import { createFilters, filterPosts } from './filters.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -67,7 +68,7 @@ test('closing during a preview for submission prevents stale subscription effect
 			return { rssLink }
 		},
 	})
-	const work = reader.subscribeToSource()
+	const work = reader.previewSource()
 	reader.setAddOpen(false)
 	pending.resolve(preview)
 	await work
@@ -86,6 +87,7 @@ test('failed subscription can be retried with the valid preview', async () => {
 			return { rssLink }
 		},
 	})
+	await reader.previewSource()
 	await reader.subscribeToSource()
 	assert.equal(get(reader).add.message, 'Please retry')
 	assert.equal(get(reader).add.action, null)
@@ -94,7 +96,7 @@ test('failed subscription can be retried with the valid preview', async () => {
 	assert.equal(visited.length, 1)
 	assert.equal(
 		new URL(visited[0], 'https://reader.example').searchParams.get('source'),
-		preview.rssLink,
+		routeKey(preview.rssLink),
 	)
 })
 
@@ -122,7 +124,7 @@ test('changing Kind keeps only a compatible Source and Post selection', async ()
 	})
 	await reader.selectKind('video')
 	let next = new URL(visited[0], 'https://reader.example')
-	assert.equal(next.searchParams.get('source'), context.source)
+	assert.equal(next.searchParams.get('source'), routeKey(context.source))
 	assert.equal(next.searchParams.get('post'), context.post)
 	await reader.selectKind('posts')
 	next = new URL(visited[1], 'https://reader.example')
@@ -149,7 +151,7 @@ test('artwork from an older Source cannot replace the current Source artwork', a
 test('disposing reader suppresses pending workflow navigation', async () => {
 	const pending = deferred<PreviewFeed>()
 	const { reader, visited } = harness({ preview: () => pending.promise })
-	const work = reader.subscribeToSource()
+	const work = reader.previewSource()
 	reader.dispose()
 	pending.resolve(preview)
 	await work
@@ -229,5 +231,28 @@ test('restoring Source Kind retains an open personal collection and Post', async
 	const url = new URL(visited[0], 'https://reader.example')
 	assert.equal(url.searchParams.get('source'), 'later')
 	assert.equal(url.searchParams.get('post'), 'saved')
+	reader.dispose()
+})
+
+test('subscription wizard requires a preview and editing clears it before another save', async () => {
+	let calls = 0
+	const { reader } = harness({
+		subscribe: async (_user, rssLink) => {
+			calls++
+			return { rssLink }
+		},
+	})
+	await reader.subscribeToSource()
+	assert.equal(calls, 0)
+	await reader.previewSource()
+	assert.ok(get(reader).add.preview)
+	reader.editSourceLink()
+	assert.equal(get(reader).add.preview, null)
+	assert.equal(get(reader).add.link, preview.rssLink)
+	await reader.subscribeToSource()
+	assert.equal(calls, 0)
+	await reader.previewSource()
+	await reader.subscribeToSource()
+	assert.equal(calls, 1)
 	reader.dispose()
 })

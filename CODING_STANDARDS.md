@@ -6,7 +6,7 @@ For each changed area, review against these sources:
 - `.cursor/rules/control-flow.mdc` and `.cursor/rules/domain-errors.mdc`: existing control-flow and entity-error conventions.
 - `packages/api/README.md`: application/infrastructure boundaries, supported test seams, and PostgreSQL verification requirements.
 - `CONTEXT.md` and the relevant `docs/adr/`: domain vocabulary and settled decisions.
-- `DESIGN.md`: UI consistency and visual review evidence. Assess changed screens as well as code.
+- `DESIGN.md` and `docs/agents/design-guardrails.md`: UI consistency, shared components/tokens, variant justification, static policy exceptions, and rendered review evidence. Assess changed screens as well as code.
 - `docs/agents/issue-tracker.md`: originating spec, confirmation, and handoff evidence.
 
 Judge boundaries across files: business decisions should remain discoverable in their owning domain, and equivalent UI actions should share the surrounding interaction and visual treatment. Passing typechecks does not establish either property. Report automated failures separately from these judgement calls.

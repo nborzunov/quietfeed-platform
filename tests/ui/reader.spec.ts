@@ -1,7 +1,20 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { readerFixture, source } from './fixtures'
 
 const sourceUrl = `/?source=${encodeURIComponent(source)}`
+
+async function openAddSubscription(page: Page) {
+	const navigation = page.getByRole('navigation', { name: 'Main navigation' })
+	await expect(navigation).toBeVisible()
+	const more = navigation.getByRole('button', { name: 'More', exact: true })
+	if (await more.isVisible()) {
+		await more.click()
+		await page
+			.getByRole('menuitem', { name: 'Add a subscription', exact: true })
+			.click()
+	} else
+		await navigation.getByRole('button', { name: 'Add a subscription' }).click()
+}
 
 test.beforeEach(async ({ page }) => {
 	await readerFixture(page)
@@ -9,6 +22,7 @@ test.beforeEach(async ({ page }) => {
 
 test('navigation order and keyboard post actions preserve independent marks', async ({
 	page,
+	isMobile,
 }) => {
 	await page.goto(sourceUrl)
 	const navigation = page.getByRole('navigation', { name: 'Main navigation' })
@@ -42,21 +56,42 @@ test('navigation order and keyboard post actions preserve independent marks', as
 			name: 'Open post: The quiet craft of maintaining software',
 		})
 		.click()
-	await expect(
-		page.getByRole('button', { name: 'Favorited', exact: true }),
-	).toHaveAttribute('aria-pressed', 'true')
-	const later = page.getByRole('button', { name: 'Later', exact: true })
-	const inactiveIcon = await later.locator('svg').innerHTML()
-	await later.click()
-	const saved = page.getByRole('button', {
-		name: 'Saved for Later',
-		exact: true,
-	})
-	await expect(saved).toHaveAttribute('aria-pressed', 'true')
-	expect(await saved.locator('svg').innerHTML()).not.toBe(inactiveIcon)
-	await expect(
-		page.getByRole('button', { name: 'Mark unread', exact: true }),
-	).toBeVisible()
+	if (isMobile) {
+		const actions = page
+			.locator('article')
+			.getByRole('button', { name: /^Post options:/ })
+		await actions.click()
+		await expect(
+			page.getByRole('menuitemcheckbox', { name: 'Remove from Favorites' }),
+		).toBeChecked()
+		await page.getByRole('menuitemcheckbox', { name: 'Save for Later' }).click()
+		await actions.click()
+		await expect(
+			page.getByRole('menuitemcheckbox', { name: 'Remove from Later' }),
+		).toBeChecked()
+		await expect(
+			page.getByRole('menuitem', { name: 'Mark unread', exact: true }),
+		).toBeVisible()
+		await expect(
+			page.getByRole('menuitem', { name: 'Open original' }),
+		).toHaveAttribute('href', 'https://example.com/article')
+	} else {
+		await expect(
+			page.getByRole('button', { name: 'Favorited', exact: true }),
+		).toHaveAttribute('aria-pressed', 'true')
+		const later = page.getByRole('button', { name: 'Later', exact: true })
+		const inactiveIcon = await later.locator('svg').innerHTML()
+		await later.click()
+		const saved = page.getByRole('button', {
+			name: 'Saved for Later',
+			exact: true,
+		})
+		await expect(saved).toHaveAttribute('aria-pressed', 'true')
+		expect(await saved.locator('svg').innerHTML()).not.toBe(inactiveIcon)
+		await expect(
+			page.getByRole('button', { name: 'Mark unread', exact: true }),
+		).toBeVisible()
+	}
 })
 
 test('collection filters, sorting and empty results stay inside the Posts region', async ({
@@ -149,4 +184,530 @@ test('load errors are visible in the Posts region', async ({ page }) => {
 	await expect(
 		page.getByRole('region', { name: 'Posts' }).getByRole('status'),
 	).toContainText('Could not load posts')
+})
+
+test('Post links describe personal context and mobile dates remain intact', async ({
+	page,
+}) => {
+	await page.goto('/?source=later')
+	const posts = page.getByRole('region', { name: 'Posts' })
+	const craft = posts.getByRole('link', {
+		name: 'Open post: The quiet craft of maintaining software',
+	})
+	await expect(craft).toHaveAccessibleDescription(
+		/Increment.*19 Nov.*Unread.*In Favorites.*Saved for Later/s,
+	)
+	const dates = posts.locator('time')
+	for (const date of await dates.all()) {
+		expect(
+			await date.evaluate((element) => getComputedStyle(element).whiteSpace),
+		).toBe('nowrap')
+	}
+})
+
+test('Retry recovers Posts after a temporary load error', async ({
+	page,
+}, info) => {
+	const options = { failItems: true }
+	await readerFixture(page, options)
+	await page.goto(sourceUrl)
+	const posts = page.getByRole('region', { name: 'Posts' })
+	await expect(posts.getByRole('status')).toContainText('Could not load posts')
+	await page.screenshot({ path: info.outputPath('posts-error.png') })
+	options.failItems = false
+	await posts.getByRole('button', { name: 'Retry', exact: true }).click()
+	await expect(posts.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+})
+
+test('article sanitization retains safe image geometry and removes unsafe markup', async ({
+	page,
+}) => {
+	await page.goto(`${sourceUrl}&post=craft`)
+	await expect(page.locator('.prose')).toBeVisible()
+	const result = await page.evaluate(async () => {
+		const modulePath = '/src/lib/reader/html.ts'
+		const { articleHtml } = await import(modulePath)
+		const prose = document.querySelector('.prose')!
+		const link = document.createElement('a')
+		link.href = 'https://example.com/article'
+		link.textContent = 'Article link'
+		prose.append(link)
+		const linkDecoration = getComputedStyle(link).textDecorationLine
+		link.remove()
+		const root = document.createElement('div')
+		root.innerHTML = articleHtml(
+			'<img src="https://example.com/a.png" width="640" height="480" onerror="alert(1)"><img src="http://example.com/unsafe.png"><img src="https://example.com/b.png" width="bad" height="-1"><script>alert(1)</script>',
+		)
+		return {
+			images: [...root.querySelectorAll('img')].map((img) => ({
+				loading: img.loading,
+				decoding: img.decoding,
+				width: img.getAttribute('width'),
+				height: img.getAttribute('height'),
+				handler: img.hasAttribute('onerror'),
+			})),
+			scripts: root.querySelectorAll('script').length,
+			linkDecoration,
+		}
+	})
+	expect(result).toEqual({
+		images: [
+			{
+				loading: 'lazy',
+				decoding: 'async',
+				width: '640',
+				height: '480',
+				handler: false,
+			},
+			{
+				loading: 'lazy',
+				decoding: 'async',
+				width: null,
+				height: null,
+				handler: false,
+			},
+		],
+		scripts: 0,
+		linkDecoration: 'underline',
+	})
+})
+
+test('sign-in email correction returns to email entry with no stale code', async ({
+	page,
+}, info) => {
+	await page.route('**/auth/me', (route) =>
+		route.fulfill({ status: 401, json: {} }),
+	)
+	await page.route('**/auth/sign-in/request', (route) =>
+		route.fulfill({ json: { ok: true } }),
+	)
+	await page.goto('/sign-in')
+	await page
+		.getByRole('textbox', { name: 'Email address' })
+		.fill('typo@example.com')
+	await page.getByRole('button', { name: 'Send sign-in code' }).click()
+	await page.getByRole('textbox', { name: 'Six-digit code' }).fill('123456')
+	await page.screenshot({ path: info.outputPath('sign-in-code.png') })
+	await page.getByRole('button', { name: 'Change email', exact: true }).click()
+	await expect(
+		page.getByRole('textbox', { name: 'Email address' }),
+	).toHaveValue('typo@example.com')
+	await page
+		.getByRole('textbox', { name: 'Email address' })
+		.fill('correct@example.com')
+	await page.getByRole('button', { name: 'Send sign-in code' }).click()
+	await expect(
+		page.getByRole('textbox', { name: 'Six-digit code' }),
+	).toHaveValue('')
+})
+
+test('review polished dialogs and keyboard navigation labels', async ({
+	page,
+}, info) => {
+	await page.goto(sourceUrl)
+	const navigation = page.getByRole('navigation', { name: 'Main navigation' })
+	const later = navigation.getByRole('link', { name: 'Later', exact: true })
+	await later.focus()
+	await expect(page.locator('[data-tooltip-content]')).toContainText('Later')
+	await page.screenshot({ path: info.outputPath('navigation-tooltip.png') })
+	await page.keyboard.press('Escape')
+	await openAddSubscription(page)
+	const dialog = page.getByRole('dialog')
+	await expect(dialog).toBeVisible()
+	await page.screenshot({ path: info.outputPath('add-subscription.png') })
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+	await page
+		.getByRole('region', { name: 'Posts' })
+		.getByRole('button', { name: 'Unsubscribe from Increment' })
+		.click()
+	await page.getByRole('menuitem', { name: 'Unsubscribe', exact: true }).click()
+	await expect(
+		page.getByRole('button', { name: 'Keep subscription' }),
+	).toBeVisible()
+	await page.screenshot({
+		path: info.outputPath('unsubscribe.png'),
+		animations: 'disabled',
+	})
+	await page.getByRole('button', { name: 'Keep subscription' }).click()
+	await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('review public and sign-in states', async ({ page }, info) => {
+	await readerFixture(page, { signedOut: true })
+	await page.goto('/')
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+	await page.evaluate(() => document.fonts.ready)
+	await page.screenshot({
+		path: info.outputPath('public.png'),
+		animations: 'disabled',
+		fullPage: true,
+	})
+	await page.goto('/sign-in')
+	await expect(
+		page.getByRole('textbox', { name: 'Email address' }),
+	).toBeVisible()
+	await page.evaluate(() => document.fonts.ready)
+	await page.screenshot({
+		path: info.outputPath('sign-in-email.png'),
+		animations: 'disabled',
+	})
+	await page
+		.getByRole('textbox', { name: 'Email address' })
+		.fill('reader@local.test')
+	await page.getByRole('button', { name: 'Send sign-in code' }).click()
+	await expect(
+		page.getByRole('textbox', { name: 'Six-digit code' }),
+	).toBeVisible()
+	await page.screenshot({
+		path: info.outputPath('sign-in-code.png'),
+		animations: 'disabled',
+	})
+})
+
+test('sign-in recovery stays available through resend, busy and invalid-code states', async ({
+	page,
+}, info) => {
+	await readerFixture(page, { signedOut: true })
+	let requests = 0
+	let releaseResend!: () => void
+	const resend = new Promise<void>((resolve) => {
+		releaseResend = resolve
+	})
+	await page.route('**/auth/sign-in/request', async (route) => {
+		requests += 1
+		if (requests === 2) await resend
+		await route.fulfill({ json: { ok: true } })
+	})
+	await page.route('**/auth/sign-in/verify', (route) =>
+		route.fulfill({
+			status: 401,
+			json: { message: 'Invalid code. Please try again.' },
+		}),
+	)
+	await page.goto('/sign-in')
+	await page
+		.getByRole('textbox', { name: 'Email address' })
+		.fill('reader@local.test')
+	await page.getByRole('textbox', { name: 'Email address' }).press('Enter')
+	await expect(
+		page.getByRole('heading', { name: 'Check your email' }),
+	).toBeVisible()
+	const code = page.getByRole('textbox', { name: 'Six-digit code' })
+	const changeEmail = page.getByRole('button', { name: 'Change email' })
+	const resendCode = page.getByRole('button', { name: 'Resend code' })
+	await changeEmail.focus()
+	await page.keyboard.press('Tab')
+	await expect(resendCode).toBeFocused()
+	await page.keyboard.press('Enter')
+	await expect(code).toBeDisabled()
+	await expect(changeEmail).toBeDisabled()
+	await expect(resendCode).toBeDisabled()
+	await page.screenshot({ path: info.outputPath('sign-in-busy.png') })
+	releaseResend()
+	await expect(page.getByRole('status')).toHaveText('A new code is on its way.')
+	expect(requests).toBe(2)
+	await code.fill('123456')
+	await code.press('Enter')
+	await expect(page.getByRole('status')).toContainText('Invalid code')
+	await expect(code).toBeEnabled()
+	await expect(changeEmail).toBeEnabled()
+	await expect(resendCode).toBeEnabled()
+	await page.screenshot({ path: info.outputPath('sign-in-error.png') })
+	await changeEmail.click()
+	await expect(
+		page.getByRole('textbox', { name: 'Email address' }),
+	).toHaveValue('reader@local.test')
+	await expect(page.getByRole('status')).toHaveCount(0)
+})
+
+test('one explicit sort menu, Kind icons and compact post header', async ({
+	page,
+}) => {
+	await page.goto('/')
+	const subscriptions = page.getByRole('complementary', {
+		name: 'Subscriptions',
+		exact: true,
+	})
+	await expect(
+		subscriptions.getByRole('tab', { name: /^Posts:/ }).locator('svg'),
+	).toHaveCount(1)
+	await subscriptions
+		.getByRole('button', { name: 'Sort sources', exact: true })
+		.click()
+	await page
+		.getByRole('menuitemradio', { name: 'Title A–Z', exact: true })
+		.click()
+	const links = subscriptions.getByRole('link', { name: /^Open / })
+	const firstHref = await links.first().getAttribute('href')
+	await expect(
+		subscriptions.getByRole('button', { name: 'Reverse sort order' }),
+	).toHaveCount(0)
+	await subscriptions.getByRole('button', { name: 'Sort sources' }).click()
+	await page
+		.getByRole('menuitemradio', { name: 'Title Z–A', exact: true })
+		.click()
+	await expect(links.last()).toHaveAttribute('href', firstHref!)
+	await page.goto(sourceUrl)
+	const posts = page.getByRole('region', { name: 'Posts' })
+	await posts
+		.getByRole('link', { name: /^Open post:/ })
+		.first()
+		.click()
+	await expect(page).toHaveURL(/\?source=r_[a-z0-9]+&post=craft$/)
+	const article = page.locator('article')
+	const title = await article.getByRole('heading', { level: 1 }).boundingBox()
+	const back = await article
+		.getByRole('link', { name: 'Back to posts' })
+		.boundingBox()
+	expect(Math.abs(title!.y - back!.y)).toBeLessThan(12)
+	expect(
+		await article
+			.locator('.prose')
+			.evaluate((el) => el.getBoundingClientRect().top),
+	).toBeLessThan(400)
+	await page.reload()
+	await expect(article.getByRole('heading', { level: 1 })).toBeVisible()
+	if (page.viewportSize()!.width >= 768) {
+		await page.setViewportSize({ width: 900, height: 960 })
+		await expect(
+			article.getByRole('button', { name: /^Post options:/ }),
+		).toBeVisible()
+		expect(
+			(await article.locator('header').boundingBox())!.height,
+		).toBeLessThan(180)
+	}
+})
+
+test('subscription wizard previews before saving and supports editing and retries', async ({
+	page,
+}, info) => {
+	let previewCalls = 0
+	let saves = 0
+	await page.route('**/feed/preview', async (route) => {
+		previewCalls++
+		if (previewCalls === 1)
+			return route.fulfill({
+				status: 503,
+				json: { message: 'Preview unavailable. Try again.' },
+			})
+		return route.fulfill({
+			json: {
+				rssLink: source,
+				feedTitle: 'Increment',
+				kind: 'posts',
+				posts: [
+					{
+						postId: 'preview',
+						title: 'A preview of the Source',
+						link: 'https://example.com',
+						pubDate: '2026-11-19',
+						contentSnippet: 'Preview',
+					},
+				],
+			},
+		})
+	})
+	await page.route('**/feed', async (route) => {
+		saves++
+		if (saves === 1)
+			return route.fulfill({
+				status: 503,
+				json: { message: 'Could not subscribe. Try again.' },
+			})
+		return route.fulfill({ json: { rssLink: source } })
+	})
+	await page.goto('/')
+	await openAddSubscription(page)
+	const dialog = page.getByRole('dialog')
+	await expect(
+		dialog.getByRole('button', { name: 'Subscribe', exact: true }),
+	).toHaveCount(0)
+	await expect(
+		dialog.getByRole('textbox', { name: 'Link to subscribe' }),
+	).toBeFocused()
+	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill(source)
+	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
+	await expect(dialog.getByRole('alert')).toContainText('Preview unavailable')
+	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
+	await expect(
+		dialog.getByRole('heading', { name: 'Review subscription' }),
+	).toBeVisible()
+	await expect(
+		dialog.getByRole('heading', { name: /Posts Increment/ }),
+	).toBeFocused()
+	expect(saves).toBe(0)
+	await page.screenshot({ path: info.outputPath('subscribe-review.png') })
+	await dialog.getByRole('button', { name: 'Back to link' }).click()
+	await expect(
+		dialog.getByRole('textbox', { name: 'Link to subscribe' }),
+	).toBeFocused()
+	await expect(
+		dialog.getByRole('textbox', { name: 'Link to subscribe' }),
+	).toHaveValue(source)
+	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
+	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
+	await expect(dialog.getByRole('alert')).toContainText('Could not subscribe')
+	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
+	await expect(dialog).toHaveCount(0)
+	await expect(
+		page
+			.getByRole('region', { name: 'Posts' })
+			.getByRole('heading', { name: /Increment/ }),
+	).toBeVisible()
+	expect(previewCalls).toBe(3)
+	expect(saves).toBe(2)
+})
+
+test('review illustrated empty reader states', async ({ page }, info) => {
+	const options = { emptyPosts: true, emptyFeeds: false, noContent: false }
+	await readerFixture(page, options)
+	let postArtwork = ''
+	for (const [name, url, title] of [
+		['favorites', '/?source=favorite', 'No Favorites yet'],
+		['later', '/?source=later', 'Nothing saved for Later'],
+		['source', sourceUrl, 'No posts yet'],
+	]) {
+		await page.goto(url)
+		const heading = page
+			.getByRole('region', { name: 'Posts' })
+			.getByRole('heading', { name: title, exact: true })
+		await expect(heading).toBeVisible()
+		await expect(heading.locator('..').locator(':scope > svg')).toBeVisible()
+		if (name === 'source')
+			postArtwork = await heading
+				.locator('..')
+				.locator(':scope > svg')
+				.innerHTML()
+		await page.screenshot({ path: info.outputPath(`empty-${name}.png`) })
+	}
+	options.emptyFeeds = true
+	await page.goto('/')
+	const subscriptions = page.getByRole('complementary', {
+		name: 'Subscriptions',
+		exact: true,
+	})
+	await expect(
+		subscriptions.getByRole('heading', { name: 'No subscriptions yet' }),
+	).toBeVisible()
+	expect(
+		await subscriptions
+			.getByRole('heading', { name: 'No subscriptions yet', exact: true })
+			.locator('..')
+			.locator(':scope > svg')
+			.innerHTML(),
+	).not.toBe(postArtwork)
+	await expect(page.getByRole('region', { name: 'Posts' })).toHaveCount(0)
+	await expect(
+		page.getByRole('heading', { name: 'No subscriptions yet', exact: true }),
+	).toHaveCount(1)
+	await page.screenshot({ path: info.outputPath('empty-subscriptions.png') })
+	options.emptyFeeds = false
+	options.emptyPosts = false
+	options.noContent = true
+	await page.goto(`${sourceUrl}&post=craft`)
+	await expect(
+		page.getByRole('heading', { name: 'No written content', exact: true }),
+	).toBeVisible()
+	await page.screenshot({ path: info.outputPath('empty-content.png') })
+	await page.goto(`${sourceUrl}&post=missing`)
+	await expect(
+		page.getByRole('heading', { name: 'Post unavailable', exact: true }),
+	).toBeVisible()
+	await page.screenshot({ path: info.outputPath('empty-unavailable.png') })
+	await page.getByRole('link', { name: 'Back to posts', exact: true }).click()
+	await expect(
+		page
+			.getByRole('region', { name: 'Posts' })
+			.getByRole('heading', { name: /Increment/ }),
+	).toBeVisible()
+})
+
+test('compact source and URL Post references survive reload while old deep links still open', async ({
+	page,
+}) => {
+	await readerFixture(page, { urlPostIds: true })
+	await page.goto(sourceUrl)
+	const title = 'The quiet craft of maintaining software'
+	await page.getByRole('link', { name: `Open post: ${title}` }).click()
+	await expect(page).toHaveURL(/\?source=r_[a-z0-9]+&post=r_[a-z0-9]+$/)
+	await page.reload()
+	await expect(
+		page.locator('article').getByRole('heading', { name: title }),
+	).toBeVisible()
+	await page.goto(
+		`${sourceUrl}&post=${encodeURIComponent('https://example.com/the-quiet-craft/')}`,
+	)
+	await expect(
+		page.locator('article').getByRole('heading', { name: title }),
+	).toBeVisible()
+})
+
+test('review app navigation keeps account actions in More on mobile', async ({
+	page,
+	isMobile,
+}, info) => {
+	const options = { signedOut: false }
+	await readerFixture(page, options)
+	await page.route('**/auth/sign-out', (route) => {
+		options.signedOut = true
+		return route.fulfill({ json: { ok: true } })
+	})
+	await page.goto('/?source=favorite')
+	const nav = page.getByRole('navigation', { name: 'Main navigation' })
+	await expect(nav).toBeVisible()
+	const wasDark = await page
+		.locator('html')
+		.evaluate((el) => el.classList.contains('dark'))
+	const themeLabel = wasDark ? 'Use light theme' : 'Use dark theme'
+	if (isMobile) {
+		await expect(nav.getByRole('link')).toHaveCount(3)
+		await expect(
+			nav.getByRole('button', { name: 'Add a subscription' }),
+		).toHaveCount(0)
+		await nav.getByRole('button', { name: 'More', exact: true }).click()
+		await expect(
+			page.getByRole('menuitem', { name: 'Add a subscription' }),
+		).toBeVisible()
+		await page.screenshot({ path: info.outputPath('mobile-more.png') })
+		await page.getByRole('menuitem', { name: themeLabel, exact: true }).click()
+	} else
+		await nav.getByRole('button', { name: themeLabel, exact: true }).click()
+	if (wasDark) await expect(page.locator('html')).not.toHaveClass(/dark/)
+	else await expect(page.locator('html')).toHaveClass(/dark/)
+	if (isMobile) {
+		await nav.getByRole('button', { name: 'More', exact: true }).click()
+		await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
+	} else
+		await nav
+			.getByRole('button', { name: 'Sign out reader@local.test', exact: true })
+			.click()
+	await expect(
+		page.getByRole('link', { name: 'Sign in', exact: true }),
+	).toBeVisible()
+})
+
+test('filtered subscriptions retain their controls instead of entering the new-account layout', async ({
+	page,
+}) => {
+	await page.goto('/')
+	const subscriptions = page.getByRole('complementary', {
+		name: 'Subscriptions',
+		exact: true,
+	})
+	await subscriptions
+		.getByRole('searchbox', { name: 'Search source titles' })
+		.fill('No matching source')
+	await expect(
+		subscriptions.getByRole('heading', { name: 'No matching subscriptions' }),
+	).toBeVisible()
+	await expect(
+		subscriptions.getByRole('button', { name: 'Sort sources' }),
+	).toBeVisible()
+	await expect(subscriptions.getByRole('tab', { name: /^All:/ })).toBeVisible()
+	await subscriptions
+		.getByRole('searchbox', { name: 'Search source titles' })
+		.fill('')
+	await expect(subscriptions.getByRole('link', { name: /^Open / })).toHaveCount(
+		4,
+	)
 })

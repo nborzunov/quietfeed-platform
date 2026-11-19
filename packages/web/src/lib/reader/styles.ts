@@ -1,11 +1,11 @@
 export const fieldClass =
-	'min-h-12 w-full rounded-2xl border border-line/80 bg-reader px-4 py-3 text-base text-ink shadow-none outline-none transition-[border-color,box-shadow,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] placeholder:text-faint focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-55'
+	'min-h-12 w-full rounded-2xl border border-line/80 bg-reader px-4 py-3 text-base text-ink shadow-none outline-none transition-[border-color,box-shadow,background-color] duration-(--duration-control) ease-control placeholder:text-faint focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-55'
 
 export const primaryButtonClass =
-	'group inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 text-base font-bold text-canvas transition-[background-color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/90 hover:shadow-[0_10px_24px_-16px_rgba(24,24,27,0.55)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45'
+	'group inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 text-base font-bold text-canvas transition-[background-color,box-shadow,transform] duration-(--duration-control) ease-control hover:bg-ink/90 hover:shadow-[0_10px_24px_-16px_rgba(24,24,27,0.55)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45'
 
 export const quietButtonClass =
-	'group inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line/80 bg-reader px-5 py-2.5 text-base font-bold text-ink transition-[background-color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45'
+	'group inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line/80 bg-reader px-5 py-2.5 text-base font-bold text-ink transition-[background-color,box-shadow,transform] duration-(--duration-control) ease-control hover:bg-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45'
 
 export const tooltipClass =
 	'z-50 rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-canvas shadow-[0_12px_32px_-18px_rgba(24,24,27,0.6)]'
@@ -18,3 +18,11 @@ export const menuClass =
 
 export const menuItemClass =
 	'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 font-semibold text-ink outline-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40'
+
+/** Matching introductory media examples; not the reader's Source/Post rows. */
+export const introFeatureClass =
+	'flex items-center gap-4 rounded-2xl bg-reader p-4 shadow-[0_12px_32px_-28px_rgba(24,24,27,0.35)]'
+
+/** Low-emphasis recovery actions beside a form's primary action. */
+export const textButtonClass =
+	'inline-flex min-h-11 items-center text-sm font-semibold text-muted underline underline-offset-4 transition-colors duration-(--duration-control) ease-control hover:text-ink disabled:pointer-events-none disabled:opacity-45'

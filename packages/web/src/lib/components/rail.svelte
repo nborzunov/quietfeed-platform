@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Tooltip } from 'bits-ui'
+	import TooltipContent from '#lib/components/tooltip-content.svelte'
+	import { DropdownMenu, Tooltip } from 'bits-ui'
 	import {
 		HeartIcon,
 		ClockIcon,
@@ -8,11 +9,11 @@
 		PlusIcon,
 		SignOutIcon,
 		SunIcon,
+		DotsThreeIcon,
 	} from 'phosphor-svelte'
-	import { tooltipClass } from '#lib/reader/styles.ts'
 	import { initials } from '#lib/reader/text.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
-
+	import { menuClass, menuItemClass } from '#lib/reader/styles.ts'
 	let {
 		view,
 		email,
@@ -28,125 +29,168 @@
 		onAdd: () => void
 		onSignOut: () => void
 	} = $props()
-
 	const iconButton =
-		'flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-muted transition-[background-color,color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-hover hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent active:scale-[0.98] disabled:opacity-45 md:grid md:size-11 md:place-items-center md:rounded-xl md:p-0'
-	const navLabel = 'text-[0.625rem] font-semibold leading-none md:sr-only'
+		'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-muted transition-colors hover:text-ink aria-[current=page]:text-accent disabled:opacity-45 md:grid md:size-11 md:min-h-0 md:flex-none md:place-items-center md:p-0 md:hover:bg-hover'
+	const navLabel = 'text-xs font-semibold leading-none md:sr-only'
 </script>
 
 <Tooltip.Provider delayDuration={280}>
 	<nav
-		class="mobile-nav order-2 flex h-full w-full items-center justify-between border-t border-line/80 bg-reader px-2 pb-1 md:order-1 md:w-[4.25rem] md:flex-col md:items-center md:border-t-0 md:border-r md:px-2 md:py-4"
+		class="mobile-nav order-2 flex h-full w-full items-center border-t border-line/80 bg-reader px-2 pb-1 md:order-1 md:w-[4.25rem] md:flex-col md:justify-between md:border-t-0 md:border-r md:py-4"
 		aria-label="Main navigation"
 	>
 		<div
-			class="flex flex-[2] items-center justify-around md:flex-none md:flex-col md:gap-2"
+			class="flex w-full flex-1 items-center justify-around md:w-auto md:flex-none md:flex-col md:gap-2"
 		>
 			<Tooltip.Root>
 				<Tooltip.Trigger>
-					{#snippet child({ props })}
-						<a
+					{#snippet child({ props })}<a
 							{...props}
 							href="/"
+							class="{iconButton} {view !== 'favorite' && view !== 'later'
+								? 'md:bg-accent-soft'
+								: ''}"
 							aria-label="Subscriptions"
 							aria-current={view !== 'favorite' && view !== 'later'
 								? 'page'
 								: undefined}
-							class="{iconButton} {view !== 'favorite' && view !== 'later'
-								? 'bg-accent-soft text-accent'
-								: ''}"
 						>
-							<BooksIcon size={22} weight="regular" aria-hidden="true" />
-							<span class={navLabel}>Subscriptions</span>
-						</a>
-					{/snippet}
-				</Tooltip.Trigger>
-				<Tooltip.Portal>
-					<Tooltip.Content side="top" sideOffset={8} class={tooltipClass}>
-						Subscriptions
-					</Tooltip.Content>
-				</Tooltip.Portal>
+							<BooksIcon
+								size={24}
+								weight={view !== 'favorite' && view !== 'later'
+									? 'fill'
+									: 'regular'}
+								aria-hidden="true"
+							/><span class={navLabel}>Subscriptions</span>
+						</a>{/snippet}
+				</Tooltip.Trigger><TooltipContent>Subscriptions</TooltipContent>
 			</Tooltip.Root>
-
-			<a
-				href="/?source=favorite"
-				class="{iconButton} {view === 'favorite'
-					? 'bg-accent-soft text-accent'
-					: ''}"
-				aria-current={view === 'favorite' ? 'page' : undefined}
-				aria-label="Favorites"
-			>
-				<HeartIcon
-					size={22}
-					weight={view === 'favorite' ? 'fill' : 'regular'}
-					aria-hidden="true"
-				/><span class={navLabel}> Favorites </span>
-			</a>
-			<a
-				href="/?source=later"
-				class="{iconButton} {view === 'later'
-					? 'bg-accent-soft text-accent'
-					: ''}"
-				aria-current={view === 'later' ? 'page' : undefined}
-				aria-label="Later"
-			>
-				<ClockIcon
-					size={22}
-					weight={view === 'later' ? 'fill' : 'regular'}
-					aria-hidden="true"
-				/><span class={navLabel}> Later </span>
-			</a>
-
 			<Tooltip.Root>
-				<Tooltip.Trigger
-					class="{iconButton} {addOpen ? 'bg-accent-soft text-accent' : ''}"
-					aria-label="Add a subscription"
-					aria-haspopup="dialog"
-					aria-expanded={addOpen}
-					onclick={onAdd}
-				>
-					<PlusIcon size={22} weight="regular" aria-hidden="true" />
-					<span class={navLabel}>Add</span>
-				</Tooltip.Trigger>
-				<Tooltip.Portal>
-					<Tooltip.Content side="top" sideOffset={8} class={tooltipClass}>
-						Add a subscription
-					</Tooltip.Content>
-				</Tooltip.Portal>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}<a
+							{...props}
+							href="/?source=favorite"
+							class="{iconButton} {view === 'favorite'
+								? 'md:bg-accent-soft'
+								: ''}"
+							aria-label="Favorites"
+							aria-current={view === 'favorite' ? 'page' : undefined}
+						>
+							<HeartIcon
+								size={24}
+								weight={view === 'favorite' ? 'fill' : 'regular'}
+								aria-hidden="true"
+							/><span class={navLabel}>Favorites</span>
+						</a>{/snippet}
+				</Tooltip.Trigger><TooltipContent>Favorites</TooltipContent>
 			</Tooltip.Root>
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}<a
+							{...props}
+							href="/?source=later"
+							class="{iconButton} {view === 'later' ? 'md:bg-accent-soft' : ''}"
+							aria-label="Later"
+							aria-current={view === 'later' ? 'page' : undefined}
+						>
+							<ClockIcon
+								size={24}
+								weight={view === 'later' ? 'fill' : 'regular'}
+								aria-hidden="true"
+							/><span class={navLabel}>Later</span>
+						</a>{/snippet}
+				</Tooltip.Trigger><TooltipContent>Later</TooltipContent>
+			</Tooltip.Root>
+			<div class="hidden md:block">
+				<Tooltip.Root>
+					<Tooltip.Trigger
+						class={iconButton}
+						aria-label="Add a subscription"
+						aria-haspopup="dialog"
+						aria-expanded={addOpen}
+						onclick={onAdd}
+					>
+						<PlusIcon size={22} aria-hidden="true" />
+					</Tooltip.Trigger><TooltipContent>Add a subscription</TooltipContent>
+				</Tooltip.Root>
+			</div>
+			<div class="flex min-w-0 flex-1 md:hidden">
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger class={iconButton} aria-label="More">
+						<DotsThreeIcon size={24} aria-hidden="true" /><span
+							class={navLabel}
+						>
+							More
+						</span>
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content
+							class="{menuClass} w-72"
+							side="top"
+							align="end"
+							sideOffset={8}
+							onCloseAutoFocus={(event) => {
+								if (addOpen) event.preventDefault()
+							}}
+						>
+							<DropdownMenu.Group>
+								<DropdownMenu.GroupHeading
+									class="truncate px-3 py-2 text-sm text-muted"
+								>
+									{email}
+								</DropdownMenu.GroupHeading>
+								<DropdownMenu.Item class={menuItemClass} onSelect={onAdd}>
+									<PlusIcon size={20} aria-hidden="true" />Add a subscription
+								</DropdownMenu.Item>
+								<DropdownMenu.Item
+									class={menuItemClass}
+									onSelect={() => theme.toggle()}
+								>
+									{#if theme.dark}<SunIcon
+											size={20}
+											aria-hidden="true"
+										/>{:else}<MoonIcon
+											size={20}
+											aria-hidden="true"
+										/>{/if}{theme.dark ? 'Use light theme' : 'Use dark theme'}
+								</DropdownMenu.Item>
+								<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
+								<DropdownMenu.Item
+									class={menuItemClass}
+									disabled={signingOut}
+									onSelect={onSignOut}
+								>
+									<SignOutIcon size={20} aria-hidden="true" />{signingOut
+										? 'Signing out…'
+										: 'Sign out'}
+								</DropdownMenu.Item>
+							</DropdownMenu.Group>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+			</div>
 		</div>
-
-		<div
-			class="flex flex-1 items-center justify-around md:flex-none md:flex-col md:gap-2"
-		>
+		<div class="hidden md:flex md:flex-col md:items-center md:gap-2">
 			<Tooltip.Root>
 				<Tooltip.Trigger
 					class={iconButton}
 					aria-label={theme.dark ? 'Use light theme' : 'Use dark theme'}
 					onclick={() => theme.toggle()}
 				>
-					{#if theme.dark}
-						<SunIcon size={22} weight="regular" aria-hidden="true" />
-						<span class={navLabel}>Light</span>
-					{:else}
-						<MoonIcon size={22} weight="regular" aria-hidden="true" />
-						<span class={navLabel}>Dark</span>
-					{/if}
-				</Tooltip.Trigger>
-				<Tooltip.Portal>
-					<Tooltip.Content side="top" sideOffset={8} class={tooltipClass}>
-						{theme.dark ? 'Use light theme' : 'Use dark theme'}
-					</Tooltip.Content>
-				</Tooltip.Portal>
+					{#if theme.dark}<SunIcon
+							size={22}
+							aria-hidden="true"
+						/>{:else}<MoonIcon size={22} aria-hidden="true" />{/if}
+				</Tooltip.Trigger><TooltipContent>
+					{theme.dark ? 'Use light theme' : 'Use dark theme'}
+				</TooltipContent>
 			</Tooltip.Root>
-
 			<span
-				class="hidden size-9 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent md:grid"
+				class="grid size-9 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent"
 				aria-hidden="true"
 			>
 				{initials(email)}
 			</span>
-
 			<Tooltip.Root>
 				<Tooltip.Trigger
 					class={iconButton}
@@ -154,19 +198,10 @@
 					disabled={signingOut}
 					onclick={onSignOut}
 				>
-					<SignOutIcon size={22} weight="regular" aria-hidden="true" />
-					<span class={navLabel}>Sign out</span>
-				</Tooltip.Trigger>
-				<Tooltip.Portal>
-					<Tooltip.Content
-						side="top"
-						sideOffset={8}
-						class="{tooltipClass} max-w-52"
-					>
-						<span class="block truncate text-canvas/70">{email}</span>
-						Sign out
-					</Tooltip.Content>
-				</Tooltip.Portal>
+					<SignOutIcon size={22} aria-hidden="true" />
+				</Tooltip.Trigger><TooltipContent class="max-w-52">
+					<span class="block truncate text-canvas/70">{email}</span>Sign out
+				</TooltipContent>
 			</Tooltip.Root>
 		</div>
 	</nav>

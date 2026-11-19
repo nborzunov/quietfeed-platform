@@ -10,10 +10,15 @@ test('sign-in preserves the phase on failure and supports verification retry', a
 	const signIn = createSignInState({
 		request: async () => ({ ok: true }),
 		verify: async () => {
-			if (fail) { fail = false; throw new ApiError('Invalid code', 401) }
+			if (fail) {
+				fail = false
+				throw new ApiError('Invalid code', 401)
+			}
 			return { id: 'user', email: 'reader@example.com' }
 		},
-		onSignedIn: async () => { signedIn += 1 }
+		onSignedIn: async () => {
+			signedIn += 1
+		},
 	})
 	signIn.setEmail('reader@example.com')
 	await signIn.sendCode()
@@ -30,8 +35,13 @@ test('sign-in preserves the phase on failure and supports verification retry', a
 test('disposing sign-in ignores a pending response', async () => {
 	let resolve!: (value: { ok: true }) => void
 	const signIn = createSignInState({
-		request: () => new Promise((done) => { resolve = done }),
-		onSignedIn: async () => { assert.fail('disposed sign-in must not navigate') }
+		request: () =>
+			new Promise((done) => {
+				resolve = done
+			}),
+		onSignedIn: async () => {
+			assert.fail('disposed sign-in must not navigate')
+		},
 	})
 	signIn.setEmail('reader@example.com')
 	const pending = signIn.sendCode()
@@ -39,4 +49,27 @@ test('disposing sign-in ignores a pending response', async () => {
 	resolve({ ok: true })
 	await pending
 	assert.equal(get(signIn).phase, 'email')
+})
+
+test('changing email clears the old challenge and sends the next code to the corrected address', async () => {
+	const requested: string[] = []
+	const signIn = createSignInState({
+		request: async (email) => {
+			requested.push(email)
+			return { ok: true }
+		},
+		onSignedIn: async () => {},
+	})
+	signIn.setEmail('typo@example.com')
+	await signIn.sendCode()
+	signIn.setCode('123456')
+	signIn.changeEmail()
+	assert.equal(get(signIn).phase, 'email')
+	assert.equal(get(signIn).code, '')
+	assert.equal(get(signIn).message, '')
+	assert.equal(get(signIn).email, 'typo@example.com')
+	signIn.setEmail('correct@example.com')
+	await signIn.sendCode()
+	assert.deepEqual(requested, ['typo@example.com', 'correct@example.com'])
+	signIn.dispose()
 })

@@ -2,65 +2,51 @@
 
 ## Purpose and scope
 
-A reader for shared RSS, YouTube, and Spotify sources, intended for mindful consumption without recommendation feeds.
+A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. PRODUCT.md holds product context; DESIGN.md holds the implemented visual system.
 
 ## Current working state
 
-Owner-confirmed portfolio state: **Active** (2026-11-18). The architecture refactor is merged in [PR #1](https://github.com/nborzunov/media-crawler-app/pull/1). Management documentation was merged in [PR #4](https://github.com/nborzunov/media-crawler-app/pull/4).
+Owner-confirmed portfolio state: **Active** (2026-11-18). [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7) merged into main on 2026-11-19; this was verified through GitHub during the retrospective. Earlier architecture/management work is in [PR #1](https://github.com/nborzunov/media-crawler-app/pull/1) and [PR #4](https://github.com/nborzunov/media-crawler-app/pull/4).
 
-Reader organization and refresh controls for [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6) are implemented on `feat/reader-organization-refresh` and awaiting review in [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7). The owner confirmed the consolidated scope and test seams. The implementation was moved off local main before publication; local main matches origin/main. Verified: 59 API tests including PostgreSQL concurrency/persistence, 11 web tests, both typechecks, and production build under Node 24. Desktop/mobile visual checks used isolated fixture data; no deployment or production-timezone verification was performed. Standards and Spec reviews have no outstanding findings.
+Local branch `nborzunov/design-improvements` contains reader/sign-in polish, product/design documentation, shared control extraction, frontend guardrails and environment setup. The latest reader follow-up is tracked in [issue #8](https://github.com/nborzunov/media-crawler-app/issues/8): explicit directional sort choices, Kind icons in tabs/rows, a compact Post header/actions, stable compact navigation references with legacy-link support, a URL → preview → save subscription wizard, and contextual illustrated empty states. The latest owner refinements replace the reverse toggle with a single sort menu, introduce distinct Subscriptions/Posts/Favorites/Later/search artwork, show only one empty state for genuinely empty libraries, and use a four-item mobile bar with account actions in More. Post controls sit to the right of the title, with overflow in narrow article panes. The owner restored Resend beside Change email below sign-in submission.
 
-UI review follow-up (2026-11-19): refined the existing reader with shared header search/filter/sort controls, styled filter switches, compact Kind tabs, contextual Post options, filled Favorite/Later states, and relative refresh status with formatted timestamps. Favorites and Later follow Subscriptions in navigation. Verified 11 web tests, zero Svelte/typecheck errors or warnings, and the production build under Node 24; desktop and 390px mobile fixture checks covered both themes, filtering, sorting, empty search, read actions, and Later removal/re-addition. No API changes or API test rerun. The Svelte autofixer still flags the existing sanitized article `{@html}` rendering; its DOMPurify boundary was inspected. Temporary QA servers/config/data were removed. [Handoff review #2](https://github.com/nborzunov/media-crawler-app/issues/2) was verified Ready on the board. The UI follow-up has not had a separate code-review skill pass.
+Environment setup is active locally through the shared Git post-checkout hook and install prepare. This workspace’s API/web files were copied from the main checkout and verified ignored with owner-only permissions. Personal Impeccable reporting references were updated outside the repository. Publication and remote CI evidence are tracked on the PR linked from issue #8. No deployment or independent code-review pass has been performed for this local series.
 
-Retrospective follow-up (2026-11-19): added full `pnpm verify` CI with required PostgreSQL coverage, automatic web-test discovery, a locally installed protected-branch commit hook, pinned changed-file formatting/Svelte tools, and Playwright reader fixtures/contracts with desktop/mobile light/dark screenshots. `DESIGN.md`, `CODING_STANDARDS.md`, and `docs/agents/` now define visual review, reviewer sources, branch/worktree checks, and issue reconciliation. The personal implement skill was also updated to create a feature branch when needed and hand off a reviewed commit range. Workspace setup/runtime pinning were explicitly excluded. Verified locally: `pnpm verify` passed both typechecks, 59 API tests with no PostgreSQL skip, 11 web tests, three Git-hook installation/preservation tests, production build, and 20 browser tests. Representative screenshots were inspected. The missing-database verification path correctly failed. GitHub [CI passed for `bb5f422`](https://github.com/nborzunov/media-crawler-app/actions/runs/44500390350), including browser-tooling typechecking and all three hook tests. Standards and Spec review of `956da13...bb5f422` have no remaining findings; branch-switch/worktree and existing-hook preservation findings were fixed. The installed hook lives in shared Git metadata so it survives branch switches. User changes in `.gemini/settings.json` and `.github/hooks/` were preserved and excluded. Issue #6 now records confirmation, implemented criteria, PR/evidence, and the outstanding deployment-timezone check.
+## Next action
+
+Review the feature PR linked from issue #8 and its CI, then resolve any review findings before merging. Acceptance criteria belong in repository issues. Do not resume the obsolete PR #7 review task: it is merged. [Issue #8](https://github.com/nborzunov/media-crawler-app/issues/8) tracks the current reader follow-up; closed [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6) remains the earlier behavior specification. Its deployment-timezone limitation is still unresolved. [Handoff #2](https://github.com/nborzunov/media-crawler-app/issues/2) remains the unblocked Ready task, last verified 2026-11-19.
 
 ## Current phase and iteration
 
-Application phase and iteration: unconfirmed. Management iteration: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1); [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3).
+Application phase and outcome iteration: unconfirmed. Management milestone: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1), with [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3). [Project board](https://github.com/users/nborzunov/projects/10) uses Backlog, Ready, In progress, Blocked, Done and Phase. Auto-add and closed-to-Done were verified in [issue #5](https://github.com/nborzunov/media-crawler-app/issues/5).
 
-[Project board](https://github.com/users/nborzunov/projects/10): Backlog, Ready, In progress, Blocked, Done, plus Phase. Auto-add, initial Backlog, and closed-to-Done workflows were verified on 2026-11-18; see [automation verification #5](https://github.com/nborzunov/media-crawler-app/issues/5). [Handoff review #2](https://github.com/nborzunov/media-crawler-app/issues/2) was last recorded as the unblocked Ready issue.
+## Decisions and boundaries
 
-## Where to resume
+- Domain modules own business rules; client workflows/preferences belong in state modules or containers, separate from presentation. Shared Source/Post data is distinct from per-user UserPost and collections.
+- First subscriptions start existing Posts read. Resubscription preserves prior read state; Posts discovered while unsubscribed start read. Favorites/Later survive unsubscribe and remain independent of read state.
+- Title search is scoped to the current view; sorting/filter preferences persist per browser/user, while search stays local to the view.
+- Retained entities and unfollowed-Source behavior: [ADR 0001](docs/adr/0001-retain-removed-domain-entities.md). Use its established vocabulary and DESIGN.md's components/tokens.
+- Environment-file setup is now explicitly requested: missing files copy from the main checkout, falling back to local examples, through the shared post-checkout hook and install prepare. Runtime pinning and database provisioning remain excluded. Preflight reports prerequisites without installing a runtime or provisioning a database.
 
-Next action: review [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7) against [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6). Acceptance checklists belong in the issue.
+## Verification and limitations
 
-Settled behavior decisions:
+Latest completed application verification before this retrospective: 12 web tests, all 40 browser cases, typechecks/Svelte analysis, production build with fixture DATABASE_URL, and 20 reader screenshots identical before/after extraction. Guardrails then passed 58 API tests with one PostgreSQL skip and 10 tooling tests; malformed fixtures proved static exit 1 and detector exit 2. Historical full PostgreSQL/CI evidence and reviewed commit ranges are in the [session history](docs/history/2026-11-19-design-session.md).
 
-- Resubscription preserves prior read states; Posts discovered while unsubscribed start read. First subscriptions start existing Posts read.
-- Post title search applies within the current Source/Favorites/Later view.
-- Sorting/filter preferences persist in the browser, not across devices; search text remains local to the view.
-- In Post details, an unfollowed Source label is gray, has an explanation, and opens Subscribe. Saved Posts remain accessible.
-- Retention reasoning is recorded in [ADR 0001](docs/adr/0001-retain-removed-domain-entities.md).
+Retrospective verification passed: 58 API tests with one PostgreSQL skip, 12 web tests, 17 tooling tests, 44 browser cases, typechecks, formatting/Svelte analysis, detector/static policy, frozen install, and production build. The isolated visual review passed 16 cases and retained all 48 indexed captures after the later interaction run. New mobile public/sign-in captures were inspected. Regression tests prove committed formatting/Svelte defects fail in a clean checkout, a second side accent is not covered by the quotation waiver, and prerequisite failures stop early. The personal Impeccable skill validates; its original files are backed up in ~/.agents/skill-backups/impeccable/2026-11-19-reporting/. Physical-device gestures, screen-reader audio, deployment timezone and general PostgreSQL rollback remain unverified.
 
-The implementation adds adaptive refresh scheduling, shared manual cooldown, and retained Subscriptions. Daily reset uses the server runtime timezone; the deployment runtime timezone remains unverified.
+Current reader follow-up verification: the earlier 58 API tests (one PostgreSQL skip) and 21 tooling tests passed; the latest frontend changes pass all 16 web tests, including migration from legacy reverse-sort preferences, and all 72 browser cases. Typechecks, changed-file formatting/Svelte analysis, static policy and production build with fixture DATABASE_URL passed. The detector has no primary findings and two advisory notices. A final visual run passed 16 cases, including the 900px narrow-desktop article check, and retained 46 indexed captures in test-results/review-2026-11-19T16-55-19-488Z-wUNEnu/. The latest captures inspect contextual artwork, the single full-width empty-library view, right-aligned article controls and four-item mobile navigation with More. The article HTML sanitization boundary was unchanged. The verification recorded in this section is local; consult the PR linked from issue #8 for remote CI and PostgreSQL results. No deployment is claimed. Physical-device gestures and screen-reader audio remain unverified.
 
-Relevant files: `packages/api/README.md`, `packages/api/src/application/sources/refreshSource.ts`, `packages/api/src/infrastructure/`, `packages/web/src/`, `justfile`.
+GitHub returned HTTP 403 for main branch protection on this private repository: plan upgrade or public visibility is required. Neither was changed. After access is available, require `verify` and `Design guardrails` while preserving existing protections. The feature PR contains the CI changes; consult its checks before merging. No repository-to-Railway deployment mapping is verified.
 
-Unresolved: selection of the application phase and outcome iteration. [Handoff review #2](https://github.com/nborzunov/media-crawler-app/issues/2) tracks the broader project handoff.
+## Navigation and commands
 
-## Important decisions
+Follow docs/agents/workflow.md before implementation; docs/agents/design-guardrails.md for UI work; CODING_STANDARDS.md and docs/agents/issue-tracker.md for review. Main files: packages/web/src/, scripts/, tests/ui/, DESIGN.md and .impeccable/design.json; refresh architecture: packages/api/README.md and packages/api/src/application/sources/refreshSource.ts.
 
-Domain modules own business rules; presentation uses a separate UI state module or container. Shared Source/Post data remains distinct from per-user UserPost state. Repository issues hold task checklists; this file holds the handoff. See [management conventions](docs/project-management.md).
-
-## Verification and remaining gaps
-
-Issue #6 passed 59 API tests, including PostgreSQL attempt persistence and concurrent refresh checks, 11 UI state tests, both typechecks, and the web production build under Node 24. Desktop and mobile visual checks used isolated fixture data. These checks were rerun by the retrospective verification workflow; see the linked CI evidence above. Live PostgreSQL rollback remains unverified; the integration coverage establishes attempt persistence and coalescing rather than general rollback behavior.
-
-CI now runs the full verification command with PostgreSQL required. The protected-branch pre-commit hook is installed locally and installed by the root prepare script when it can preserve existing hook configuration. Typechecks cover both packages and web tests are discovered automatically. Server-side branch protection is not configured; visual design still requires human/reviewer judgement.
-
-## Local run and checks
-
-Install with `pnpm install`. Start PostgreSQL with `docker compose up -d`, then `pnpm db:migrate` after it is ready. Run `pnpm api:dev` and `pnpm dev` separately.
-
-Checks and tooling: `docs/agents/workflow.md`. `pnpm check` covers both packages; `pnpm verify` additionally requires a disposable TEST_DATABASE_URL and runs all tests/build/browser checks. See `justfile` for database readiness and migration recipes.
-
-## Deployment and infrastructure
-
-No repository-to-Railway mapping is verified.
+Install with pnpm install. Local PostgreSQL/migrations and API/web startup are described in workflow.md and justfile. pnpm check covers package/browser-tooling types. pnpm verify requires Node 24+ and a disposable TEST_DATABASE_URL. pnpm ui:review generates isolated, indexed fixture captures. Read command definitions in package.json rather than copying them here.
 
 ## Last reviewed
 
-2026-11-19 — Implemented the agreed retrospective guardrails, excluding workspace setup/runtime pinning. Full local verification and GitHub CI for code commit `bb5f422` passed. Standards/Spec review covers `956da13...bb5f422`; subsequent changes only reconcile this handoff. Next action remains owner review of PR #7. Phase/iteration limitations and management links remain above.
+2026-11-19 — Consolidated the handoff and preserved the previous record in docs/history/. All retrospective improvements and the owner’s latest reader refinements are implemented. Issue #8 remains In progress for publication/review; the current verification evidence is above. The owner requested commit and PR publication; the next action is review of that PR, tracked through issue #8.
 
 ## Language
 
