@@ -12,6 +12,8 @@ Reader organization and refresh controls for [issue #6](https://github.com/nborz
 
 UI review follow-up (2026-11-19): refined the existing reader with shared header search/filter/sort controls, styled filter switches, compact Kind tabs, contextual Post options, filled Favorite/Later states, and relative refresh status with formatted timestamps. Favorites and Later follow Subscriptions in navigation. Verified 11 web tests, zero Svelte/typecheck errors or warnings, and the production build under Node 24; desktop and 390px mobile fixture checks covered both themes, filtering, sorting, empty search, read actions, and Later removal/re-addition. No API changes or API test rerun. The Svelte autofixer still flags the existing sanitized article `{@html}` rendering; its DOMPurify boundary was inspected. Temporary QA servers/config/data were removed. [Handoff review #2](https://github.com/nborzunov/media-crawler-app/issues/2) was verified Ready on the board. The UI follow-up has not had a separate code-review skill pass.
 
+Retrospective follow-up (2026-11-19): added full `pnpm verify` CI with required PostgreSQL coverage, automatic web-test discovery, a locally installed protected-branch commit hook, pinned changed-file formatting/Svelte tools, and Playwright reader fixtures/contracts with desktop/mobile light/dark screenshots. `DESIGN.md`, `CODING_STANDARDS.md`, and `docs/agents/` now define visual review, reviewer sources, branch/worktree checks, and issue reconciliation. The personal implement skill was also updated to create a feature branch when needed and hand off a reviewed commit range. Workspace setup/runtime pinning were explicitly excluded. Verified locally: `pnpm verify` passed both typechecks, 59 API tests with no PostgreSQL skip, 11 web tests, one real Git-hook test, production build, and 20 browser tests. Representative screenshots were inspected. The missing-database verification path correctly failed. GitHub CI and the new tooling review are pending publication. User changes in `.gemini/settings.json` and `.github/hooks/` were preserved and excluded. Issue #6 now records confirmation, implemented criteria, PR/evidence, and the outstanding deployment-timezone check.
+
 ## Current phase and iteration
 
 Application phase and iteration: unconfirmed. Management iteration: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1); [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3).
@@ -44,13 +46,13 @@ Domain modules own business rules; presentation uses a separate UI state module 
 
 Issue #6 passed 59 API tests, including PostgreSQL attempt persistence and concurrent refresh checks, 11 UI state tests, both typechecks, and the web production build under Node 24. Desktop and mobile visual checks used isolated fixture data. These checks were run during implementation, not rerun for this documentation-only reconciliation. Live PostgreSQL rollback remains unverified; the integration coverage establishes attempt persistence and coalescing rather than general rollback behavior.
 
-The retrospective found no checked-in CI workflow or active default local Git hooks. Root check/build commands cover only web, and web tests use an explicit file list. These are improvement candidates, not implemented guardrails.
+CI now runs the full verification command with PostgreSQL required. The protected-branch pre-commit hook is installed locally and installed by the root prepare script when it can preserve existing hook configuration. Typechecks cover both packages and web tests are discovered automatically. Server-side branch protection is not configured; visual design still requires human/reviewer judgement.
 
 ## Local run and checks
 
 Install with `pnpm install`. Start PostgreSQL with `docker compose up -d`, then `pnpm db:migrate` after it is ready. Run `pnpm api:dev` and `pnpm dev` separately.
 
-Checks: `pnpm check`, `pnpm build`, `pnpm --filter api test`, `pnpm --filter api exec tsc --noEmit`, `pnpm --filter web test`. See `justfile` for database readiness and migration recipes.
+Checks and tooling: `docs/agents/workflow.md`. `pnpm check` covers both packages; `pnpm verify` additionally requires a disposable TEST_DATABASE_URL and runs all tests/build/browser checks. See `justfile` for database readiness and migration recipes.
 
 ## Deployment and infrastructure
 
@@ -58,7 +60,7 @@ No repository-to-Railway mapping is verified.
 
 ## Last reviewed
 
-2026-11-19 — Addressed owner UI feedback on the feature branch for PR #7. Web checks and isolated desktop/mobile interaction checks passed; the earlier API verification remains unchanged. Next action: owner review of PR #7. Application phase and outcome iteration remain unconfirmed; management milestone and Ready handoff issue remain linked above.
+2026-11-19 — Implemented the agreed retrospective guardrails, excluding workspace setup/runtime pinning. Full local verification passed; publish and inspect the new CI run, and review the tooling diff from `956da13`. Next action remains owner review of PR #7. Phase/iteration limitations and management links remain above.
 
 ## Language
 

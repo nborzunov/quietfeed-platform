@@ -13,6 +13,13 @@ import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postg
 import { migrationsFolder } from "../../infrastructure/db/migrationsFolder.js"
 import { refreshSource } from "./refreshSource.js"
 
+if (
+    process.env.REQUIRE_DATABASE_TESTS === "1" &&
+    !process.env.TEST_DATABASE_URL
+) {
+    throw new Error("TEST_DATABASE_URL is required for PostgreSQL verification")
+}
+
 test(
     "PostgreSQL commits attempt before provider I/O and coalesces independent service instances",
     { skip: !process.env.TEST_DATABASE_URL },

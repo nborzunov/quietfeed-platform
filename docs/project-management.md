@@ -23,3 +23,5 @@ Keep purpose/scope, observed working state, current phase and milestone URLs, ne
 Before pausing, record what changed, unresolved questions, and the next concrete action; leave one issue Ready. When resuming, read CONTEXT.md and open the linked next issue. If GitHub access is blocked, state the limitation and local next action explicitly.
 
 Do not commit unrelated edits. Management commits must stage only the files reviewed for that change. Pushing to an auto-deploy branch can trigger a deployment, so publishing must respect the request's deployment constraints.
+
+Before review handoff, reconcile the originating issue's confirmation, implementation status, acceptance checklist, and verification evidence with the PR and `CONTEXT.md`; see `docs/agents/issue-tracker.md`. Mark criteria complete from evidence, leaving unresolved checks explicit.

@@ -1,0 +1,17 @@
+{
+	"plugins": ["prettier-plugin-svelte"],
+	"useTabs": true,
+	"singleQuote": true,
+	"semi": false,
+	"trailingComma": "all",
+	"overrides": [
+		{
+			"files": "packages/api/**/*.json",
+			"options": { "useTabs": false, "tabWidth": 2 }
+		},
+		{
+			"files": "packages/api/**/*.{ts,js}",
+			"options": { "useTabs": false, "tabWidth": 4, "singleQuote": false }
+		}
+	]
+}

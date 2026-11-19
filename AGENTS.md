@@ -25,12 +25,14 @@ After calling the list-sections tool, you MUST analyze the returned documentatio
 Analyzes Svelte code and returns issues and suggestions.
 You MUST use this tool whenever writing Svelte code before sending it to the user. Keep calling it until no issues or suggestions are returned.
 
-
 Important rules:
+
 - Avoid leaking Domain Logic to other layers, like application or infrastructure - We need to utilize DDD on api level as much as possible
 - Avoid leaking Client state logic to components - we must move it out to container components or state. Regular components are just for presentation
 
 ## Project continuity
+
+Before implementation, follow `docs/agents/workflow.md` for branch/worktree checks and verification. For UI changes, read `DESIGN.md`; for review, read `CODING_STANDARDS.md` and `docs/agents/issue-tracker.md`.
 
 Read `CONTEXT.md` before exploring or changing this repository, then open its linked next issue and relevant ADRs. Repository issues are the task source of truth; keep acceptance checklists there. Read `docs/project-management.md` for board, phase, iteration, and switching conventions.
 
