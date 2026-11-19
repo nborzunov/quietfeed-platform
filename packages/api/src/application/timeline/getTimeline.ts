@@ -14,6 +14,14 @@ export interface TimelineItem {
     kind?: SourceKind
     imageUrl?: string
     lastFetchAt?: Date
+    refresh?: {
+        retryAt?: number
+        error?: string
+        dueAt?: number
+        manualAt?: number
+    }
+    latestPostAt?: string
+    subscribedAt?: string
     postCount: number
     unreadCount: number
 }
@@ -29,18 +37,25 @@ export async function getTimeline(
 ): Promise<TimelineItem[]> {
     const subscriptions = await deps.subscriptions.listByUser(input.userId)
     const rssLinks = subscriptions.map((subscription) => subscription.rssLink)
-    const [sources, postCounts, unreadCounts] = await Promise.all([
-        deps.sources.listByLinks(rssLinks),
-        deps.posts.countByLinks(rssLinks),
-        deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
-    ])
-    const sourcesByLink = new Map(sources.map((source) => [source.rssLink, source]))
+    const [sources, postCounts, unreadCounts, latestPublications] =
+        await Promise.all([
+            deps.sources.listByLinks(rssLinks),
+            deps.posts.countByLinks(rssLinks),
+            deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
+            deps.posts.latestPublicationByLinks(rssLinks),
+        ])
+    const sourcesByLink = new Map(
+        sources.map((source) => [source.rssLink, source]),
+    )
 
     return subscriptions.map((subscription) => {
         const source = sourcesByLink.get(subscription.rssLink)
         if (!source) throw new MissingSource(subscription.rssLink, input.userId)
 
         return {
+            refresh: source.refresh.state,
+            latestPostAt: latestPublications.get(subscription.rssLink),
+            subscribedAt: subscription.subscribedAt.toISOString(),
             rssLink: subscription.rssLink,
             title: source.title,
             kind: source.kind,

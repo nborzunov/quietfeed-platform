@@ -32,12 +32,24 @@ function following(userId: string): Subscription {
 }
 
 function fetched(posts: Post[]): FeedFetcher {
-    return { fetch: async () => ({ title: "Updated Source", fetchedAt: now, items: posts }) }
+    return {
+        fetch: async () => ({
+            title: "Updated Source",
+            fetchedAt: now,
+            items: posts,
+        }),
+    }
 }
 
 test("a failed refresh leaves the Source stale and exposes no partially distributed Posts; retry completes it", async () => {
     const store = memoryRepositories({
-        sources: [new Source({ rssLink, title: "Original Source", lastFetchAt: before })],
+        sources: [
+            new Source({
+                rssLink,
+                title: "Original Source",
+                lastFetchAt: before,
+            }),
+        ],
         subscriptions: [following("ada"), following("grace")],
     })
     const feeds = fetched([post("new")])
@@ -59,14 +71,34 @@ test("a failed refresh leaves the Source stale and exposes no partially distribu
     assert.equal(unchanged?.title, "Original Source")
     assert.equal(unchanged?.isStale(now), true)
     assert.deepEqual(await store.posts.listByLink(rssLink), [])
-    assert.deepEqual(await store.userPosts.listByUserAndLink("ada", rssLink), [])
-    assert.deepEqual(await store.userPosts.listByUserAndLink("grace", rssLink), [])
+    assert.deepEqual(
+        await store.userPosts.listByUserAndLink("ada", rssLink),
+        [],
+    )
+    assert.deepEqual(
+        await store.userPosts.listByUserAndLink("grace", rssLink),
+        [],
+    )
 
-    await refreshSource(rssLink, { ...store, feeds })
+    await refreshSource(
+        rssLink,
+        { ...store, feeds },
+        "manual",
+        new Date(Date.now() + 300001),
+    )
     assert.equal((await store.sources.findByLink(rssLink))?.isStale(now), false)
-    assert.deepEqual((await store.posts.listByLink(rssLink)).map((post) => post.id), ["new"])
-    assert.equal((await store.userPosts.find("ada", "new"))?.readState, "unread")
-    assert.equal((await store.userPosts.find("grace", "new"))?.readState, "unread")
+    assert.deepEqual(
+        (await store.posts.listByLink(rssLink)).map((post) => post.id),
+        ["new"],
+    )
+    assert.equal(
+        (await store.userPosts.find("ada", "new"))?.readState,
+        "unread",
+    )
+    assert.equal(
+        (await store.userPosts.find("grace", "new"))?.readState,
+        "unread",
+    )
 })
 
 test("refresh distributes new Posts to every subscriber and repeated refresh preserves each reader's state", async () => {
@@ -75,8 +107,18 @@ test("refresh distributes new Posts to every subscriber and repeated refresh pre
         posts: [post("older")],
         subscriptions: [following("ada"), following("grace")],
         userPosts: [
-            new UserPost({ userId: "ada", postId: "older", rssLink, readState: "read" }),
-            new UserPost({ userId: "grace", postId: "older", rssLink, readState: "unread" }),
+            new UserPost({
+                userId: "ada",
+                postId: "older",
+                rssLink,
+                readState: "read",
+            }),
+            new UserPost({
+                userId: "grace",
+                postId: "older",
+                rssLink,
+                readState: "unread",
+            }),
         ],
     })
     const deps = { ...store, feeds: fetched([post("older"), post("new")]) }
@@ -86,12 +128,27 @@ test("refresh distributes new Posts to every subscriber and repeated refresh pre
     await store.userPosts.update(readNew)
     await refreshSource(rssLink, deps)
 
-    assert.equal((await store.userPosts.find("ada", "older"))?.readState, "read")
-    assert.equal((await store.userPosts.find("grace", "older"))?.readState, "unread")
+    assert.equal(
+        (await store.userPosts.find("ada", "older"))?.readState,
+        "read",
+    )
+    assert.equal(
+        (await store.userPosts.find("grace", "older"))?.readState,
+        "unread",
+    )
     assert.equal((await store.userPosts.find("ada", "new"))?.readState, "read")
-    assert.equal((await store.userPosts.find("grace", "new"))?.readState, "unread")
-    assert.equal((await store.userPosts.listByUserAndLink("ada", rssLink)).length, 2)
-    assert.equal((await store.userPosts.listByUserAndLink("grace", rssLink)).length, 2)
+    assert.equal(
+        (await store.userPosts.find("grace", "new"))?.readState,
+        "unread",
+    )
+    assert.equal(
+        (await store.userPosts.listByUserAndLink("ada", rssLink)).length,
+        2,
+    )
+    assert.equal(
+        (await store.userPosts.listByUserAndLink("grace", rssLink)).length,
+        2,
+    )
 })
 
 test("a failed fetch does not advance Source freshness or remove existing Posts", async () => {
@@ -99,36 +156,123 @@ test("a failed fetch does not advance Source freshness or remove existing Posts"
         sources: [new Source({ rssLink, lastFetchAt: before })],
         posts: [post("older")],
     })
-    await assert.rejects(refreshSource(rssLink, {
-        ...store,
-        feeds: { fetch: async () => { throw new Error("upstream unavailable") } },
-    }), InvalidRssLink)
+    await assert.rejects(
+        refreshSource(rssLink, {
+            ...store,
+            feeds: {
+                fetch: async () => {
+                    throw new Error("upstream unavailable")
+                },
+            },
+        }),
+        InvalidRssLink,
+    )
 
     assert.equal((await store.sources.findByLink(rssLink))?.isStale(now), true)
-    assert.deepEqual((await store.posts.listByLink(rssLink)).map((post) => post.id), ["older"])
+    assert.deepEqual(
+        (await store.posts.listByLink(rssLink)).map((post) => post.id),
+        ["older"],
+    )
 })
 
 test("a first refresh stores a Source even when it has no subscribers", async () => {
     const store = memoryRepositories()
     await refreshSource(rssLink, { ...store, feeds: fetched([post("first")]) })
 
-    assert.equal((await store.sources.findByLink(rssLink))?.title, "Updated Source")
-    assert.deepEqual((await store.posts.listByLink(rssLink)).map((post) => post.id), ["first"])
+    assert.equal(
+        (await store.sources.findByLink(rssLink))?.title,
+        "Updated Source",
+    )
+    assert.deepEqual(
+        (await store.posts.listByLink(rssLink)).map((post) => post.id),
+        ["first"],
+    )
 })
 
 test("a new subscription starts caught up and subsequently discovered Posts start unread", async () => {
     const store = memoryRepositories({
         sources: [new Source({ rssLink, lastFetchAt: before })],
         posts: [post("historical")],
-        users: [new User({ id: "ada", email: "ada@example.com", createdAt: before })],
+        users: [
+            new User({
+                id: "ada",
+                email: "ada@example.com",
+                createdAt: before,
+            }),
+        ],
     })
-    await subscribeToSource({ rawRssLink: rssLink, userId: "ada" }, {
-        ...store,
-        sourceLinks: { resolve: async () => rssLink },
-    })
-    assert.equal((await store.userPosts.find("ada", "historical"))?.readState, "read")
+    await subscribeToSource(
+        { rawRssLink: rssLink, userId: "ada" },
+        {
+            ...store,
+            sourceLinks: { resolve: async () => rssLink },
+        },
+    )
+    assert.equal(
+        (await store.userPosts.find("ada", "historical"))?.readState,
+        "read",
+    )
 
-    await refreshSource(rssLink, { ...store, feeds: fetched([post("historical"), post("new")]) })
-    assert.equal((await store.userPosts.find("ada", "historical"))?.readState, "read")
-    assert.equal((await store.userPosts.find("ada", "new"))?.readState, "unread")
+    await refreshSource(rssLink, {
+        ...store,
+        feeds: fetched([post("historical"), post("new")]),
+    })
+    assert.equal(
+        (await store.userPosts.find("ada", "historical"))?.readState,
+        "read",
+    )
+    assert.equal(
+        (await store.userPosts.find("ada", "new"))?.readState,
+        "unread",
+    )
+})
+
+test("resubscribing retains prior unread and collections; posts discovered while away start read", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: before })],
+        posts: [post("old")],
+        subscriptions: [following("ada")],
+        users: [
+            new User({
+                id: "ada",
+                email: "ada@example.com",
+                createdAt: before,
+            }),
+        ],
+        userPosts: [
+            new UserPost({
+                userId: "ada",
+                postId: "old",
+                rssLink,
+                readState: "unread",
+                favoriteAt: before,
+                laterAt: before,
+            }),
+        ],
+    })
+    await store.subscriptions.delete("ada", rssLink)
+    await refreshSource(rssLink, {
+        ...store,
+        feeds: fetched([post("old"), post("while-away")]),
+    })
+    await subscribeToSource(
+        { userId: "ada", rawRssLink: rssLink },
+        { ...store, sourceLinks: { resolve: async () => rssLink } },
+    )
+    assert.equal(
+        (await store.userPosts.find("ada", "old"))?.readState,
+        "unread",
+    )
+    assert.equal(
+        (await store.userPosts.find("ada", "while-away"))?.readState,
+        "read",
+    )
+    assert.equal(
+        (await store.userPosts.listCollection("ada", "favorite")).length,
+        1,
+    )
+    assert.equal(
+        (await store.userPosts.listCollection("ada", "later")).length,
+        1,
+    )
 })

@@ -21,6 +21,25 @@ function toPost(row: typeof posts.$inferSelect): Post {
 export class PostgresPostRepository implements PostRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
+    async latestPublicationByLinks(
+        rssLinks: string[],
+    ): Promise<Map<string, string>> {
+        if (rssLinks.length === 0) return new Map()
+        // Legacy publication values may be RFC dates or ISO strings; order through the domain parser.
+        const rows = await this.database.current
+            .select({
+                id: posts.id,
+                rssLink: posts.rssLink,
+                pubDate: posts.pubDate,
+            })
+            .from(posts)
+            .where(inArray(posts.rssLink, rssLinks))
+        const latest = new Map<string, string>()
+        for (const row of newestFirst(rows))
+            if (!latest.has(row.rssLink)) latest.set(row.rssLink, row.pubDate)
+        return latest
+    }
+
     async countByLinks(rssLinks: string[]): Promise<Map<string, number>> {
         const counts = new Map<string, number>()
         if (rssLinks.length === 0) return counts
@@ -66,28 +85,33 @@ export class PostgresPostRepository implements PostRepository {
         const rows = [...byId.values()]
         if (rows.length === 0) return
 
-        await this.database.current.insert(posts).values(rows.map((post) => ({
-            id: post.id,
-            rssLink: post.rssLink,
-            title: post.title,
-            link: post.link,
-            pubDate: post.pubDate,
-            content: post.content,
-            contentSnippet: post.contentSnippet,
-            summary: post.summary,
-            imageUrl: post.imageUrl ?? null,
-        }))).onConflictDoUpdate({
-            target: posts.id,
-            set: {
-                rssLink: sql`excluded.rss_link`,
-                title: sql`excluded.title`,
-                link: sql`excluded.link`,
-                pubDate: sql`excluded.pub_date`,
-                content: sql`excluded.content`,
-                contentSnippet: sql`excluded.content_snippet`,
-                summary: sql`excluded.summary`,
-                imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
-            },
-        })
+        await this.database.current
+            .insert(posts)
+            .values(
+                rows.map((post) => ({
+                    id: post.id,
+                    rssLink: post.rssLink,
+                    title: post.title,
+                    link: post.link,
+                    pubDate: post.pubDate,
+                    content: post.content,
+                    contentSnippet: post.contentSnippet,
+                    summary: post.summary,
+                    imageUrl: post.imageUrl ?? null,
+                })),
+            )
+            .onConflictDoUpdate({
+                target: posts.id,
+                set: {
+                    rssLink: sql`excluded.rss_link`,
+                    title: sql`excluded.title`,
+                    link: sql`excluded.link`,
+                    pubDate: sql`excluded.pub_date`,
+                    content: sql`excluded.content`,
+                    contentSnippet: sql`excluded.content_snippet`,
+                    summary: sql`excluded.summary`,
+                    imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
+                },
+            })
     }
 }

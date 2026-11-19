@@ -1,0 +1,166 @@
+import type { Page } from '@playwright/test'
+import type { FeedItem, TimelineFeed } from '../../packages/web/src/lib/api.ts'
+
+export const source = 'https://increment.com/feed'
+export const now = new Date('2026-11-19T09:00:00Z')
+
+export async function readerFixture(
+	page: Page,
+	options: { failItems?: boolean } = {},
+) {
+	await page.clock.setFixedTime(now)
+	const feeds: TimelineFeed[] = (
+		[
+			{
+				rssLink: source,
+				feedTitle: 'Increment',
+				kind: 'posts',
+				postCount: 3,
+				unreadCount: 2,
+			},
+			{
+				rssLink: 'https://worksinprogress.co/feed',
+				feedTitle: 'Works in Progress',
+				kind: 'posts',
+				postCount: 1,
+				unreadCount: 1,
+			},
+			{
+				rssLink: 'https://youtube.com/channel/practical',
+				feedTitle: 'Practical Engineering',
+				kind: 'video',
+				postCount: 1,
+				unreadCount: 1,
+			},
+			{
+				rssLink: 'https://spotify.com/show/material',
+				feedTitle: 'Material Matters',
+				kind: 'podcast',
+				postCount: 1,
+				unreadCount: 0,
+			},
+		] satisfies TimelineFeed[]
+	).map((feed) => ({
+		...feed,
+		lastFetchAt: new Date(+now - 7 * 60000).toISOString(),
+		refresh: { manualAt: +now - 60000 },
+	}))
+	const posts: FeedItem[] = [
+		{
+			postId: 'craft',
+			rssLink: source,
+			title: 'The quiet craft of maintaining software',
+			pubDate: '2026-11-19T08:00:00Z',
+			read: false,
+			favoriteAt: '2026-11-19T08:30:00Z',
+			laterAt: '2026-11-18T08:30:00Z',
+		},
+		{
+			postId: 'tools',
+			rssLink: source,
+			title: 'Building tools that last',
+			pubDate: '2026-11-18T08:00:00Z',
+			read: true,
+			favoriteAt: '2026-11-18T08:30:00Z',
+		},
+		{
+			postId: 'room',
+			rssLink: source,
+			title: 'Making room for the long view',
+			pubDate: '2026-11-17T08:00:00Z',
+			read: false,
+		},
+		{
+			postId: 'progress',
+			rssLink: feeds[1].rssLink,
+			title: 'The patient work of building a city',
+			pubDate: '2026-11-18T10:00:00Z',
+			read: false,
+			laterAt: '2026-11-19T08:30:00Z',
+		},
+		{
+			postId: 'bridges',
+			rssLink: feeds[2].rssLink,
+			title: 'What keeps a bridge standing?',
+			pubDate: '2026-11-18T09:00:00Z',
+			read: false,
+			favoriteAt: '2026-11-19T08:45:00Z',
+			laterAt: '2026-11-17T08:30:00Z',
+		},
+		{
+			postId: 'material',
+			rssLink: feeds[3].rssLink,
+			title: 'A conversation about making',
+			pubDate: '2026-11-16T09:00:00Z',
+			read: true,
+			laterAt: '2026-11-16T08:30:00Z',
+		},
+	].map((post) => ({
+		...post,
+		kind: feeds.find((feed) => feed.rssLink === post.rssLink)!.kind,
+		sourceTitle: feeds.find((feed) => feed.rssLink === post.rssLink)!.feedTitle,
+		subscribed: true,
+		link: 'https://example.com/article',
+		contentSnippet:
+			'Good tools make space for the work itself. A considered look at the systems we build and the people who maintain them.',
+		content:
+			'<p>Good tools make space for the work itself. The best interfaces help us stay with an idea.</p><h2>A little less friction</h2><p>Small details add up: a clear hierarchy, a considered rhythm, and controls that appear where they are needed.</p>',
+	}))
+	await page.route(
+		(url) =>
+			url.origin === 'http://127.0.0.1:5187' &&
+			(url.pathname.startsWith('/auth/') || url.pathname.startsWith('/feed')),
+		async (route) => {
+			const url = new URL(route.request().url())
+			if (url.pathname === '/auth/me')
+				return route.fulfill({
+					json: { id: 'visual-review', email: 'reader@local.test' },
+				})
+			if (url.pathname === '/feed/items' && options.failItems)
+				return route.fulfill({
+					status: 503,
+					json: { message: 'Could not load posts. Please try again.' },
+				})
+			if (
+				url.pathname === '/feed/items/read' ||
+				url.pathname === '/feed/items/collection'
+			) {
+				const body = route.request().postDataJSON()
+				const post = posts.find((post) => post.postId === body.postId)!
+				if (url.pathname.endsWith('/read')) {
+					post.read = !post.read
+					return route.fulfill({
+						json: { postId: post.postId, read: post.read },
+					})
+				}
+				const key = body.collection === 'favorite' ? 'favoriteAt' : 'laterAt'
+				post[key] = post[key] ? undefined : now.toISOString()
+				return route.fulfill({
+					json: { postId: post.postId, [key]: post[key] },
+				})
+			}
+			if (url.pathname === '/feed/items')
+				return route.fulfill({
+					json: {
+						userPosts: posts.filter(
+							(post) => post.rssLink === url.searchParams.get('rawRssLink'),
+						),
+					},
+				})
+			if (url.pathname === '/feed/collection') {
+				const key =
+					url.searchParams.get('collection') === 'favorite'
+						? 'favoriteAt'
+						: 'laterAt'
+				return route.fulfill({
+					json: { userPosts: posts.filter((post) => post[key]) },
+				})
+			}
+			if (url.pathname === '/feed') return route.fulfill({ json: { feeds } })
+			return route.fulfill({
+				status: 404,
+				json: { message: 'Unexpected fixture request' },
+			})
+		},
+	)
+}

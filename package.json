@@ -7,11 +7,27 @@
 		"api:dev": "pnpm --filter api dev",
 		"build": "pnpm --filter web build",
 		"preview": "pnpm --filter web preview",
-		"check": "pnpm --filter web check",
+		"check": "pnpm --filter api check && pnpm --filter web check && pnpm --filter web exec tsc --project ../../tsconfig.tooling.json",
 		"db:start": "docker compose up",
 		"db:push": "pnpm --filter api db:push",
 		"db:generate": "pnpm --filter api db:generate",
 		"db:migrate": "pnpm --filter api db:migrate",
-		"db:studio": "pnpm --filter api db:studio"
+		"db:studio": "pnpm --filter api db:studio",
+		"test": "pnpm --filter api test && pnpm --filter web test && node --test scripts/*.test.mjs",
+		"verify": "node scripts/verify.mjs",
+		"test:ui": "playwright test",
+		"ui:review": "playwright test --grep \"review screenshots\"",
+		"format:changed": "node scripts/format-changed.mjs",
+		"format:check": "node scripts/format-changed.mjs --check",
+		"svelte:changed": "node scripts/svelte-changed.mjs",
+		"hooks:install": "node scripts/install-hooks.mjs",
+		"prepare": "node scripts/install-hooks.mjs"
+	},
+	"devDependencies": {
+		"@playwright/test": "1.65.1",
+		"@sveltejs/mcp": "0.1.31",
+		"@types/node": "24.19.2",
+		"prettier": "3.10.1",
+		"prettier-plugin-svelte": "4.2.0"
 	}
 }

@@ -15,7 +15,7 @@
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
 		"db:studio": "drizzle-kit studio",
-		"test": "node --experimental-strip-types --test src/lib/reader/state.test.ts src/lib/auth/state.test.ts"
+		"test": "node --experimental-strip-types --test \"src/**/*.test.ts\""
 	},
 	"devDependencies": {
 		"@fontsource-variable/source-sans-3": "^5.3.1",

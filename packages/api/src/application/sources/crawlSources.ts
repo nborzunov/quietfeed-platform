@@ -1,5 +1,7 @@
+import { setTimeout as stagger } from "node:timers/promises"
+import { Source } from "../../domain/sources/source.js"
 import type { RefreshSourceDeps } from "./refreshSource.js"
-import { InvalidRssLink, refreshSource } from "./refreshSource.js"
+import { refreshSource } from "./refreshSource.js"
 
 export type CrawlSourcesDeps = RefreshSourceDeps
 
@@ -17,19 +19,25 @@ export async function crawlSources(
     },
 ): Promise<void> {
     const now = options.now ?? new Date()
-    const sources = await deps.sources.list()
+    const sources = (await deps.sources.list()).sort((a, b) =>
+        a.rssLink.localeCompare(b.rssLink),
+    )
 
-    for (const source of sources) {
+    for (const [index, original] of sources.entries()) {
+        const source = new Source({
+            ...original,
+            refreshState: original.refresh.dailyReset(now, index * 1000).state,
+        })
         await yieldEventLoop()
 
         const subscribers = await deps.subscriptions.listByLink(source.rssLink)
         if (subscribers.length === 0) continue
-        if (!source.isStale(now)) continue
+        if (!source.refresh.canAttempt(now, "automatic")) continue
 
         try {
-            await refreshSource(source.rssLink, deps)
+            await stagger(1000)
+            await refreshSource(source.rssLink, deps, "automatic", now)
         } catch (error) {
-            if (!(error instanceof InvalidRssLink)) throw error
             options.onFeedError(source.rssLink, error)
         }
     }

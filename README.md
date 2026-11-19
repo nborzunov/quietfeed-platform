@@ -13,7 +13,6 @@ bugs to validate:
 -
 
 Backlog
-- Scheduled feed increasing intervals
 - Digests
 - Notifications
 - Topics 
@@ -21,12 +20,8 @@ Backlog
 - Localization
 - First deploy
 - Shared auth layer across other pet projects
-- Sources sorting and filtering
-- Posts sorting and filtering
-- Manual refresh for a source (with cooldown)
 - Optimize db queries and inserts
-- Favorite posts (bookmark)
-- Let's call Sources as Subscriptions on UI (for simplicity for end users)
+
 
 
 

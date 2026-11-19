@@ -1,3 +1,4 @@
+import { RefreshPolicy, type RefreshState } from "./refreshPolicy.js"
 export const FRESH_FOR_MS = 15 * 60 * 1000
 
 export class InvalidSource extends Error {
@@ -63,16 +64,32 @@ export class Source {
     readonly title?: string
     readonly kind?: SourceKind
     readonly imageUrl?: string
+    readonly refresh: RefreshPolicy
     readonly lastFetchAt: Date
 
-    constructor(input: { rssLink: string; title?: string; kind?: SourceKind; imageUrl?: string; lastFetchAt: Date }) {
+    constructor(input: {
+        rssLink: string
+        title?: string
+        kind?: SourceKind
+        imageUrl?: string
+        lastFetchAt: Date
+        refreshState?: RefreshState
+    }) {
         const rssLink = input.rssLink.trim()
-        if (rssLink.length === 0) throw new InvalidSource("Rss link is required")
-        if (Number.isNaN(input.lastFetchAt.getTime())) throw new InvalidSource("lastFetchAt is required")
-        if (input.kind !== undefined && input.kind !== "video" && input.kind !== "podcast" && input.kind !== "posts") {
+        if (rssLink.length === 0)
+            throw new InvalidSource("Rss link is required")
+        if (Number.isNaN(input.lastFetchAt.getTime()))
+            throw new InvalidSource("lastFetchAt is required")
+        if (
+            input.kind !== undefined &&
+            input.kind !== "video" &&
+            input.kind !== "podcast" &&
+            input.kind !== "posts"
+        ) {
             throw new InvalidSource("Kind is invalid")
         }
 
+        this.refresh = new RefreshPolicy(input.refreshState)
         this.rssLink = rssLink
         this.title = input.title
         this.kind = input.kind
@@ -80,14 +97,27 @@ export class Source {
         this.lastFetchAt = input.lastFetchAt
     }
 
-    recordFetch(input: { title?: string; fetchedAt: Date; kind?: SourceKind; imageUrl?: string | null }): Source {
+    recordFetch(input: {
+        title?: string
+        fetchedAt: Date
+        kind?: SourceKind
+        imageUrl?: string | null
+    }): Source {
         return new Source({
+            refreshState: this.refresh.state,
             rssLink: this.rssLink,
             title: input.title ?? this.title,
             kind: input.kind ?? this.kind,
-            imageUrl: input.imageUrl === undefined ? this.imageUrl : input.imageUrl ?? undefined,
+            imageUrl:
+                input.imageUrl === undefined
+                    ? this.imageUrl
+                    : (input.imageUrl ?? undefined),
             lastFetchAt: input.fetchedAt,
         })
+    }
+
+    canSubscribe(): boolean {
+        return this.lastFetchAt.getTime() > 0 && !this.refresh.state.removed
     }
 
     isStale(now: Date): boolean {

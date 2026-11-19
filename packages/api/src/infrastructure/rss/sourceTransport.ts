@@ -1,22 +1,35 @@
+import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
-import { canonicalizeRssLink, isPublicAddress } from "../../domain/sources/canonicalizeRssLink.js"
+import {
+    canonicalizeRssLink,
+    isPublicAddress,
+} from "../../domain/sources/canonicalizeRssLink.js"
 import { InvalidRawRssLink } from "../../domain/sources/source.js"
 
 // One transport seam owns DNS and every HTTP hop, including redirects.
 // Injecting it into a Source reader also controls RSS XML requests and artwork discovery.
-export function createSourceFetch(options: {
-    fetchPage?: typeof fetch
-    resolveHost?: (hostname: string) => Promise<readonly string[]>
-} = {}): typeof fetch {
+export function createSourceFetch(
+    options: {
+        fetchPage?: typeof fetch
+        resolveHost?: (hostname: string) => Promise<readonly string[]>
+    } = {},
+): typeof fetch {
     const fetchPage = options.fetchPage ?? fetch
-    const resolveHost = options.resolveHost ?? (async (hostname) => {
-        const records = await lookup(hostname, { all: true, verbatim: true })
-        return records.map((record) => record.address)
-    })
+    const resolveHost =
+        options.resolveHost ??
+        (async (hostname) => {
+            const records = await lookup(hostname, {
+                all: true,
+                verbatim: true,
+            })
+            return records.map((record) => record.address)
+        })
 
     return async (input, init) => {
-        let target = new URL(input instanceof Request ? input.url : String(input))
+        let target = new URL(
+            input instanceof Request ? input.url : String(input),
+        )
         for (let redirects = 0; redirects <= 5; redirects += 1) {
             canonicalizeRssLink(target.toString())
             const hostname = target.hostname.replace(/^\[|\]$/g, "")
@@ -27,18 +40,47 @@ export function createSourceFetch(options: {
                 } catch {
                     throw new InvalidRawRssLink()
                 }
-                if (addresses.length === 0 || addresses.some((address) => !isPublicAddress(address))) {
+                if (
+                    addresses.length === 0 ||
+                    addresses.some((address) => !isPublicAddress(address))
+                ) {
                     throw new InvalidRawRssLink()
                 }
             }
 
-            const request = input instanceof Request ? new Request(target, input) : target
+            const request =
+                input instanceof Request ? new Request(target, input) : target
             const response = await fetchPage(request, {
                 ...init,
                 redirect: "manual",
-                signal: init?.signal ?? (input instanceof Request ? input.signal : AbortSignal.timeout(15_000)),
+                signal:
+                    init?.signal ??
+                    (input instanceof Request
+                        ? input.signal
+                        : AbortSignal.timeout(15_000)),
             })
-            if (![301, 302, 303, 307, 308].includes(response.status)) return response
+            if (
+                !response.ok &&
+                ![301, 302, 303, 307, 308].includes(response.status)
+            ) {
+                const retry = response.headers.get("retry-after")
+                const retryAt = retry
+                    ? /^\d+$/.test(retry)
+                        ? Date.now() + Number(retry) * 1000
+                        : Date.parse(retry)
+                    : undefined
+                throw new SourceUnavailable(
+                    response.status === 404
+                        ? "Source was not found (404)"
+                        : response.status === 410
+                          ? "Source was deleted (410)"
+                          : `Provider unavailable (${response.status})`,
+                    Number.isFinite(retryAt) ? retryAt : undefined,
+                    response.status === 404 || response.status === 410,
+                )
+            }
+            if (![301, 302, 303, 307, 308].includes(response.status))
+                return response
             const location = response.headers.get("location")
             if (!location) return response
             await response.body?.cancel()

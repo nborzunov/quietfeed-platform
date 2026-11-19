@@ -1,4 +1,11 @@
-import { errorMessage, getFeedItems, getTimeline, type FeedItem, type TimelineFeed } from '#lib/api.ts'
+import {
+	getCollection,
+	errorMessage,
+	getFeedItems,
+	getTimeline,
+	type FeedItem,
+	type TimelineFeed,
+} from '#lib/api.ts'
 import { kindFromParam } from '#lib/reader/href.ts'
 import type { PageLoad } from './$types'
 
@@ -14,7 +21,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		feeds: [] as TimelineFeed[],
 		items: [] as FeedItem[],
 		error: null as string | null,
-		itemsError: null as string | null
+		itemsError: null as string | null,
 	}
 	if (!account) return empty
 
@@ -29,7 +36,9 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 	if (source.length === 0) return { ...empty, feeds, error }
 
 	try {
-		const items = await getFeedItems(account.id, source, fetch)
+		const items = await (source === 'favorite' || source === 'later'
+			? getCollection(account.id, source, fetch)
+			: getFeedItems(account.id, source, fetch))
 		return { ...empty, feeds, error, items }
 	} catch (caught) {
 		return { ...empty, feeds, error, itemsError: errorMessage(caught) }

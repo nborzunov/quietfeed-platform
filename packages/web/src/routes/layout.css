@@ -180,6 +180,11 @@ a {
 	outline-offset: -3px;
 }
 
+/* Menus manage focus through their highlighted items. */
+[data-dropdown-menu-content]:focus-visible {
+	outline: none;
+}
+
 @keyframes rise {
 	from {
 		opacity: 0;

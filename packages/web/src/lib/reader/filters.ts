@@ -1,0 +1,111 @@
+import { writable } from 'svelte/store'
+import type { FeedItem, TimelineFeed } from '../api.ts'
+export type Filters = {
+	search: string
+	unread: boolean
+	favorites: boolean
+	kind: string
+	source: string
+	sort: string
+}
+const defaults = (view: string): Filters => ({
+	search: '',
+	unread: false,
+	favorites: false,
+	kind: 'all',
+	source: '',
+	sort:
+		view === 'later'
+			? 'oldest'
+			: view === 'favorite'
+				? 'favorite'
+				: 'publication',
+})
+export function createFilters(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+	const store = writable(defaults('sources'))
+	let key = ''
+	let current = defaults('sources')
+	store.subscribe((value) => {
+		current = value
+	})
+	return {
+		subscribe: store.subscribe,
+		open(userId: string, view: string) {
+			const next = `reader:${userId}:${view}`
+			if (next === key) return
+			key = next
+			let value = defaults(view)
+			try {
+				const saved = JSON.parse((storage ?? localStorage).getItem(key) ?? '{}')
+				for (const field of ['unread', 'favorites'] as const)
+					if (typeof saved[field] === 'boolean') value[field] = saved[field]
+				for (const field of ['kind', 'source', 'sort'] as const)
+					if (typeof saved[field] === 'string') value[field] = saved[field]
+			} catch {
+				/* Storage is optional. */
+			}
+			store.set(value)
+		},
+		set(patch: Partial<Filters>) {
+			store.set({ ...current, ...patch })
+			try {
+				const browserStorage = storage ?? localStorage
+				const { search, ...saved } = current
+				browserStorage.setItem(key, JSON.stringify(saved))
+			} catch {
+				/* Storage is optional. */
+			}
+		},
+	}
+}
+const date = (value?: string) => {
+	const result = Date.parse(value ?? '')
+	return Number.isFinite(result) ? result : 0
+}
+export function filterPosts(items: FeedItem[], filter: Filters, view: string) {
+	return items
+		.filter(
+			(item) =>
+				(!filter.search ||
+					item.title
+						?.toLocaleLowerCase()
+						.includes(filter.search.toLocaleLowerCase())) &&
+				(view === 'favorite' || !filter.unread || !item.read) &&
+				(!filter.favorites || !!item.favoriteAt) &&
+				(filter.kind === 'all' || (item.kind ?? 'posts') === filter.kind) &&
+				(!filter.source || item.rssLink === filter.source),
+		)
+		.sort(
+			(a, b) =>
+				(filter.sort === 'favorite'
+					? date(b.favoriteAt) - date(a.favoriteAt)
+					: filter.sort === 'oldest'
+						? date(a.laterAt) - date(b.laterAt)
+						: filter.sort === 'newest'
+							? date(b.laterAt) - date(a.laterAt)
+							: date(b.pubDate) - date(a.pubDate)) ||
+				a.postId.localeCompare(b.postId),
+		)
+}
+export function filterSources(feeds: TimelineFeed[], filter: Filters) {
+	return feeds
+		.filter(
+			(feed) =>
+				(!filter.unread || feed.unreadCount > 0) &&
+				(!filter.search ||
+					feed.feedTitle
+						?.toLocaleLowerCase()
+						.includes(filter.search.toLocaleLowerCase())),
+		)
+		.sort(
+			(a, b) =>
+				(filter.sort === 'alphabetical'
+					? (a.feedTitle ?? a.rssLink).localeCompare(b.feedTitle ?? b.rssLink)
+					: filter.sort === 'unread'
+						? b.unreadCount - a.unreadCount
+						: filter.sort === 'subscribed'
+							? date(b.subscribedAt) - date(a.subscribedAt)
+							: date(b.latestPostAt) - date(a.latestPostAt)) ||
+				a.rssLink.localeCompare(b.rssLink),
+		)
+}
