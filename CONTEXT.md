@@ -4,6 +4,12 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. PRODUCT.md holds product context; DESIGN.md holds the implemented visual system.
 
+## Localization and settings — 2026-11-20
+
+Branch `feat/localization` started clean at `d88b68d3b7c6dba3a8ae8f799c8138a20cede7f5`. [Issue #10](https://github.com/nborzunov/media-crawler-app/issues/10) records the owner-confirmed English localization and tabbed Settings scope. English interface messages now live in `packages/web/src/lib/i18n/en.ts`, including count/time formatting and accessible labels. Settings has General (English only) and Appearance (persisted light/dark), reachable from desktop Settings and mobile More. Existing theme controls remain synchronized.
+
+Local verification: `pnpm check` passes without warnings; changed-file formatting/Svelte analysis and static design policy pass. Full unit/tooling run passed 58 API, 16 web and 21 tooling tests, with one PostgreSQL integration skip (no TEST_DATABASE_URL). Production build passed using a fixture DATABASE_URL. Design detector has zero primary findings and two existing advisory notices. The full browser run passed 74/76; its two desktop failures identified a punctuation collision in the Saved for Later accessible label. That was corrected, and all eight affected reader/settings cases then passed across desktop/mobile light/dark. General/Appearance screenshots and surrounding reader captures were inspected; captures are under `test-results/interaction/` and `test-results/localization-settings/` (four final settings cases passed, including selected-tab styling). Manual Orca inspection confirmed tab selection styles and immediate theme changes. Independent Standards and Spec review findings were fixed; the final committed range is to be recorded in issue #10. Next action: publish/review the local feature commit if requested; #2 remains Ready (verified on the board). Physical devices, screen-reader audio, remote CI and PostgreSQL integration remain unverified. No deployment or PR publication requested. The API is unavailable in the manual browser session, so fixture browser checks provide authenticated navigation coverage. Other registered worktrees have stale Git metadata paths; their status commands fail and no reconciliation was attempted. Existing working state and phase/milestone links below are preserved.
+
 ## Current working state
 
 Owner-confirmed portfolio state: **Active** (2026-11-18). [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7) merged into main on 2026-11-19; this was verified through GitHub during the retrospective. Earlier architecture/management work is in [PR #1](https://github.com/nborzunov/media-crawler-app/pull/1) and [PR #4](https://github.com/nborzunov/media-crawler-app/pull/4).
@@ -45,6 +51,8 @@ Follow docs/agents/workflow.md before implementation; docs/agents/design-guardra
 Install with pnpm install. Local PostgreSQL/migrations and API/web startup are described in workflow.md and justfile. pnpm check covers package/browser-tooling types. pnpm verify requires Node 24+ and a disposable TEST_DATABASE_URL. pnpm ui:review generates isolated, indexed fixture captures. Read command definitions in package.json rather than copying them here.
 
 ## Last reviewed
+
+2026-11-20 — Localization and settings implementation/verification recorded above. Earlier project record follows.
 
 2026-11-19 — Consolidated the handoff and preserved the previous record in docs/history/. All retrospective improvements and the owner’s latest reader refinements are implemented. Issue #8 remains In progress for publication/review; the current verification evidence is above. The owner requested commit and PR publication; the next action is review of that PR, tracked through issue #8.
 

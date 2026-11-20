@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import { afterNavigate, goto, invalidateAll } from '$app/navigation'
 	import { navigating } from '$app/state'
@@ -67,13 +68,13 @@
 	)
 	let openTitle = $derived(
 		data.source === 'favorite'
-			? 'Favorites'
+			? m.favorites
 			: data.source === 'later'
-				? 'Later'
+				? m.later
 				: selectedFeed
 					? sourceTitle(selectedFeed.feedTitle, selectedFeed.rssLink)
 					: data.source.startsWith('r_')
-						? 'Source unavailable'
+						? m.sourceUnavailable
 						: sourceHost(data.source),
 	)
 	let documentTitle = $derived.by(() => {
@@ -107,40 +108,39 @@
 				href="/"
 				class="inline-flex min-h-11 w-fit items-center rounded-full px-3 text-base font-bold text-ink transition-colors duration-(--duration-control) ease-control hover:bg-hover"
 			>
-				Media crawler
+				{m.mediaCrawler}
 			</a>
 			<div class="max-w-xl py-14 md:py-24">
 				<p
 					class="inline-flex rounded-full bg-accent-soft px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-accent"
 				>
-					Your reading space
+					{m.yourReadingSpace}
 				</p>
 				<h1
 					class="mt-5 text-4xl font-bold leading-[1.08] tracking-tight text-ink sm:text-5xl md:text-6xl"
 				>
-					Everything you follow, in one reader.
+					{m.everythingYouFollowInOneReader}
 				</h1>
 				<p class="mt-5 max-w-[42ch] text-lg leading-relaxed text-muted">
-					Keep posts, videos and podcasts together. Pick a subscription, open
-					its newest post and get back to what matters.
+					{m.readerIntroduction}
 				</p>
 				<a href="/sign-in" class="{primaryButtonClass} mt-8">
-					<span>Sign in</span>
+					<span>{m.signIn}</span>
 					<ButtonIcon>
 						<ArrowRightIcon size={17} weight="regular" aria-hidden="true" />
 					</ButtonIcon>
 				</a>
 			</div>
 			<p class="text-sm font-medium text-muted">
-				A quiet home for the things you want to read and hear.
+				{m.readerTagline}
 			</p>
 		</section>
 		<aside
 			class="flex flex-col justify-center gap-3 bg-sunken px-5 py-8 sm:px-8 md:min-h-[100dvh] md:px-10 md:py-14"
-			aria-label="Supported subscriptions"
+			aria-label={m.supportedSubscriptions}
 		>
 			<p class="mb-2 text-sm font-bold uppercase tracking-[0.14em] text-muted">
-				Three ways to follow
+				{m.threeWaysToFollow}
 			</p>
 			<div class="grid gap-2.5">
 				<div class={introFeatureClass}>
@@ -150,10 +150,10 @@
 						<ArticleIcon size={22} weight="regular" aria-hidden="true" />
 					</span>
 					<span>
-						<span class="block text-base font-bold text-ink">Posts</span><span
-							class="block text-sm text-muted"
-						>
-							Articles and RSS feeds
+						<span class="block text-base font-bold text-ink">
+							{m.posts}
+						</span><span class="block text-sm text-muted">
+							{m.articlesAndRSSFeeds}
 						</span>
 					</span>
 				</div>
@@ -164,10 +164,10 @@
 						<VideoCameraIcon size={22} weight="regular" aria-hidden="true" />
 					</span>
 					<span>
-						<span class="block text-base font-bold text-ink">Video</span><span
-							class="block text-sm text-muted"
-						>
-							YouTube channels
+						<span class="block text-base font-bold text-ink">
+							{m.video}
+						</span><span class="block text-sm text-muted">
+							{m.youTubeChannels}
 						</span>
 					</span>
 				</div>
@@ -178,10 +178,10 @@
 						<MicrophoneIcon size={22} weight="regular" aria-hidden="true" />
 					</span>
 					<span>
-						<span class="block text-base font-bold text-ink">Podcast</span><span
-							class="block text-sm text-muted"
-						>
-							Spotify shows
+						<span class="block text-base font-bold text-ink">
+							{m.podcast}
+						</span><span class="block text-sm text-muted">
+							{m.spotifyShows}
 						</span>
 					</span>
 				</div>
@@ -235,7 +235,7 @@
 						'h-full min-h-0 overflow-hidden bg-canvas md:border-r md:border-line',
 						data.source ? 'hidden md:flex md:flex-col' : 'flex flex-col',
 					]}
-					aria-label="Subscriptions"
+					aria-label={m.subscriptions}
 				>
 					<div class="min-h-0 flex-1">
 						<SourceColumn
@@ -268,11 +268,11 @@
 							'h-full min-h-0 overflow-hidden bg-reader',
 							data.source || openingSource ? 'block' : 'hidden md:block',
 						]}
-						aria-label="Posts"
+						aria-label={m.posts}
 						aria-busy={openingSource}
 					>
 						{#if openingSource}
-							<p class="sr-only" role="status">Loading posts</p>
+							<p class="sr-only" role="status">{m.loadingPosts}</p>
 							<div class="px-4 py-4 md:px-6" aria-hidden="true">
 								{#each [0, 1, 2, 3, 4, 5] as index (index)}
 									<div
@@ -289,18 +289,18 @@
 							<div class="grid h-full place-items-center overflow-y-auto">
 								<EmptyState
 									title={data.feeds.length
-										? 'Choose a Source to start reading'
-										: 'What would you like to catch up on?'}
+										? m.chooseASourceToStartReading
+										: m.whatWouldYouLikeToCatchUpOn}
 									description={data.feeds.length
-										? 'Your Subscriptions are on the left. Choose one to browse its Posts, or open Favorites or Later.'
-										: 'Add a Source to browse its posts, videos, or episodes.'}
+										? m.chooseSourceDescription
+										: m.addASourceToBrowseItsPostsVideosOrEpisodes}
 								>
 									{#if data.feeds.length === 0}<button
 											type="button"
 											class={primaryButtonClass}
 											onclick={() => reader.setAddOpen(true)}
 										>
-											Add a subscription<ButtonIcon>
+											{m.addASubscription}<ButtonIcon>
 												<PlusIcon size={17} aria-hidden="true" />
 											</ButtonIcon>
 										</button>{/if}
@@ -384,8 +384,8 @@
 											/>
 										{:else}
 											<EmptyState
-												title="Post unavailable"
-												description="This post is not in the source. Go back to the Post list to choose another."
+												title={m.postUnavailable}
+												description={m.thispostisnotinthesource}
 											>
 												<a
 													class={textButtonClass}
@@ -394,7 +394,7 @@
 														source: data.source,
 													})}
 												>
-													Back to posts
+													{m.backToPosts}
 												</a>
 											</EmptyState>
 										{/if}

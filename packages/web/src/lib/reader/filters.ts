@@ -1,3 +1,4 @@
+import { messages as m } from '#lib/i18n/en.ts'
 import { writable } from 'svelte/store'
 import type { FeedItem, TimelineFeed } from '../api.ts'
 export type Filters = {
@@ -139,28 +140,28 @@ function sortDirection(sort: string) {
 export function sortOptions(scope: 'sources' | 'posts', view = '') {
 	return scope === 'sources'
 		? [
-				{ value: 'publication', label: 'Newest posts' },
-				{ value: 'publication-asc', label: 'Oldest posts' },
-				{ value: 'alphabetical', label: 'Title A–Z' },
-				{ value: 'alphabetical-desc', label: 'Title Z–A' },
-				{ value: 'unread', label: 'Most unread' },
-				{ value: 'unread-asc', label: 'Fewest unread' },
-				{ value: 'subscribed', label: 'Newest subscriptions' },
-				{ value: 'subscribed-asc', label: 'Oldest subscriptions' },
+				{ value: 'publication', label: m.newestPosts },
+				{ value: 'publication-asc', label: m.oldestPosts },
+				{ value: 'alphabetical', label: m.titleAZ },
+				{ value: 'alphabetical-desc', label: m.titleZA },
+				{ value: 'unread', label: m.mostUnread },
+				{ value: 'unread-asc', label: m.fewestUnread },
+				{ value: 'subscribed', label: m.newestSubscriptions },
+				{ value: 'subscribed-asc', label: m.oldestSubscriptions },
 			]
 		: [
-				{ value: 'publication', label: 'Newest posts' },
-				{ value: 'publication-asc', label: 'Oldest posts' },
+				{ value: 'publication', label: m.newestPosts },
+				{ value: 'publication-asc', label: m.oldestPosts },
 				...(view === 'favorite'
 					? [
-							{ value: 'favorite', label: 'Recently favorited' },
-							{ value: 'favorite-asc', label: 'First favorited' },
+							{ value: 'favorite', label: m.recentlyFavorited },
+							{ value: 'favorite-asc', label: m.firstFavorited },
 						]
 					: []),
 				...(view === 'later'
 					? [
-							{ value: 'newest', label: 'Newest added' },
-							{ value: 'oldest', label: 'Oldest added' },
+							{ value: 'newest', label: m.newestAdded },
+							{ value: 'oldest', label: m.oldestAdded },
 						]
 					: []),
 			]

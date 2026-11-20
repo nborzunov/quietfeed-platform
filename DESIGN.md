@@ -293,3 +293,9 @@ Review Subscriptions, a Source, Favorites, Later, and Post details at 1440px and
 The fixture API is intercepted in `tests/ui/fixtures.ts` and never changes the real database. Browser assertions must scope to the intended region and visible controls; hidden responsive columns and inactive tabs also exist in the DOM.
 
 Use Svelte-aware guidance for this application. Apply visual judgement from design skills while keeping this system's framework, palette, typography, component primitives, and accessibility behavior.
+
+## Settings
+
+Settings is available from the desktop rail and mobile More menu. The page uses a centered reading-width column, existing quiet Back action and shared fields. General and Appearance use Bits UI tabs with keyboard navigation; the selected tab uses the reader surface and ink, matching existing Kind selection roles. General offers English as the sole supported language. Appearance changes the existing browser-persisted light/dark preference immediately. No new tokens or shared control variants are introduced.
+
+Interface copy, interpolated labels and relative-time/count messages belong in `packages/web/src/lib/i18n/en.ts`; use the catalog rather than adding inline English strings. The English formatting locale is explicit. Source-provided content and API-provided error details remain external content.

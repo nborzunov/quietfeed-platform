@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import {
 		ArrowLeftIcon,
 		ArrowSquareOutIcon,
@@ -41,7 +42,7 @@
 		onToggle: () => void
 	} = $props()
 
-	let title = $derived(post.title?.trim() || 'Untitled post')
+	let title = $derived(post.title?.trim() || m.untitledPost)
 	let html = $derived(articleHtml(post.content))
 	let snippet = $derived(plainSnippet(post.contentSnippet || post.content))
 	let original = $derived(httpLink(post.link))
@@ -58,8 +59,8 @@
 		<a
 			href={backHref}
 			class="{iconButtonClass} shrink-0"
-			aria-label="Back to posts"
-			title="Back to posts"
+			aria-label={m.backToPosts}
+			title={m.backToPosts}
 		>
 			<ArrowLeftIcon size={20} aria-hidden="true" />
 		</a>
@@ -71,8 +72,8 @@
 		<div class="hidden shrink-0 items-center gap-1 @2xl:flex">
 			<button
 				class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
-				aria-label={post.favoriteAt ? 'Favorited' : 'Favorite'}
-				title={post.favoriteAt ? 'Remove from Favorites' : 'Add to Favorites'}
+				aria-label={post.favoriteAt ? m.favorited : m.favorite}
+				title={post.favoriteAt ? m.removeFromFavorites : m.addToFavorites}
 				aria-pressed={!!post.favoriteAt}
 				disabled={busy}
 				onclick={() => onCollection('favorite')}
@@ -85,8 +86,8 @@
 			</button>
 			<button
 				class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
-				aria-label={post.laterAt ? 'Saved for Later' : 'Later'}
-				title={post.laterAt ? 'Remove from Later' : 'Save for Later'}
+				aria-label={post.laterAt ? m.savedForLater : m.later}
+				title={post.laterAt ? m.removeFromLater : m.saveForLater}
 				aria-pressed={!!post.laterAt}
 				disabled={busy}
 				onclick={() => onCollection('later')}
@@ -100,8 +101,8 @@
 			<button
 				type="button"
 				class={iconButtonClass}
-				aria-label={post.read ? 'Mark unread' : 'Mark read'}
-				title={post.read ? 'Mark unread' : 'Mark read'}
+				aria-label={post.read ? m.markUnread : m.markRead}
+				title={post.read ? m.markUnread : m.markRead}
 				disabled={busy}
 				onclick={onToggle}
 			>
@@ -114,8 +115,8 @@
 			{#if original}
 				<a
 					class={iconButtonClass}
-					aria-label="Open original"
-					title="Open original"
+					aria-label={m.openOriginal}
+					title={m.openOriginal}
 					href={original}
 					target="_blank"
 					rel="noreferrer"
@@ -153,14 +154,15 @@
 				</span>{/if}
 			{#if post.subscribed === false && post.canSubscribe}<button
 					class="text-muted"
-					title="You no longer follow this source. Subscribe to follow it again."
+					title={m.unfollowedSourceDescription}
 					onclick={onSubscribe}
 				>
-					{sourceName} · Subscribe
+					{sourceName}
+					· {m.subscribe}
 				</button>{:else}<span
 					class={post.subscribed === false ? 'text-muted' : ''}
 					title={post.subscribed === false
-						? 'You no longer follow this source'
+						? m.youNoLongerFollowThisSource
 						: undefined}
 				>
 					{sourceName}
@@ -186,10 +188,10 @@
 		<p class="mt-5 max-w-[75ch] text-lg leading-relaxed text-ink">{snippet}</p>
 	{:else if !playable}
 		<EmptyState
-			title="No written content"
+			title={m.noWrittenContent}
 			description={original
-				? 'This post has no written content. Use Open original to view it on the Source’s website.'
-				: 'This Source did not provide written content.'}
+				? m.noWrittenContentRecovery
+				: m.thisSourceDidNotProvideWrittenContent}
 		/>
 	{/if}
 </article>

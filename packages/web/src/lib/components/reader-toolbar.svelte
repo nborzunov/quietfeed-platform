@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import { DropdownMenu, Popover } from 'bits-ui'
 	import {
 		ArrowDownIcon,
@@ -37,7 +38,7 @@
 	)
 	let sorts = $derived(sortOptions(scope, view))
 	let sortLabel = $derived(
-		sorts.find((sort) => sort.value === value.sort)?.label ?? 'Sort',
+		sorts.find((sort) => sort.value === value.sort)?.label ?? m.sort,
 	)
 	const selectClass =
 		'min-h-11 w-full rounded-xl border border-line bg-reader py-2 pl-3 pr-9 text-sm text-ink focus:border-accent focus:ring-accent/20'
@@ -47,7 +48,9 @@
 	<div class="grid min-w-0 gap-2 @lg:grid-cols-[minmax(0,1fr)_auto]">
 		<label class="relative block min-w-0">
 			<span class="sr-only">
-				Search {scope === 'sources' ? 'source' : 'post'} titles
+				{m.search}
+				{scope === 'sources' ? m.sourceNoun : m.postNoun}
+				{m.titles}
 			</span>
 			<MagnifyingGlassIcon
 				class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
@@ -58,8 +61,8 @@
 				type="search"
 				class="h-10 w-full rounded-xl border border-line/70 bg-sunken/35 pr-3 pl-9 text-sm text-ink shadow-none placeholder:text-faint focus:border-accent focus:ring-2 focus:ring-accent/15"
 				placeholder={scope === 'sources'
-					? 'Search subscriptions'
-					: 'Search posts'}
+					? m.searchSubscriptions
+					: m.searchPosts}
 				value={value.search}
 				oninput={(event) => onChange({ search: event.currentTarget.value })}
 			/>
@@ -70,9 +73,10 @@
 					class="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors hover:bg-hover {activeCount
 						? 'text-accent'
 						: 'text-muted'}"
-					aria-label="Filter {scope}"
+					aria-label={m.filterScope(scope)}
 				>
-					<SlidersHorizontalIcon size={16} aria-hidden="true" /> Filters
+					<SlidersHorizontalIcon size={16} aria-hidden="true" />
+					{m.filters}
 					{#if activeCount}<span
 							class="grid size-5 place-items-center rounded-full bg-accent-soft text-xs"
 						>
@@ -87,9 +91,13 @@
 					>
 						<div class="mb-3 flex items-center justify-between">
 							<h3 class="text-sm font-bold text-ink">
-								Filter {scope === 'sources' ? 'subscriptions' : 'posts'}
+								{m.filter}
+								{scope === 'sources' ? m.subscriptionsNoun : m.postsNoun}
 							</h3>
-							<Popover.Close class={iconButtonClass} aria-label="Close filters">
+							<Popover.Close
+								class={iconButtonClass}
+								aria-label={m.closeFilters}
+							>
 								<XIcon size={16} aria-hidden="true" />
 							</Popover.Close>
 						</div>
@@ -102,7 +110,7 @@
 									onclick={() => onChange({ unread: !value.unread })}
 									class="flex min-h-11 items-center justify-between gap-4 text-sm font-semibold text-ink"
 								>
-									Unread only
+									{m.unreadOnly}
 									<span
 										class="flex h-6 w-10 items-center rounded-full p-0.5 transition-colors {value.unread
 											? 'bg-accent'
@@ -124,7 +132,7 @@
 									onclick={() => onChange({ favorites: !value.favorites })}
 									class="flex min-h-11 items-center justify-between gap-4 text-sm font-semibold text-ink"
 								>
-									Favorites only
+									{m.favoritesOnly}
 									<span
 										class="flex h-6 w-10 items-center rounded-full p-0.5 transition-colors {value.favorites
 											? 'bg-accent'
@@ -140,14 +148,14 @@
 								</button>
 							{:else}
 								<label class="grid gap-2 text-xs font-semibold text-muted">
-									Source<select
+									{m.source}<select
 										class={selectClass}
 										value={value.source}
 										onchange={(event) =>
 											onChange({ source: event.currentTarget.value })}
 									>
 										<option value="">
-											All sources
+											{m.allSources}
 										</option>{#each sources as source (source.value)}<option
 												value={source.value}
 											>
@@ -156,18 +164,20 @@
 									</select>
 								</label>
 								<label class="grid gap-2 text-xs font-semibold text-muted">
-									Kind<select
+									{m.kind}<select
 										class={selectClass}
 										value={value.kind}
 										onchange={(event) =>
 											onChange({ kind: event.currentTarget.value })}
 									>
-										<option value="all">All kinds</option><option value="posts">
-											Posts
-										</option><option value="video">Video</option><option
+										<option value="all">{m.allKinds}</option><option
+											value="posts"
+										>
+											{m.posts}
+										</option><option value="video">{m.video}</option><option
 											value="podcast"
 										>
-											Podcast
+											{m.podcast}
 										</option>
 									</select>
 								</label>
@@ -181,7 +191,7 @@
 												: { favorites: false, kind: 'all', source: '' },
 										)}
 								>
-									Clear filters
+									{m.clearFilters}
 								</button>{/if}
 						</div>
 					</Popover.Content>
@@ -190,7 +200,7 @@
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
 					class="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-hover hover:text-ink"
-					aria-label="Sort {scope}"
+					aria-label={m.sortScope(scope)}
 					title={sortLabel}
 				>
 					<span class="truncate">
@@ -207,7 +217,7 @@
 							<DropdownMenu.GroupHeading
 								class="px-3 pt-2 pb-1 text-xs font-semibold text-faint"
 							>
-								Sort by
+								{m.sortBy}
 							</DropdownMenu.GroupHeading>
 							<DropdownMenu.RadioGroup
 								value={value.sort}

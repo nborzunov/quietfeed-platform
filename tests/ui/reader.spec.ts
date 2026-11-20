@@ -30,6 +30,7 @@ test('navigation order and keyboard post actions preserve independent marks', as
 		'Subscriptions',
 		'Favorites',
 		'Later',
+		...(!isMobile ? ['Settings'] : []),
 	])
 	const region = page.getByRole('region', { name: 'Posts' })
 	const first = region.getByRole('button', {
@@ -710,4 +711,53 @@ test('filtered subscriptions retain their controls instead of entering the new-a
 	await expect(subscriptions.getByRole('link', { name: /^Open / })).toHaveCount(
 		4,
 	)
+})
+
+test('settings exposes General and Appearance and remembers the chosen theme', async ({
+	page,
+	isMobile,
+}, testInfo) => {
+	await page.goto(sourceUrl)
+	if (isMobile)
+		await page.getByRole('button', { name: 'More', exact: true }).click()
+	await page
+		.getByRole(isMobile ? 'menuitem' : 'link', {
+			name: 'Settings',
+			exact: true,
+		})
+		.click()
+	await expect(
+		page.getByRole('tab', { name: 'General', exact: true }),
+	).toHaveAttribute('aria-selected', 'true')
+	await expect(page.getByLabel('Language', { exact: true })).toHaveValue('en')
+	await expect(
+		page.getByLabel('Language', { exact: true }).locator('option'),
+	).toHaveText(['English'])
+	await page.screenshot({ path: testInfo.outputPath('settings-general.png') })
+	await page.getByRole('tab', { name: 'Appearance', exact: true }).click()
+	await expect(
+		page.getByRole('tab', { name: 'Appearance', exact: true }),
+	).toHaveAttribute('data-state', 'active')
+	await expect(
+		page.getByRole('tab', { name: 'General', exact: true }),
+	).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+	await page.screenshot({
+		path: testInfo.outputPath('settings-appearance.png'),
+	})
+	const chosen = testInfo.project.name.endsWith('dark') ? 'light' : 'dark'
+	await page.getByLabel('Color theme', { exact: true }).selectOption(chosen)
+	await expect(page.locator('html')).toHaveClass(
+		chosen === 'dark' ? 'dark' : '',
+	)
+	await page.reload()
+	await page.getByRole('tab', { name: 'Appearance', exact: true }).click()
+	await expect(page.getByLabel('Color theme', { exact: true })).toHaveValue(
+		chosen,
+	)
+	await page
+		.getByRole('link', { name: 'Back to Subscriptions', exact: true })
+		.click()
+	await expect(
+		page.getByRole('navigation', { name: 'Main navigation' }),
+	).toBeVisible()
 })

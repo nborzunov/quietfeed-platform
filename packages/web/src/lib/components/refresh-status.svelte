@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import { ArrowClockwiseIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
 	import { formatUpdated, formatDateTime } from '#lib/reader/text.ts'
@@ -23,20 +24,21 @@
 	class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-faint"
 >
 	<span title={formatDateTime(feed.lastFetchAt)}>
-		Updated {formatUpdated(feed.lastFetchAt, now)}
+		{m.updated}
+		{formatUpdated(feed.lastFetchAt, now)}
 	</span>
 	<button
 		class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-muted transition-colors hover:bg-hover hover:text-ink active:scale-[0.98] disabled:opacity-50"
 		disabled={busy || coolingDown}
 		onclick={onRefresh}
 		title={coolingDown
-			? `Available ${formatDateTime(new Date(availableAt).toISOString())}`
-			: 'Check for new posts'}
+			? m.availableAt(formatDateTime(new Date(availableAt).toISOString()))
+			: m.checkForNewPosts}
 	>
 		<ArrowClockwiseIcon size={14} aria-hidden="true" />
 		{coolingDown
-			? `Refresh in ${Math.ceil((availableAt - now) / 60000)} min`
-			: 'Refresh'}
+			? m.refreshIn(Math.ceil((availableAt - now) / 60000))
+			: m.refresh}
 	</button>
 </div>
 {#if feed.refresh?.error}<p

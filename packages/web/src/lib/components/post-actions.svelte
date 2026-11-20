@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import { DropdownMenu } from 'bits-ui'
 	import {
 		CheckCircleIcon,
@@ -38,7 +39,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger
 		class={iconButtonClass}
-		aria-label="Post options: {title}"
+		aria-label={m.postOptions(title)}
 		disabled={busy}
 	>
 		<DotsThreeIcon size={24} aria-hidden="true" />
@@ -54,7 +55,7 @@
 						size={19}
 						aria-hidden="true"
 					/>{:else}<CheckCircleIcon size={19} aria-hidden="true" />{/if}
-				Mark {read ? 'unread' : 'read'}
+				{read ? m.markUnread : m.markRead}
 			</DropdownMenu.Item>
 			<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 			<DropdownMenu.CheckboxItem
@@ -69,7 +70,7 @@
 					class={favorite ? 'text-accent' : ''}
 					aria-hidden="true"
 				/>
-				{favorite ? 'Remove from Favorites' : 'Add to Favorites'}
+				{favorite ? m.removeFromFavorites : m.addToFavorites}
 			</DropdownMenu.CheckboxItem>
 			<DropdownMenu.CheckboxItem
 				class={menuItemClass}
@@ -83,7 +84,7 @@
 					class={later ? 'text-accent' : ''}
 					aria-hidden="true"
 				/>
-				{later ? 'Remove from Later' : 'Save for Later'}
+				{later ? m.removeFromLater : m.saveForLater}
 			</DropdownMenu.CheckboxItem>
 			{#if original}<DropdownMenu.Separator
 					class="my-1 h-px bg-line/70"
@@ -95,7 +96,10 @@
 							target="_blank"
 							rel="noopener noreferrer"
 						>
-							<ArrowSquareOutIcon size={19} aria-hidden="true" />Open original
+							<ArrowSquareOutIcon
+								size={19}
+								aria-hidden="true"
+							/>{m.openOriginal}
 						</a>{/snippet}
 				</DropdownMenu.Item>{/if}
 		</DropdownMenu.Content>

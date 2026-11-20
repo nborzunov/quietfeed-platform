@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import TooltipContent from '#lib/components/tooltip-content.svelte'
 	import { DropdownMenu, Tooltip } from 'bits-ui'
 	import {
+		GearIcon,
 		HeartIcon,
 		ClockIcon,
 		BooksIcon,
@@ -37,7 +39,7 @@
 <Tooltip.Provider delayDuration={280}>
 	<nav
 		class="mobile-nav order-2 flex h-full w-full items-center border-t border-line/80 bg-reader px-2 pb-1 md:order-1 md:w-[4.25rem] md:flex-col md:justify-between md:border-t-0 md:border-r md:py-4"
-		aria-label="Main navigation"
+		aria-label={m.mainNavigation}
 	>
 		<div
 			class="flex w-full flex-1 items-center justify-around md:w-auto md:flex-none md:flex-col md:gap-2"
@@ -50,7 +52,7 @@
 							class="{iconButton} {view !== 'favorite' && view !== 'later'
 								? 'md:bg-accent-soft'
 								: ''}"
-							aria-label="Subscriptions"
+							aria-label={m.subscriptions}
 							aria-current={view !== 'favorite' && view !== 'later'
 								? 'page'
 								: undefined}
@@ -61,9 +63,9 @@
 									? 'fill'
 									: 'regular'}
 								aria-hidden="true"
-							/><span class={navLabel}>Subscriptions</span>
+							/><span class={navLabel}>{m.subscriptions}</span>
 						</a>{/snippet}
-				</Tooltip.Trigger><TooltipContent>Subscriptions</TooltipContent>
+				</Tooltip.Trigger><TooltipContent>{m.subscriptions}</TooltipContent>
 			</Tooltip.Root>
 			<Tooltip.Root>
 				<Tooltip.Trigger>
@@ -73,16 +75,16 @@
 							class="{iconButton} {view === 'favorite'
 								? 'md:bg-accent-soft'
 								: ''}"
-							aria-label="Favorites"
+							aria-label={m.favorites}
 							aria-current={view === 'favorite' ? 'page' : undefined}
 						>
 							<HeartIcon
 								size={24}
 								weight={view === 'favorite' ? 'fill' : 'regular'}
 								aria-hidden="true"
-							/><span class={navLabel}>Favorites</span>
+							/><span class={navLabel}>{m.favorites}</span>
 						</a>{/snippet}
-				</Tooltip.Trigger><TooltipContent>Favorites</TooltipContent>
+				</Tooltip.Trigger><TooltipContent>{m.favorites}</TooltipContent>
 			</Tooltip.Root>
 			<Tooltip.Root>
 				<Tooltip.Trigger>
@@ -90,37 +92,39 @@
 							{...props}
 							href="/?source=later"
 							class="{iconButton} {view === 'later' ? 'md:bg-accent-soft' : ''}"
-							aria-label="Later"
+							aria-label={m.later}
 							aria-current={view === 'later' ? 'page' : undefined}
 						>
 							<ClockIcon
 								size={24}
 								weight={view === 'later' ? 'fill' : 'regular'}
 								aria-hidden="true"
-							/><span class={navLabel}>Later</span>
+							/><span class={navLabel}>{m.later}</span>
 						</a>{/snippet}
-				</Tooltip.Trigger><TooltipContent>Later</TooltipContent>
+				</Tooltip.Trigger><TooltipContent>{m.later}</TooltipContent>
 			</Tooltip.Root>
 			<div class="hidden md:block">
 				<Tooltip.Root>
 					<Tooltip.Trigger
 						class={iconButton}
-						aria-label="Add a subscription"
+						aria-label={m.addASubscription}
 						aria-haspopup="dialog"
 						aria-expanded={addOpen}
 						onclick={onAdd}
 					>
 						<PlusIcon size={22} aria-hidden="true" />
-					</Tooltip.Trigger><TooltipContent>Add a subscription</TooltipContent>
+					</Tooltip.Trigger><TooltipContent>
+						{m.addASubscription}
+					</TooltipContent>
 				</Tooltip.Root>
 			</div>
 			<div class="flex min-w-0 flex-1 md:hidden">
 				<DropdownMenu.Root>
-					<DropdownMenu.Trigger class={iconButton} aria-label="More">
+					<DropdownMenu.Trigger class={iconButton} aria-label={m.more}>
 						<DotsThreeIcon size={24} aria-hidden="true" /><span
 							class={navLabel}
 						>
-							More
+							{m.more}
 						</span>
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Portal>
@@ -140,7 +144,7 @@
 									{email}
 								</DropdownMenu.GroupHeading>
 								<DropdownMenu.Item class={menuItemClass} onSelect={onAdd}>
-									<PlusIcon size={20} aria-hidden="true" />Add a subscription
+									<PlusIcon size={20} aria-hidden="true" />{m.addASubscription}
 								</DropdownMenu.Item>
 								<DropdownMenu.Item
 									class={menuItemClass}
@@ -152,7 +156,12 @@
 										/>{:else}<MoonIcon
 											size={20}
 											aria-hidden="true"
-										/>{/if}{theme.dark ? 'Use light theme' : 'Use dark theme'}
+										/>{/if}{theme.dark ? m.useLightTheme : m.useDarkTheme}
+								</DropdownMenu.Item>
+								<DropdownMenu.Item class={menuItemClass}>
+									{#snippet child({ props })}<a {...props} href="/settings">
+											<GearIcon size={20} aria-hidden="true" />{m.settings}
+										</a>{/snippet}
 								</DropdownMenu.Item>
 								<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 								<DropdownMenu.Item
@@ -161,8 +170,8 @@
 									onSelect={onSignOut}
 								>
 									<SignOutIcon size={20} aria-hidden="true" />{signingOut
-										? 'Signing out…'
-										: 'Sign out'}
+										? m.signingOut
+										: m.signOut}
 								</DropdownMenu.Item>
 							</DropdownMenu.Group>
 						</DropdownMenu.Content>
@@ -172,9 +181,23 @@
 		</div>
 		<div class="hidden md:flex md:flex-col md:items-center md:gap-2">
 			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}<a
+							{...props}
+							href="/settings"
+							class={iconButton}
+							aria-label={m.settings}
+						>
+							<GearIcon size={22} aria-hidden="true" /><span class="sr-only">
+								{m.settings}
+							</span>
+						</a>{/snippet}
+				</Tooltip.Trigger><TooltipContent>{m.settings}</TooltipContent>
+			</Tooltip.Root>
+			<Tooltip.Root>
 				<Tooltip.Trigger
 					class={iconButton}
-					aria-label={theme.dark ? 'Use light theme' : 'Use dark theme'}
+					aria-label={theme.dark ? m.useLightTheme : m.useDarkTheme}
 					onclick={() => theme.toggle()}
 				>
 					{#if theme.dark}<SunIcon
@@ -182,7 +205,7 @@
 							aria-hidden="true"
 						/>{:else}<MoonIcon size={22} aria-hidden="true" />{/if}
 				</Tooltip.Trigger><TooltipContent>
-					{theme.dark ? 'Use light theme' : 'Use dark theme'}
+					{theme.dark ? m.useLightTheme : m.useDarkTheme}
 				</TooltipContent>
 			</Tooltip.Root>
 			<span
@@ -194,13 +217,13 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger
 					class={iconButton}
-					aria-label="Sign out {email}"
+					aria-label={m.signOutAccount(email)}
 					disabled={signingOut}
 					onclick={onSignOut}
 				>
 					<SignOutIcon size={22} aria-hidden="true" />
 				</Tooltip.Trigger><TooltipContent class="max-w-52">
-					<span class="block truncate text-canvas/70">{email}</span>Sign out
+					<span class="block truncate text-canvas/70">{email}</span>{m.signOut}
 				</TooltipContent>
 			</Tooltip.Root>
 		</div>

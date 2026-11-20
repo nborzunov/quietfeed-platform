@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
+
 	import { youtubeId, spotifyEpisodeId } from '#lib/reader/media.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
 
@@ -6,7 +8,7 @@
 
 	let videoId = $derived(youtubeId(link))
 	let episodeId = $derived(spotifyEpisodeId(link))
-	let label = $derived(title.trim() || (videoId ? 'Video' : 'Episode'))
+	let label = $derived(title.trim() || (videoId ? m.video : m.episode))
 	let spotifyTheme = $derived(theme.dark ? '0' : '1')
 </script>
 
@@ -23,7 +25,10 @@
 		></iframe>
 	</div>
 {:else if episodeId}
-	<div class="w-full min-w-0 max-w-[38rem] overflow-hidden rounded-xl bg-reader" style="border-radius: 12px">
+	<div
+		class="w-full min-w-0 max-w-[38rem] overflow-hidden rounded-xl bg-reader"
+		style="border-radius: 12px"
+	>
 		<iframe
 			class="block h-[152px] w-full border-0 rounded-xl"
 			style="border-radius: 12px"

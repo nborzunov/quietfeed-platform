@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import { Dialog, Label } from 'bits-ui'
 	import { PlusIcon, XIcon } from 'phosphor-svelte'
@@ -48,19 +49,19 @@
 								level={2}
 								class="text-2xl font-bold leading-tight text-ink"
 							>
-								{state.preview ? 'Review subscription' : 'Add a subscription'}
+								{state.preview ? m.reviewSubscription : m.addASubscription}
 							</Dialog.Title>
 							<Dialog.Description
 								class="mt-2 max-w-[36ch] text-base leading-relaxed text-muted"
 							>
 								{state.preview
-									? 'Step 2 of 2 · Check the Source, then save your subscription.'
-									: 'Step 1 of 2 · Enter a YouTube channel, Spotify show or RSS link.'}
+									? m.subscriptionReviewStep
+									: m.subscriptionLinkStep}
 							</Dialog.Description>
 						</div>
 						<Dialog.Close
 							class="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.96]"
-							aria-label="Close"
+							aria-label={m.close}
 						>
 							<XIcon size={20} weight="regular" aria-hidden="true" />
 						</Dialog.Close>
@@ -79,7 +80,7 @@
 								class="text-base font-bold text-ink"
 								for="source-link"
 							>
-								Link to subscribe
+								{m.linkToSubscribe}
 							</Label.Root>
 							<input
 								id="source-link"
@@ -89,7 +90,7 @@
 								oninput={(event) => onLinkInput(event.currentTarget.value)}
 								type="url"
 								required
-								placeholder="https://…"
+								placeholder={m.https}
 								autocomplete="url"
 								aria-describedby={state.message.length > 0
 									? 'source-link-help source-link-error'
@@ -98,7 +99,7 @@
 								disabled={busy}
 							/>
 							<p id="source-link-help" class="text-sm text-muted">
-								You’ll review the Source before subscribing.
+								{m.subscriptionPreviewHelp}
 							</p>
 							{#if state.message}
 								<p
@@ -114,7 +115,7 @@
 								type="submit"
 								disabled={busy}
 							>
-								{busy ? 'Checking link…' : 'Continue'}
+								{busy ? m.checkingLink : m.continue}
 							</button>
 						</form>
 					{:else}
@@ -134,8 +135,8 @@
 							</h3>
 							{#if state.preview.posts.length === 0}
 								<EmptyState
-									title="No posts yet"
-									description="No posts found for this subscription yet. You can still subscribe and receive new Posts."
+									title={m.noPostsYet}
+									description={m.nopostsfoundforthissubscriptionyet}
 								/>
 							{:else}
 								<ul class="mt-3 grid gap-3">
@@ -166,8 +167,7 @@
 							{state.preview.rssLink}
 						</p>
 						<p class="mt-3 text-sm leading-relaxed text-muted">
-							On your first subscription, existing Posts start read; new Posts
-							arrive unread. Resubscribing preserves your read history.
+							{m.subscriptionReadHistory}
 						</p>
 						{#if state.message}<p
 								class="mt-3 text-base text-accent"
@@ -189,12 +189,12 @@
 								disabled={busy}
 								onclick={onEdit}
 							>
-								Back to link
+								{m.backToLink}
 							</button>
 							<button type="submit" class={primaryButtonClass} disabled={busy}>
 								{state.action === 'add'
-									? 'Subscribing…'
-									: 'Subscribe'}<ButtonIcon>
+									? m.subscribing
+									: m.subscribe}<ButtonIcon>
 									<PlusIcon size={17} aria-hidden="true" />
 								</ButtonIcon>
 							</button>

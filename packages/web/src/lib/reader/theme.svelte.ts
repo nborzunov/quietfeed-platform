@@ -14,7 +14,10 @@ class ThemeController {
 	}
 
 	toggle() {
-		const next = !this.dark
+		this.choose(!this.dark)
+	}
+
+	choose(next: boolean) {
 		localStorage.setItem(storageKey, next ? 'dark' : 'light')
 		this.set(next)
 	}
