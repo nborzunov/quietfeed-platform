@@ -12,11 +12,19 @@ import {
 } from "@fastify/type-provider-zod"
 import closeWithGrace from "close-with-grace"
 import { z } from "zod"
-import { authRoutes } from "./api/auth.js"
+import { authRoutes, SESSION_COOKIE } from "./api/auth.js"
 import { accountRoutes } from "./api/account.js"
 import { feedRoutes } from "./api/feed.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
+import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
+import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
+import { prometheusMetrics } from "./infrastructure/admin/metrics.js"
 import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
+import { eventsPlugin } from "./infrastructure/events/eventsPlugin.js"
+import { registerDigestTick } from "./infrastructure/queue/digestTick.js"
+import { queuePlugin } from "./infrastructure/queue/queuePlugin.js"
+import { redisRateLimit } from "./infrastructure/redis/rateLimitStore.js"
+import { redisPlugin } from "./infrastructure/redis/redisPlugin.js"
 import {
     configPlugin,
     loadConfig,
@@ -40,6 +48,9 @@ app.setSerializerCompiler(serializerCompiler)
 await app.register(configPlugin, { config })
 await app.register(databasePlugin)
 await app.register(repositoriesPlugin)
+await app.register(redisPlugin, { url: config.REDIS_URL })
+await app.register(eventsPlugin)
+await app.register(queuePlugin)
 
 await app.register(fastifySwagger, {
     openapi: {
@@ -69,22 +80,45 @@ routes.get(
     async () => ({ ok: true as const }),
 )
 
+// PostgreSQL is required. Without Redis, reading still works, so the
+// instance stays in rotation and reports itself degraded.
 routes.get(
     "/health/ready",
     {
         schema: {
             response: {
-                200: z.object({ ok: z.literal(true) }),
+                200: z.object({
+                    ok: z.literal(true),
+                    status: z.enum(["ready", "degraded"]),
+                    redis: z.enum(["up", "down"]),
+                }),
                 503: z.object({ ok: z.literal(false) }),
             },
         },
     },
     async (_request, reply) => {
-        const ready = await app.checkDatabaseHealth()
-        if (!ready) return reply.code(503).send({ ok: false as const })
-        return { ok: true as const }
+        const [database, redis] = await Promise.all([
+            app.checkDatabaseHealth(),
+            app.redis.checkRedisHealth(),
+        ])
+        if (!database) return reply.code(503).send({ ok: false as const })
+        return {
+            ok: true as const,
+            status: redis ? ("ready" as const) : ("degraded" as const),
+            redis: redis ? ("up" as const) : ("down" as const),
+        }
     },
 )
+
+routes.get("/metrics", { schema: { hide: true } }, async (_request, reply) => {
+    const redisUp = await app.redis.checkRedisHealth()
+    const deadLetter = redisUp
+        ? await app.jobs.deadLetterCounts().catch(() => undefined)
+        : undefined
+    return reply
+        .header("content-type", "text/plain; version=0.0.4")
+        .send(prometheusMetrics({ redisUp, deadLetter }))
+})
 
 routes.get(
     "/doc",
@@ -128,6 +162,10 @@ await app.register(
     authRoutes({
         auth,
         secureCookie: config.COOKIE_SECURE === "true",
+        rateLimit: redisRateLimit(app.redis.command, {
+            nameSpace: "media-crawler:rate-limit:auth:",
+            failClosed: true,
+        }),
     }),
 )
 await app.register(
@@ -145,11 +183,25 @@ await app.register(
         },
         sessionUser: (token) => readSession(token, auth),
         secureCookie: config.COOKIE_SECURE === "true",
+        rateLimit: redisRateLimit(app.redis.command, {
+            nameSpace: "media-crawler:rate-limit:account:",
+            failClosed: false,
+        }),
     }),
 )
-await app.register(crawlPlugin(deps))
+await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
+registerDigestTick(app.jobs)
+await app.register(
+    bullBoardPlugin({
+        queues: app.jobs.queues,
+        admins: parseAdminEmails(config.ADMIN_EMAILS),
+        signedInEmail: async (request) =>
+            (await readSession(request.cookies[SESSION_COOKIE], auth))?.email,
+    }),
+)
 
-closeWithGrace({ delay: 10_000, logger: false }, async ({ signal, err }) => {
+// Long enough for workers to finish their active jobs.
+closeWithGrace({ delay: 30_000, logger: false }, async ({ signal, err }) => {
     if (err) {
         app.log.error({ err }, "shutting down because of an error")
     } else {

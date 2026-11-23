@@ -3,6 +3,8 @@ packages:
 
 allowBuilds:
   esbuild: true
+  # Optional native msgpack speed-up pulled in by BullMQ; its JS fallback is used.
+  msgpackr-extract: false
 
 minimumReleaseAgeExclude:
   - '@impeccable/cli-darwin-arm64@0.1.27'

@@ -6,25 +6,34 @@ const schema = Type.Object({
     PORT: Type.Number({ default: 3000 }),
     HOST: Type.String({ default: "0.0.0.0" }),
     DATABASE_URL: Type.String({ minLength: 1 }),
-    LOG_LEVEL: Type.Union([
-        Type.Literal("trace"),
-        Type.Literal("debug"),
-        Type.Literal("info"),
-        Type.Literal("warn"),
-        Type.Literal("error"),
-        Type.Literal("fatal"),
-    ], { default: "info" }),
+    /** redis://, rediss:// or redis+sentinel://host:26379,host2:26379/master */
+    REDIS_URL: Type.String({ default: "redis://localhost:6379", minLength: 1 }),
+    /** Comma-separated emails allowed to open /admin/queues. */
+    ADMIN_EMAILS: Type.Optional(Type.String()),
+    CRAWL_EVERY_MS: Type.Number({ default: 60_000, minimum: 1_000 }),
+    LOG_LEVEL: Type.Union(
+        [
+            Type.Literal("trace"),
+            Type.Literal("debug"),
+            Type.Literal("info"),
+            Type.Literal("warn"),
+            Type.Literal("error"),
+            Type.Literal("fatal"),
+        ],
+        { default: "info" },
+    ),
     SESSION_SECRET: Type.String({ minLength: 32 }),
     WEB_ORIGIN: Type.String({ default: "http://localhost:5173", minLength: 1 }),
-    COOKIE_SECURE: Type.Union([
-        Type.Literal("true"),
-        Type.Literal("false"),
-    ], { default: "false" }),
-    NODE_ENV: Type.Optional(Type.Union([
-        Type.Literal("development"),
-        Type.Literal("test"),
-        Type.Literal("production"),
-    ])),
+    COOKIE_SECURE: Type.Union([Type.Literal("true"), Type.Literal("false")], {
+        default: "false",
+    }),
+    NODE_ENV: Type.Optional(
+        Type.Union([
+            Type.Literal("development"),
+            Type.Literal("test"),
+            Type.Literal("production"),
+        ]),
+    ),
     RESEND_API_KEY: Type.Optional(Type.String()),
     MAIL_FROM: Type.Optional(Type.String()),
 })
@@ -48,8 +57,11 @@ export function loadConfig(): Config {
     })
 }
 
-export const configPlugin = fp<ConfigPluginOptions>(async function configPlugin(fastify, options) {
-    fastify.decorate("config", options.config)
-}, {
-    name: "config",
-})
+export const configPlugin = fp<ConfigPluginOptions>(
+    async function configPlugin(fastify, options) {
+        fastify.decorate("config", options.config)
+    },
+    {
+        name: "config",
+    },
+)

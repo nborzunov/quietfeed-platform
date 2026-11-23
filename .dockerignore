@@ -1,0 +1,9 @@
+**/node_modules
+**/.env
+**/.env.*
+.git
+packages/web/.svelte-kit
+packages/web/build
+packages/api/dist
+test-results
+playwright-report

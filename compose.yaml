@@ -1,14 +1,74 @@
+# Local stack: PostgreSQL, Redis and two API instances behind a proxy on :3000.
+# `just up` starts it; `just infra-up` starts only PostgreSQL and Redis.
 services:
   db:
     image: postgres
     restart: always
     ports:
       - 5432:5432
-    environment: 
+    environment:
       POSTGRES_USER: root
       POSTGRES_PASSWORD: mysecretpassword
       POSTGRES_DB: local
     volumes:
       - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'root', '-d', 'local']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7
+    restart: always
+    # Append-only file: queued jobs and schedules survive a restart.
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - 6379:6379
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  api-1: &api
+    build:
+      context: .
+      dockerfile: packages/api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: packages/api/.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://root:mysecretpassword@db:5432/local
+      REDIS_URL: redis://redis:6379
+      HOST: 0.0.0.0
+      PORT: 3000
+      NODE_ENV: development
+    volumes:
+      - ./packages/api/src:/app/packages/api/src:ro
+      - ./packages/api/drizzle:/app/packages/api/drizzle:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api-2: *api
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - 3000:3000
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api-1
+      - api-2
+
 volumes:
   pgdata:
+  redisdata:

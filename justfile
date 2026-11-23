@@ -25,7 +25,7 @@ build:
 preview *args:
     pnpm preview {{ args }}
 
-# Run the API dev server
+# Run one API instance on the host (needs `just infra-up` and port 3000 free of the compose proxy)
 [group('app')]
 api:
     pnpm --filter api dev
@@ -35,19 +35,39 @@ api:
 check:
     pnpm check
 
-# Start Postgres, apply migrations, and run the dev server
+# Start Postgres, Redis and two API instances behind the proxy on :3000, then run the web dev server
 [group('app')]
-up: db-up db-ready db-migrate dev
+up: db-up db-ready dev
 
-# Start Postgres in the background
+# Start the full local stack in the background (two API instances reload on source edits)
 [group('db')]
 db-up:
-    docker compose up -d
+    docker compose up -d --build
 
-# Stop Postgres
+# Start only Postgres and Redis, for `just api` on the host
+[group('db')]
+infra-up:
+    docker compose up -d db redis
+
+# Stop the local stack
 [group('db')]
 db-down:
     docker compose down
+
+# Follow both API instances' logs
+[group('app')]
+api-logs:
+    docker compose logs -f api-1 api-2
+
+# Restart one API instance, e.g. to check that the other keeps serving: just api-restart 2
+[group('app')]
+api-restart instance="1":
+    docker compose restart api-{{ instance }}
+
+# Follow Redis logs
+[group('db')]
+redis-logs:
+    docker compose logs -f redis
 
 # Follow Postgres logs
 [group('db')]
