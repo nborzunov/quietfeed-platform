@@ -152,6 +152,34 @@ export function memoryRepositories(seed: Seed = {}) {
                 .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
                 .slice(0, limit)
         },
+        async listDiscoveredWhileSubscribed(userId, period) {
+            const within = (at: Date, start: Date, end?: Date) =>
+                at.getTime() >= start.getTime() &&
+                (!end || at.getTime() < end.getTime())
+            return [...postRows.values()]
+                .filter((post) => {
+                    const at = post.discoveredAt
+                    const subscription = subscriptionRows.get(
+                        userKey(userId, post.rssLink),
+                    )
+                    return (
+                        at !== undefined &&
+                        subscription !== undefined &&
+                        within(at, period.start, period.end) &&
+                        within(
+                            at,
+                            subscription.subscribedAt,
+                            subscription.removedAt,
+                        )
+                    )
+                })
+                .sort(
+                    (left, right) =>
+                        right.discoveredAt!.getTime() -
+                            left.discoveredAt!.getTime() ||
+                        (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
+                )
+        },
         async saveAll(input) {
             for (const post of input) {
                 const existing = postRows.get(post.id)
@@ -252,6 +280,12 @@ export function memoryRepositories(seed: Seed = {}) {
         },
         async find(userId, id) {
             return userPostRows.get(userKey(userId, id)) ?? null
+        },
+        async listByPostIds(userId, ids) {
+            return ids.flatMap((id) => {
+                const row = userPostRows.get(userKey(userId, id))
+                return row ? [row] : []
+            })
         },
         async listByUserAndLink(userId, link) {
             return [...userPostRows.values()].filter(

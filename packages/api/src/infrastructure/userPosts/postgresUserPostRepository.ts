@@ -49,6 +49,23 @@ export class PostgresUserPostRepository implements UserPostRepository {
         return toUserPost(row)
     }
 
+    async listByPostIds(
+        userId: string,
+        postIds: string[],
+    ): Promise<UserPost[]> {
+        if (postIds.length === 0) return []
+        const rows = await this.database.current
+            .select()
+            .from(userPosts)
+            .where(
+                and(
+                    eq(userPosts.userId, userId),
+                    inArray(userPosts.postId, postIds),
+                ),
+            )
+        return rows.map(toUserPost)
+    }
+
     async listByUserAndLink(
         userId: string,
         rssLink: string,

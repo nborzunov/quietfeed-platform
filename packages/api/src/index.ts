@@ -22,6 +22,8 @@ import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens
 import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
 import { emailTemplates } from "./infrastructure/mail/templates/index.js"
 import { settingsRoutes } from "./api/settings.js"
+import { digestRoutes } from "./api/digests.js"
+import { runDigestTick } from "./application/digests/generateDigests.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
@@ -220,7 +222,10 @@ await app.register(
 await app.register(
     deliveryPlugin({
         mailer,
-        templates: emailTemplates(app.repositories),
+        templates: emailTemplates({
+            ...app.repositories,
+            archivedImages: app.images.archived,
+        }),
         webOrigin: config.WEB_ORIGIN,
         apiOrigin: config.API_PUBLIC_URL,
         sessionSecret: config.SESSION_SECRET,
@@ -245,8 +250,28 @@ await app.register(
         sessionUser: (token) => readSession(token, auth),
     }),
 )
+await app.register(
+    digestRoutes({
+        deps: {
+            ...app.repositories,
+            archivedImages: app.images.archived,
+        },
+        sessionUser: (token) => readSession(token, auth),
+    }),
+)
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
-registerDigestTick(app.jobs)
+const digestLog = app.log.child({ component: "digests" })
+registerDigestTick(app.jobs, () =>
+    runDigestTick({
+        notificationSettings: app.repositories.notificationSettings,
+        digests: app.repositories.digests,
+        posts: app.repositories.posts,
+        transaction: app.transaction,
+        notify: app.notify,
+        log: digestLog,
+        now: () => new Date(),
+    }),
+)
 await app.register(
     bullBoardPlugin({
         queues: app.jobs.queues,

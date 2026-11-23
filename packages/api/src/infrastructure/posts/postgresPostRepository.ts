@@ -1,8 +1,23 @@
-import { asc, eq, gt, inArray, sql } from "drizzle-orm"
+import {
+    and,
+    asc,
+    desc,
+    eq,
+    gt,
+    gte,
+    inArray,
+    isNull,
+    lt,
+    or,
+    sql,
+} from "drizzle-orm"
 import { newestFirst, Post } from "../../domain/posts/post.js"
-import type { PostRepository } from "../../domain/posts/postRepository.js"
+import type {
+    DiscoveryPeriod,
+    PostRepository,
+} from "../../domain/posts/postRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { posts } from "../db/schema.js"
+import { posts, subscriptions } from "../db/schema.js"
 
 function toPost(row: typeof posts.$inferSelect): Post {
     return new Post({
@@ -90,6 +105,35 @@ export class PostgresPostRepository implements PostRepository {
             .orderBy(asc(posts.id))
             .limit(limit)
         return rows.map(toPost)
+    }
+
+    async listDiscoveredWhileSubscribed(
+        userId: string,
+        period: DiscoveryPeriod,
+    ): Promise<Post[]> {
+        const rows = await this.database.current
+            .select({ post: posts })
+            .from(posts)
+            .innerJoin(
+                subscriptions,
+                and(
+                    eq(subscriptions.rssLink, posts.rssLink),
+                    eq(subscriptions.userId, userId),
+                ),
+            )
+            .where(
+                and(
+                    gte(posts.discoveredAt, period.start),
+                    lt(posts.discoveredAt, period.end),
+                    gte(posts.discoveredAt, subscriptions.subscribedAt),
+                    or(
+                        isNull(subscriptions.removedAt),
+                        lt(posts.discoveredAt, subscriptions.removedAt),
+                    ),
+                ),
+            )
+            .orderBy(desc(posts.discoveredAt), asc(posts.id))
+        return rows.map((row) => toPost(row.post))
     }
 
     async saveAll(input: Post[]): Promise<void> {

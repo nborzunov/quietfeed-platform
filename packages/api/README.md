@@ -32,6 +32,17 @@ Every stream starts with a `ready` frame (`{resync, heartbeatMs}`) and sends `he
 
 To add an email kind, implement `EmailTemplate<K>` (`src/application/delivery/deliveryDeps.ts`) and register it in `emailTemplates` (`src/infrastructure/mail/templates/index.ts`). Build HTML with the escaping `markup` helper from `templates/html.ts`. Unsubscribe links are signed tokens handled by the public `/unsubscribe` routes (`src/api/unsubscribe.ts`); `API_PUBLIC_URL` is the API's public base URL for the one-click link and defaults to `WEB_ORIGIN` + `/api`.
 
+## Digests
+
+The per-minute `digest.tick` scheduler (one run per tick across instances) calls `runDigestTick` (`src/application/digests/generateDigests.ts`) for every user with Digests on. `duePeriod` (`src/domain/digests/digestPeriod.ts`) decides what is due: the latest delivery time in the user's time zone (daily at the chosen time, weekly on the chosen ISO weekday), computed with DST-aware wall-clock math in `zonedTime.ts`. A time skipped by a spring DST change moves forward by the gap; a repeated time uses its first occurrence.
+
+- **Period:** a Digest starts where the previous one ended (`period_end`), so schedule, time zone and on/off changes or an outage never drop a Post; after downtime the next tick builds one Digest for the whole gap. The first Digest covers the previous full local day or week. Turning Digests on after today's time has passed produces that first Digest on the next tick.
+- **Settle delay:** a delivery time is acted on two minutes later (`DIGEST_SETTLE_MS`), because `posts.discovered_at` is the crawl transaction's start time and a crawl that began just before the delivery time may commit just after it.
+- **Contents:** `PostRepository.listDiscoveredWhileSubscribed`: Posts discovered in the period, newest discovery first, from Sources the user was subscribed to at discovery time, read or unread. Posts stored before migration 0009 have no discovery time and are never included. A Subscription row keeps only its latest stretch (`subscribed_at`, `removed_at`), so after an unsubscribe and resubscribe, Posts discovered during the earlier stretch count as discovered while unsubscribed: an approximation that can only leave Posts out, never add ones from unsubscribed time.
+- **Idempotency:** an empty period stores nothing. Otherwise the Digest and its `digest` notification (`app.notify.record`, payload `{postCount, titles}` with the first three titles) commit in one transaction; the unique (user, `period_start`) constraint makes a duplicate run store nothing. Events and the email job follow after commit (`app.notify.announce`).
+- **Email:** the `digest` template (`src/infrastructure/mail/templates/digest.ts`) groups the first 50 Posts by Source with 56 px thumbnails (`imageUrlFor` over archived images; the Kind-icon fallback uses the web app's `static/email/kind-*.png`), then "+N more — view in app" and "View in app". It is sent only while Digest Email and global Email are both on.
+- **Reading:** `GET /digests` (history, newest first, keyset-paginated) and `GET /digests/:digestId` (grouped by Source, current read/Favorite/Later state, `unreadCount`) in `src/api/digests.ts`.
+
 ## Image archive
 
 Post thumbnails, Source images and inline article images are archived once into an S3-compatible bucket (`IMAGE_BUCKET*` settings; local MinIO from `just infra-up`). Without `IMAGE_BUCKET` and `IMAGE_PUBLIC_BASE_URL` the archive is off and every image stays on its provider URL.
