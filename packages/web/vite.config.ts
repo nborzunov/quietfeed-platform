@@ -3,7 +3,16 @@ import adapter from '@sveltejs/adapter-auto'
 import { sveltekit } from '@sveltejs/kit/vite'
 import { defineConfig } from 'vite'
 
+// `/settings` is both an API path and a page. Page loads (which ask for HTML) stay
+// with the app; API calls go to the server.
+const apiOnly = (request: { headers: { accept?: string }; url?: string }) =>
+	request.headers.accept?.includes('text/html') ? request.url : undefined
+
 const apiProxy = {
+	'/settings': {
+		target: 'http://localhost:3000',
+		bypass: apiOnly,
+	},
 	'/auth': {
 		target: 'http://localhost:3000',
 	},

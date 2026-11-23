@@ -10,10 +10,14 @@
 		dangerButtonClass,
 	} from '#lib/reader/styles.ts'
 	import { goto } from '$app/navigation'
-	import { onDestroy, untrack } from 'svelte'
+	import { onDestroy, onMount, untrack } from 'svelte'
+	import { page } from '$app/state'
 	import { createAccountState, confirmsEmail } from '#lib/account/state.ts'
 	import { saveFile } from '#lib/account/save-file.ts'
 	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte'
+	import { createNotificationSettingsState } from '#lib/notifications/state.ts'
+	import NotificationsTab from '#lib/components/notifications/notifications-tab.svelte'
+	import TimezoneSelect from '#lib/components/notifications/timezone-select.svelte'
 	import SettingsRow from '#lib/components/settings-row.svelte'
 	import { DownloadSimpleIcon, TrashIcon } from 'phosphor-svelte'
 	import type { PageProps } from './$types'
@@ -22,7 +26,7 @@
 		'divide-y divide-line/70 rounded-2xl border border-line/70 bg-reader'
 	const groupClass = `mt-6 ${listClass}`
 	const tabClass =
-		'settings-tab rounded-xl px-3 py-3 font-semibold text-muted sm:px-4'
+		'settings-tab shrink-0 rounded-xl px-3 py-3 font-semibold text-muted sm:px-4'
 
 	let { data }: PageProps = $props()
 
@@ -34,6 +38,19 @@
 		onDeleted: () => goto('/sign-in', { refreshAll: true, replace: true }),
 	})
 	onDestroy(account.dispose)
+
+	const notifications = createNotificationSettingsState()
+	onDestroy(notifications.dispose)
+	onMount(() => {
+		if (data.account) void notifications.load()
+	})
+	const tabs = ['general', 'notifications', 'appearance', 'data', 'account']
+	const initialTab = untrack(() => {
+		const tab = page.url.searchParams.get('tab') ?? ''
+		return tabs.includes(tab) && (data.account || tab === 'appearance')
+			? tab
+			: 'general'
+	})
 </script>
 
 <svelte:head><title>{m.settings} {m.pageTitleSuffix}</title></svelte:head>
@@ -44,14 +61,19 @@
 		</a>
 		<h1 class="text-xl font-bold">{m.settings}</h1>
 	</header>
-	<Tabs.Root value="general" class="mt-8">
+	<Tabs.Root value={initialTab} class="mt-8">
 		<Tabs.List
 			aria-label={m.settings}
-			class="flex gap-1 border-b border-line pb-3 sm:gap-2"
+			class="flex gap-1 overflow-x-auto border-b border-line pb-3 sm:gap-2"
 		>
 			<Tabs.Trigger value="general" class={tabClass}>
 				{m.general}
 			</Tabs.Trigger>
+			{#if data.account}
+				<Tabs.Trigger value="notifications" class={tabClass}>
+					{m.notify.tab}
+				</Tabs.Trigger>
+			{/if}
 			<Tabs.Trigger value="appearance" class={tabClass}>
 				{m.appearance}
 			</Tabs.Trigger>
@@ -74,7 +96,28 @@
 						</option>{/each}
 				</select>
 			</SettingsRow>
+			{#if data.account && $notifications.settings}
+				<TimezoneSelect
+					timezone={$notifications.settings.timezone}
+					disabled={false}
+					onChange={notifications.setTimezone}
+				/>
+			{/if}
 		</Tabs.Content>
+		{#if data.account}
+			<Tabs.Content value="notifications" class="mt-0">
+				<NotificationsTab
+					view={$notifications}
+					onEmailChannel={notifications.setEmailChannel}
+					onDigest={notifications.setDigest}
+					onNotify={notifications.setNotify}
+					onQuery={notifications.setQuery}
+					onTurnOffAllOpen={notifications.setDisableAllOpen}
+					onTurnOffAllConfirm={notifications.confirmDisableAll}
+					onRetry={notifications.load}
+				/>
+			</Tabs.Content>
+		{/if}
 		<Tabs.Content value="appearance" class={groupClass}>
 			<SettingsRow id="theme" controlId="theme" title={m.colorTheme}>
 				<select

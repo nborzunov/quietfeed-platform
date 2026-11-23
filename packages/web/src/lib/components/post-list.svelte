@@ -9,6 +9,7 @@
 	import type { FeedItem, SourceKind } from '#lib/api.ts'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
+	import SourceBell from '#lib/components/notifications/source-bell.svelte'
 	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
 	import { readerHref, type KindFilter } from '#lib/reader/href.ts'
 	import {
@@ -34,6 +35,10 @@
 		heading,
 		showBack,
 		onUnsubscribe,
+		notify,
+		notifyEmail,
+		emailEnabled,
+		onNotify,
 		toolbar,
 		status,
 		totalCount,
@@ -56,6 +61,10 @@
 		heading: 'h1' | 'h2'
 		showBack: boolean
 		onUnsubscribe: () => void
+		notify: boolean
+		notifyEmail: boolean
+		emailEnabled: boolean
+		onNotify: (change: { notify?: boolean; email?: boolean }) => void
 	} = $props()
 	const descriptionId = $props.id()
 </script>
@@ -97,12 +106,24 @@
 					</p>
 				{/if}
 			</div>
-			{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<UnsubscribeMenu
-					disabled={busy}
-					label={m.unsubscribeSource(sourceName)}
-					{sourceName}
-					{onUnsubscribe}
-				/>{/if}
+			{#if sourceLink !== 'favorite' && sourceLink !== 'later'}
+				<div class="flex shrink-0 items-center">
+					<SourceBell
+						{sourceName}
+						{notify}
+						email={notifyEmail}
+						{emailEnabled}
+						disabled={busy}
+						onChange={onNotify}
+					/>
+					<UnsubscribeMenu
+						disabled={busy}
+						label={m.unsubscribeSource(sourceName)}
+						{sourceName}
+						{onUnsubscribe}
+					/>
+				</div>
+			{/if}
 		</div>
 		{@render status()}
 		{@render toolbar()}

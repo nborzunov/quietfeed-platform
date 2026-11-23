@@ -1,6 +1,7 @@
 import { messages as m } from '#lib/i18n/en.ts'
 import {
 	getCollection,
+	getNotificationSettings,
 	errorMessage,
 	getFeedItems,
 	getTimeline,
@@ -23,8 +24,14 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		items: [] as FeedItem[],
 		error: null as string | null,
 		itemsError: null as string | null,
+		/** The global Email channel; it masks every per-Subscription Email choice. */
+		emailEnabled: true,
 	}
 	if (!account) return empty
+	const emailEnabled = await getNotificationSettings(fetch).then(
+		(settings) => settings.channels.email,
+		() => true,
+	)
 
 	let feeds: TimelineFeed[] = []
 	let error: string | null = null
@@ -41,12 +48,13 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 	if (resolved === null)
 		return {
 			...empty,
+			emailEnabled,
 			feeds,
 			error,
 			itemsError: m.thisSourceIsNoLongerInYourSubscriptions,
 		}
 	source = resolved
-	if (source.length === 0) return { ...empty, feeds, error }
+	if (source.length === 0) return { ...empty, emailEnabled, feeds, error }
 
 	try {
 		const items = await (source === 'favorite' || source === 'later'
@@ -54,6 +62,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 			: getFeedItems(account.id, source, fetch))
 		return {
 			...empty,
+			emailEnabled,
 			source,
 			post:
 				resolveRouteKey(
@@ -65,6 +74,13 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 			items,
 		}
 	} catch (caught) {
-		return { ...empty, source, feeds, error, itemsError: errorMessage(caught) }
+		return {
+			...empty,
+			emailEnabled,
+			source,
+			feeds,
+			error,
+			itemsError: errorMessage(caught),
+		}
 	}
 }

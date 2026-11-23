@@ -6,7 +6,9 @@ export const fixtureOrigin = 'http://127.0.0.1:5187'
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
 		url.origin === origin &&
-		/^\/(?:auth\/|feed(?:\/|$)|account(?:\/|$))/.test(url.pathname)
+		/^\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$))/.test(
+			url.pathname,
+		)
 	)
 }
 
@@ -21,6 +23,10 @@ export async function readerFixture(
 		emptyFeeds?: boolean
 		emptyPosts?: boolean
 		urlPostIds?: boolean
+		/** Starts with the global Email channel off. */
+		emailOff?: boolean
+		/** Starts with these Source links on Notify (with Email). */
+		notifying?: string[]
 		noContent?: boolean
 		/** Replaces every Post's article HTML, e.g. to exercise sanitization. */
 		articleContent?: string
@@ -132,11 +138,81 @@ export async function readerFixture(
 			options.articleContent ??
 			'<p>Good tools make space for the work itself. The best interfaces help us stay with an idea.</p><h2>A little less friction</h2><p>Small details add up: a clear hierarchy, a considered rhythm, and controls that appear where they are needed.</p>',
 	}))
+	for (const feed of feeds)
+		if (options.notifying?.includes(feed.rssLink)) {
+			feed.notify = true
+			feed.notifyEmail = true
+		}
+	const settings = {
+		timezone: 'Europe/Berlin' as string | null,
+		channels: { email: !options.emailOff },
+		digest: {
+			enabled: false,
+			frequency: 'daily',
+			weekday: 5,
+			time: '12:00',
+			email: false,
+		},
+	}
 	let deleted = false
 	await page.route(
 		(url) => isFixtureApiUrl(url, options.origin),
 		async (route) => {
 			const url = new URL(route.request().url())
+			// `/settings` is also the Settings page; only its API calls are fixtures.
+			if (route.request().isNavigationRequest()) return route.fallback()
+			if (url.pathname.startsWith('/settings')) {
+				const request = route.request()
+				const body = request.postDataJSON?.() ?? {}
+				if (url.pathname === '/settings/timezone')
+					settings.timezone = body.timezone
+				if (url.pathname === '/settings/channels')
+					settings.channels.email = body.email
+				if (url.pathname === '/settings/digest')
+					Object.assign(settings.digest, body)
+				if (url.pathname === '/settings/subscriptions')
+					return route.fulfill({
+						json: {
+							ok: true,
+							subscriptions: [...feeds]
+								.sort((a, b) => Number(b.notify) - Number(a.notify))
+								.map((feed) => ({
+									rssLink: feed.rssLink,
+									feedTitle: feed.feedTitle,
+									kind: feed.kind,
+									notify: feed.notify,
+									email: feed.notifyEmail,
+								})),
+						},
+					})
+				if (url.pathname === '/settings/subscriptions/notify') {
+					const feed = feeds.find((feed) => feed.rssLink === body.rssLink)!
+					if (body.notify !== undefined) {
+						if (body.notify && !feed.notify && body.email === undefined)
+							feed.notifyEmail = settings.channels.email
+						feed.notify = body.notify
+					}
+					if (body.email !== undefined) feed.notifyEmail = body.email
+					return route.fulfill({
+						json: {
+							ok: true,
+							subscription: {
+								rssLink: feed.rssLink,
+								feedTitle: feed.feedTitle,
+								kind: feed.kind,
+								notify: feed.notify,
+								email: feed.notifyEmail,
+							},
+						},
+					})
+				}
+				if (url.pathname === '/settings/subscriptions/notify/disable-all') {
+					const disabled = feeds.filter((feed) => feed.notify).length
+					for (const feed of feeds) feed.notify = false
+					return route.fulfill({ json: { ok: true, disabled } })
+				}
+				return route.fulfill({ json: { ok: true, settings } })
+			}
 			if (url.pathname === '/auth/sign-in/request')
 				return route.fulfill({ json: { ok: true } })
 			if (url.pathname === '/account/export/subscriptions')

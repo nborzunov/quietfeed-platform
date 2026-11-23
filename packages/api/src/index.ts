@@ -15,6 +15,7 @@ import { z } from "zod"
 import { authRoutes, SESSION_COOKIE } from "./api/auth.js"
 import { accountRoutes } from "./api/account.js"
 import { feedRoutes } from "./api/feed.js"
+import { settingsRoutes } from "./api/settings.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
@@ -187,6 +188,16 @@ await app.register(
             nameSpace: "media-crawler:rate-limit:account:",
             failClosed: false,
         }),
+    }),
+)
+await app.register(
+    settingsRoutes({
+        deps: {
+            settings: app.repositories.notificationSettings,
+            subscriptions: app.repositories.subscriptions,
+            sources: app.repositories.sources,
+        },
+        sessionUser: (token) => readSession(token, auth),
     }),
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))

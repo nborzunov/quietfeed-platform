@@ -4,12 +4,12 @@
 	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import type { Snippet } from 'svelte'
 	import { ScrollArea, Tabs, Tooltip } from 'bits-ui'
-	import { PlusIcon } from 'phosphor-svelte'
+	import { BellIcon, PlusIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import SourceArtwork from '#lib/components/source-artwork.svelte'
-	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
+	import SourceRowActions from '#lib/components/notifications/source-row-actions.svelte'
 	import { readerHref, type KindFilter } from '#lib/reader/href.ts'
 	import {
 		kindLabel,
@@ -28,6 +28,8 @@
 		busy,
 		onAdd,
 		onUnsubscribe,
+		emailEnabled,
+		onNotify,
 		toolbar,
 		totalCount,
 	}: {
@@ -41,6 +43,11 @@
 		busy: boolean
 		onAdd: () => void
 		onUnsubscribe: (rssLink: string) => void
+		emailEnabled: boolean
+		onNotify: (
+			rssLink: string,
+			change: { notify?: boolean; email?: boolean },
+		) => void
 	} = $props()
 
 	let postFeeds = $derived(
@@ -64,7 +71,9 @@
 			kindLabel(feed.kind),
 			sourceTitle(feed.feedTitle, feed.rssLink),
 		)
-		return feed.unreadCount > 0 ? m.unreadCount(label, feed.unreadCount) : label
+		const counted =
+			feed.unreadCount > 0 ? m.unreadCount(label, feed.unreadCount) : label
+		return feed.notify ? `${counted}, ${m.notify.notificationsOn}` : counted
 	}
 </script>
 
@@ -136,6 +145,14 @@
 										>
 											{sourceTitle(feed.feedTitle, feed.rssLink)}
 										</span>
+										{#if feed.notify}
+											<BellIcon
+												size={16}
+												weight="fill"
+												class="shrink-0 text-accent"
+												aria-hidden="true"
+											/>
+										{/if}
 										{#if feed.unreadCount > 0}
 											<span
 												class="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-bold leading-5 text-accent"
@@ -153,12 +170,16 @@
 								</span>
 							</div>
 							<div class="relative z-10 flex items-center pr-2">
-								<UnsubscribeMenu
+								<SourceRowActions
 									disabled={busy}
 									sourceName={sourceTitle(feed.feedTitle, feed.rssLink)}
 									label={m.subscriptionActionsFor(
 										sourceTitle(feed.feedTitle, feed.rssLink),
 									)}
+									notify={feed.notify}
+									email={feed.notifyEmail}
+									{emailEnabled}
+									onNotifyChange={(change) => onNotify(feed.rssLink, change)}
 									onUnsubscribe={() => onUnsubscribe(feed.rssLink)}
 								/>
 							</div>

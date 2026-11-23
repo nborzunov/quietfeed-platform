@@ -8,6 +8,8 @@ test('fixture interception covers API paths, not source modules or external site
 		'/auth/sign-in/request',
 		'/feed',
 		'/feed/items',
+		'/settings',
+		'/settings/digest',
 	])
 		assert.equal(isFixtureApiUrl(new URL(value, 'http://127.0.0.1:5187')), true)
 	for (const value of ['/src/lib/auth/state.ts', '/feedback', '/sign-in'])
