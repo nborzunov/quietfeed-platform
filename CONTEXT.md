@@ -4,6 +4,12 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. PRODUCT.md holds product context; DESIGN.md holds the implemented visual system.
 
+## Settings refinement — 2026-11-23
+
+Owner follow-up: add System theme, remove sidebar theme controls, put Settings and Sign out in the avatar dropdown, and remove explanatory Settings copy. Implemented on the same `feat/localization` branch from `0cc6314`; English remains the only language. System removes the stored override, follows live OS theme changes and survives reload. Desktop avatar and mobile avatar/More open the account menu. Settings now uses a compact heading/Back control and simple labeled fields.
+
+Twelve targeted reader/menu/settings browser checks pass across desktop/mobile light/dark, including logout, explicit theme persistence and live System theme changes. Screenshots in `test-results/settings-refinement/` were inspected. Typecheck passes without warnings; formatting, Svelte analysis, static policy and 95 unit/tooling tests pass, with one PostgreSQL skip. Detector has no primary findings and two existing advisories. All 76 browser cases pass; production build passes with a fixture DATABASE_URL. Direct Standards and Spec review found no issues; independent review could not complete because both reviewer agents hit a service usage limit. Earlier independent review evidence applies only to the original localization commit. Issue #10 records the accepted follow-up and verification. Next action: owner review of the local refinement; publish only if requested. Issue #2 remains Ready, verified 2026-11-23. Local web/API servers remain available at http://127.0.0.1:5173 and http://localhost:3000; readiness succeeded against the existing local database. No migration or infrastructure change was needed.
+
 ## Localization and settings — 2026-11-20
 
 Branch `feat/localization` started clean at `d88b68d3b7c6dba3a8ae8f799c8138a20cede7f5`. [Issue #10](https://github.com/nborzunov/media-crawler-app/issues/10) records the owner-confirmed English localization and tabbed Settings scope. English interface messages now live in `packages/web/src/lib/i18n/en.ts`, including count/time formatting and accessible labels. Settings has General (English only) and Appearance (persisted light/dark), reachable from desktop Settings and mobile More. Existing theme controls remain synchronized.
@@ -51,6 +57,8 @@ Follow docs/agents/workflow.md before implementation; docs/agents/design-guardra
 Install with pnpm install. Local PostgreSQL/migrations and API/web startup are described in workflow.md and justfile. pnpm check covers package/browser-tooling types. pnpm verify requires Node 24+ and a disposable TEST_DATABASE_URL. pnpm ui:review generates isolated, indexed fixture captures. Read command definitions in package.json rather than copying them here.
 
 ## Last reviewed
+
+2026-11-23 — Settings follow-up and verification recorded above; earlier record follows.
 
 2026-11-20 — Localization and settings implementation/verification recorded above. Earlier project record follows.
 

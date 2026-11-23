@@ -1,15 +1,19 @@
 <script lang="ts">
+	import { ArrowLeftIcon } from 'phosphor-svelte'
 	import { Tabs } from 'bits-ui'
 	import { messages as m, languages } from '#lib/i18n/en.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
-	import { fieldClass, quietButtonClass } from '#lib/reader/styles.ts'
+	import { fieldClass, iconButtonClass } from '#lib/reader/styles.ts'
 </script>
 
 <svelte:head><title>{m.settings} {m.pageTitleSuffix}</title></svelte:head>
-<main id="reader" class="mx-auto max-w-3xl px-6 py-8 sm:py-12">
-	<a href="/" class={quietButtonClass}>{m.backToSubscriptions}</a>
-	<h1 class="mt-8 text-2xl font-bold">{m.settings}</h1>
-	<p class="mt-2 text-muted">{m.settingsDescription}</p>
+<main id="reader" class="mx-auto max-w-2xl px-6 py-6 sm:py-10">
+	<header class="flex items-center gap-3">
+		<a href="/" class={iconButtonClass} aria-label={m.backToSubscriptions}>
+			<ArrowLeftIcon size={22} aria-hidden="true" />
+		</a>
+		<h1 class="text-xl font-bold">{m.settings}</h1>
+	</header>
 	<Tabs.Root value="general" class="mt-8">
 		<Tabs.List
 			aria-label={m.settings}
@@ -28,8 +32,11 @@
 				{m.appearance}
 			</Tabs.Trigger>
 		</Tabs.List>
-		<Tabs.Content value="general" class="py-8">
-			<label for="language" class="mb-2 block font-semibold">
+		<Tabs.Content
+			value="general"
+			class="grid gap-3 py-6 sm:grid-cols-2 sm:items-center sm:gap-6"
+		>
+			<label for="language" class="font-semibold">
 				{m.language}
 			</label>
 			<select id="language" class={fieldClass} value="en">
@@ -39,21 +46,24 @@
 						{language.label}
 					</option>{/each}
 			</select>
-			<p class="mt-3 text-sm text-muted">{m.languageDescription}</p>
 		</Tabs.Content>
-		<Tabs.Content value="appearance" class="py-8">
-			<label for="theme" class="mb-2 block font-semibold">{m.colorTheme}</label>
+		<Tabs.Content
+			value="appearance"
+			class="grid gap-3 py-6 sm:grid-cols-2 sm:items-center sm:gap-6"
+		>
+			<label for="theme" class="font-semibold">{m.colorTheme}</label>
 			<select
 				id="theme"
 				class={fieldClass}
-				value={theme.dark ? 'dark' : 'light'}
-				onchange={(event) => theme.choose(event.currentTarget.value === 'dark')}
+				value={theme.preference}
+				onchange={(event) => theme.choose(event.currentTarget.value)}
 			>
-				<option value="light">{m.light}</option><option value="dark">
+				<option value="system">{m.system}</option><option value="light">
+					{m.light}
+				</option><option value="dark">
 					{m.dark}
 				</option>
 			</select>
-			<p class="mt-3 text-sm text-muted">{m.themeDescription}</p>
 		</Tabs.Content>
 	</Tabs.Root>
 </main>

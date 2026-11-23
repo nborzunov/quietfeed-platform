@@ -1,30 +1,43 @@
 const storageKey = 'theme'
+export type ThemePreference = 'system' | 'light' | 'dark'
 
 class ThemeController {
+	preference = $state<ThemePreference>('system')
 	dark = $state(false)
+	private media: MediaQueryList | undefined
 
 	constructor() {
 		if (typeof window === 'undefined') return
-		this.dark = document.documentElement.classList.contains('dark')
-		const media = window.matchMedia('(prefers-color-scheme: dark)')
-		media.addEventListener('change', (event) => {
-			if (localStorage.getItem(storageKey)) return
-			this.set(event.matches)
+		this.media = window.matchMedia('(prefers-color-scheme: dark)')
+		try {
+			const saved = localStorage.getItem(storageKey)
+			if (saved === 'light' || saved === 'dark') this.preference = saved
+		} catch {
+			/* Storage is optional. */
+		}
+		this.apply()
+		this.media.addEventListener('change', () => {
+			if (this.preference === 'system') this.apply()
 		})
 	}
 
-	toggle() {
-		this.choose(!this.dark)
+	choose(next: string) {
+		if (next !== 'system' && next !== 'light' && next !== 'dark') return
+		this.preference = next
+		try {
+			if (next === 'system') localStorage.removeItem(storageKey)
+			else localStorage.setItem(storageKey, next)
+		} catch {
+			/* Storage is optional. */
+		}
+		this.apply()
 	}
 
-	choose(next: boolean) {
-		localStorage.setItem(storageKey, next ? 'dark' : 'light')
-		this.set(next)
-	}
-
-	set(dark: boolean) {
-		this.dark = dark
-		document.documentElement.classList.toggle('dark', dark)
+	private apply() {
+		this.dark =
+			this.preference === 'dark' ||
+			(this.preference === 'system' && !!this.media?.matches)
+		document.documentElement.classList.toggle('dark', this.dark)
 	}
 }
 

@@ -3,16 +3,15 @@ export const locale = 'en-GB' as const
 export const languages = [{ code: 'en', label: 'English' }] as const
 export const messages = {
 	settings: 'Settings',
+	accountMenu: 'Account menu',
+	system: 'System',
 	backToSubscriptions: 'Back to Subscriptions',
-	settingsDescription: 'Make this workspace your own.',
 	general: 'General',
 	appearance: 'Appearance',
 	language: 'Language',
-	languageDescription: 'English is currently the only available language.',
 	colorTheme: 'Color theme',
 	light: 'Light',
 	dark: 'Dark',
-	themeDescription: 'Your preference is saved in this browser.',
 	close: 'Close',
 	linkToSubscribe: 'Link to subscribe',
 	https: 'https://…',
