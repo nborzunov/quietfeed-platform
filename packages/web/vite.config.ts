@@ -13,6 +13,10 @@ const apiProxy = {
 	'/account': {
 		target: 'http://localhost:3000',
 	},
+	// Server-sent events (live updates); the proxy streams them unbuffered.
+	'/events': {
+		target: 'http://localhost:3000',
+	},
 }
 
 export default defineConfig({

@@ -7,6 +7,12 @@ import { after, before, describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { Pool } from "pg"
+import { EVENT_CHANNEL } from "../infrastructure/events/redisEventBus.js"
+import {
+    closeRedisConnection,
+    createRedisConnection,
+} from "../infrastructure/redis/redisConnection.js"
+import { StreamClient } from "./support/sseClient.js"
 import {
     dockerAvailable,
     startRedisContainer,
@@ -137,6 +143,23 @@ class ApiInstance {
         }))
     }
 
+    /** Signs a new reader in through this instance; returns the Cookie header and user id. */
+    async signIn() {
+        const email = `reader-${randomUUID()}@example.com`
+        assert.equal((await this.requestCode(email)).status, 200)
+        const code = this.signInCode(email)
+        assert.ok(code)
+        const verified = await fetch(`${this.url}/auth/sign-in/verify`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email, code }),
+        })
+        assert.equal(verified.status, 200)
+        const cookie = verified.headers.get("set-cookie")!.split(";")[0]!
+        const { id: userId } = (await verified.json()) as { id: string }
+        return { cookie, userId }
+    }
+
     requestCode(email: string) {
         return fetch(`${this.url}/auth/sign-in/request`, {
             method: "POST",
@@ -262,6 +285,32 @@ describe("two API instances sharing Redis", { skip, timeout: 240_000 }, () => {
         await first.start()
     })
 
+    test("an event published through Redis reaches a stream on another instance", async () => {
+        const { cookie, userId } = await first.signIn()
+        const stream = await StreamClient.open(second.url, { cookie })
+        assert.equal(stream.status, 200)
+        await eventually(() => assert.equal(stream.frames[0]?.event, "ready"))
+
+        // What another instance's event bus sends for `unread.changed`.
+        const publisher = createRedisConnection(redis.url, "command")
+        try {
+            const payload = { userId, kind: "notifications", unreadCount: 3 }
+            await eventually(async () => {
+                await publisher.publish(
+                    EVENT_CHANNEL,
+                    JSON.stringify({ name: "unread.changed", payload }),
+                )
+                assert.deepEqual(
+                    stream.events("unread.changed")[0]?.data,
+                    payload,
+                )
+            })
+        } finally {
+            stream.close()
+            await closeRedisConnection(publisher)
+        }
+    })
+
     test("without Redis, reading works, readiness is degraded and sign-in fails closed", async () => {
         const email = `reader-${randomUUID()}@example.com`
         assert.equal((await first.requestCode(email)).status, 200)
@@ -297,6 +346,11 @@ describe("two API instances sharing Redis", { skip, timeout: 240_000 }, () => {
                 headers: { cookie: session },
             })
             assert.equal(feed.status, 200)
+            // Live updates are refused so the client polls instead.
+            const stream = await StreamClient.open(instance.url, {
+                cookie: session,
+            })
+            assert.equal(stream.status, 503)
         }
     })
 
@@ -320,8 +374,12 @@ describe("two API instances sharing Redis", { skip, timeout: 240_000 }, () => {
         )
     })
 
-    test("an instance shuts down cleanly on SIGTERM", async () => {
+    test("an instance shuts down cleanly on SIGTERM, ending its event streams", async () => {
+        const { cookie } = await second.signIn()
+        const stream = await StreamClient.open(second.url, { cookie })
+        assert.equal(stream.status, 200)
         assert.equal(await second.stop(), 0)
+        await eventually(() => assert.equal(stream.ended, true))
         assert.ok(second.lines.some((line) => line.msg === "shutting down"))
     })
 })
