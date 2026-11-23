@@ -36,11 +36,23 @@ const skip = !process.env.TEST_DATABASE_URL
 
 /** The export format contract. Changing a column here is a format change. */
 const EXPORT_COLUMNS: Record<string, string[]> = {
-    profile: ["createdAt", "email", "id"],
+    profile: [
+        "createdAt",
+        "digestEmail",
+        "digestEnabled",
+        "digestFrequency",
+        "digestTime",
+        "digestWeekday",
+        "email",
+        "emailEnabled",
+        "id",
+        "timezone",
+    ],
     sources: ["imageUrl", "kind", "lastFetchAt", "rssLink", "title"],
     posts: [
         "content",
         "contentSnippet",
+        "discoveredAt",
         "id",
         "imageUrl",
         "link",
@@ -49,13 +61,41 @@ const EXPORT_COLUMNS: Record<string, string[]> = {
         "summary",
         "title",
     ],
-    subscriptions: ["removedAt", "rssLink", "subscribedAt", "userId"],
+    subscriptions: [
+        "notify",
+        "notifyEmail",
+        "removedAt",
+        "rssLink",
+        "subscribedAt",
+        "userId",
+    ],
     userPosts: [
         "favoriteAt",
         "laterAt",
         "postId",
         "readState",
         "rssLink",
+        "userId",
+    ],
+    digests: [
+        "createdAt",
+        "frequency",
+        "id",
+        "periodEnd",
+        "periodStart",
+        "userId",
+    ],
+    digestPosts: ["digestId", "position", "postId", "rssLink"],
+    notifications: [
+        "createdAt",
+        "dedupeKey",
+        "digestId",
+        "id",
+        "payload",
+        "postId",
+        "readAt",
+        "rssLink",
+        "type",
         "userId",
     ],
 }
@@ -223,6 +263,9 @@ test(
                     posts: [],
                     subscriptions: [],
                     userPosts: [],
+                    digests: [],
+                    digestPosts: [],
+                    notifications: [],
                 })
             },
         )

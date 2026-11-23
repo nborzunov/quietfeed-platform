@@ -58,9 +58,11 @@ export async function readerFixture(
 				postCount: 1,
 				unreadCount: 0,
 			},
-		] satisfies TimelineFeed[]
+		] satisfies Omit<TimelineFeed, 'notify' | 'notifyEmail'>[]
 	).map((feed) => ({
 		...feed,
+		notify: false,
+		notifyEmail: false,
 		lastFetchAt: new Date(+now - 7 * 60000).toISOString(),
 		refresh: { manualAt: +now - 60000 },
 	}))
@@ -152,7 +154,7 @@ export async function readerFixture(
 						'content-disposition':
 							'attachment; filename="media-crawler-export-2026-11-19.json"',
 					},
-					json: { formatVersion: 1, sections: {} },
+					json: { formatVersion: 2, sections: {} },
 				})
 			if (
 				url.pathname === '/account' &&

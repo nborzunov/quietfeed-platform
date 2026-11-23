@@ -124,5 +124,17 @@ _Avoid_: Bookmark, saved post
 A personal collection of Posts intended for future consumption, independent of Favorites and read state. Posts remain until explicitly removed, including after unsubscribing from their Source; represented by a clock.
 _Avoid_: Read later, queue, bookmark
 
+**Notify**:
+An on/off property of a Subscription, shown as a bell and off by default. When on, each new Post that starts unread creates a Notification; more than three in one crawl become one grouped Notification. Kept across unsubscribe and resubscribe. Its Email choice is saved even while the global Email channel is off.
+_Avoid_: Alert, watch, follow
+
+**Digest**:
+A fixed list of Posts covering one daily or weekly period for a user, delivered in-app and optionally by email. It holds every Post discovered while subscribed since the previous Digest, read or unread; empty periods produce no Digest. Read, Favorite and Later show their current state.
+_Avoid_: Newsletter, summary, roundup
+
+**Notification**:
+An in-app feed item: a Digest is ready, a new Post from a Notify Subscription, or several new Posts from one Source in one crawl. Kept forever; read by clicking it (or, for a single new Post, by opening the Post).
+_Avoid_: Alert, message, push
+
 **Sign-in challenge**:
 A single-use email code with an expiry, resend cooldown, and failed-attempt limit.

@@ -11,6 +11,8 @@ export interface UserPostRepository {
         userId: string,
         rssLinks: string[],
     ): Promise<Map<string, number>>
+    /** Unread Posts across the user's active Subscriptions. */
+    countUnreadTotal(userId: string): Promise<number>
     addMissing(userPosts: UserPost[]): Promise<void>
     update(userPost: UserPost, collection?: "favorite" | "later"): Promise<void>
 }

@@ -3,6 +3,7 @@ import {
     AlreadySubscribed,
     NotSubscribed,
     Subscription,
+    type NotifyPreference,
 } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
@@ -15,6 +16,8 @@ function toSubscription(row: typeof subscriptions.$inferSelect): Subscription {
         removedAt: row.removedAt ?? undefined,
         userId: row.userId,
         rssLink: row.rssLink,
+        notify: row.notify,
+        notifyEmail: row.notifyEmail,
     })
 }
 
@@ -41,6 +44,20 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
             .where(
                 and(
                     eq(subscriptions.rssLink, rssLink),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+        return rows.map(toSubscription)
+    }
+
+    async listNotifyByLink(rssLink: string): Promise<Subscription[]> {
+        const rows = await this.database.current
+            .select()
+            .from(subscriptions)
+            .where(
+                and(
+                    eq(subscriptions.rssLink, rssLink),
+                    eq(subscriptions.notify, true),
                     isNull(subscriptions.removedAt),
                 ),
             )
@@ -109,5 +126,55 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
         const row = rows[0]
         if (!row) throw new NotSubscribed()
         return toSubscription(row)
+    }
+
+    async saveNotify(
+        userId: string,
+        rssLink: string,
+        preference: NotifyPreference,
+    ): Promise<Subscription> {
+        const rows = await this.database.current
+            .update(subscriptions)
+            .set({ notify: preference.notify, notifyEmail: preference.email })
+            .where(
+                and(
+                    eq(subscriptions.userId, userId),
+                    eq(subscriptions.rssLink, rssLink),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+            .returning()
+        const row = rows[0]
+        if (!row) throw new NotSubscribed()
+        return toSubscription(row)
+    }
+
+    async countNotify(userId: string): Promise<number> {
+        const rows = await this.database.current
+            .select({ count: sql<number>`cast(count(*) as int)` })
+            .from(subscriptions)
+            .where(
+                and(
+                    eq(subscriptions.userId, userId),
+                    eq(subscriptions.notify, true),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+        return rows[0]?.count ?? 0
+    }
+
+    async disableAllNotify(userId: string): Promise<number> {
+        // Removed Subscriptions are included so resubscribing does not bring Notify back.
+        const rows = await this.database.current
+            .update(subscriptions)
+            .set({ notify: false })
+            .where(
+                and(
+                    eq(subscriptions.userId, userId),
+                    eq(subscriptions.notify, true),
+                ),
+            )
+            .returning({ removedAt: subscriptions.removedAt })
+        return rows.filter((row) => row.removedAt === null).length
     }
 }

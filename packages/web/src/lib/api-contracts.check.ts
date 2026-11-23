@@ -1,0 +1,97 @@
+/*
+ * Compile-time guard: the client types in api.ts must match the API contracts.
+ * Nothing here runs; `pnpm check` fails when a contract and its client type drift.
+ */
+import type * as C from '../../../api/src/api/contracts/index.ts'
+import type * as api from './api.ts'
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+type Expect<T extends true> = T
+type Ok<T> = Omit<T, 'ok'>
+
+export type ContractChecks = [
+	Expect<Same<api.NotificationSettings, C.NotificationSettingsView>>,
+	Expect<Same<api.DigestSettings, C.DigestSettings>>,
+	Expect<Same<api.SubscriptionNotify, C.SubscriptionNotifyView>>,
+	Expect<Same<api.SourceRef, C.SourceRef>>,
+	Expect<Same<api.NotificationItem, C.NotificationItem>>,
+	Expect<Same<api.NotificationType, C.NotificationType>>,
+	Expect<Same<api.DigestSummary, C.DigestSummaryView>>,
+	Expect<Same<api.DigestSourceGroup, C.DigestSourceGroup>>,
+	Expect<Same<api.DigestPost, C.PostItem>>,
+	Expect<Same<api.UnsubscribePurpose, C.UnsubscribePurpose>>,
+	Expect<Same<api.UnsubscribeResult, Ok<C.UnsubscribeResult>>>,
+	Expect<Same<api.PageQuery, C.PageQuery>>,
+	Expect<
+		Same<
+			{ settings: api.NotificationSettings },
+			Ok<C.ContractResponse<typeof C.getSettingsContract>>
+		>
+	>,
+	Expect<
+		Same<
+			Partial<api.DigestSettings>,
+			C.ContractBody<typeof C.updateDigestSettingsContract>
+		>
+	>,
+	Expect<
+		Same<
+			{ subscriptions: api.SubscriptionNotify[] },
+			Ok<C.ContractResponse<typeof C.listSubscriptionNotifyContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ rssLink: string; notify?: boolean; email?: boolean },
+			C.ContractBody<typeof C.updateSubscriptionNotifyContract>
+		>
+	>,
+	Expect<
+		Same<
+			{ disabled: number },
+			Ok<C.ContractResponse<typeof C.disableAllNotifyContract>>
+		>
+	>,
+	Expect<
+		Same<
+			api.NotificationPage,
+			Ok<C.ContractResponse<typeof C.listNotificationsContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ unreadCount: number },
+			Ok<C.ContractResponse<typeof C.getUnreadNotificationCountContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ notificationId: string; readAt: string; unreadCount: number },
+			Ok<C.ContractResponse<typeof C.markNotificationReadContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ marked: number; unreadCount: 0 },
+			Ok<C.ContractResponse<typeof C.markAllNotificationsReadContract>>
+		>
+	>,
+	Expect<
+		Same<api.DigestPage, Ok<C.ContractResponse<typeof C.listDigestsContract>>>
+	>,
+	Expect<
+		Same<api.DigestDetail, Ok<C.ContractResponse<typeof C.getDigestContract>>>
+	>,
+	Expect<
+		Same<
+			{ unreadTotal: number },
+			Ok<C.ContractResponse<typeof C.getUnreadTotalContract>>
+		>
+	>,
+	Expect<
+		Same<
+			api.UnsubscribeResult,
+			Ok<C.ContractResponse<typeof C.applyUnsubscribeContract>>
+		>
+	>,
+]

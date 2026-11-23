@@ -112,6 +112,8 @@ test('changing Kind keeps only a compatible Source and Post selection', async ()
 				kind: 'video' as const,
 				postCount: 1,
 				unreadCount: 1,
+				notify: false,
+				notifyEmail: false,
 			},
 		],
 	}

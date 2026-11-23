@@ -24,6 +24,9 @@ export interface TimelineItem {
     subscribedAt?: string
     postCount: number
     unreadCount: number
+    notify: boolean
+    /** Saved Email choice for Notify, even while the global Email channel masks it. */
+    notifyEmail: boolean
 }
 
 export async function getTimeline(
@@ -63,6 +66,8 @@ export async function getTimeline(
             lastFetchAt: source.lastFetchAt,
             postCount: postCounts.get(subscription.rssLink) ?? 0,
             unreadCount: unreadCounts.get(subscription.rssLink) ?? 0,
+            notify: subscription.notify,
+            notifyEmail: subscription.notifyEmail,
         }
     })
 }
