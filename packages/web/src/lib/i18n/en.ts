@@ -161,6 +161,33 @@ export const messages = {
 	spotifyShows: 'Spotify shows',
 	loadingPosts: 'Loading posts',
 	postUnavailable: 'Post unavailable',
+	/** Digest pages (`/digests`, `/digests/[id]`) and the feed footer link. */
+	digests: {
+		history: 'Digest history',
+		digest: 'Digest',
+		daily: 'Daily Digest',
+		weekly: 'Weekly Digest',
+		unreadOf: (unread: number, total: number) => `${unread} of ${total} unread`,
+		filterLabel: 'Show Posts',
+		backToHistory: 'Back to Digest history',
+		loadingHistory: 'Loading Digests…',
+		loadingDigest: 'Loading Digest…',
+		historyFailed: 'Digests could not be loaded.',
+		digestFailed: 'This Digest could not be loaded.',
+		emptyTitle: 'No Digests yet',
+		emptyDescription:
+			'Turn on Digests to get a daily or weekly list of new Posts. Every Digest is kept here.',
+		digestSettings: 'Digest settings',
+		showOlder: 'Show older Digests',
+		loadingOlder: 'Loading older Digests…',
+		allReadTitle: 'All caught up',
+		allReadDescription: 'Every Post in this Digest is read.',
+		missingTitle: 'Digest unavailable',
+		missingDescription:
+			'This Digest does not exist or belongs to another account.',
+		openDigest: (title: string, date: string, posts: string) =>
+			`Open ${title}, ${date}, ${posts}`,
+	},
 	pageTitleSuffix: '· Media Crawler',
 	signInDescription: 'We’ll email you a sign-in code. No password needed.',
 	enterTheSixDigitCodeSentTo: 'Enter the six-digit code sent to',

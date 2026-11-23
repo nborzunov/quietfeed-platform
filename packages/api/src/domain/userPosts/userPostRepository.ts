@@ -6,6 +6,8 @@ export interface UserPostRepository {
         collection: "favorite" | "later",
     ): Promise<UserPost[]>
     find(userId: string, postId: string): Promise<UserPost | null>
+    /** The user's states for the given Posts; Posts without one are left out. */
+    listByPostIds(userId: string, postIds: string[]): Promise<UserPost[]>
     listByUserAndLink(userId: string, rssLink: string): Promise<UserPost[]>
     countUnreadByLinks(
         userId: string,

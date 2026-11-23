@@ -6,6 +6,7 @@ import type { PostRepository } from "../../../domain/posts/postRepository.js"
 import type { SourceRepository } from "../../../domain/sources/sourceRepository.js"
 import { newPostTemplate } from "./newPost.js"
 import { newPostsBurstTemplate } from "./newPostsBurst.js"
+import { digestEmailTemplate } from "./digest.js"
 
 /** What templates may read to render their body. */
 export interface EmailTemplateDeps {
@@ -13,7 +14,7 @@ export interface EmailTemplateDeps {
     sources: SourceRepository
     digests: DigestRepository
     imageAssets: ImageAssetRepository
-    /** Ready archives for images; absent means provider URLs. */
+    /** Ready archives for images (`app.images.archived`); absent means provider URLs. */
     archivedImages?: ArchivedImageReader
 }
 
@@ -26,5 +27,6 @@ export function emailTemplates(deps: EmailTemplateDeps): EmailTemplates {
     return {
         new_post: newPostTemplate(deps),
         new_posts_burst: newPostsBurstTemplate(deps),
+        digest: digestEmailTemplate(deps),
     }
 }

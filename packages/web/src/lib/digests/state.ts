@@ -1,0 +1,228 @@
+import { writable } from 'svelte/store'
+import * as api from '../api.ts'
+
+export type DigestFilter = 'all' | 'unread'
+
+/** The Digest's groups under a filter; Sources left without Posts are dropped. */
+export function visibleGroups(
+	detail: api.DigestDetail,
+	filter: DigestFilter,
+): api.DigestSourceGroup[] {
+	if (filter === 'all') return detail.groups
+	return detail.groups
+		.map((group) => ({
+			...group,
+			posts: group.posts.filter((item) => !item.read),
+		}))
+		.filter((group) => group.posts.length > 0)
+}
+
+/** "N of M unread", from the Posts' current state. */
+export function unreadSummary(detail: api.DigestDetail): {
+	unread: number
+	total: number
+} {
+	let unread = 0
+	let total = 0
+	for (const group of detail.groups) {
+		for (const item of group.posts) {
+			total++
+			if (!item.read) unread++
+		}
+	}
+	return { unread, total }
+}
+
+function patchPost(
+	detail: api.DigestDetail,
+	postId: string,
+	change: (item: api.DigestPost) => api.DigestPost,
+): api.DigestDetail {
+	const groups = detail.groups.map((group) => ({
+		...group,
+		posts: group.posts.map((item) =>
+			item.postId === postId ? change(item) : item,
+		),
+	}))
+	const next = { ...detail, groups }
+	return { ...next, unreadCount: unreadSummary(next).unread }
+}
+
+type DigestEffects = {
+	getDigest: typeof api.getDigest
+	toggleRead: typeof api.toggleRead
+	toggleCollection: (
+		userId: string,
+		postId: string,
+		collection: 'favorite' | 'later',
+	) => Promise<unknown>
+	now: () => Date
+}
+
+export type DigestViewState = {
+	status: 'loading' | 'ready' | 'missing' | 'error'
+	detail: api.DigestDetail | null
+	filter: DigestFilter
+	busy: boolean
+	/** Load failure, or the last failed action. */
+	message: string
+}
+
+/**
+ * One Digest page: loads it, filters All/Unread and runs the Post actions
+ * (read, Favorite, Later), applying each result to the shown Digest.
+ */
+export function createDigestState(
+	input: { digestId: string; userId: string } & Partial<DigestEffects>,
+) {
+	const deps: DigestEffects = {
+		getDigest: api.getDigest,
+		toggleRead: api.toggleRead,
+		toggleCollection: api.toggleCollection,
+		now: () => new Date(),
+		...input,
+	}
+	const state = writable<DigestViewState>({
+		status: 'loading',
+		detail: null,
+		filter: 'all',
+		busy: false,
+		message: '',
+	})
+	let current!: DigestViewState
+	state.subscribe((value) => {
+		current = value
+	})
+	let disposed = false
+	const patch = (change: Partial<DigestViewState>) => {
+		if (!disposed) state.update((s) => ({ ...s, ...change }))
+	}
+
+	async function act(
+		work: () => Promise<(detail: api.DigestDetail) => api.DigestDetail>,
+	) {
+		if (disposed || current.busy || !current.detail) return
+		patch({ busy: true, message: '' })
+		try {
+			const apply = await work()
+			if (current.detail) patch({ detail: apply(current.detail) })
+		} catch (error) {
+			patch({ message: api.errorMessage(error) })
+		} finally {
+			patch({ busy: false })
+		}
+	}
+
+	return {
+		subscribe: state.subscribe,
+		async load() {
+			patch({ status: 'loading', message: '' })
+			try {
+				const detail = await deps.getDigest(input.digestId)
+				patch({ status: 'ready', detail })
+			} catch (error) {
+				if (error instanceof api.ApiError && error.status === 404) {
+					patch({ status: 'missing', detail: null })
+					return
+				}
+				patch({ status: 'error', message: api.errorMessage(error) })
+			}
+		},
+		setFilter(filter: DigestFilter) {
+			patch({ filter })
+		},
+		async toggleRead(postId: string) {
+			await act(async () => {
+				const result = await deps.toggleRead(input.userId, postId)
+				return (detail) =>
+					patchPost(detail, postId, (item) => ({
+						...item,
+						read: result.read,
+					}))
+			})
+		},
+		async toggleCollection(postId: string, collection: 'favorite' | 'later') {
+			await act(async () => {
+				await deps.toggleCollection(input.userId, postId, collection)
+				const at = deps.now().toISOString()
+				const key = collection === 'favorite' ? 'favoriteAt' : 'laterAt'
+				return (detail) =>
+					patchPost(detail, postId, (item) => ({
+						...item,
+						[key]: item[key] ? undefined : at,
+					}))
+			})
+		},
+		dispose() {
+			disposed = true
+		},
+	}
+}
+
+type HistoryEffects = { listDigests: typeof api.listDigests }
+
+export type DigestHistoryViewState = {
+	status: 'loading' | 'ready' | 'error'
+	digests: api.DigestSummary[]
+	nextCursor: string | null
+	loadingMore: boolean
+	message: string
+}
+
+/** Digest history: newest first, older pages appended on request. */
+export function createDigestHistoryState(
+	overrides: Partial<HistoryEffects> = {},
+) {
+	const deps: HistoryEffects = { listDigests: api.listDigests, ...overrides }
+	const state = writable<DigestHistoryViewState>({
+		status: 'loading',
+		digests: [],
+		nextCursor: null,
+		loadingMore: false,
+		message: '',
+	})
+	let current!: DigestHistoryViewState
+	state.subscribe((value) => {
+		current = value
+	})
+	let disposed = false
+	const patch = (change: Partial<DigestHistoryViewState>) => {
+		if (!disposed) state.update((s) => ({ ...s, ...change }))
+	}
+
+	return {
+		subscribe: state.subscribe,
+		async load() {
+			patch({ status: 'loading', message: '' })
+			try {
+				const page = await deps.listDigests()
+				patch({
+					status: 'ready',
+					digests: page.digests,
+					nextCursor: page.nextCursor,
+				})
+			} catch (error) {
+				patch({ status: 'error', message: api.errorMessage(error) })
+			}
+		},
+		async loadMore() {
+			const cursor = current.nextCursor
+			if (disposed || current.loadingMore || !cursor) return
+			patch({ loadingMore: true, message: '' })
+			try {
+				const page = await deps.listDigests({ cursor })
+				patch({
+					digests: [...current.digests, ...page.digests],
+					nextCursor: page.nextCursor,
+				})
+			} catch (error) {
+				patch({ message: api.errorMessage(error) })
+			} finally {
+				patch({ loadingMore: false })
+			}
+		},
+		dispose() {
+			disposed = true
+		},
+	}
+}

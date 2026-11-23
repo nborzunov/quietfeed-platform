@@ -30,3 +30,7 @@ export const introFeatureClass =
 /** Low-emphasis recovery actions beside a form's primary action. */
 export const textButtonClass =
 	'inline-flex min-h-11 items-center text-sm font-semibold text-muted underline underline-offset-4 transition-colors duration-(--duration-control) ease-control hover:text-ink disabled:pointer-events-none disabled:opacity-45'
+
+/** Selected-state treatment of segmented Tabs triggers (Kind tabs, Digest All/Unread) on a sunken group. */
+export const segmentTabClass =
+	'text-muted transition-[background-color,color,box-shadow,transform] duration-(--duration-control) ease-control hover:text-ink active:scale-[0.99] data-[state=active]:bg-reader data-[state=active]:text-ink data-[state=active]:shadow-[0_8px_20px_-14px_rgba(24,24,27,0.32)]'

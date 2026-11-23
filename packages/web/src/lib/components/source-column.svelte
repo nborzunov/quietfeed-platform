@@ -4,7 +4,11 @@
 	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import type { Snippet } from 'svelte'
 	import { ScrollArea, Tabs, Tooltip } from 'bits-ui'
-	import { BellIcon, PlusIcon } from 'phosphor-svelte'
+	import {
+		BellIcon,
+		ClockCounterClockwiseIcon,
+		PlusIcon,
+	} from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
@@ -17,7 +21,7 @@
 		sourceKind,
 		sourceTitle,
 	} from '#lib/reader/text.ts'
-	import { primaryButtonClass } from '#lib/reader/styles.ts'
+	import { primaryButtonClass, segmentTabClass } from '#lib/reader/styles.ts'
 
 	let {
 		feeds,
@@ -81,7 +85,7 @@
 	<Tabs.Trigger
 		{value}
 		aria-label="{label}: {sourceCountLabel(counts[value])}"
-		class="flex min-h-10 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold text-muted transition-[background-color,color,box-shadow,transform] duration-(--duration-control) ease-control hover:text-ink active:scale-[0.99] data-[state=active]:bg-reader data-[state=active]:text-ink data-[state=active]:shadow-[0_8px_20px_-14px_rgba(24,24,27,0.32)]"
+		class="flex min-h-10 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold {segmentTabClass}"
 	>
 		<KindIcon kind={value} size={15} />
 		<span>{label}</span>
@@ -269,6 +273,17 @@
 					totalCount === 0 ? m.noSubscriptionsYet : m.noPodcastSubscriptions,
 				)}
 			</Tabs.Content>
+		{/if}
+		{#if totalCount > 0}
+			<footer class="shrink-0 border-t border-line/70 px-3 py-1.5">
+				<a
+					href="/digests"
+					class="flex min-h-11 items-center gap-2.5 rounded-xl px-2 text-sm font-semibold text-muted transition-colors duration-(--duration-control) ease-control hover:bg-hover hover:text-ink"
+				>
+					<ClockCounterClockwiseIcon size={18} aria-hidden="true" />
+					{m.digests.history}
+				</a>
+			</footer>
 		{/if}
 	</Tabs.Root>
 </Tooltip.Provider>
