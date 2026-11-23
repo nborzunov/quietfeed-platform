@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { drizzle } from "drizzle-orm/node-postgres"
-import { migrate } from "drizzle-orm/node-postgres/migrator"
 import { eq, getTableColumns } from "drizzle-orm"
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core"
 import { Pool } from "pg"
@@ -14,7 +13,7 @@ import {
 } from "../../test/support/accountDataFixtures.js"
 import type { Database } from "../db/database.js"
 import { DatabaseHandle } from "../db/databaseHandle.js"
-import { migrationsFolder } from "../db/migrationsFolder.js"
+import { migrateWithLock } from "../db/migrateWithLock.js"
 import * as schema from "../db/schema.js"
 import { PostgresUserRepository } from "../users/postgresUserRepository.js"
 import { PostgresAccountDataStore } from "./postgresAccountDataStore.js"
@@ -133,7 +132,7 @@ async function withDatabase(
     const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL })
     try {
         const db = drizzle(pool, { schema })
-        await migrate(db, { migrationsFolder: migrationsFolder() })
+        await migrateWithLock(pool)
         const ids = accountFixtureIds(randomUUID())
         const fixtures = accountFixtures(ids)
         for (const entry of userDataInventory) {

@@ -3,11 +3,10 @@ import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
-import { migrate } from "drizzle-orm/node-postgres/migrator"
 import { Pool } from "pg"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { DatabaseHandle } from "../../infrastructure/db/databaseHandle.js"
-import { migrationsFolder } from "../../infrastructure/db/migrationsFolder.js"
+import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
 import * as schema from "../../infrastructure/db/schema.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { PostgresEmailDeliveryRepository } from "../../infrastructure/notifications/postgresEmailDeliveryRepository.js"
@@ -36,7 +35,7 @@ test(
         })
         try {
             const db = drizzle(pool, { schema })
-            await migrate(db, { migrationsFolder: migrationsFolder() })
+            await migrateWithLock(pool)
             const userId = `u-${randomUUID()}`
             const rssLink = `https://example.com/delivery-test/${randomUUID()}`
             const postId = `p-${randomUUID()}`

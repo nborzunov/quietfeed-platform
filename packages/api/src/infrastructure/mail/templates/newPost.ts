@@ -7,16 +7,13 @@ import {
     withArchivedImages,
     type ArchivedImageReader,
 } from "../../../application/images/archivedImages.js"
-import type { ImageSize } from "../../../domain/images/imageAsset.js"
-import {
-    imageUrlFor,
-    type PostImageSubject,
-    type SourceImageSubject,
-} from "../../../domain/images/imageUrl.js"
+import type { SourceImageSubject } from "../../../domain/images/imageUrl.js"
 import type { Post } from "../../../domain/posts/post.js"
 import type { PostRepository } from "../../../domain/posts/postRepository.js"
 import type { Source } from "../../../domain/sources/source.js"
 import type { SourceRepository } from "../../../domain/sources/sourceRepository.js"
+import { postPath } from "./appPaths.js"
+import { emailImageUrl } from "./emailImages.js"
 import { markup, safeHref, type SafeHtml } from "./html.js"
 import { EMAIL_COLORS, EMAIL_FONT, emailButton } from "./layout.js"
 
@@ -27,27 +24,7 @@ export interface NewPostTemplateDeps {
     archivedImages?: ArchivedImageReader
 }
 
-/**
- * Kind icons for emails, served by the web app from `packages/web/static/email/`
- * (email clients need a hosted raster image; the app renders its own icon component).
- */
-export const KIND_ICON_PATH = {
-    video: "/email/kind-video.png",
-    podcast: "/email/kind-podcast.png",
-    posts: "/email/kind-posts.png",
-} as const
-
 const SNIPPET_LENGTH = 220
-
-/** The reader opened on one Post (raw links resolve like the app's compact keys). */
-export function postPath(rssLink: string, postId: string): string {
-    return `/?${new URLSearchParams({ source: rssLink, post: postId })}`
-}
-
-/** The reader opened on one Source with the Unread filter on. */
-export function unreadSourcePath(rssLink: string): string {
-    return `/?${new URLSearchParams({ source: rssLink, unread: "1" })}`
-}
 
 export function sourceName(source: Source | null, rssLink: string): string {
     const title = source?.title?.trim()
@@ -57,26 +34,6 @@ export function sourceName(source: Source | null, rssLink: string): string {
     } catch {
         return rssLink
     }
-}
-
-/** An image for the subject at `size`, or the hosted Kind icon when the chain ends there. */
-export function emailImageUrl(
-    subject: PostImageSubject | SourceImageSubject,
-    size: ImageSize,
-    links: Pick<EmailLinks, "appUrl">,
-): string {
-    const image = imageUrlFor(subject, size)
-    if (image.type === "image" && safeHref(image.url)) return image.url
-    const kind =
-        image.type === "kindIcon"
-            ? (image.kind ?? "posts")
-            : sourceKind(subject)
-    return links.appUrl(KIND_ICON_PATH[kind])
-}
-
-function sourceKind(subject: PostImageSubject | SourceImageSubject) {
-    const source = "source" in subject ? subject.source : subject
-    return source.kind ?? "posts"
 }
 
 /** Posts and their Source with archived images, in one lookup. */

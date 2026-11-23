@@ -8,10 +8,11 @@ import { defineConfig } from 'vite'
  * so API routes never clash with page paths such as `/settings` or `/unsubscribe`.
  * The proxy strips the prefix: the API itself serves `/settings`, `/events`, ….
  * Server-sent events (`/api/events`) stream through unbuffered.
+ * `API_PROXY_TARGET` points the proxy at an API on another port.
  */
 const apiProxy = {
 	'^/api(?=[/?]|$)': {
-		target: 'http://localhost:3000',
+		target: process.env.API_PROXY_TARGET ?? 'http://localhost:3000',
 		rewrite: (path: string) => path.replace(/^\/api(?=[/?]|$)/, '') || '/',
 	},
 }

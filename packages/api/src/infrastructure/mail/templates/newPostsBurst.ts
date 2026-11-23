@@ -1,14 +1,13 @@
 import type { EmailTemplate } from "../../../application/delivery/deliveryDeps.js"
 import type { SourceImageSubject } from "../../../domain/images/imageUrl.js"
+import { postPath, unreadSourcePath } from "./appPaths.js"
+import { emailImageUrl } from "./emailImages.js"
 import { markup, safeHref } from "./html.js"
 import { EMAIL_COLORS, EMAIL_FONT, emailButton } from "./layout.js"
 import {
-    emailImageUrl,
     loadNewPosts,
-    postPath,
     sourceHeader,
     sourceName,
-    unreadSourcePath,
     type NewPostTemplateDeps,
 } from "./newPost.js"
 

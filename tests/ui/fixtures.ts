@@ -1,5 +1,9 @@
 import type { Page } from '@playwright/test'
-import type { FeedItem, TimelineFeed } from '../../packages/web/src/lib/api.ts'
+import type {
+	FeedItem,
+	NotificationItem,
+	TimelineFeed,
+} from '../../packages/web/src/lib/api.ts'
 
 export const fixtureOrigin = 'http://127.0.0.1:5187'
 
@@ -7,7 +11,7 @@ export const fixtureOrigin = 'http://127.0.0.1:5187'
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
 		url.origin === origin &&
-		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$))/.test(
+		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|events$)/.test(
 			url.pathname,
 		)
 	)
@@ -38,9 +42,14 @@ export async function readerFixture(
 		unreadTotal?: number
 		/** Replaces every Post's article HTML, e.g. to exercise sanitization. */
 		articleContent?: string
+		/** The Notification feed, newest first; changed in place as items are read. Default: empty. */
+		notifications?: NotificationItem[]
 		origin?: string
 	} = {},
 ) {
+	const notifications = options.notifications ?? []
+	/** Notification API calls, as `METHOD /path?query` (without `/api`). */
+	const notificationRequests: string[] = []
 	await page.clock.setFixedTime(now)
 	const feeds: TimelineFeed[] = (
 		[
@@ -168,6 +177,16 @@ export async function readerFixture(
 		async (route) => {
 			const url = new URL(route.request().url())
 			url.pathname = apiRoutePath(url)
+			// No live stream in fixtures: the client falls back to polling.
+			if (url.pathname === '/events') return route.abort()
+			if (url.pathname.startsWith('/notifications')) {
+				notificationRequests.push(
+					`${route.request().method()} ${url.pathname}${url.search}`,
+				)
+				return route.fulfill({
+					json: notificationResponse(notifications, url),
+				})
+			}
 			if (url.pathname.startsWith('/settings')) {
 				const request = route.request()
 				const body = request.postDataJSON?.() ?? {}
@@ -331,4 +350,38 @@ export async function readerFixture(
 			})
 		},
 	)
+	return { notificationRequests }
+}
+
+/** The notification routes over `items`, which they mark read in place. */
+function notificationResponse(items: NotificationItem[], url: URL) {
+	const readAt = now.toISOString()
+	const unreadCount = () => items.filter((item) => item.readAt === null).length
+	if (url.pathname === '/notifications/unread-count')
+		return { ok: true, unreadCount: unreadCount() }
+	if (url.pathname === '/notifications/read-all') {
+		const marked = items.filter((item) => item.readAt === null).length
+		for (const item of items) item.readAt ??= readAt
+		return { ok: true, marked, unreadCount: 0 }
+	}
+	const read = url.pathname.match(/^\/notifications\/([^/]+)\/read$/)
+	if (read) {
+		const item = items.find(
+			(item) => item.notificationId === decodeURIComponent(read[1]),
+		)!
+		item.readAt ??= readAt
+		return {
+			ok: true,
+			notificationId: item.notificationId,
+			readAt: item.readAt,
+			unreadCount: unreadCount(),
+		}
+	}
+	const start = Number(url.searchParams.get('cursor') ?? 0)
+	const end = start + Number(url.searchParams.get('limit') ?? 20)
+	return {
+		ok: true,
+		notifications: items.slice(start, end),
+		nextCursor: end < items.length ? String(end) : null,
+	}
 }

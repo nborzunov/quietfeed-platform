@@ -10,6 +10,9 @@ test('fixture interception covers /api paths, not pages, source modules or exter
 		'/api/feed/items',
 		'/api/settings',
 		'/api/settings/digest',
+		'/api/notifications',
+		'/api/notifications/n-1/read',
+		'/api/events',
 	])
 		assert.equal(isFixtureApiUrl(new URL(value, 'http://127.0.0.1:5187')), true)
 	for (const value of [
@@ -19,6 +22,8 @@ test('fixture interception covers /api paths, not pages, source modules or exter
 		'/settings',
 		'/auth/me',
 		'/apifeed',
+		'/notifications',
+		'/api/eventsource',
 	])
 		assert.equal(
 			isFixtureApiUrl(new URL(value, 'http://127.0.0.1:5187')),

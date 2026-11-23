@@ -1,16 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
+import type { NotificationItem } from '../../packages/web/src/lib/api.ts'
 import { readerFixture, source, now } from './fixtures'
 
 const other = 'https://worksinprogress.co/feed'
 const at = (minutes: number) => new Date(+now - minutes * 60000).toISOString()
 
-type Item = Record<string, unknown> & {
-	notificationId: string
-	readAt: string | null
-}
-
-function mixedItems(extra = 0): Item[] {
-	const items: Item[] = [
+function mixedItems(extra = 0): NotificationItem[] {
+	const items: NotificationItem[] = [
 		{
 			notificationId: 'n-digest',
 			type: 'digest',
@@ -78,53 +74,6 @@ function mixedItems(extra = 0): Item[] {
 	return items
 }
 
-/** Serves `/api/notifications...` statefully; the reader fixture covers everything else. */
-async function feedFixture(page: Page, items: Item[]) {
-	const requests: string[] = []
-	await page.route('**/api/events', (route) => route.abort())
-	await page.route(
-		(url) => /^\/api\/notifications(?:\/|$)/.test(url.pathname),
-		async (route) => {
-			const url = new URL(route.request().url())
-			const path = url.pathname.replace(/^\/api/, '')
-			const unread = () => items.filter((i) => i.readAt === null).length
-			requests.push(`${route.request().method()} ${path}${url.search}`)
-			if (path === '/notifications/unread-count')
-				return route.fulfill({ json: { ok: true, unreadCount: unread() } })
-			if (path === '/notifications/read-all') {
-				for (const item of items) item.readAt ??= now.toISOString()
-				return route.fulfill({
-					json: { ok: true, marked: 1, unreadCount: 0 },
-				})
-			}
-			const read = path.match(/^\/notifications\/([^/]+)\/read$/)
-			if (read) {
-				const item = items.find((i) => i.notificationId === read[1])!
-				item.readAt ??= now.toISOString()
-				return route.fulfill({
-					json: {
-						ok: true,
-						notificationId: item.notificationId,
-						readAt: item.readAt,
-						unreadCount: unread(),
-					},
-				})
-			}
-			const start = Number(url.searchParams.get('cursor') ?? 0)
-			const limit = Number(url.searchParams.get('limit') ?? 20)
-			const end = start + limit
-			return route.fulfill({
-				json: {
-					ok: true,
-					notifications: items.slice(start, end),
-					nextCursor: end < items.length ? String(end) : null,
-				},
-			})
-		},
-	)
-	return requests
-}
-
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
 
 /** Opens the feed: the rail bell panel on desktop, the full page on mobile. */
@@ -142,8 +91,7 @@ async function openFeed(page: Page) {
 test('review notification feed with mixed unread and read items', async ({
 	page,
 }, info) => {
-	await readerFixture(page)
-	await feedFixture(page, mixedItems())
+	await readerFixture(page, { notifications: mixedItems() })
 	await page.goto('/')
 	await expect(
 		page
@@ -172,7 +120,6 @@ test('review notification feed with mixed unread and read items', async ({
 
 test('review notification feed empty state', async ({ page }, info) => {
 	await readerFixture(page)
-	await feedFixture(page, [])
 	const feed = await openFeed(page)
 	await expect(
 		feed.getByRole('heading', { name: 'No notifications yet' }),
@@ -185,9 +132,10 @@ test('review notification feed empty state', async ({ page }, info) => {
 test('opening a notification goes to its target and marks it read', async ({
 	page,
 }) => {
-	await readerFixture(page)
 	const items = mixedItems()
-	const requests = await feedFixture(page, items)
+	const { notificationRequests: requests } = await readerFixture(page, {
+		notifications: items,
+	})
 	const feed = await openFeed(page)
 	await feed
 		.getByRole('link', { name: /Works in Progress: 6 new Posts/ })
@@ -213,20 +161,27 @@ test('opening a notification goes to its target and marks it read', async ({
 	).toBeVisible()
 })
 
-test('opening a new Post notification opens that Post', async ({ page }) => {
-	await readerFixture(page)
-	await feedFixture(page, mixedItems())
+test('opening a new Post notification opens that Post and marks it read', async ({
+	page,
+}) => {
+	const items = mixedItems()
+	const { notificationRequests: requests } = await readerFixture(page, {
+		notifications: items,
+	})
 	const feed = await openFeed(page)
 	await feed
 		.getByRole('link', { name: /The quiet craft of maintaining software/ })
 		.last()
 		.click()
 	await expect(page).toHaveURL(/post=craft/)
+	await expect.poll(() => requests).toContain('POST /notifications/n-post/read')
+	expect(
+		items.find((i) => i.notificationId === 'n-post')!.readAt,
+	).not.toBeNull()
 })
 
 test('a Digest notification links to its Digest page', async ({ page }) => {
-	await readerFixture(page)
-	await feedFixture(page, mixedItems())
+	await readerFixture(page, { notifications: mixedItems() })
 	const feed = await openFeed(page)
 	await expect(
 		feed.getByRole('link', { name: /Your daily Digest/ }),
@@ -234,8 +189,7 @@ test('a Digest notification links to its Digest page', async ({ page }) => {
 })
 
 test('mark all read clears the unread styling and badge', async ({ page }) => {
-	await readerFixture(page)
-	await feedFixture(page, mixedItems())
+	await readerFixture(page, { notifications: mixedItems() })
 	const feed = await openFeed(page)
 	await feed.getByRole('button', { name: 'Mark all read' }).click()
 	await expect(feed.locator('[data-unread="true"]')).toHaveCount(0)
@@ -245,8 +199,7 @@ test('mark all read clears the unread styling and badge', async ({ page }) => {
 })
 
 test('load more appends the next page', async ({ page }) => {
-	await readerFixture(page)
-	await feedFixture(page, mixedItems(21))
+	await readerFixture(page, { notifications: mixedItems(21) })
 	const feed = await openFeed(page)
 	await expect(feed.locator('[data-notification]')).toHaveCount(20)
 	await feed.getByRole('button', { name: 'Load more' }).click()

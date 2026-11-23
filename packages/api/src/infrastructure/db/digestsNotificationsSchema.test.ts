@@ -27,6 +27,7 @@ import { PostgresUserPostRepository } from "../userPosts/postgresUserPostReposit
 import { PostgresUserRepository } from "../users/postgresUserRepository.js"
 import type { Database } from "./database.js"
 import { DatabaseHandle } from "./databaseHandle.js"
+import { migrateWithLock } from "./migrateWithLock.js"
 import { migrationsFolder } from "./migrationsFolder.js"
 import * as schema from "./schema.js"
 
@@ -55,7 +56,7 @@ async function withSeed(
     const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL })
     try {
         const db = drizzle(pool, { schema })
-        await migrate(db, { migrationsFolder: migrationsFolder() })
+        await migrateWithLock(pool)
         const handle = new DatabaseHandle(db, pool)
         const run = randomUUID()
         const userId = `dn-user-${run}`
@@ -168,7 +169,7 @@ test(
                     `insert into subscriptions (user_id, rss_link) values ('old', 'https://example.com/old.xml')`,
                 )
 
-                await migrate(db, { migrationsFolder: migrationsFolder() })
+                await migrateWithLock(pool)
                 await pool.query(
                     `insert into posts (id, rss_link, title, link, pub_date, content, content_snippet, summary)
                      values ('new-post', 'https://example.com/old.xml', 't', 'l', 'p', 'c', 's', 's')`,
