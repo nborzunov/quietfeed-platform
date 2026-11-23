@@ -22,6 +22,8 @@ import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens
 import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
 import { emailTemplates } from "./infrastructure/mail/templates/index.js"
 import { settingsRoutes } from "./api/settings.js"
+import { notificationRoutes } from "./api/notifications.js"
+import { newPostsHook } from "./application/notifications/newPostNotifications.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
@@ -139,6 +141,23 @@ routes.get(
 
 const sourceReader = new RssFeedFetcher()
 
+const mailer = createMailer(config, {
+    info: (message) => app.log.info(message),
+})
+// Before the feed and crawl deps, which create notifications through `app.notify`.
+await app.register(
+    deliveryPlugin({
+        mailer,
+        templates: emailTemplates({
+            ...app.repositories,
+            archivedImages: app.images.archived,
+        }),
+        webOrigin: config.WEB_ORIGIN,
+        apiOrigin: config.API_PUBLIC_URL,
+        sessionSecret: config.SESSION_SECRET,
+    }),
+)
+
 const deps = {
     sources: app.repositories.sources,
     subscriptions: app.repositories.subscriptions,
@@ -150,6 +169,16 @@ const deps = {
     transaction: app.transaction,
     images: app.images.requests,
     archivedImages: app.images.archived,
+    newPosts: newPostsHook({
+        notify: app.notify,
+        userPosts: app.repositories.userPosts,
+        events: app.events,
+        log: app.log.child({ component: "new-posts" }),
+    }),
+    notifications: app.repositories.notifications,
+    digests: app.repositories.digests,
+    events: app.events,
+    now: () => new Date(),
 }
 
 await app.register(cookie)
@@ -167,9 +196,6 @@ app.addHook(
 await app.register(cors, {
     origin: config.WEB_ORIGIN,
     credentials: true,
-})
-const mailer = createMailer(config, {
-    info: (message) => app.log.info(message),
 })
 const auth = {
     users: app.repositories.users,
@@ -218,21 +244,18 @@ await app.register(
     }),
 )
 await app.register(
-    deliveryPlugin({
-        mailer,
-        templates: emailTemplates(app.repositories),
-        webOrigin: config.WEB_ORIGIN,
-        apiOrigin: config.API_PUBLIC_URL,
-        sessionSecret: config.SESSION_SECRET,
-    }),
-)
-await app.register(
     unsubscribeRoutes({
         tokens: unsubscribeTokens(config.SESSION_SECRET),
         subscriptions: app.repositories.subscriptions,
         notificationSettings: app.repositories.notificationSettings,
         sources: app.repositories.sources,
         transaction: app.transaction,
+    }),
+)
+await app.register(
+    notificationRoutes({
+        deps,
+        sessionUserId: async (token) => (await readSession(token, auth))?.id,
     }),
 )
 await app.register(

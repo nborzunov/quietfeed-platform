@@ -20,6 +20,10 @@ import {
     sourceImageOrigins,
 } from "../../domain/images/imageOrigins.js"
 import type { Transaction } from "../transaction.js"
+import type {
+    NewPostsDiscovery,
+    NewPostsHook,
+} from "../notifications/newPostNotifications.js"
 
 export class InvalidRssLink extends Error {
     constructor() {
@@ -36,12 +40,14 @@ export interface RefreshSourceDeps {
     transaction: Transaction
     /** Archives images of newly stored Posts and the Source; absent means no archive. */
     images?: ImageArchiveRequests
+    /** Notifies readers of Posts that started unread; absent means no notifications. */
+    newPosts?: NewPostsHook
 }
 
 async function fetchAndStoreSource(
     rssLink: string,
     deps: RefreshSourceDeps,
-): Promise<Post[]> {
+): Promise<{ posts: Post[]; discovery?: NewPostsDiscovery }> {
     const existing = await deps.sources.findByLink(rssLink)
     let fetched
     try {
@@ -73,7 +79,7 @@ async function fetchAndStoreSource(
             }),
     )
 
-    await deps.transaction(async () => {
+    const discovery = await deps.transaction(async () => {
         if (existing) {
             await deps.sources.save(
                 existing.recordFetch({
@@ -97,10 +103,14 @@ async function fetchAndStoreSource(
         }
         await deps.posts.saveAll(posts)
         const subscribers = await deps.subscriptions.listByLink(rssLink)
-        await deps.userPosts.addMissing(postsForSubscribers(subscribers, posts))
+        const created = await deps.userPosts.addMissing(
+            postsForSubscribers(subscribers, posts),
+        )
+        // In the same transaction, so a crawl's Posts and their notifications commit together.
+        return deps.newPosts?.record(created, subscribers)
     })
 
-    return posts
+    return { posts, discovery }
 }
 
 const running = new WeakMap<SourceRepository, Map<string, Promise<Post[]>>>()
@@ -154,7 +164,10 @@ export async function refreshSource(
             const before = new Set(
                 (await deps.posts.listByLink(rssLink)).map((post) => post.id),
             )
-            const posts = await fetchAndStoreSource(rssLink, deps)
+            const { posts, discovery } = await fetchAndStoreSource(
+                rssLink,
+                deps,
+            )
             const loaded = await deps.sources.findByLink(rssLink)
             if (!loaded) throw new Error("Source was not stored")
             const policy = attempted
@@ -173,7 +186,7 @@ export async function refreshSource(
                     .filter((post) => !before.has(post.id))
                     .flatMap(postImageOrigins),
             ]
-            return { posts, imageOrigins }
+            return { posts, imageOrigins, discovery }
         } catch (error) {
             const policy = attempted
                 .failed(
@@ -200,6 +213,9 @@ export async function refreshSource(
         const imageOrigins = "imageOrigins" in result ? result.imageOrigins : []
         if (imageOrigins && imageOrigins.length > 0)
             await deps.images?.request(imageOrigins)
+        // After commit and outside the lock; announcing never rejects.
+        const discovery = "discovery" in result ? result.discovery : undefined
+        if (discovery) await deps.newPosts?.announce(discovery)
         return result.posts
     })()
     requests.set(rssLink, request)

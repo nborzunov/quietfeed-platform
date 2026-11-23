@@ -288,10 +288,14 @@ export function memoryRepositories(seed: Seed = {}) {
             return total
         },
         async addMissing(input) {
+            const inserted: UserPost[] = []
             for (const row of input) {
                 const key = userKey(row.userId, row.postId)
-                if (!userPostRows.has(key)) userPostRows.set(key, row)
+                if (userPostRows.has(key)) continue
+                userPostRows.set(key, row)
+                inserted.push(row)
             }
+            return inserted
         },
         async update(row, collection) {
             const key = userKey(row.userId, row.postId)

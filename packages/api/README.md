@@ -32,6 +32,12 @@ Every stream starts with a `ready` frame (`{resync, heartbeatMs}`) and sends `he
 
 To add an email kind, implement `EmailTemplate<K>` (`src/application/delivery/deliveryDeps.ts`) and register it in `emailTemplates` (`src/infrastructure/mail/templates/index.ts`). Build HTML with the escaping `markup` helper from `templates/html.ts`. Unsubscribe links are signed tokens handled by the public `/unsubscribe` routes (`src/api/unsubscribe.ts`); `API_PUBLIC_URL` is the API's public base URL for the one-click link and defaults to `WEB_ORIGIN` + `/api`.
 
+## New-Post notifications
+
+A Post "starts unread" for a reader exactly when a refresh (scheduled crawl, manual refresh or preview) creates that reader's UserPost as unread: `UserPostRepository.addMissing` returns only the rows it inserted. Posts a reader already had, Posts that existed when they subscribed (created read) and Posts discovered while they were unsubscribed (created read on resubscription) never notify. Inside the refresh transaction, `newPostsHook` (`src/application/notifications/newPostNotifications.ts`) records a `new_post` notification per such Post for readers whose Subscription has Notify on, or one `new_posts_burst` when there are more than three (`domain/notifications/newPosts.ts`). The refresh lock and `ON CONFLICT DO NOTHING` mean a second instance crawling the same Posts creates nothing; notification dedupe keys back that up. After commit it publishes `posts.discovered` and `unread.changed` (`kind: "posts"`) for every reader with new unread Posts, then announces each notification.
+
+The feed routes are in `src/api/notifications.ts` (contracts in `api/contracts/notifications.ts`). Marking a notification read, marking all read, and marking a Post read (`toggleUserPostRead`, which reads that Post's `new_post` notification but never a burst) publish `unread.changed` (`kind: "notifications"`). Email templates are `templates/newPost.ts` and `templates/newPostsBurst.ts`; when the image chain ends at the Kind icon they link the hosted PNGs in `packages/web/static/email/` on `WEB_ORIGIN`. Links open `/?source=<rssLink>&post=<postId>` or `/?source=<rssLink>&unread=1` (the reader turns its Unread filter on for `unread=1`).
+
 ## Image archive
 
 Post thumbnails, Source images and inline article images are archived once into an S3-compatible bucket (`IMAGE_BUCKET*` settings; local MinIO from `just infra-up`). Without `IMAGE_BUCKET` and `IMAGE_PUBLIC_BASE_URL` the archive is off and every image stays on its provider URL.

@@ -114,15 +114,15 @@ export class PostgresUserPostRepository implements UserPostRepository {
         return counts
     }
 
-    async addMissing(input: UserPost[]): Promise<void> {
+    async addMissing(input: UserPost[]): Promise<UserPost[]> {
         const byKey = new Map<string, UserPost>()
         for (const userPost of input) {
             byKey.set(`${userPost.userId}\0${userPost.postId}`, userPost)
         }
         const rows = [...byKey.values()]
-        if (rows.length === 0) return
+        if (rows.length === 0) return []
 
-        await this.database.current
+        const inserted = await this.database.current
             .insert(userPosts)
             .values(
                 rows.map((userPost) => ({
@@ -135,6 +135,8 @@ export class PostgresUserPostRepository implements UserPostRepository {
             .onConflictDoNothing({
                 target: [userPosts.userId, userPosts.postId],
             })
+            .returning()
+        return inserted.map(toUserPost)
     }
 
     async update(
