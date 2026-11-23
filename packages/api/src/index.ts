@@ -14,6 +14,8 @@ import closeWithGrace from "close-with-grace"
 import { z } from "zod"
 import { authRoutes, SESSION_COOKIE } from "./api/auth.js"
 import { accountRoutes } from "./api/account.js"
+import { eventRoutes, subscriptionChangeHook } from "./api/events.js"
+import { RealtimeHub } from "./application/realtime/realtimeHub.js"
 import { feedRoutes } from "./api/feed.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
@@ -142,6 +144,17 @@ const deps = {
 }
 
 await app.register(cookie)
+// Before the feed routes, so the hook covers their subscribe/unsubscribe routes.
+const realtime = new RealtimeHub({
+    events: app.events,
+    subscriptions: app.repositories.subscriptions,
+    available: () => app.redis.checkRedisHealth(),
+    log: app.log.child({ component: "realtime" }),
+})
+app.addHook(
+    "onResponse",
+    subscriptionChangeHook((userId) => realtime.invalidate(userId)),
+)
 await app.register(cors, {
     origin: config.WEB_ORIGIN,
     credentials: true,
@@ -187,6 +200,12 @@ await app.register(
             nameSpace: "media-crawler:rate-limit:account:",
             failClosed: false,
         }),
+    }),
+)
+await app.register(
+    eventRoutes({
+        hub: realtime,
+        sessionUserId: async (token) => (await readSession(token, auth))?.id,
     }),
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
