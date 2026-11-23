@@ -1,45 +1,18 @@
 import tailwindcss from '@tailwindcss/vite'
 import adapter from '@sveltejs/adapter-auto'
 import { sveltekit } from '@sveltejs/kit/vite'
-import { defineConfig, type ProxyOptions } from 'vite'
+import { defineConfig } from 'vite'
 
 /**
- * For paths that are both a web page and an API route (the email unsubscribe link
- * opens the `/unsubscribe` page, whose script calls `GET /unsubscribe`): browser
- * navigations get the app, everything else goes to the API. Production proxies
- * need the same rule.
+ * The web client calls the API under `/api` (see `API_PREFIX` in src/lib/api.ts)
+ * so API routes never clash with page paths such as `/settings` or `/unsubscribe`.
+ * The proxy strips the prefix: the API itself serves `/settings`, `/events`, ….
+ * Server-sent events (`/api/events`) stream through unbuffered.
  */
-const pageOrApi: ProxyOptions = {
-	target: 'http://localhost:3000',
-	bypass: (req) =>
-		req.method === 'GET' && req.headers.accept?.includes('text/html')
-			? req.url
-			: undefined,
-}
-
-// `/settings` is both an API path and a page. Page loads (which ask for HTML) stay
-// with the app; API calls go to the server.
-const apiOnly = (request: { headers: { accept?: string }; url?: string }) =>
-	request.headers.accept?.includes('text/html') ? request.url : undefined
-
 const apiProxy = {
-	'/unsubscribe': pageOrApi,
-	'/settings': {
+	'^/api(?=[/?]|$)': {
 		target: 'http://localhost:3000',
-		bypass: apiOnly,
-	},
-	'/auth': {
-		target: 'http://localhost:3000',
-	},
-	'/feed': {
-		target: 'http://localhost:3000',
-	},
-	'/account': {
-		target: 'http://localhost:3000',
-	},
-	// Server-sent events (live updates); the proxy streams them unbuffered.
-	'/events': {
-		target: 'http://localhost:3000',
+		rewrite: (path: string) => path.replace(/^\/api(?=[/?]|$)/, '') || '/',
 	},
 }
 

@@ -16,6 +16,22 @@ test('General tab offers the time zone', async ({ page }, testInfo) => {
 	})
 })
 
+test('email and in-app links open the Notifications tab', async ({ page }) => {
+	await readerFixture(page)
+	for (const href of [
+		'/settings?tab=notifications',
+		'/settings?tab=notifications#channels',
+	]) {
+		await page.goto(href)
+		await expect(
+			page.getByRole('tab', { name: 'Notifications' }),
+		).toHaveAttribute('aria-selected', 'true')
+		await expect(
+			page.getByRole('heading', { level: 2, name: 'Channels' }),
+		).toBeVisible()
+	}
+})
+
 test('Notifications tab lists Channels, Digest and Subscriptions in order', async ({
 	page,
 }, testInfo) => {

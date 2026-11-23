@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store'
+import { apiUrl } from '#lib/api.ts'
 import {
 	REALTIME_EVENT_NAMES,
 	type ReadyMessage,
@@ -46,7 +47,8 @@ export type RealtimeOptions = {
 	reconnect?: { initialMs: number; maxMs: number }
 }
 
-export const REALTIME_URL = '/events'
+/** `GET /events` behind the web client's `/api` prefix. */
+export const REALTIME_URL = apiUrl('/events')
 export const POLL_MS = 60_000
 const RECONNECT = { initialMs: 1_000, maxMs: 30_000 }
 /** Heartbeat interval assumed until the server's `ready` frame says otherwise. */

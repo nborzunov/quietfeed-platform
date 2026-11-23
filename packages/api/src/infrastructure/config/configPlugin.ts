@@ -24,7 +24,7 @@ const schema = Type.Object({
     ),
     SESSION_SECRET: Type.String({ minLength: 32 }),
     WEB_ORIGIN: Type.String({ default: "http://localhost:5173", minLength: 1 }),
-    /** Public API origin for links in emails (one-click unsubscribe); defaults to WEB_ORIGIN, which proxies the API. */
+    /** Public base URL of the API for links in emails (one-click unsubscribe); defaults to `${WEB_ORIGIN}/api`, which proxies the API. */
     API_PUBLIC_URL: Type.Optional(Type.String({ minLength: 1 })),
     COOKIE_SECURE: Type.Union([Type.Literal("true"), Type.Literal("false")], {
         default: "false",

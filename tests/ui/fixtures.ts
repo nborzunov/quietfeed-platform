@@ -3,13 +3,19 @@ import type { FeedItem, TimelineFeed } from '../../packages/web/src/lib/api.ts'
 
 export const fixtureOrigin = 'http://127.0.0.1:5187'
 
+/** Browser API calls go under `/api` (see `API_PREFIX` in the web client). */
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
 		url.origin === origin &&
-		/^\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$))/.test(
+		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$))/.test(
 			url.pathname,
 		)
 	)
+}
+
+/** The API route path of an intercepted `/api/...` request URL. */
+export function apiRoutePath(url: URL): string {
+	return url.pathname.replace(/^\/api(?=\/|$)/, '')
 }
 
 export const source = 'https://increment.com/feed'
@@ -161,8 +167,7 @@ export async function readerFixture(
 		(url) => isFixtureApiUrl(url, options.origin),
 		async (route) => {
 			const url = new URL(route.request().url())
-			// `/settings` is also the Settings page; only its API calls are fixtures.
-			if (route.request().isNavigationRequest()) return route.fallback()
+			url.pathname = apiRoutePath(url)
 			if (url.pathname.startsWith('/settings')) {
 				const request = route.request()
 				const body = request.postDataJSON?.() ?? {}

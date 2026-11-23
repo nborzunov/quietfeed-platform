@@ -30,7 +30,7 @@ Every stream starts with a `ready` frame (`{resync, heartbeatMs}`) and sends `he
 
 `deliverEmail` checks the global Email mask and the item's own Email choice at send time, renders the kind's template inside the shared layout (`src/infrastructure/mail/templates/layout.ts`: unsubscribe action plus "Manage notifications"), sets `List-Unsubscribe` and `List-Unsubscribe-Post`, and sends with a provider idempotency key. It records sent, skipped (channels no longer allow it) or failed (last attempt, or no template). The `delivery.reconcile` scheduler re-enqueues deliveries still pending after two minutes; a duplicate job ID is dropped.
 
-To add an email kind, implement `EmailTemplate<K>` (`src/application/delivery/deliveryDeps.ts`) and register it in `emailTemplates` (`src/infrastructure/mail/templates/index.ts`). Build HTML with the escaping `markup` helper from `templates/html.ts`. Unsubscribe links are signed tokens handled by the public `/unsubscribe` routes (`src/api/unsubscribe.ts`); `API_PUBLIC_URL` sets the origin of the one-click link and defaults to `WEB_ORIGIN`.
+To add an email kind, implement `EmailTemplate<K>` (`src/application/delivery/deliveryDeps.ts`) and register it in `emailTemplates` (`src/infrastructure/mail/templates/index.ts`). Build HTML with the escaping `markup` helper from `templates/html.ts`. Unsubscribe links are signed tokens handled by the public `/unsubscribe` routes (`src/api/unsubscribe.ts`); `API_PUBLIC_URL` is the API's public base URL for the one-click link and defaults to `WEB_ORIGIN` + `/api`.
 
 ## Image archive
 

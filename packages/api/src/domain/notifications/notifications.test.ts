@@ -194,7 +194,7 @@ test("notification settings defaults and validation", () => {
     )
 })
 
-test("email deliveries move from pending to a final state with a stable job id", () => {
+test("email deliveries move from pending to a final state", () => {
     const delivery = new EmailDelivery({
         id: "e1",
         userId: "u",
@@ -202,7 +202,6 @@ test("email deliveries move from pending to a final state with a stable job id",
         createdAt: at,
     })
     assert.equal(delivery.status, "pending")
-    assert.equal(delivery.jobId, "email-delivery:e1")
     const tried = delivery.recordAttempt(at).markRetrying(at, "timeout")
     assert.deepEqual(
         [tried.attempts, tried.done, tried.lastError],

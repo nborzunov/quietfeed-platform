@@ -31,10 +31,10 @@ async function unsubscribeApi(
 	let failApply = options.failApplyOnce ?? false
 	await page.route(
 		(url) =>
-			url.origin === fixtureOrigin && url.pathname.startsWith('/unsubscribe'),
+			url.origin === fixtureOrigin &&
+			url.pathname.startsWith('/api/unsubscribe'),
 		async (route) => {
 			const request = route.request()
-			if (request.resourceType() === 'document') return route.fallback()
 			calls.push(request.method())
 			if (options.invalid)
 				return route.fulfill({

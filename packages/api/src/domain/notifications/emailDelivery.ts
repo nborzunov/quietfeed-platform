@@ -69,11 +69,6 @@ export class EmailDelivery {
         this.sentAt = input.sentAt
     }
 
-    /** Deterministic queue job id, so a duplicate enqueue is dropped by the queue. */
-    get jobId(): string {
-        return `email-delivery:${this.id}`
-    }
-
     get done(): boolean {
         return this.status !== "pending"
     }

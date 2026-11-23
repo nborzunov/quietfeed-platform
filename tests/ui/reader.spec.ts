@@ -270,10 +270,10 @@ test('article sanitization retains safe image geometry and removes unsafe markup
 test('sign-in email correction returns to email entry with no stale code', async ({
 	page,
 }, info) => {
-	await page.route('**/auth/me', (route) =>
+	await page.route('**/api/auth/me', (route) =>
 		route.fulfill({ status: 401, json: {} }),
 	)
-	await page.route('**/auth/sign-in/request', (route) =>
+	await page.route('**/api/auth/sign-in/request', (route) =>
 		route.fulfill({ json: { ok: true } }),
 	)
 	await page.goto('/sign-in')
@@ -376,12 +376,12 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 	const resend = new Promise<void>((resolve) => {
 		releaseResend = resolve
 	})
-	await page.route('**/auth/sign-in/request', async (route) => {
+	await page.route('**/api/auth/sign-in/request', async (route) => {
 		requests += 1
 		if (requests === 2) await resend
 		await route.fulfill({ json: { ok: true } })
 	})
-	await page.route('**/auth/sign-in/verify', (route) =>
+	await page.route('**/api/auth/sign-in/verify', (route) =>
 		route.fulfill({
 			status: 401,
 			json: { message: 'Invalid code. Please try again.' },
@@ -486,7 +486,7 @@ test('subscription wizard previews before saving and supports editing and retrie
 }, info) => {
 	let previewCalls = 0
 	let saves = 0
-	await page.route('**/feed/preview', async (route) => {
+	await page.route('**/api/feed/preview', async (route) => {
 		previewCalls++
 		if (previewCalls === 1)
 			return route.fulfill({
@@ -510,7 +510,7 @@ test('subscription wizard previews before saving and supports editing and retrie
 			},
 		})
 	})
-	await page.route('**/feed', async (route) => {
+	await page.route('**/api/feed', async (route) => {
 		saves++
 		if (saves === 1)
 			return route.fulfill({
@@ -651,7 +651,7 @@ test('review app navigation keeps account actions in More on mobile', async ({
 }, info) => {
 	const options = { signedOut: false }
 	await readerFixture(page, options)
-	await page.route('**/auth/sign-out', (route) => {
+	await page.route('**/api/auth/sign-out', (route) => {
 		options.signedOut = true
 		return route.fulfill({ json: { ok: true } })
 	})

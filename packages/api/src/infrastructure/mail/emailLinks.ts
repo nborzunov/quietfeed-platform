@@ -5,11 +5,13 @@ import type { UnsubscribeTarget } from "../../domain/notifications/unsubscribeTo
 export const MANAGE_NOTIFICATIONS_PATH = "/settings?tab=notifications"
 export const UNSUBSCRIBE_PAGE_PATH = "/unsubscribe"
 export const ONE_CLICK_UNSUBSCRIBE_PATH = "/unsubscribe/one-click"
+/** The web origin proxies the API under this prefix (vite.config.ts, deploy/Caddyfile). */
+export const WEB_API_PREFIX = "/api"
 
 /**
  * Absolute links for emails. Pages live on the web origin; the one-click
- * unsubscribe target is an API route (the web origin proxies API paths, so both
- * origins are the same unless `API_PUBLIC_URL` says otherwise).
+ * unsubscribe target is an API route, reached at `apiOrigin` (`API_PUBLIC_URL`,
+ * the API's public base URL) or, by default, through the web origin's `/api` prefix.
  */
 export function emailLinkBuilder(options: {
     webOrigin: string
@@ -18,7 +20,9 @@ export function emailLinkBuilder(options: {
     now: () => Date
 }): EmailLinkBuilder {
     const web = trimSlash(options.webOrigin)
-    const api = trimSlash(options.apiOrigin ?? options.webOrigin)
+    const api = options.apiOrigin
+        ? trimSlash(options.apiOrigin)
+        : `${web}${WEB_API_PREFIX}`
     const url = (origin: string, path: string) =>
         `${origin}${path.startsWith("/") ? path : `/${path}`}`
     return {

@@ -1,4 +1,16 @@
 import { messages as m } from '#lib/i18n/en.ts'
+/**
+ * Every API request goes under `/api`. Page paths such as `/settings` and
+ * `/unsubscribe` are also API routes, so the prefix keeps them apart; the dev and
+ * preview proxy (vite.config.ts) and Caddy strip it before the API sees the path.
+ */
+export const API_PREFIX = '/api'
+
+/** The browser URL of an API route path (as written in the API contracts). */
+export function apiUrl(path: string): string {
+	return `${API_PREFIX}${path}`
+}
+
 export class ApiError extends Error {
 	readonly status: number
 
@@ -94,7 +106,9 @@ export async function readAccount(
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ account: Account | null; apiDown: boolean }> {
 	try {
-		const response = await fetchImpl('/auth/me', { credentials: 'include' })
+		const response = await fetchImpl(apiUrl('/auth/me'), {
+			credentials: 'include',
+		})
 		if (response.status === 401) return { account: null, apiDown: false }
 		if (!response.ok) return { account: null, apiDown: true }
 		const account = (await response.json()) as Account
@@ -239,7 +253,9 @@ export async function downloadAccountExport(
 ): Promise<{ blob: Blob; filename: string }> {
 	let response: Response
 	try {
-		response = await fetchImpl(exportPaths[kind], { credentials: 'include' })
+		response = await fetchImpl(apiUrl(exportPaths[kind]), {
+			credentials: 'include',
+		})
 	} catch {
 		throw new ApiError(m.theAPIIsNotRunning, 0)
 	}
@@ -275,7 +291,7 @@ async function request<T>(
 ): Promise<T> {
 	let response: Response
 	try {
-		response = await fetchImpl(path, {
+		response = await fetchImpl(apiUrl(path), {
 			...init,
 			credentials: 'include',
 		})

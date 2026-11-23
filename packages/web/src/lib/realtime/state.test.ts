@@ -187,7 +187,7 @@ test('stream drop → 60 s polling and refetch on focus → recovery with one re
 	// Reconnect attempts keep failing for a while.
 	clock.advance(1_000)
 	assert.equal(sources.length, 2)
-	assert.equal(latest().url, '/events?lastEventId=abc-4')
+	assert.equal(latest().url, '/api/events?lastEventId=abc-4')
 	latest().fail()
 	clock.advance(2_000)
 	latest().fail()
@@ -274,5 +274,5 @@ test('the stream stays open while any holder remains', () => {
 
 	realtime.connect()
 	assert.equal(sources.length, 2)
-	assert.equal(latest().url, '/events', 'a fresh start does not resume')
+	assert.equal(latest().url, '/api/events', 'a fresh start does not resume')
 })
