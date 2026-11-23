@@ -17,6 +17,10 @@ import { accountRoutes } from "./api/account.js"
 import { eventRoutes, subscriptionChangeHook } from "./api/events.js"
 import { RealtimeHub } from "./application/realtime/realtimeHub.js"
 import { feedRoutes } from "./api/feed.js"
+import { unsubscribeRoutes } from "./api/unsubscribe.js"
+import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens.js"
+import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
+import { emailTemplates } from "./infrastructure/mail/templates/index.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
@@ -206,6 +210,24 @@ await app.register(
     eventRoutes({
         hub: realtime,
         sessionUserId: async (token) => (await readSession(token, auth))?.id,
+    }),
+)
+await app.register(
+    deliveryPlugin({
+        mailer,
+        templates: emailTemplates(app.repositories),
+        webOrigin: config.WEB_ORIGIN,
+        apiOrigin: config.API_PUBLIC_URL,
+        sessionSecret: config.SESSION_SECRET,
+    }),
+)
+await app.register(
+    unsubscribeRoutes({
+        tokens: unsubscribeTokens(config.SESSION_SECRET),
+        subscriptions: app.repositories.subscriptions,
+        notificationSettings: app.repositories.notificationSettings,
+        sources: app.repositories.sources,
+        transaction: app.transaction,
     }),
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
