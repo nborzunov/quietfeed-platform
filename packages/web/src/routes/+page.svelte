@@ -11,6 +11,7 @@
 		VideoCameraIcon,
 	} from 'phosphor-svelte'
 	import { onDestroy } from 'svelte'
+	import type { Attachment } from 'svelte/attachments'
 	import {
 		createFilters,
 		filterPosts,
@@ -25,6 +26,7 @@
 	import PostReader from '#lib/components/post-reader.svelte'
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
+	import { unreadTotal } from '#lib/reader/unread.ts'
 	import { readerHref, routeKey } from '#lib/reader/href.ts'
 	import {
 		primaryButtonClass,
@@ -37,8 +39,19 @@
 	let { data }: PageProps = $props()
 	const reader = createReaderState(() => data, {
 		navigate: goto,
-		reload: invalidateAll,
+		reload: async () => {
+			await invalidateAll()
+			void unreadTotal.refresh()
+		},
 	})
+	let accountId = $derived(data.account?.id)
+	/** Keeps the Subscriptions badge live while a signed-in reader is on screen. */
+	const trackUnread: Attachment = () => {
+		const id = accountId
+		if (!id) return
+		unreadTotal.start(id)
+		return () => unreadTotal.stop()
+	}
 	const filters = createFilters()
 	const sourceFilters = createFilters()
 	afterNavigate(({ to }) => {
@@ -190,12 +203,14 @@
 	</main>
 {:else}
 	<div
+		{@attach trackUnread}
 		class="mobile-app-shell grid h-[100dvh] min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_4.5rem] overflow-hidden md:grid-cols-[4.25rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
 	>
 		<Rail
 			view={data.source}
 			email={data.account.email}
 			addOpen={$reader.add.open}
+			unread={$unreadTotal}
 			signingOut={$reader.signingOut}
 			onAdd={() => reader.setAddOpen(true)}
 			onSignOut={reader.signOut}

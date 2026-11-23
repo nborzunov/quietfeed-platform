@@ -12,6 +12,7 @@ import { getFeed } from "../application/feeds/getFeed.js"
 import { previewFeed } from "../application/feeds/previewFeed.js"
 import { refreshSource } from "../application/sources/refreshSource.js"
 import { InvalidRssLink } from "../application/sources/refreshSource.js"
+import { getUnreadTotalContract } from "./contracts/index.js"
 import { toggleUserPostRead } from "../application/userPosts/toggleUserPostRead.js"
 import {
     InvalidRawRssLink,
@@ -522,6 +523,16 @@ export function feedRoutes(
                 }
             },
         )
+
+        app.route({
+            ...getUnreadTotalContract,
+            handler: async (request) => ({
+                ok: true as const,
+                unreadTotal: await deps.userPosts.countUnreadTotal(
+                    request.query.userId,
+                ),
+            }),
+        })
 
         app.post(
             "/feed/items/read",

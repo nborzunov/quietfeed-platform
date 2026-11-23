@@ -859,3 +859,56 @@ test('settings Account tab deletes the account only after the email is typed', a
 		page.getByRole('navigation', { name: 'Main navigation' }),
 	).toHaveCount(0)
 })
+
+test.describe('unread badge on Subscriptions', () => {
+	const subscriptions = (page: Page) =>
+		page
+			.getByRole('navigation', { name: 'Main navigation' })
+			.getByRole('link', { name: /^Subscriptions/ })
+
+	test('shows the count and follows read actions', async ({
+		page,
+		isMobile,
+	}, info) => {
+		await page.goto(sourceUrl)
+		const link = subscriptions(page)
+		await expect(link).toHaveAccessibleName('Subscriptions, 4 unread')
+		await expect(link.locator('[data-count-badge]')).toHaveText(/^4/)
+		await page.screenshot({ path: info.outputPath('unread-badge.png') })
+		await page.goto(`${sourceUrl}&post=craft`)
+		if (isMobile) {
+			await page
+				.locator('article')
+				.getByRole('button', { name: /^Post options:/ })
+				.click()
+			await page
+				.getByRole('menuitem', { name: 'Mark read', exact: true })
+				.click()
+		} else {
+			await page.getByRole('button', { name: 'Mark read', exact: true }).click()
+		}
+		await expect(link).toHaveAccessibleName('Subscriptions, 3 unread')
+	})
+
+	test('caps above 99 and keeps the exact number accessible', async ({
+		page,
+	}, info) => {
+		await readerFixture(page, { unreadTotal: 120 })
+		await page.goto(sourceUrl)
+		const link = subscriptions(page)
+		await expect(link).toHaveAccessibleName('Subscriptions, 120 unread')
+		await expect(link.locator('[data-count-badge]')).toContainText('99+')
+		await link.focus()
+		await expect(page.locator('[data-tooltip-content]')).toContainText(
+			'Subscriptions, 120 unread',
+		)
+		await page.screenshot({ path: info.outputPath('unread-badge-capped.png') })
+	})
+
+	test('is hidden at zero', async ({ page }) => {
+		await readerFixture(page, { unreadTotal: 0 })
+		await page.goto(sourceUrl)
+		await expect(subscriptions(page)).toHaveAccessibleName('Subscriptions')
+		await expect(page.locator('[data-count-badge]')).toHaveCount(0)
+	})
+})
