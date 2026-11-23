@@ -265,6 +265,8 @@
 							error={data.error}
 							busy={$reader.busy}
 							onAdd={() => reader.setAddOpen(true)}
+							emailEnabled={data.emailEnabled}
+							onNotify={reader.changeNotify}
 							onUnsubscribe={reader.unsubscribe}
 						>
 							{#snippet toolbar()}
@@ -342,6 +344,11 @@
 										showBack={true}
 										onCollection={reader.toggleCollection}
 										onToggle={reader.toggleRead}
+										notify={selectedFeed?.notify ?? false}
+										notifyEmail={selectedFeed?.notifyEmail ?? false}
+										emailEnabled={data.emailEnabled}
+										onNotify={(change) =>
+											reader.changeNotify(data.source, change)}
 										onUnsubscribe={() => reader.unsubscribe(data.source)}
 									>
 										{#snippet toolbar()}

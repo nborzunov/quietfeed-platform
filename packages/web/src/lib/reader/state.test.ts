@@ -258,3 +258,30 @@ test('subscription wizard requires a preview and editing clears it before anothe
 	assert.equal(calls, 1)
 	reader.dispose()
 })
+
+test('changing Notify saves the choice and reloads the feeds; failures surface', async () => {
+	const saved: unknown[] = []
+	let reloads = 0
+	const { reader } = harness({
+		reload: async () => {
+			reloads += 1
+		},
+		updateNotify: async (change) => {
+			saved.push(change)
+			return { ...change, notify: true, email: true }
+		},
+	})
+	await reader.changeNotify('https://example.com/feed', { notify: true })
+	assert.deepEqual(saved, [
+		{ rssLink: 'https://example.com/feed', notify: true },
+	])
+	assert.equal(reloads, 1)
+
+	const failing = harness({
+		updateNotify: async () => {
+			throw new ApiError('Could not save', 500)
+		},
+	})
+	await failing.reader.changeNotify('x', { email: true })
+	assert.equal(get(failing.reader).message, 'Could not save')
+})

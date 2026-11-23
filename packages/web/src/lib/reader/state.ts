@@ -25,6 +25,7 @@ type ReaderEffects = {
 	subscribe: typeof api.subscribeToSource
 	unsubscribe: typeof api.unsubscribeFromSource
 	toggleRead: typeof api.toggleRead
+	updateNotify: typeof api.updateSubscriptionNotify
 	signOut: typeof api.signOut
 	navigate: (href: string, options?: { reset: boolean }) => Promise<void>
 	reload: () => Promise<void>
@@ -55,6 +56,7 @@ export function createReaderState(
 		subscribe: api.subscribeToSource,
 		unsubscribe: api.unsubscribeFromSource,
 		toggleRead: api.toggleRead,
+		updateNotify: api.updateSubscriptionNotify,
 		signOut: api.signOut,
 		fetchArtwork,
 		...effects,
@@ -195,6 +197,15 @@ export function createReaderState(
 				const { source, kind } = context()
 				if (source === rssLink) await deps.navigate(readerHref({ kind }))
 				else await deps.reload()
+			})
+		},
+		async changeNotify(
+			rssLink: string,
+			change: { notify?: boolean; email?: boolean },
+		) {
+			await mutate(async () => {
+				await deps.updateNotify({ rssLink, ...change })
+				if (!disposed) await deps.reload()
 			})
 		},
 		async refresh() {

@@ -21,6 +21,7 @@ import { unsubscribeRoutes } from "./api/unsubscribe.js"
 import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens.js"
 import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
 import { emailTemplates } from "./infrastructure/mail/templates/index.js"
+import { settingsRoutes } from "./api/settings.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
@@ -232,6 +233,16 @@ await app.register(
         notificationSettings: app.repositories.notificationSettings,
         sources: app.repositories.sources,
         transaction: app.transaction,
+    }),
+)
+await app.register(
+    settingsRoutes({
+        deps: {
+            settings: app.repositories.notificationSettings,
+            subscriptions: app.repositories.subscriptions,
+            sources: app.repositories.sources,
+        },
+        sessionUser: (token) => readSession(token, auth),
     }),
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
