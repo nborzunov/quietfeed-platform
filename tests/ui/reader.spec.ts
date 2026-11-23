@@ -222,34 +222,29 @@ test('Retry recovers Posts after a temporary load error', async ({
 test('article sanitization retains safe image geometry and removes unsafe markup', async ({
 	page,
 }) => {
-	await page.goto(`${sourceUrl}&post=craft`)
-	await expect(page.locator('.prose')).toBeVisible()
-	const result = await page.evaluate(async () => {
-		const modulePath = '/src/lib/reader/html.ts'
-		const { articleHtml } = await import(modulePath)
-		const prose = document.querySelector('.prose')!
-		const link = document.createElement('a')
-		link.href = 'https://example.com/article'
-		link.textContent = 'Article link'
-		prose.append(link)
-		const linkDecoration = getComputedStyle(link).textDecorationLine
-		link.remove()
-		const root = document.createElement('div')
-		root.innerHTML = articleHtml(
-			'<img src="https://example.com/a.png" width="640" height="480" onerror="alert(1)"><img src="http://example.com/unsafe.png"><img src="https://example.com/b.png" width="bad" height="-1"><script>alert(1)</script>',
-		)
-		return {
-			images: [...root.querySelectorAll('img')].map((img) => ({
-				loading: img.loading,
-				decoding: img.decoding,
-				width: img.getAttribute('width'),
-				height: img.getAttribute('height'),
-				handler: img.hasAttribute('onerror'),
-			})),
-			scripts: root.querySelectorAll('script').length,
-			linkDecoration,
-		}
+	// Exercises the real render path: API content -> articleHtml -> rendered article.
+	await readerFixture(page, {
+		articleContent:
+			'<p><a href="https://example.com/article">Article link</a></p><img src="https://example.com/a.png" width="640" height="480" onerror="window.__xss = true"><img src="http://example.com/unsafe.png"><img src="https://example.com/b.png" width="bad" height="-1"><script>window.__xss = true</script>',
 	})
+	await page.goto(`${sourceUrl}&post=craft`)
+	const prose = page.locator('.prose')
+	await expect(prose).toBeVisible()
+	await expect(prose.getByRole('link', { name: 'Article link' })).toHaveCSS(
+		'text-decoration-line',
+		'underline',
+	)
+	const result = await prose.evaluate((root) => ({
+		images: [...root.querySelectorAll('img')].map((img) => ({
+			loading: img.loading,
+			decoding: img.decoding,
+			width: img.getAttribute('width'),
+			height: img.getAttribute('height'),
+			handler: img.hasAttribute('onerror'),
+		})),
+		scripts: root.querySelectorAll('script').length,
+		xss: (window as unknown as { __xss?: boolean }).__xss ?? false,
+	}))
 	expect(result).toEqual({
 		images: [
 			{
@@ -268,7 +263,7 @@ test('article sanitization retains safe image geometry and removes unsafe markup
 			},
 		],
 		scripts: 0,
-		linkDecoration: 'underline',
+		xss: false,
 	})
 })
 

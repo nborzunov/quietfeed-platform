@@ -59,8 +59,11 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command:
-			'pnpm --filter web exec vite --host 127.0.0.1 --port 5187 --strictPort',
+		// `pnpm verify` builds first and sets UI_SERVER=preview: serving the build is
+		// several times faster than the dev server, which compiles modules on demand.
+		command: `pnpm --filter web exec vite ${
+			process.env.UI_SERVER === 'preview' ? 'preview ' : ''
+		}--host 127.0.0.1 --port 5187 --strictPort`,
 		url: 'http://127.0.0.1:5187',
 		reuseExistingServer: false,
 		env: { DATABASE_URL: 'postgres://fixture:fixture@127.0.0.1:1/unused' },

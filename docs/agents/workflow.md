@@ -18,12 +18,13 @@ Copies retain the main checkout's connection settings, including its database; t
 
 - `pnpm check`: typechecks API, web, and browser tooling.
 - `pnpm test`: discovers package unit/service tests plus tooling tests. The PostgreSQL test skips without `TEST_DATABASE_URL`.
-- `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: runs both typechecks, all tests with PostgreSQL required, the production web build, and browser tests. The PostgreSQL test applies migrations; use a disposable database.
+- `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: runs both typechecks, all tests with PostgreSQL required, the production web build, and browser tests against that build (`vite preview`). The PostgreSQL test applies migrations; use a disposable database.
 - `pnpm exec playwright install chromium`: installs the browser used by the UI suite; CI installs Linux system dependencies too.
-- `pnpm test:ui`: reader interaction contracts across desktop/mobile and light/dark themes using per-test API fixtures.
+- `pnpm test:ui`: reader interaction contracts across desktop/mobile and light/dark themes using per-test API fixtures. On its own it uses the Vite dev server; `UI_SERVER=preview pnpm test:ui` serves an existing build instead, which is several times faster.
+- `pnpm verify:checks` and `pnpm verify:ui`: individual stages of `pnpm verify` (stages are defined in `scripts/verify.mjs`). `verify:ui` needs no database.
 - `pnpm ui:review`: runs the existing reader, dialog, error, public and sign-in fixtures in all four viewport/theme projects. Each run writes `test-results/review-<timestamp>-<id>/index.json`, screenshot paths and a local HTML report; interaction tests use a separate output directory.
 
-CI executes the same `pnpm verify` entry point with a PostgreSQL service. Inspect the actual run before claiming CI passed. `pnpm check` and browser contracts do not establish visual quality.
+CI runs the same stages as parallel jobs: the static stage in `Design guardrails` and `Localization guardrails`, `verify:checks` with a PostgreSQL service, and `verify:ui` in the Playwright container that matches `@playwright/test`. A final `verify` job passes only when both of the last two pass. A newer push cancels a running verification. Inspect the actual run before claiming CI passed. `pnpm check` and browser contracts do not establish visual quality.
 
 ## Changed-file tools
 
