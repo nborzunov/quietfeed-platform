@@ -44,3 +44,11 @@ Frontend changes follow `docs/agents/design-guardrails.md`. `pnpm design:check` 
 `pnpm check:changed` runs existing formatting and Svelte analysis together. Locally it checks working changes by default; pass `--base <ref>` for a committed range. CI fetches full history and sets CHECK_BASE to the PR base SHA or the push before SHA. A first push with a zero before SHA checks all tracked files. CI without a comparison revision fails instead of silently inspecting a clean working tree. Keep builds, type generation and fixture browser runs sequential where they share SvelteKit output.
 
 Review capture indexes remain available after later interaction runs. Read the index to find screenshots rather than relying on a hard-coded output folder. The fixtures match exact API path prefixes and expose signed-out state; reuse them instead of broad `**/auth/**` mocks that also intercept source modules.
+
+## Localization guard
+
+Run `pnpm localization:check` before handoff. It checks authored interface copy against the English catalog in `packages/web/src/lib/i18n/en.ts`. Add a whole message or interpolation function to the catalog instead of composing translated fragments or interpolating internal identifiers into copy. Preserve external Source content and technical identifiers.
+
+The shared pre-commit hook runs `node scripts/localization-check.mjs --staged` after the feature-branch guard. It reads indexed source, so unstaged edits cannot hide staged inline copy. Run `pnpm hooks:install` after updating hook tooling. The installer repairs missing configured hook directories, updates its owned shared hook, and preserves existing custom hooks; follow its chaining instruction for a custom hook. Older branches without the checker retain the branch guard.
+
+CI runs the full-source guard and its adversarial tests in the Localization guardrails job; `pnpm verify` also runs the guard. Checker details, supported sinks and limits are documented in [localization.md](localization.md). Treat those boundaries as part of the policy; extend fixtures when adding new ways to display copy. A passing checker complements code review and does not prove arbitrary runtime dataflow is localized.

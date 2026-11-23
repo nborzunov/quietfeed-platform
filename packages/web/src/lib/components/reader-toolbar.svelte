@@ -48,9 +48,7 @@
 	<div class="grid min-w-0 gap-2 @lg:grid-cols-[minmax(0,1fr)_auto]">
 		<label class="relative block min-w-0">
 			<span class="sr-only">
-				{m.search}
-				{scope === 'sources' ? m.sourceNoun : m.postNoun}
-				{m.titles}
+				{scope === 'sources' ? m.searchSourceTitles : m.searchPostTitles}
 			</span>
 			<MagnifyingGlassIcon
 				class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
@@ -73,7 +71,7 @@
 					class="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors hover:bg-hover {activeCount
 						? 'text-accent'
 						: 'text-muted'}"
-					aria-label={m.filterScope(scope)}
+					aria-label={scope === 'sources' ? m.filterSources : m.filterPosts}
 				>
 					<SlidersHorizontalIcon size={16} aria-hidden="true" />
 					{m.filters}
@@ -91,8 +89,7 @@
 					>
 						<div class="mb-3 flex items-center justify-between">
 							<h3 class="text-sm font-bold text-ink">
-								{m.filter}
-								{scope === 'sources' ? m.subscriptionsNoun : m.postsNoun}
+								{scope === 'sources' ? m.filterSubscriptions : m.filterPosts}
 							</h3>
 							<Popover.Close
 								class={iconButtonClass}
@@ -200,7 +197,7 @@
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
 					class="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-hover hover:text-ink"
-					aria-label={m.sortScope(scope)}
+					aria-label={scope === 'sources' ? m.sortSources : m.sortPosts}
 					title={sortLabel}
 				>
 					<span class="truncate">

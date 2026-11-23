@@ -27,7 +27,8 @@
 		"check:changed": "node scripts/changed-checks.mjs",
 		"preflight": "node scripts/preflight.mjs",
 		"setup:env": "node scripts/setup-env.mjs",
-		"setup": "pnpm setup:env && pnpm hooks:install"
+		"setup": "pnpm setup:env && pnpm hooks:install",
+		"localization:check": "node scripts/localization-check.mjs"
 	},
 	"devDependencies": {
 		"@playwright/test": "1.65.1",

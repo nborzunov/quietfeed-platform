@@ -81,7 +81,7 @@
 		const postTitle = selectedPost?.title?.trim()
 		if (postTitle) return postTitle
 		if (data.source) return openTitle
-		return 'Subscriptions'
+		return m.subscriptions
 	})
 	let openingSource = $derived.by(() => {
 		const next = navigating.to
@@ -385,7 +385,7 @@
 										{:else}
 											<EmptyState
 												title={m.postUnavailable}
-												description={m.thispostisnotinthesource}
+												description={m.missingPostDescription}
 											>
 												<a
 													class={textButtonClass}

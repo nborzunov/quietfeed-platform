@@ -136,7 +136,7 @@
 							{#if state.preview.posts.length === 0}
 								<EmptyState
 									title={m.noPostsYet}
-									description={m.nopostsfoundforthissubscriptionyet}
+									description={m.subscriptionPreviewEmptyDescription}
 								/>
 							{:else}
 								<ul class="mt-3 grid gap-3">

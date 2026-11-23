@@ -10,6 +10,7 @@ if (errors.length) {
 process.env.DATABASE_URL ||= process.env.TEST_DATABASE_URL
 for (const command of [
 	'check:changed',
+	'localization:check',
 	'design:check',
 	'design:detect',
 	'check',
