@@ -64,6 +64,13 @@
       "when": 1795041250152,
       "tag": "0008_massive_azazel",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795450008138,
+      "tag": "0009_digests_notifications",
+      "breakpoints": true
     }
   ]
 }

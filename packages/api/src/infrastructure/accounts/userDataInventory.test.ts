@@ -88,9 +88,13 @@ test("the user-link detector recognises direct, email and transitive links", () 
         "sign_in_codes",
         "subscriptions",
         "user_posts",
+        "digests",
+        "digest_posts",
+        "notifications",
+        "email_deliveries",
     ])
         assert.ok(linked.has(name), `${name} should be user-linked`)
-    for (const name of ["sources", "posts"])
+    for (const name of ["sources", "posts", "image_assets"])
         assert.ok(!linked.has(name), `${name} is shared crawl data`)
 })
 
@@ -149,8 +153,14 @@ test("every inventory table has a seed fixture covering owner and other users", 
         (name) => !inventoryNames.includes(name),
     )
     assert.deepEqual(extra, [])
-    for (const name of inventoryNames) {
+    for (const entry of userDataInventory) {
+        const name = tableName(entry.table)
         const fixture = fixtures[name]!
+        if (typeof entry.erase !== "function") {
+            // Retained tables hold no account data: every row is shared.
+            assert.ok(fixture.shared.length > 0, `${name} needs shared rows`)
+            continue
+        }
         assert.ok(fixture.owner.length > 0, `${name} needs owner rows`)
         assert.ok(fixture.other.length > 0, `${name} needs another user's rows`)
     }

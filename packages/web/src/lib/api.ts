@@ -31,6 +31,10 @@ export type TimelineFeed = {
 	lastFetchAt?: string
 	postCount: number
 	unreadCount: number
+	/** Notify (bell) is on for this Subscription. */
+	notify: boolean
+	/** Saved Email choice for Notify, even while the global Email channel masks it. */
+	notifyEmail: boolean
 }
 
 export type PreviewPost = {
@@ -325,4 +329,321 @@ export function refreshFeed(userId: string, rawRssLink: string) {
 		},
 		fetch,
 	)
+}
+
+/*
+ * Digests, notifications and their settings. These types mirror the API contracts in
+ * packages/api/src/api/contracts/; `api-contracts.check.ts` fails type-checking when
+ * they drift. These endpoints use the session cookie only (no userId parameter).
+ */
+
+export type DigestFrequency = 'daily' | 'weekly'
+
+export type DigestSettings = {
+	enabled: boolean
+	frequency: DigestFrequency
+	/** ISO weekday (1 = Monday … 7 = Sunday) for weekly Digests; defaults to Friday (5). */
+	weekday: number
+	/** `HH:MM`, 24-hour, in the user's time zone; defaults to `12:00`. */
+	time: string
+	/** Saved Digest Email choice; applies only while `channels.email` is on. */
+	email: boolean
+}
+
+export type NotificationSettings = {
+	/** IANA time zone; null until detected or chosen. */
+	timezone: string | null
+	/** Global channels; in-app is always on. */
+	channels: { email: boolean }
+	digest: DigestSettings
+}
+
+export type SubscriptionNotify = {
+	rssLink: string
+	feedTitle?: string
+	kind?: SourceKind
+	imageUrl?: string
+	notify: boolean
+	/** Saved Email choice, even while masked by the global Email channel. */
+	email: boolean
+}
+
+export type SourceRef = {
+	rssLink: string
+	feedTitle?: string
+	kind?: SourceKind
+	imageUrl?: string
+}
+
+export type NotificationType = 'digest' | 'new_post' | 'new_posts_burst'
+
+type NotificationBase = {
+	notificationId: string
+	createdAt: string
+	/** Null while unread. */
+	readAt: string | null
+}
+
+export type NewPostNotification = NotificationBase & {
+	type: 'new_post'
+	post: { postId: string; title?: string; link: string; imageUrl?: string }
+	source: SourceRef
+}
+
+export type NewPostsBurstNotification = NotificationBase & {
+	type: 'new_posts_burst'
+	source: SourceRef
+	postCount: number
+}
+
+export type DigestNotification = NotificationBase & {
+	type: 'digest'
+	digest: {
+		digestId: string
+		frequency: DigestFrequency
+		periodStart: string
+		periodEnd: string
+		postCount: number
+		/** First titles (at most 3); "+N more" is `postCount - titles.length`. */
+		titles: string[]
+	}
+}
+
+export type NotificationItem =
+	NewPostNotification | NewPostsBurstNotification | DigestNotification
+
+export type PageQuery = { cursor?: string; limit?: number }
+
+export type NotificationPage = {
+	notifications: NotificationItem[]
+	/** Null on the last page. */
+	nextCursor: string | null
+}
+
+export type DigestSummary = {
+	digestId: string
+	frequency: DigestFrequency
+	periodStart: string
+	periodEnd: string
+	createdAt: string
+	postCount: number
+}
+
+export type DigestPage = {
+	digests: DigestSummary[]
+	nextCursor: string | null
+}
+
+/** Same shape as `getFeedItems` entries so existing Post rows render it. */
+export type DigestPost = {
+	postId: string
+	rssLink: string
+	title?: string
+	link: string
+	pubDate: string
+	content: string
+	contentSnippet: string
+	imageUrl?: string
+	read: boolean
+	favoriteAt?: string
+	laterAt?: string
+}
+
+export type DigestSourceGroup = {
+	source: SourceRef
+	posts: DigestPost[]
+}
+
+export type DigestDetail = {
+	digest: DigestSummary
+	unreadCount: number
+	groups: DigestSourceGroup[]
+}
+
+export type UnsubscribePurpose = 'source_email' | 'digest_email'
+
+export type UnsubscribeResult = {
+	purpose: UnsubscribePurpose
+	rssLink?: string
+	feedTitle?: string
+}
+
+function jsonInit(method: string, body?: unknown): RequestInit {
+	if (body === undefined) return { method }
+	return {
+		method,
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(body),
+	}
+}
+
+function pageSearch(page: PageQuery): string {
+	const query = new URLSearchParams()
+	if (page.cursor) query.set('cursor', page.cursor)
+	if (page.limit !== undefined) query.set('limit', String(page.limit))
+	const text = query.toString()
+	return text ? `?${text}` : ''
+}
+
+export async function getNotificationSettings(
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings',
+		undefined,
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function updateTimezone(
+	timezone: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings/timezone',
+		jsonInit('PUT', { timezone }),
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function updateChannels(
+	channels: { email: boolean },
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings/channels',
+		jsonInit('PUT', channels),
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function updateDigestSettings(
+	change: Partial<DigestSettings>,
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings/digest',
+		jsonInit('PATCH', change),
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function listSubscriptionNotify(
+	fetchImpl: typeof fetch = fetch,
+): Promise<SubscriptionNotify[]> {
+	const body = await request<{ subscriptions: SubscriptionNotify[] }>(
+		'/settings/subscriptions',
+		undefined,
+		fetchImpl,
+	)
+	return body.subscriptions
+}
+
+/** Turning Notify on without `email` preselects the global Email channel. */
+export async function updateSubscriptionNotify(
+	change: { rssLink: string; notify?: boolean; email?: boolean },
+	fetchImpl: typeof fetch = fetch,
+): Promise<SubscriptionNotify> {
+	const body = await request<{ subscription: SubscriptionNotify }>(
+		'/settings/subscriptions/notify',
+		jsonInit('PATCH', change),
+		fetchImpl,
+	)
+	return body.subscription
+}
+
+export async function disableAllNotify(
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ disabled: number }> {
+	return request(
+		'/settings/subscriptions/notify/disable-all',
+		jsonInit('POST'),
+		fetchImpl,
+	)
+}
+
+export function listNotifications(
+	page: PageQuery = {},
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationPage> {
+	return request(`/notifications${pageSearch(page)}`, undefined, fetchImpl)
+}
+
+export async function getUnreadNotificationCount(
+	fetchImpl: typeof fetch = fetch,
+): Promise<number> {
+	const body = await request<{ unreadCount: number }>(
+		'/notifications/unread-count',
+		undefined,
+		fetchImpl,
+	)
+	return body.unreadCount
+}
+
+export function markNotificationRead(
+	notificationId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ notificationId: string; readAt: string; unreadCount: number }> {
+	return request(
+		`/notifications/${encodeURIComponent(notificationId)}/read`,
+		jsonInit('POST'),
+		fetchImpl,
+	)
+}
+
+export function markAllNotificationsRead(
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ marked: number; unreadCount: 0 }> {
+	return request('/notifications/read-all', jsonInit('POST'), fetchImpl)
+}
+
+export function listDigests(
+	page: PageQuery = {},
+	fetchImpl: typeof fetch = fetch,
+): Promise<DigestPage> {
+	return request(`/digests${pageSearch(page)}`, undefined, fetchImpl)
+}
+
+export function getDigest(
+	digestId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<DigestDetail> {
+	return request(
+		`/digests/${encodeURIComponent(digestId)}`,
+		undefined,
+		fetchImpl,
+	)
+}
+
+/** Unread Posts across active Subscriptions (Subscriptions badge). */
+export async function getUnreadTotal(
+	userId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<number> {
+	const query = new URLSearchParams({ userId })
+	const body = await request<{ unreadTotal: number }>(
+		`/feed/unread-total?${query}`,
+		undefined,
+		fetchImpl,
+	)
+	return body.unreadTotal
+}
+
+export function previewUnsubscribe(
+	token: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<UnsubscribeResult> {
+	const query = new URLSearchParams({ token })
+	return request(`/unsubscribe?${query}`, undefined, fetchImpl)
+}
+
+export function applyUnsubscribe(
+	token: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<UnsubscribeResult> {
+	return request('/unsubscribe', jsonInit('POST', { token }), fetchImpl)
 }

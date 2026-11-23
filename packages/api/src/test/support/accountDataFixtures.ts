@@ -5,6 +5,7 @@
  * - `shared`: rows the owner's export contains but erasure keeps (another user needs them).
  * - `other`: rows the owner's export never contains and erasure never touches.
  *
+ * Tables kept on erasure (`retained`) hold no account data and only have `shared` rows.
  * Rows are inserted in inventory order, so parents exist before children.
  * Adding a table to the inventory requires adding its fixture here.
  */
@@ -56,6 +57,7 @@ function post(id: string, rssLink: string) {
         contentSnippet: id,
         summary: id,
         imageUrl: null,
+        discoveredAt: at,
     }
 }
 
@@ -181,6 +183,146 @@ export function accountFixtures(
                 },
             ],
         },
+        digests: {
+            owner: [digest(p("owner-digest"), ids.owner)],
+            shared: [],
+            other: [digest(p("other-digest"), ids.other)],
+        },
+        digest_posts: {
+            owner: [
+                {
+                    digestId: p("owner-digest"),
+                    postId: p("shared-post"),
+                    rssLink: ids.sharedSource,
+                    position: 0,
+                },
+                {
+                    digestId: p("owner-digest"),
+                    postId: p("owner-only-post"),
+                    rssLink: ids.ownerOnlySource,
+                    position: 1,
+                },
+            ],
+            shared: [],
+            other: [
+                {
+                    digestId: p("other-digest"),
+                    postId: p("shared-post"),
+                    rssLink: ids.sharedSource,
+                    position: 0,
+                },
+            ],
+        },
+        notifications: {
+            owner: [
+                {
+                    ...notification(p("owner-new-post"), ids.owner),
+                    type: "new_post",
+                    dedupeKey: `new_post:${p("owner-only-post")}`,
+                    postId: p("owner-only-post"),
+                    rssLink: ids.ownerOnlySource,
+                },
+                {
+                    ...notification(p("owner-burst"), ids.owner),
+                    type: "new_posts_burst",
+                    dedupeKey: `new_posts_burst:${p("shared-post")}`,
+                    rssLink: ids.sharedSource,
+                    payload: { postIds: ["a", "b", "c", "d"] },
+                },
+                {
+                    ...notification(p("owner-digest-ready"), ids.owner),
+                    type: "digest",
+                    dedupeKey: `digest:${p("owner-digest")}`,
+                    digestId: p("owner-digest"),
+                    payload: { postCount: 2, titles: ["One", "Two"] },
+                },
+            ],
+            shared: [],
+            other: [
+                {
+                    ...notification(p("other-new-post"), ids.other),
+                    type: "new_post",
+                    dedupeKey: `new_post:${p("shared-post")}`,
+                    postId: p("shared-post"),
+                    rssLink: ids.sharedSource,
+                },
+            ],
+        },
+        email_deliveries: {
+            owner: [
+                {
+                    ...delivery(p("owner-post-email"), ids.owner),
+                    notificationId: p("owner-new-post"),
+                },
+                {
+                    ...delivery(p("owner-digest-email"), ids.owner),
+                    digestId: p("owner-digest"),
+                },
+            ],
+            shared: [],
+            other: [
+                {
+                    ...delivery(p("other-post-email"), ids.other),
+                    notificationId: p("other-new-post"),
+                },
+            ],
+        },
+        image_assets: {
+            owner: [],
+            shared: [
+                {
+                    originUrlHash: p("image-hash"),
+                    originUrl: `https://images.example.com/${ids.owner}.png`,
+                    contentHash: null,
+                    variants: {},
+                    status: "pending",
+                    attempts: 0,
+                    lastError: null,
+                    createdAt: at,
+                    updatedAt: at,
+                },
+            ],
+            other: [],
+        },
+    }
+}
+
+function digest(id: string, userId: string) {
+    return {
+        id,
+        userId,
+        frequency: "daily",
+        periodStart: at,
+        periodEnd: later,
+        createdAt: later,
+    }
+}
+
+function notification(id: string, userId: string) {
+    return {
+        id,
+        userId,
+        postId: null,
+        rssLink: null,
+        digestId: null,
+        payload: {},
+        readAt: null,
+        createdAt: later,
+    }
+}
+
+function delivery(id: string, userId: string) {
+    return {
+        id,
+        userId,
+        notificationId: null,
+        digestId: null,
+        status: "pending",
+        attempts: 0,
+        lastError: null,
+        createdAt: later,
+        updatedAt: later,
+        sentAt: null,
     }
 }
 

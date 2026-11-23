@@ -1,8 +1,8 @@
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { userPosts } from "../db/schema.js"
+import { subscriptions, userPosts } from "../db/schema.js"
 
 function toReadState(value: string): "read" | "unread" {
     if (value === "read" || value === "unread") return value
@@ -63,6 +63,27 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 ),
             )
         return rows.map(toUserPost)
+    }
+
+    async countUnreadTotal(userId: string): Promise<number> {
+        const rows = await this.database.current
+            .select({ count: sql<number>`cast(count(*) as int)` })
+            .from(userPosts)
+            .innerJoin(
+                subscriptions,
+                and(
+                    eq(subscriptions.userId, userPosts.userId),
+                    eq(subscriptions.rssLink, userPosts.rssLink),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+            .where(
+                and(
+                    eq(userPosts.userId, userId),
+                    eq(userPosts.readState, "unread"),
+                ),
+            )
+        return rows[0]?.count ?? 0
     }
 
     async countUnreadByLinks(

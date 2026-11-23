@@ -389,6 +389,8 @@ export function feedRoutes(
                                     subscribedAt: z.string().optional(),
                                     postCount: z.number(),
                                     unreadCount: z.number(),
+                                    notify: z.boolean(),
+                                    notifyEmail: z.boolean(),
                                 }),
                             ),
                         }),
@@ -417,6 +419,8 @@ export function feedRoutes(
                             subscribedAt: item.subscribedAt,
                             postCount: item.postCount,
                             unreadCount: item.unreadCount,
+                            notify: item.notify,
+                            notifyEmail: item.notifyEmail,
                         })),
                     }
                 } catch (error) {

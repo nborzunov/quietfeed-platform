@@ -15,6 +15,7 @@ function toPost(row: typeof posts.$inferSelect): Post {
         contentSnippet: row.contentSnippet,
         summary: row.summary,
         imageUrl: row.imageUrl ?? undefined,
+        discoveredAt: row.discoveredAt ?? undefined,
     })
 }
 
