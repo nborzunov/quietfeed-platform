@@ -1,9 +1,24 @@
 import tailwindcss from '@tailwindcss/vite'
 import adapter from '@sveltejs/adapter-auto'
 import { sveltekit } from '@sveltejs/kit/vite'
-import { defineConfig } from 'vite'
+import { defineConfig, type ProxyOptions } from 'vite'
+
+/**
+ * For paths that are both a web page and an API route (the email unsubscribe link
+ * opens the `/unsubscribe` page, whose script calls `GET /unsubscribe`): browser
+ * navigations get the app, everything else goes to the API. Production proxies
+ * need the same rule.
+ */
+const pageOrApi: ProxyOptions = {
+	target: 'http://localhost:3000',
+	bypass: (req) =>
+		req.method === 'GET' && req.headers.accept?.includes('text/html')
+			? req.url
+			: undefined,
+}
 
 const apiProxy = {
+	'/unsubscribe': pageOrApi,
 	'/auth': {
 		target: 'http://localhost:3000',
 	},

@@ -1,0 +1,188 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import {
+    deliveryWorld,
+    RSS_LINK,
+    USER_ID,
+} from "../../test/support/deliveryFixtures.js"
+import { createNotification } from "../notifications/createNotification.js"
+import { deliverEmail } from "./deliverEmail.js"
+
+async function pendingNewPost(world: ReturnType<typeof deliveryWorld>) {
+    const record = await createNotification(world.notificationDeps, {
+        userId: USER_ID,
+        target: { type: "new_post", postId: "p1", rssLink: RSS_LINK },
+    })
+    assert.ok(record.delivery)
+    return record.delivery.id
+}
+
+const run = (
+    world: ReturnType<typeof deliveryWorld>,
+    deliveryId: string,
+    attempt = 1,
+) => deliverEmail(world.deliverDeps, { deliveryId, attempt, maxAttempts: 3 })
+
+test("a delivery is sent once in the shared layout with List-Unsubscribe headers", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+
+    assert.equal(await run(world, id), "sent")
+    assert.equal(await run(world, id), "already-done")
+    assert.equal(world.sent.length, 1)
+
+    const email = world.sent[0]!
+    assert.equal(email.to, "reader@example.com")
+    assert.equal(email.subject, "New Post p1")
+    assert.equal(email.idempotencyKey, `email-delivery/${id}`)
+    assert.equal(
+        email.headers["List-Unsubscribe-Post"],
+        "List-Unsubscribe=One-Click",
+    )
+    const oneClick =
+        /^<(https:\/\/api\.example\/unsubscribe\/one-click\?token=[^>]+)>$/.exec(
+            email.headers["List-Unsubscribe"]!,
+        )
+    assert.ok(oneClick, email.headers["List-Unsubscribe"])
+    const token = new URL(oneClick[1]!).searchParams.get("token")!
+    assert.deepEqual(
+        { ...world.tokens.verify(token), issuedAt: undefined },
+        {
+            purpose: "source_email",
+            userId: USER_ID,
+            rssLink: RSS_LINK,
+            issuedAt: undefined,
+        },
+    )
+    assert.match(email.html, /<p>Post p1<\/p>/)
+    assert.match(email.html, /Stop emails from this Source/)
+    assert.match(email.html, /Manage notifications/)
+    assert.match(
+        email.html,
+        /https:\/\/reader\.example\/settings\?tab=notifications/,
+    )
+    assert.match(email.text, /^Post p1\n/)
+    assert.match(
+        email.text,
+        /Stop emails from this Source: https:\/\/reader\.example\/unsubscribe\?token=/,
+    )
+
+    const stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.status, "sent")
+    assert.equal(stored?.attempts, 1)
+})
+
+test("global Email off at send time: nothing is sent and no saved choice changes", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    const settings = await world.repositories.notificationSettings.find(USER_ID)
+    await world.repositories.notificationSettings.save(
+        settings!.changeChannels({ email: false }),
+    )
+
+    assert.equal(await run(world, id), "skipped")
+    assert.equal(world.sent.length, 0)
+    assert.equal(
+        (await world.repositories.emailDeliveries.findById(id))?.status,
+        "skipped",
+    )
+    const after = await world.repositories.notificationSettings.find(USER_ID)
+    assert.equal(after?.emailEnabled, false)
+    assert.equal(after?.digest.email, true)
+    const subscription = await world.repositories.subscriptions.find(
+        USER_ID,
+        RSS_LINK,
+    )
+    assert.deepEqual(subscription?.notifyPreference, {
+        notify: true,
+        email: true,
+    })
+})
+
+test("unchecking the Source's Email or unsubscribing before sending skips the email", async () => {
+    const unchecked = deliveryWorld()
+    const first = await pendingNewPost(unchecked)
+    await unchecked.repositories.subscriptions.saveNotify(USER_ID, RSS_LINK, {
+        notify: true,
+        email: false,
+    })
+    assert.equal(await run(unchecked, first), "skipped")
+
+    const removed = deliveryWorld()
+    const second = await pendingNewPost(removed)
+    await removed.repositories.subscriptions.delete(USER_ID, RSS_LINK)
+    assert.equal(await run(removed, second), "skipped")
+    assert.equal(unchecked.sent.length + removed.sent.length, 0)
+})
+
+test("a send failure is recorded and rethrown for retry; the last attempt marks it failed", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    world.mailer.failures = 3
+
+    await assert.rejects(run(world, id, 1), /provider unavailable/)
+    let stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.status, "pending")
+    assert.equal(stored?.attempts, 1)
+    assert.equal(stored?.lastError, "provider unavailable")
+
+    await assert.rejects(run(world, id, 2))
+    await assert.rejects(run(world, id, 3))
+    stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.status, "failed")
+    assert.equal(stored?.attempts, 3)
+    assert.equal(world.sent.length, 0)
+})
+
+test("a retry after a failure sends once", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    world.mailer.failures = 1
+    await assert.rejects(run(world, id, 1))
+    assert.equal(await run(world, id, 2), "sent")
+    assert.equal(world.sent.length, 1)
+})
+
+test("a kind without a template fails visibly instead of retrying", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    world.deliverDeps.templates = {}
+    assert.equal(await run(world, id), "failed")
+    const stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.status, "failed")
+    assert.equal(stored?.lastError, "No email template for new_post")
+})
+
+test("a Digest email uses the Digest template and the Stop digest emails link", async () => {
+    const world = deliveryWorld()
+    const record = await createNotification(world.notificationDeps, {
+        userId: USER_ID,
+        target: {
+            type: "digest",
+            digestId: "d1",
+            postCount: 2,
+            titles: ["a", "b"],
+        },
+    })
+    assert.equal(await run(world, record.delivery!.id), "sent")
+    const email = world.sent[0]!
+    assert.equal(email.subject, "Digest d1")
+    assert.match(email.html, /Stop digest emails/)
+    const token = new URL(
+        email.headers["List-Unsubscribe"]!.slice(1, -1),
+    ).searchParams.get("token")!
+    assert.equal(world.tokens.verify(token).purpose, "digest_email")
+})
+
+test("a template returning nothing skips the delivery", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    world.deliverDeps.templates = { new_post: { render: async () => null } }
+    assert.equal(await run(world, id), "skipped")
+    assert.equal(world.sent.length, 0)
+})
+
+test("an unknown delivery id is ignored", async () => {
+    const world = deliveryWorld()
+    assert.equal(await run(world, "nope"), "missing")
+})

@@ -1,7 +1,11 @@
 import type { AccountMailer } from "../../application/accounts/accountDeps.js"
 import type { Mailer } from "../../application/auth/authDeps.js"
+import type {
+    EmailSender,
+    OutgoingEmail,
+} from "../../application/delivery/deliveryDeps.js"
 
-export type AppMailer = Mailer & AccountMailer
+export type AppMailer = Mailer & AccountMailer & EmailSender
 
 export interface MailLog {
     info(message: string): void
@@ -17,22 +21,38 @@ export function consoleMailer(log: MailLog): AppMailer {
                 "account deletion notice (not delivered without a mail provider)",
             )
         },
+        async sendEmail(email) {
+            log.info(
+                `email (not delivered without a mail provider): ${email.subject}\n${email.text}`,
+            )
+        },
     }
 }
 
+export const RESEND_EMAILS_URL = "https://api.resend.com/emails"
+
 export function resendMailer(apiKey: string, from: string): AppMailer {
-    async function send(email: string, subject: string, text: string) {
-        const response = await fetch("https://api.resend.com/emails", {
+    async function post(
+        body: Record<string, unknown>,
+        idempotencyKey?: string,
+    ) {
+        const response = await fetch(RESEND_EMAILS_URL, {
             method: "POST",
             headers: {
                 authorization: `Bearer ${apiKey}`,
                 "content-type": "application/json",
+                ...(idempotencyKey
+                    ? { "idempotency-key": idempotencyKey }
+                    : {}),
             },
-            body: JSON.stringify({ from, to: [email], subject, text }),
+            body: JSON.stringify({ from, ...body }),
         })
         if (!response.ok) {
             throw new Error(`Could not send the email (${response.status}).`)
         }
+    }
+    function send(email: string, subject: string, text: string) {
+        return post({ to: [email], subject, text })
     }
     return {
         sendSignInCode(email, code) {
@@ -47,6 +67,18 @@ export function resendMailer(apiKey: string, from: string): AppMailer {
                 email,
                 "Your Media Crawler account was deleted",
                 "Your Media Crawler account and the data stored for it have been deleted. If you did not request this, sign in again to create a new account and secure your email.",
+            )
+        },
+        sendEmail(email: OutgoingEmail) {
+            return post(
+                {
+                    to: [email.to],
+                    subject: email.subject,
+                    html: email.html,
+                    text: email.text,
+                    headers: email.headers,
+                },
+                email.idempotencyKey,
             )
         },
     }

@@ -54,6 +54,33 @@ export const messages = {
 	unsubscribeDescription:
 		'This subscription will be removed from your list. You can add it again later. Favorites and Later stay available, and your read history is kept.',
 	keepSubscription: 'Keep subscription',
+	// Email unsubscribe page (/unsubscribe, opened from email links)
+	emailUnsubscribePageTitle: 'Email preferences',
+	emailUnsubscribeChecking: 'Checking your link…',
+	emailUnsubscribeSourceQuestion: (title: string) =>
+		`Stop emails from ${title}?`,
+	emailUnsubscribeThisSourceQuestion: 'Stop emails from this Source?',
+	emailUnsubscribeSourceDescription:
+		'New Posts from this Source will still appear in your notifications. Your other emails stay as they are.',
+	emailUnsubscribeStopEmails: 'Stop emails',
+	emailUnsubscribeDigestQuestion: 'Stop digest emails?',
+	emailUnsubscribeDigestDescription:
+		'Digests will still appear in the app. Your other emails stay as they are.',
+	emailUnsubscribeStopDigestEmails: 'Stop digest emails',
+	emailUnsubscribeStopping: 'Stopping…',
+	emailUnsubscribeSourceDone: 'Emails stopped',
+	emailUnsubscribeSourceDoneDescription: (title: string) =>
+		`You won’t get emails about new Posts from ${title}.`,
+	emailUnsubscribeThisSourceDoneDescription:
+		'You won’t get emails about new Posts from this Source.',
+	emailUnsubscribeDigestDone: 'Digest emails stopped',
+	emailUnsubscribeDigestDoneDescription:
+		'You won’t get digest emails. Digests still appear in the app.',
+	emailUnsubscribeChangeLater: 'You can turn emails back on in Settings.',
+	emailUnsubscribeInvalid: 'This link doesn’t work',
+	emailUnsubscribeInvalidDescription:
+		'It may be incomplete or no longer valid. You can choose which emails you get in Settings.',
+	emailUnsubscribeManageNotifications: 'Manage notifications',
 	skipToContent: 'Skip to content',
 	theAPIIsNotRunning: 'The API is not running.',
 	mediaCrawler: 'Media crawler',

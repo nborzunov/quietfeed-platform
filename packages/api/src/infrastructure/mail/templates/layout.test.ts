@@ -1,0 +1,84 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { escapeHtml, markup, safeHref } from "./html.js"
+import { emailButton, emailLink, renderEmailLayout } from "./layout.js"
+
+test("markup escapes interpolated text but keeps nested html and joins arrays", () => {
+    const title = `<script>alert("x")</script> & 'co'`
+    const items = ["a<b", "c"].map((item) => markup`<li>${item}</li>`)
+    assert.equal(
+        markup`<p>${title}</p><ul>${items}</ul>${false}${null}`.value,
+        "<p>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;co&#39;</p><ul><li>a&lt;b</li><li>c</li></ul>",
+    )
+    assert.equal(escapeHtml("\"'<>&"), "&quot;&#39;&lt;&gt;&amp;")
+})
+
+test("only http(s) URLs become links", () => {
+    assert.equal(safeHref("javascript:alert(1)"), undefined)
+    assert.equal(safeHref("not a url"), undefined)
+    assert.equal(
+        safeHref("https://example.com/a b"),
+        "https://example.com/a%20b",
+    )
+    assert.equal(emailLink("Open", "javascript:alert(1)").value, "Open")
+    assert.match(
+        emailButton("View in app", "https://reader.example/").value,
+        /href="https:\/\/reader\.example\/"/,
+    )
+})
+
+test("the layout wraps the body with the unsubscribe action and Manage notifications", () => {
+    const footer = {
+        manageNotificationsUrl:
+            "https://reader.example/settings?tab=notifications",
+        unsubscribe: {
+            purpose: "source_email" as const,
+            url: "https://reader.example/unsubscribe?token=a.b",
+        },
+    }
+    const { html: document, text } = renderEmailLayout(
+        {
+            subject: "Example <Feed>: new Post",
+            preheader: "A new Post",
+            html: markup`<h1>${"Title & more"}</h1>`.value,
+            text: "Title & more\n",
+        },
+        footer,
+    )
+    assert.match(document, /^<!doctype html>/)
+    assert.match(document, /<title>Example &lt;Feed&gt;: new Post<\/title>/)
+    assert.match(document, /<h1>Title &amp; more<\/h1>/)
+    assert.match(document, />A new Post<\/div>/)
+    assert.match(
+        document,
+        /href="https:\/\/reader\.example\/unsubscribe\?token=a\.b"[^>]*>Stop emails from this Source<\/a>/,
+    )
+    assert.match(
+        document,
+        /href="https:\/\/reader\.example\/settings\?tab=notifications"[^>]*>Manage notifications<\/a>/,
+    )
+    assert.equal(
+        text,
+        [
+            "Title & more",
+            "",
+            "--",
+            "Stop emails from this Source: https://reader.example/unsubscribe?token=a.b",
+            "Manage notifications: https://reader.example/settings?tab=notifications",
+            "",
+        ].join("\n"),
+    )
+
+    const digest = renderEmailLayout(
+        { subject: "Digest", html: "", text: "" },
+        {
+            ...footer,
+            unsubscribe: {
+                purpose: "digest_email",
+                url: footer.unsubscribe.url,
+            },
+        },
+    )
+    assert.match(digest.html, />Stop digest emails<\/a>/)
+    assert.match(digest.text, /^Stop digest emails: /m)
+})

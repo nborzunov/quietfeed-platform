@@ -15,6 +15,10 @@ import { z } from "zod"
 import { authRoutes, SESSION_COOKIE } from "./api/auth.js"
 import { accountRoutes } from "./api/account.js"
 import { feedRoutes } from "./api/feed.js"
+import { unsubscribeRoutes } from "./api/unsubscribe.js"
+import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens.js"
+import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
+import { emailTemplates } from "./infrastructure/mail/templates/index.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
@@ -187,6 +191,24 @@ await app.register(
             nameSpace: "media-crawler:rate-limit:account:",
             failClosed: false,
         }),
+    }),
+)
+await app.register(
+    deliveryPlugin({
+        mailer,
+        templates: emailTemplates(app.repositories),
+        webOrigin: config.WEB_ORIGIN,
+        apiOrigin: config.API_PUBLIC_URL,
+        sessionSecret: config.SESSION_SECRET,
+    }),
+)
+await app.register(
+    unsubscribeRoutes({
+        tokens: unsubscribeTokens(config.SESSION_SECRET),
+        subscriptions: app.repositories.subscriptions,
+        notificationSettings: app.repositories.notificationSettings,
+        sources: app.repositories.sources,
+        transaction: app.transaction,
     }),
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
