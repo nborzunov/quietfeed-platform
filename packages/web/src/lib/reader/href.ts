@@ -12,11 +12,14 @@ export function readerHref(input: {
 	kind: KindFilter
 	source?: string
 	post?: string
+	/** Opens the Source with its unread filter on (Notification deep link). */
+	unread?: boolean
 }): string {
 	const params = new URLSearchParams()
 	if (input.kind !== 'all') params.set('kind', input.kind)
 	if (input.source) params.set('source', routeKey(input.source))
 	if (input.post) params.set('post', routeKey(input.post))
+	if (input.unread) params.set('unread', '1')
 	const query = params.toString()
 	if (query.length === 0) return '/'
 	return `/?${query}`

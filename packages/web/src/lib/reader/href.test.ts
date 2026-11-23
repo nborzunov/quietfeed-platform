@@ -20,3 +20,11 @@ test('long URL identifiers become short stable links and resolve without local s
 		'/?source=favorite&post=saved',
 	)
 })
+
+test('unread adds the unread filter deep link', () => {
+	assert.equal(
+		readerHref({ kind: 'all', source: 'favorite', unread: true }),
+		'/?source=favorite&unread=1',
+	)
+	assert.equal(readerHref({ kind: 'all', unread: false }), '/')
+})

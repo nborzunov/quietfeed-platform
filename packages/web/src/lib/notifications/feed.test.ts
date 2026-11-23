@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { get } from 'svelte/store'
+import type { NotificationItem } from '../api.ts'
+import type { RealtimeEvents } from '../realtime/events.ts'
+import { routeKey } from '../reader/href.ts'
+import { createNotificationFeed } from './feed.ts'
+import {
+	appendPage,
+	mergeFirstPage,
+	moreCount,
+	notificationHref,
+} from './feed-rules.ts'
+
+const source = { rssLink: 'https://increment.com/feed', feedTitle: 'Increment' }
+const post = (id: string, readAt: string | null = null): NotificationItem => ({
+	notificationId: id,
+	type: 'new_post',
+	createdAt: `2026-11-19T0${id}:00:00.000Z`,
+	readAt,
+	post: { postId: `post-${id}`, title: `Post ${id}`, link: 'https://x.test' },
+	source,
+})
+const burst: NotificationItem = {
+	notificationId: 'b',
+	type: 'new_posts_burst',
+	createdAt: '2026-11-19T05:00:00.000Z',
+	readAt: null,
+	source,
+	postCount: 6,
+}
+const digest: NotificationItem = {
+	notificationId: 'd',
+	type: 'digest',
+	createdAt: '2026-11-19T06:00:00.000Z',
+	readAt: null,
+	digest: {
+		digestId: 'dig 1',
+		frequency: 'daily',
+		periodStart: '2026-11-18T06:00:00.000Z',
+		periodEnd: '2026-11-19T06:00:00.000Z',
+		postCount: 7,
+		titles: ['A', 'B', 'C'],
+	},
+}
+
+function fakeRealtime() {
+	const handlers = new Map<string, (payload: never) => void>()
+	const refetchers = new Set<() => unknown>()
+	return {
+		on: ((name: string, handler: (payload: never) => void) => {
+			handlers.set(name, handler)
+			return () => handlers.delete(name)
+		}) as never,
+		onRefetch: (handler: () => unknown) => {
+			refetchers.add(handler)
+			return () => refetchers.delete(handler)
+		},
+		emit<N extends keyof RealtimeEvents>(name: N, payload: RealtimeEvents[N]) {
+			;(handlers.get(name) as ((p: unknown) => void) | undefined)?.(payload)
+		},
+		refetch: () => Promise.all([...refetchers].map((fn) => fn())),
+		get listening() {
+			return handlers.size + refetchers.size
+		},
+	}
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+test('targets: Post, Source filtered to unread, Digest page', () => {
+	const key = routeKey(source.rssLink)
+	assert.equal(notificationHref(post('1')), `/?source=${key}&post=post-1`)
+	assert.equal(notificationHref(burst), `/?source=${key}&unread=1`)
+	assert.equal(notificationHref(digest), '/digests/dig%201')
+	assert.equal(moreCount(digest), 4)
+	assert.equal(moreCount(burst), 0)
+})
+
+test('merging a fresh first page keeps loaded older items and drops duplicates', () => {
+	const merged = mergeFirstPage([post('2'), post('1')], [post('4'), post('2')])
+	assert.deepEqual(
+		merged.map((i) => i.notificationId),
+		['4', '2', '1'],
+	)
+	assert.deepEqual(
+		appendPage([post('4')], [post('4'), post('3')]).map(
+			(i) => i.notificationId,
+		),
+		['4', '3'],
+	)
+})
+
+test('start loads the first page and count, then follows live events', async () => {
+	const realtime = fakeRealtime()
+	let items = [post('2'), post('1')]
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({ notifications: items, nextCursor: null }),
+		count: async () => items.filter((i) => i.readAt === null).length,
+	})
+	feed.start()
+	assert.equal(get(feed).status, 'loading')
+	await flush()
+	assert.equal(get(feed).status, 'ready')
+	assert.equal(get(feed).unreadCount, 2)
+
+	items = [post('3'), ...items]
+	realtime.emit('notification.created', {
+		userId: 'u',
+		notificationId: '3',
+		type: 'new_post',
+		createdAt: '2026-11-19T03:00:00.000Z',
+	})
+	await flush()
+	assert.deepEqual(
+		get(feed).items.map((i) => i.notificationId),
+		['3', '2', '1'],
+	)
+
+	realtime.emit('unread.changed', {
+		userId: 'u',
+		kind: 'notifications',
+		unreadCount: 9,
+	})
+	assert.equal(get(feed).unreadCount, 9)
+
+	items = [post('4'), ...items]
+	await realtime.refetch()
+	assert.equal(get(feed).items[0].notificationId, '4')
+
+	feed.stop()
+	assert.equal(realtime.listening, 0)
+	assert.equal(get(feed).status, 'idle')
+	assert.equal(get(feed).items.length, 0)
+})
+
+test('first load failure shows an error and retry recovers', async () => {
+	let fail = true
+	const feed = createNotificationFeed({
+		realtime: fakeRealtime(),
+		list: async () => {
+			if (fail) throw new Error('down')
+			return { notifications: [post('1')], nextCursor: null }
+		},
+		count: async () => 1,
+	})
+	feed.start()
+	await flush()
+	assert.equal(get(feed).status, 'error')
+	fail = false
+	await feed.retry()
+	assert.equal(get(feed).status, 'ready')
+	feed.stop()
+})
+
+test('opening marks one read, takes the server count, and ignores read items', async () => {
+	const marked: string[] = []
+	const feed = createNotificationFeed({
+		realtime: fakeRealtime(),
+		list: async () => ({
+			notifications: [post('2'), post('1', 'x')],
+			nextCursor: null,
+		}),
+		count: async () => 1,
+		markRead: async (id) => {
+			marked.push(id)
+			return { notificationId: id, readAt: 'now', unreadCount: 0 }
+		},
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	await feed.open(get(feed).items[1])
+	assert.deepEqual(marked, [])
+	const pending = feed.open(get(feed).items[0])
+	assert.equal(get(feed).items[0].readAt, 'now')
+	assert.equal(get(feed).unreadCount, 0)
+	await pending
+	assert.deepEqual(marked, ['2'])
+	feed.stop()
+})
+
+test('mark all read is optimistic and rolls back on failure', async () => {
+	let fail = true
+	const feed = createNotificationFeed({
+		realtime: fakeRealtime(),
+		list: async () => ({
+			notifications: [post('2'), post('1')],
+			nextCursor: null,
+		}),
+		count: async () => 2,
+		markAllRead: async () => {
+			if (fail) throw new Error('down')
+			return { marked: 2, unreadCount: 0 }
+		},
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	await feed.markAllRead()
+	assert.equal(get(feed).unreadCount, 2)
+	assert.equal(get(feed).items[0].readAt, null)
+	assert.ok(get(feed).message)
+	fail = false
+	await feed.markAllRead()
+	assert.equal(get(feed).unreadCount, 0)
+	assert.ok(get(feed).items.every((i) => i.readAt === 'now'))
+	feed.stop()
+})
+
+test('load more appends the next page by cursor and can retry', async () => {
+	const cursors: Array<string | undefined> = []
+	let fail = false
+	const feed = createNotificationFeed({
+		realtime: fakeRealtime(),
+		list: async (page) => {
+			cursors.push(page?.cursor)
+			if (!page?.cursor)
+				return { notifications: [post('3'), post('2')], nextCursor: 'c1' }
+			if (fail) throw new Error('down')
+			return { notifications: [post('1')], nextCursor: null }
+		},
+		count: async () => 3,
+	})
+	feed.start()
+	await flush()
+	fail = true
+	await feed.loadMore()
+	assert.equal(get(feed).loadMoreFailed, true)
+	fail = false
+	await feed.loadMore()
+	assert.deepEqual(cursors, [undefined, 'c1', 'c1'])
+	assert.equal(get(feed).items.length, 3)
+	assert.equal(get(feed).nextCursor, null)
+	await feed.loadMore()
+	assert.deepEqual(cursors.length, 3)
+	feed.stop()
+})

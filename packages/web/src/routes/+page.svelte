@@ -2,7 +2,7 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import { afterNavigate, goto, invalidateAll } from '$app/navigation'
-	import { navigating } from '$app/state'
+	import { navigating, page } from '$app/state'
 	import {
 		ArticleIcon,
 		ArrowRightIcon,
@@ -27,6 +27,7 @@
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
+	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { readerHref, routeKey } from '#lib/reader/href.ts'
 	import {
 		primaryButtonClass,
@@ -64,6 +65,12 @@
 			)
 				void reader.selectKind($sourceFilters.kind)
 		}
+		// Notification deep link: a Source opened with its unread filter on.
+		if (
+			data.account &&
+			(to?.url ?? page.url).searchParams.get('unread') === '1'
+		)
+			filters.set({ unread: true })
 		void reader.loadArtwork(data.source, selectedFeed?.kind, data.items)
 	})
 	let emptyLibrary = $derived(
@@ -256,6 +263,7 @@
 						<SourceColumn
 							feeds={visibleFeeds}
 							totalCount={data.feeds.length}
+							notificationUnread={$notificationFeed.unreadCount}
 							kind={data.kind}
 							source={data.source}
 							onSelectKind={(kind) => {

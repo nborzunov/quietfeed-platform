@@ -4,6 +4,7 @@
 	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import type { Snippet } from 'svelte'
 	import { ScrollArea, Tabs, Tooltip } from 'bits-ui'
+	import CountBadge from '#lib/components/count-badge.svelte'
 	import { BellIcon, PlusIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
@@ -32,7 +33,10 @@
 		onNotify,
 		toolbar,
 		totalCount,
+		notificationUnread,
 	}: {
+		/** Unread Notifications; shown on the mobile header bell. */
+		notificationUnread: number
 		toolbar: Snippet
 		totalCount: number
 		feeds: TimelineFeed[]
@@ -210,16 +214,32 @@
 				{:else}
 					<h1 class="text-xl font-bold text-ink">{m.subscriptions}</h1>
 				{/if}
-				<Tooltip.Root>
-					<Tooltip.Trigger
-						class="grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.98]"
-						aria-label={m.addASubscription}
-						onclick={onAdd}
+				<div class="flex items-center gap-1">
+					<a
+						href="/notifications"
+						class="relative grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.98] md:hidden"
+						aria-label={m.notifyFeed.bell(notificationUnread)}
+						data-mobile-bell
 					>
-						<PlusIcon size={20} weight="regular" aria-hidden="true" />
-					</Tooltip.Trigger>
-					<TooltipContent side="bottom">{m.addASubscription}</TooltipContent>
-				</Tooltip.Root>
+						<BellIcon size={22} weight="regular" aria-hidden="true" />
+						<CountBadge
+							count={notificationUnread}
+							label={m.unreadPosts(notificationUnread)}
+							tooltip={false}
+							class="absolute top-0 right-0 ring-2 ring-canvas"
+						/>
+					</a>
+					<Tooltip.Root>
+						<Tooltip.Trigger
+							class="grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.98]"
+							aria-label={m.addASubscription}
+							onclick={onAdd}
+						>
+							<PlusIcon size={20} weight="regular" aria-hidden="true" />
+						</Tooltip.Trigger>
+						<TooltipContent side="bottom">{m.addASubscription}</TooltipContent>
+					</Tooltip.Root>
+				</div>
 			</div>
 			{#if totalCount > 0 || error}
 				<Tabs.List
