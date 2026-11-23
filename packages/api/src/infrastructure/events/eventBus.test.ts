@@ -166,3 +166,42 @@ describe("Redis event bus", { skip: skipWithoutDocker() }, () => {
         }, 15_000)
     })
 })
+
+describe("RedisEventBus payload validation", () => {
+    test("drops and logs messages whose payload fails validation", async () => {
+        const { EventEmitter } = await import("node:events")
+        const { parseEventPayload } =
+            await import("../../domain/events/payloads.js")
+        const subscriber = Object.assign(new EventEmitter(), {
+            status: "ready",
+            subscribe: async () => 1,
+            unsubscribe: async () => 1,
+        })
+        const logged: string[] = []
+        const bus = new RedisEventBus<
+            import("../../domain/events/payloads.js").EventPayloads
+        >({
+            publisher: {} as Redis,
+            subscriber: subscriber as unknown as Redis,
+            log: { error: (_details, message) => logged.push(message) },
+            parsePayload: parseEventPayload,
+        })
+        const seen: unknown[] = []
+        bus.subscribe("posts.discovered", (payload) => seen.push(payload))
+        const send = (payload: unknown) =>
+            subscriber.emit(
+                "message",
+                "media-crawler:events",
+                JSON.stringify({ name: "posts.discovered", payload }),
+            )
+
+        send({ userId: "u1", rssLink: "r", postIds: [] })
+        send({ userId: "u1", rssLink: "r", postIds: ["p1"] })
+
+        assert.deepEqual(seen, [
+            { userId: "u1", rssLink: "r", postIds: ["p1"] },
+        ])
+        assert.deepEqual(logged, ["invalid event payload dropped"])
+        await bus.close()
+    })
+})

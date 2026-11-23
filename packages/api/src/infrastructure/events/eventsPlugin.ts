@@ -1,15 +1,15 @@
 import fp from "fastify-plugin"
+import { EVENT_NAMES, type EventName } from "../../domain/events/catalog.js"
 import {
-    EVENT_NAMES,
-    type AppEventMap,
-    type EventName,
-} from "../../domain/events/catalog.js"
+    parseEventPayload,
+    type EventPayloads,
+} from "../../domain/events/payloads.js"
 import type { EventBus } from "../../domain/events/eventBus.js"
 import { RedisEventBus } from "./redisEventBus.js"
 
 declare module "fastify" {
     interface FastifyInstance {
-        events: EventBus<AppEventMap>
+        events: EventBus<EventPayloads>
     }
 }
 
@@ -26,11 +26,12 @@ export function isEventName(name: string): name is EventName {
  */
 export const eventsPlugin = fp(
     async function eventsPlugin(fastify) {
-        const bus = new RedisEventBus<AppEventMap>({
+        const bus = new RedisEventBus<EventPayloads>({
             publisher: fastify.redis.command,
             subscriber: fastify.redis.connect("subscriber"),
             log: fastify.log.child({ component: "events" }),
             isEventName,
+            parsePayload: parseEventPayload,
         })
         fastify.decorate("events", bus)
         fastify.addHook("preClose", async () => {

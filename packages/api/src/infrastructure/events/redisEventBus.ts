@@ -21,6 +21,11 @@ export interface RedisEventBusOptions<M> {
     channel?: string
     /** Drops messages whose name is not known to this build. */
     isEventName?: (name: string) => name is keyof M & string
+    /** Validates a payload read from Redis; throws to drop the message. */
+    parsePayload?: <N extends keyof M & string>(
+        name: N,
+        payload: unknown,
+    ) => M[N]
 }
 
 /**
@@ -66,6 +71,20 @@ export class RedisEventBus<M> implements EventBus<M> {
         if (typeof event.name !== "string") return
         if (this.options.isEventName && !this.options.isEventName(event.name))
             return
+        if (this.options.parsePayload) {
+            try {
+                event.payload = this.options.parsePayload(
+                    event.name as keyof M & string,
+                    event.payload,
+                )
+            } catch (error) {
+                this.options.log.error(
+                    { err: error, eventName: event.name },
+                    "invalid event payload dropped",
+                )
+                return
+            }
+        }
         this.#subscribers.dispatch(event as EventEnvelope<M>)
     }
 

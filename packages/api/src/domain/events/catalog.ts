@@ -3,6 +3,8 @@
  * Payload types are owned by `./payloads.ts`.
  */
 
+import type { EventPayloads } from "./payloads.js"
+
 export const EVENT_NAMES = [
     "notification.created",
     "unread.changed",
@@ -13,11 +15,13 @@ export const EVENT_NAMES = [
 
 export type EventName = (typeof EVENT_NAMES)[number]
 
-/**
- * Placeholder until `EventPayloads` from `./payloads.ts` replaces it.
- * Payloads cross Redis as JSON, so they must be JSON-serializable.
- */
-export type AppEventMap = Record<EventName, unknown>
+/** Compile-time check: `EventPayloads` keys are exactly `EventName`. */
+type Equal<A, B> =
+    (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+        ? true
+        : false
+export const eventPayloadsMatchNames: Equal<keyof EventPayloads, EventName> =
+    true
 
 export const QUEUE_NAMES = [
     "crawl",
