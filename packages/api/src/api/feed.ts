@@ -39,6 +39,8 @@ import type { FeedFetcher } from "../application/feeds/feedFetcher.js"
 import type { Transaction } from "../application/transaction.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
+import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
+import type { NotificationReadDeps } from "../application/notifications/notificationFeed.js"
 import {
     ownImageUrl,
     type ArchivedImageReader,
@@ -57,7 +59,9 @@ export type FeedDeps = {
     images?: ImageArchiveRequests
     /** Ready archives for responses; absent means provider URLs. */
     archivedImages?: ArchivedImageReader
-}
+    /** Notifies readers of new Posts after a refresh; absent means no notifications. */
+    newPosts?: NewPostsHook
+} & Partial<NotificationReadDeps>
 
 /** Widths requested for Post thumbnails and Source artwork. */
 const POST_IMAGE_SIZE = 480

@@ -8,18 +8,28 @@ export function kindFromParam(value: string | null): KindFilter {
 	return 'all'
 }
 
+/** Query flag that opens a Source with the Unread filter on (notifications, emails). */
+export const UNREAD_PARAM = 'unread'
+
 export function readerHref(input: {
 	kind: KindFilter
 	source?: string
 	post?: string
+	/** Turns the Unread filter on when the view opens. */
+	unread?: boolean
 }): string {
 	const params = new URLSearchParams()
 	if (input.kind !== 'all') params.set('kind', input.kind)
 	if (input.source) params.set('source', routeKey(input.source))
 	if (input.post) params.set('post', routeKey(input.post))
+	if (input.unread) params.set(UNREAD_PARAM, '1')
 	const query = params.toString()
 	if (query.length === 0) return '/'
 	return `/?${query}`
+}
+
+export function unreadFromParam(value: string | null): boolean {
+	return value === '1'
 }
 
 /** Stable compact references, resolved from API data rather than browser storage. */

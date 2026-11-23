@@ -27,7 +27,12 @@
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
-	import { readerHref, routeKey } from '#lib/reader/href.ts'
+	import {
+		readerHref,
+		routeKey,
+		UNREAD_PARAM,
+		unreadFromParam,
+	} from '#lib/reader/href.ts'
 	import {
 		primaryButtonClass,
 		introFeatureClass,
@@ -56,7 +61,9 @@
 	const sourceFilters = createFilters()
 	afterNavigate(({ to }) => {
 		if (data.account) {
-			filters.open(data.account.id, data.source)
+			filters.open(data.account.id, data.source, {
+				unread: unreadFromParam(to?.url.searchParams.get(UNREAD_PARAM) ?? null),
+			})
 			sourceFilters.open(data.account.id, 'sources')
 			if (
 				data.kind !== $sourceFilters.kind &&

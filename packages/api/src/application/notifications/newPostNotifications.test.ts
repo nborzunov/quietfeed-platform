@@ -1,0 +1,345 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import type { EventPayloads } from "../../domain/events/payloads.js"
+import { Post } from "../../domain/posts/post.js"
+import { Subscription } from "../../domain/subscriptions/subscription.js"
+import { User } from "../../domain/users/user.js"
+import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
+import {
+    deliveryWorld,
+    RSS_LINK,
+    USER_ID,
+} from "../../test/support/deliveryFixtures.js"
+import type { FeedFetcher } from "../feeds/feedFetcher.js"
+import { refreshSource } from "../sources/refreshSource.js"
+import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
+import { unsubscribeFromSource } from "../subscriptions/unsubscribeFromSource.js"
+import { toggleUserPostRead } from "../userPosts/toggleUserPostRead.js"
+import {
+    announceNotification,
+    recordNotification,
+} from "./createNotification.js"
+import { newPostsHook } from "./newPostNotifications.js"
+
+const OTHER_USER = "grace"
+
+function post(id: string): Post {
+    return new Post({
+        id,
+        rssLink: RSS_LINK,
+        title: `Title ${id}`,
+        link: `https://example.com/${id}`,
+        pubDate: "2026-11-23T10:00:00.000Z",
+        content: "",
+        contentSnippet: "",
+        summary: "",
+    })
+}
+
+/**
+ * deliveryWorld's reader (Notify + Email on) plus a second subscriber without Notify,
+ * a Source feed the test controls, and refreshSource wired to the new-Post hook.
+ */
+function crawlWorld(options: { notifyEmail?: boolean } = {}) {
+    const world = deliveryWorld(options)
+    let items: Post[] = []
+    let refreshes = 0
+    const feeds: FeedFetcher = {
+        fetch: async () => ({
+            title: "Example Feed",
+            fetchedAt: world.now(),
+            items,
+        }),
+    }
+    const notify = {
+        record: (input: Parameters<typeof recordNotification>[1]) =>
+            recordNotification(world.notificationDeps, input),
+        announce: (record: Parameters<typeof announceNotification>[1]) =>
+            announceNotification(world.notificationDeps, record),
+    }
+    const deps = {
+        ...world.repositories,
+        feeds,
+        newPosts: newPostsHook({
+            notify,
+            userPosts: world.repositories.userPosts,
+            events: world.events,
+            log: world.log,
+        }),
+    }
+    return {
+        ...world,
+        deps,
+        feed(...ids: string[]) {
+            items = ids.map(post)
+        },
+        /** One crawl; each runs past the manual cooldown. */
+        async crawl() {
+            refreshes++
+            await refreshSource(
+                RSS_LINK,
+                deps,
+                "manual",
+                new Date(
+                    Date.parse("2026-11-24T00:00:00Z") + refreshes * 600_000,
+                ),
+            )
+        },
+        async notifications(userId = USER_ID) {
+            return (
+                await world.repositories.notifications.listByUser(userId, {
+                    limit: 100,
+                })
+            ).items
+        },
+        /** Payloads of one event, in publishing order. */
+        eventsNamed<N extends keyof EventPayloads>(
+            name: N,
+        ): EventPayloads[N][] {
+            return world.events.published
+                .filter((event) => event.name === name)
+                .map((event) => event.payload as EventPayloads[N])
+        },
+    }
+}
+
+async function addOtherSubscriber(world: ReturnType<typeof crawlWorld>) {
+    await world.repositories.subscriptions.create(
+        new Subscription({ userId: OTHER_USER, rssLink: RSS_LINK }),
+    )
+}
+
+test("each Post that starts unread for a Notify reader gets one new_post notification (3 is not a burst)", async () => {
+    const world = crawlWorld()
+    await addOtherSubscriber(world)
+    world.feed("p1", "p2", "p3")
+    await world.crawl()
+
+    const notifications = await world.notifications()
+    assert.deepEqual(
+        notifications
+            .map((n) => n.target)
+            .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+        ["p1", "p2", "p3"].map((postId) => ({
+            type: "new_post",
+            postId,
+            rssLink: RSS_LINK,
+        })),
+    )
+    assert.equal((await world.notifications(OTHER_USER)).length, 0)
+    // Notify + Email: one delivery per notification, enqueued after commit.
+    assert.equal(world.enqueued.length, 3)
+})
+
+test("more than 3 new Posts for one Source in one crawl become one burst (4 is a burst)", async () => {
+    const world = crawlWorld()
+    world.feed("p1", "p2", "p3", "p4")
+    await world.crawl()
+
+    const notifications = await world.notifications()
+    assert.equal(notifications.length, 1)
+    assert.deepEqual(notifications[0]!.target, {
+        type: "new_posts_burst",
+        rssLink: RSS_LINK,
+        postIds: ["p1", "p2", "p3", "p4"],
+    })
+    assert.equal(world.enqueued.length, 1)
+})
+
+test("crawling the same Posts again notifies nobody again", async () => {
+    const world = crawlWorld()
+    world.feed("p1")
+    await world.crawl()
+    await world.crawl()
+    world.feed("p1", "p2")
+    await world.crawl()
+
+    const notifications = await world.notifications()
+    assert.deepEqual(
+        notifications
+            .map((n) => n.target.type === "new_post" && n.target.postId)
+            .sort(),
+        ["p1", "p2"],
+    )
+    assert.equal(world.eventsNamed("notification.created").length, 2)
+})
+
+test("posts.discovered and unread.changed reach every reader with new unread Posts, Notify or not", async () => {
+    const world = crawlWorld()
+    await addOtherSubscriber(world)
+    world.feed("p1", "p2")
+    await world.crawl()
+
+    const discovered = world.eventsNamed("posts.discovered")
+    assert.deepEqual(
+        [...discovered].sort((a, b) =>
+            JSON.stringify(a).localeCompare(JSON.stringify(b)),
+        ),
+        [
+            { userId: OTHER_USER, rssLink: RSS_LINK, postIds: ["p1", "p2"] },
+            { userId: USER_ID, rssLink: RSS_LINK, postIds: ["p1", "p2"] },
+        ],
+    )
+    const unread = world.eventsNamed("unread.changed")
+    assert.deepEqual(
+        unread.filter((p) => p.kind === "posts" && p.userId === OTHER_USER),
+        [
+            {
+                userId: OTHER_USER,
+                kind: "posts",
+                unreadTotal: 2,
+                sources: [{ rssLink: RSS_LINK, unreadCount: 2 }],
+            },
+        ],
+    )
+    assert.deepEqual(unread.filter((p) => p.kind === "notifications").at(-1), {
+        userId: USER_ID,
+        kind: "notifications",
+        unreadCount: 2,
+    })
+    assert.equal(
+        unread.filter(
+            (p) => p.kind === "notifications" && p.userId === OTHER_USER,
+        ).length,
+        0,
+    )
+})
+
+test("subscribing never notifies: Posts that exist when a reader subscribes start read", async () => {
+    const world = crawlWorld()
+    world.feed("p1", "p2")
+    await world.crawl()
+    const before = (await world.notifications()).length
+
+    await world.repositories.users.save(
+        new User({
+            id: OTHER_USER,
+            email: "grace@example.com",
+            createdAt: world.now(),
+        }),
+    )
+    await world.repositories.notificationSettings.save(
+        NotificationSettings.defaults(OTHER_USER),
+    )
+    await subscribeToSource(
+        { rawRssLink: RSS_LINK, userId: OTHER_USER },
+        {
+            ...world.repositories,
+            sourceLinks: { resolve: async (link: string) => link },
+        },
+    )
+    await world.repositories.subscriptions.saveNotify(OTHER_USER, RSS_LINK, {
+        notify: true,
+        email: false,
+    })
+    await world.crawl()
+    assert.equal((await world.notifications(OTHER_USER)).length, 0)
+
+    world.feed("p1", "p2", "p3")
+    await world.crawl()
+    assert.deepEqual(
+        (await world.notifications(OTHER_USER)).map((n) => n.target),
+        [{ type: "new_post", postId: "p3", rssLink: RSS_LINK }],
+    )
+    assert.equal((await world.notifications()).length, before + 1)
+})
+
+test("resubscription gaps never notify; Notify survives and new Posts after resubscribing do", async () => {
+    const world = crawlWorld()
+    world.feed("p1")
+    await world.crawl()
+    assert.equal((await world.notifications()).length, 1)
+
+    await unsubscribeFromSource(
+        { userId: USER_ID, rawRssLink: RSS_LINK },
+        {
+            ...world.repositories,
+            sourceLinks: { resolve: async (link: string) => link },
+        },
+    )
+    world.feed("p1", "gap1", "gap2")
+    await world.crawl()
+    await subscribeToSource(
+        { rawRssLink: RSS_LINK, userId: USER_ID },
+        {
+            ...world.repositories,
+            sourceLinks: { resolve: async (link: string) => link },
+        },
+    )
+    assert.equal(
+        (await world.repositories.subscriptions.find(USER_ID, RSS_LINK))
+            ?.notify,
+        true,
+    )
+    await world.crawl()
+    assert.equal((await world.notifications()).length, 1)
+    assert.equal(
+        (await world.repositories.userPosts.find(USER_ID, "gap1"))?.readState,
+        "read",
+    )
+
+    world.feed("p1", "gap1", "gap2", "after")
+    await world.crawl()
+    assert.deepEqual(
+        (await world.notifications())
+            .map((n) => n.target.type === "new_post" && n.target.postId)
+            .sort(),
+        ["after", "p1"],
+    )
+})
+
+test("opening a Post marks its new_post notification read and announces the new count", async () => {
+    const world = crawlWorld()
+    world.feed("p1", "p2")
+    await world.crawl()
+    world.events.published.length = 0
+
+    await toggleUserPostRead(
+        { userId: USER_ID, postId: "p1" },
+        { ...world.repositories, events: world.events, now: world.now },
+    )
+
+    const byPost = new Map(
+        (await world.notifications()).map((n) => [
+            n.target.type === "new_post" ? n.target.postId : "",
+            n,
+        ]),
+    )
+    assert.equal(byPost.get("p1")?.read, true)
+    assert.equal(byPost.get("p2")?.read, false)
+    assert.deepEqual(world.eventsNamed("unread.changed"), [
+        { userId: USER_ID, kind: "notifications", unreadCount: 1 },
+    ])
+
+    // Marking it unread again leaves the notification read.
+    await toggleUserPostRead(
+        { userId: USER_ID, postId: "p1" },
+        { ...world.repositories, events: world.events, now: world.now },
+    )
+    assert.equal((await world.notifications()).filter((n) => n.read).length, 1)
+})
+
+test("opening one Post of a burst does not read the burst", async () => {
+    const world = crawlWorld()
+    world.feed("p1", "p2", "p3", "p4")
+    await world.crawl()
+    world.events.published.length = 0
+
+    await toggleUserPostRead(
+        { userId: USER_ID, postId: "p2" },
+        { ...world.repositories, events: world.events, now: world.now },
+    )
+
+    const [burst] = await world.notifications()
+    assert.equal(burst?.type, "new_posts_burst")
+    assert.equal(burst?.read, false)
+    assert.equal(world.eventsNamed("unread.changed").length, 0)
+})
+
+test("a reader without Email on the Subscription gets the in-app notification only", async () => {
+    const world = crawlWorld({ notifyEmail: false })
+    world.feed("p1")
+    await world.crawl()
+    assert.equal((await world.notifications()).length, 1)
+    assert.equal(world.enqueued.length, 0)
+})

@@ -13,6 +13,7 @@ export interface UserPostRepository {
     ): Promise<Map<string, number>>
     /** Unread Posts across the user's active Subscriptions. */
     countUnreadTotal(userId: string): Promise<number>
-    addMissing(userPosts: UserPost[]): Promise<void>
+    /** Inserts the UserPosts the user does not have yet; returns exactly the ones it inserted. */
+    addMissing(userPosts: UserPost[]): Promise<UserPost[]>
     update(userPost: UserPost, collection?: "favorite" | "later"): Promise<void>
 }
