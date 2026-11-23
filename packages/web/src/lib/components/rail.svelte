@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
+	import CountBadge from '#lib/components/count-badge.svelte'
 	import TooltipContent from '#lib/components/tooltip-content.svelte'
 	import { DropdownMenu, Tooltip } from 'bits-ui'
 	import {
@@ -16,6 +17,7 @@
 		view,
 		email,
 		addOpen,
+		unread,
 		signingOut,
 		onAdd,
 		onSignOut,
@@ -23,12 +25,13 @@
 		view: string
 		email: string
 		addOpen: boolean
+		unread: number
 		signingOut: boolean
 		onAdd: () => void
 		onSignOut: () => void
 	} = $props()
 	const iconButton =
-		'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-muted transition-colors hover:text-ink aria-[current=page]:text-accent disabled:opacity-45 md:grid md:size-11 md:min-h-0 md:flex-none md:place-items-center md:p-0 md:hover:bg-hover'
+		'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-muted transition-colors hover:text-ink aria-[current=page]:text-accent disabled:opacity-45 md:grid md:size-11 md:min-h-0 md:flex-none md:place-items-center md:p-0 md:hover:bg-hover'
 	const navLabel = 'text-xs font-semibold leading-none md:sr-only'
 </script>
 
@@ -48,7 +51,9 @@
 							class="{iconButton} {view !== 'favorite' && view !== 'later'
 								? 'md:bg-accent-soft'
 								: ''}"
-							aria-label={m.subscriptions}
+							aria-label={unread > 0
+								? m.unreadCount(m.subscriptions, unread)
+								: m.subscriptions}
 							aria-current={view !== 'favorite' && view !== 'later'
 								? 'page'
 								: undefined}
@@ -60,8 +65,18 @@
 									: 'regular'}
 								aria-hidden="true"
 							/><span class={navLabel}>{m.subscriptions}</span>
+							<CountBadge
+								count={unread}
+								label={m.unreadPosts(unread)}
+								tooltip={false}
+								class="absolute top-1 left-1/2 ml-1.5 ring-2 ring-reader md:top-0.5 md:left-auto md:right-0.5 md:ml-0"
+							/>
 						</a>{/snippet}
-				</Tooltip.Trigger><TooltipContent>{m.subscriptions}</TooltipContent>
+				</Tooltip.Trigger><TooltipContent>
+					{unread > 0
+						? m.unreadCount(m.subscriptions, unread)
+						: m.subscriptions}
+				</TooltipContent>
 			</Tooltip.Root>
 			<Tooltip.Root>
 				<Tooltip.Trigger>

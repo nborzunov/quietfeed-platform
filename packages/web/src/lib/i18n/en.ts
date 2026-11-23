@@ -242,4 +242,5 @@ export const messages = {
 	keepAccount: 'Keep account',
 	deletePermanently: 'Delete permanently',
 	deleting: 'Deleting…',
+	unreadPosts: (count: number) => `${count} unread`,
 } as const

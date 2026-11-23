@@ -22,6 +22,8 @@ export async function readerFixture(
 		emptyPosts?: boolean
 		urlPostIds?: boolean
 		noContent?: boolean
+		/** Fixed Subscriptions badge count instead of counting unread fixture Posts. */
+		unreadTotal?: number
 		/** Replaces every Post's article HTML, e.g. to exercise sanitization. */
 		articleContent?: string
 		origin?: string
@@ -229,6 +231,15 @@ export async function readerFixture(
 					},
 				})
 			}
+			if (url.pathname === '/feed/unread-total')
+				return route.fulfill({
+					json: {
+						ok: true,
+						unreadTotal:
+							options.unreadTotal ??
+							(options.emptyPosts ? 0 : posts.filter((p) => !p.read).length),
+					},
+				})
 			if (url.pathname === '/feed')
 				return route.fulfill({
 					json: { feeds: options.emptyFeeds ? [] : feeds },
