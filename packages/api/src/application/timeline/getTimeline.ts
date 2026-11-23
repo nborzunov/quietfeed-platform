@@ -3,6 +3,12 @@ import { MissingSource, type SourceKind } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
+import type { ArchivedImage } from "../../domain/images/imageUrl.js"
+import {
+    noArchivedImages,
+    withArchivedImages,
+    type ArchivedImageReader,
+} from "../images/archivedImages.js"
 
 export interface GetTimelineInput {
     userId: string
@@ -13,6 +19,8 @@ export interface TimelineItem {
     title?: string
     kind?: SourceKind
     imageUrl?: string
+    /** The archive of the Source image, when ready. */
+    archivedImage?: ArchivedImage
     lastFetchAt?: Date
     refresh?: {
         retryAt?: number
@@ -36,17 +44,22 @@ export async function getTimeline(
         sources: SourceRepository
         posts: PostRepository
         userPosts: UserPostRepository
+        archivedImages?: ArchivedImageReader
     },
 ): Promise<TimelineItem[]> {
     const subscriptions = await deps.subscriptions.listByUser(input.userId)
     const rssLinks = subscriptions.map((subscription) => subscription.rssLink)
-    const [sources, postCounts, unreadCounts, latestPublications] =
+    const [stored, postCounts, unreadCounts, latestPublications] =
         await Promise.all([
             deps.sources.listByLinks(rssLinks),
             deps.posts.countByLinks(rssLinks),
             deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
             deps.posts.latestPublicationByLinks(rssLinks),
         ])
+    const { sources } = await withArchivedImages(
+        deps.archivedImages ?? noArchivedImages,
+        { sources: stored },
+    )
     const sourcesByLink = new Map(
         sources.map((source) => [source.rssLink, source]),
     )
@@ -63,6 +76,9 @@ export async function getTimeline(
             title: source.title,
             kind: source.kind,
             imageUrl: source.imageUrl,
+            ...(source.archivedImage
+                ? { archivedImage: source.archivedImage }
+                : {}),
             lastFetchAt: source.lastFetchAt,
             postCount: postCounts.get(subscription.rssLink) ?? 0,
             unreadCount: unreadCounts.get(subscription.rssLink) ?? 0,

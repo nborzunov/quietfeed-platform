@@ -14,6 +14,11 @@ import type { SubscriptionRepository } from "../../domain/subscriptions/subscrip
 import { postsForSubscribers } from "../../domain/userPosts/postDistribution.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
+import type { ImageArchiveRequests } from "../images/imageArchive.js"
+import {
+    postImageOrigins,
+    sourceImageOrigins,
+} from "../../domain/images/imageOrigins.js"
 import type { Transaction } from "../transaction.js"
 
 export class InvalidRssLink extends Error {
@@ -29,6 +34,8 @@ export interface RefreshSourceDeps {
     userPosts: UserPostRepository
     feeds: FeedFetcher
     transaction: Transaction
+    /** Archives images of newly stored Posts and the Source; absent means no archive. */
+    images?: ImageArchiveRequests
 }
 
 async function fetchAndStoreSource(
@@ -160,7 +167,13 @@ export async function refreshSource(
             await deps.sources.save(
                 new Source({ ...loaded, refreshState: policy.state }),
             )
-            return { posts }
+            const imageOrigins = [
+                ...sourceImageOrigins(loaded),
+                ...posts
+                    .filter((post) => !before.has(post.id))
+                    .flatMap(postImageOrigins),
+            ]
+            return { posts, imageOrigins }
         } catch (error) {
             const policy = attempted
                 .failed(
@@ -183,6 +196,10 @@ export async function refreshSource(
             ? await deps.sources.serializeRefresh(rssLink, work)
             : await deps.transaction(work)
         if ("error" in result) throw result.error
+        // Outside the refresh lock; the request never rejects.
+        const imageOrigins = "imageOrigins" in result ? result.imageOrigins : []
+        if (imageOrigins && imageOrigins.length > 0)
+            await deps.images?.request(imageOrigins)
         return result.posts
     })()
     requests.set(rssLink, request)

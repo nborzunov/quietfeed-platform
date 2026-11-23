@@ -27,7 +27,7 @@ export function skipWithoutDocker(): string | false {
     return dockerAvailable() ? false : "Docker is not available"
 }
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
     return new Promise((resolve, reject) => {
         const server = createServer()
         server.once("error", reject)

@@ -36,6 +36,19 @@ const schema = Type.Object({
             Type.Literal("production"),
         ]),
     ),
+    /** Image archive bucket; archiving is off unless this and IMAGE_PUBLIC_BASE_URL are set. */
+    IMAGE_BUCKET: Type.Optional(Type.String({ minLength: 1 })),
+    IMAGE_BUCKET_REGION: Type.String({ default: "us-east-1", minLength: 1 }),
+    /** S3-compatible endpoint (MinIO, R2); omit for AWS S3. */
+    IMAGE_BUCKET_ENDPOINT: Type.Optional(Type.String({ minLength: 1 })),
+    IMAGE_BUCKET_ACCESS_KEY_ID: Type.Optional(Type.String()),
+    IMAGE_BUCKET_SECRET_ACCESS_KEY: Type.Optional(Type.String()),
+    IMAGE_BUCKET_FORCE_PATH_STYLE: Type.Union(
+        [Type.Literal("true"), Type.Literal("false")],
+        { default: "false" },
+    ),
+    /** Public URL the bucket's objects are served from (bucket or CDN); https for readers. */
+    IMAGE_PUBLIC_BASE_URL: Type.Optional(Type.String({ minLength: 1 })),
     RESEND_API_KEY: Type.Optional(Type.String()),
     MAIL_FROM: Type.Optional(Type.String()),
 })

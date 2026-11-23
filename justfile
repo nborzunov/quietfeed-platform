@@ -44,10 +44,10 @@ up: db-up db-ready dev
 db-up:
     docker compose up -d --build
 
-# Start only Postgres and Redis, for `just api` on the host
+# Start only Postgres, Redis and MinIO (image archive), for `just api` on the host
 [group('db')]
 infra-up:
-    docker compose up -d db redis
+    docker compose up -d db redis minio minio-init
 
 # Stop the local stack
 [group('db')]

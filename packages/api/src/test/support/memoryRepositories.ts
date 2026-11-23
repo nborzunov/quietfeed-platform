@@ -146,6 +146,12 @@ export function memoryRepositories(seed: Seed = {}) {
         async listByIds(ids) {
             return [...postRows.values()].filter((row) => ids.includes(row.id))
         },
+        async listAfter(afterId, limit) {
+            return [...postRows.values()]
+                .filter((row) => afterId === undefined || row.id > afterId)
+                .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+                .slice(0, limit)
+        },
         async saveAll(input) {
             for (const post of input) {
                 const existing = postRows.get(post.id)

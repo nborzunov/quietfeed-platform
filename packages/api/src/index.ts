@@ -29,6 +29,7 @@ import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
 import { eventsPlugin } from "./infrastructure/events/eventsPlugin.js"
 import { registerDigestTick } from "./infrastructure/queue/digestTick.js"
 import { queuePlugin } from "./infrastructure/queue/queuePlugin.js"
+import { imagesPlugin } from "./infrastructure/images/imagesPlugin.js"
 import { redisRateLimit } from "./infrastructure/redis/rateLimitStore.js"
 import { redisPlugin } from "./infrastructure/redis/redisPlugin.js"
 import {
@@ -57,6 +58,7 @@ await app.register(repositoriesPlugin)
 await app.register(redisPlugin, { url: config.REDIS_URL })
 await app.register(eventsPlugin)
 await app.register(queuePlugin)
+await app.register(imagesPlugin)
 
 await app.register(fastifySwagger, {
     openapi: {
@@ -145,6 +147,8 @@ const deps = {
     feeds: sourceReader,
     sourceLinks: sourceReader,
     transaction: app.transaction,
+    images: app.images.requests,
+    archivedImages: app.images.archived,
 }
 
 await app.register(cookie)
