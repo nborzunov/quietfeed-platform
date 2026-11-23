@@ -14,10 +14,16 @@ Run `pnpm setup` once to create missing environment files and install the shared
 
 Copies retain the main checkout's connection settings, including its database; this does not create a database per workspace. Changing a main-checkout file later does not update existing workspace copies. Runtime installation, database provisioning and migrations remain separate.
 
+## Local stack
+
+`just up` (or `docker compose up -d --build`) starts PostgreSQL, Redis with append-only persistence, two API instances and a Caddy proxy on `localhost:3000`, then the web dev server, whose `/api` proxy already targets port 3000. The instances mount `packages/api/src` and reload on edits; `just api-logs` follows both and `just api-restart 2` restarts one to check that the other keeps serving. Each instance applies migrations at start under a PostgreSQL advisory lock.
+
+To run a single API on the host instead, use `just infra-up` (PostgreSQL and Redis only) and `just api`. `REDIS_URL` defaults to `redis://localhost:6379`; Sentinel deployments use `redis+sentinel://host:26379,host2:26379/<master>`. `ADMIN_EMAILS` (comma-separated) lists who may open Bull Board at `/admin/queues`; everyone else gets 404. `/metrics` exposes Redis reachability and per-queue dead-letter counts in Prometheus format.
+
 ## Checks
 
 - `pnpm check`: typechecks API, web, and browser tooling.
-- `pnpm test`: discovers package unit/service tests plus tooling tests. The PostgreSQL test skips without `TEST_DATABASE_URL`.
+- `pnpm test`: discovers package unit/service tests plus tooling tests. The PostgreSQL test skips without `TEST_DATABASE_URL`. Redis tests start disposable `redis:7` containers on free ports and skip when Docker is unavailable; the two-instance failure test (`packages/api/src/test/twoInstances.test.ts`) also needs `TEST_DATABASE_URL`.
 - `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: runs both typechecks, all tests with PostgreSQL required, the production web build, and browser tests against that build (`vite preview`). The PostgreSQL test applies migrations; use a disposable database.
 - `pnpm exec playwright install chromium`: installs the browser used by the UI suite; CI installs Linux system dependencies too.
 - `pnpm test:ui`: reader interaction contracts across desktop/mobile and light/dark themes using per-test API fixtures. On its own it uses the Vite dev server; `UI_SERVER=preview pnpm test:ui` serves an existing build instead, which is several times faster.

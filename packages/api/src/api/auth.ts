@@ -1,4 +1,4 @@
-import rateLimit from "@fastify/rate-limit"
+import rateLimit, { type RateLimitPluginOptions } from "@fastify/rate-limit"
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod"
 import { z } from "zod"
 import type { AuthDeps } from "../application/auth/authDeps.js"
@@ -30,16 +30,41 @@ export interface AuthRouteOptions {
     auth: AuthDeps
     secureCookie: boolean
     rateLimitMax?: number
+    /**
+     * Store settings for the sign-in limits, such as a shared Redis store.
+     * A store error with code RATE_LIMIT_UNAVAILABLE refuses the request with 503.
+     */
+    rateLimit?: RateLimitPluginOptions
 }
+
+const RATE_LIMIT_UNAVAILABLE = {
+    error: "unavailable",
+    message: "Sign-in is temporarily unavailable. Try again in a moment.",
+} as const
 
 export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
     const max = options.rateLimitMax ?? 10
 
     return async (app) => {
-        await app.register(rateLimit, { global: false })
+        // Sign-in limits fail closed: without a working limit no code is sent or checked.
+        app.setErrorHandler((error, request, reply) => {
+            if (
+                error instanceof Error &&
+                "code" in error &&
+                error.code === "RATE_LIMIT_UNAVAILABLE"
+            ) {
+                request.log.error(
+                    { err: error },
+                    "sign-in rate limit unavailable",
+                )
+                return reply.code(503).send(RATE_LIMIT_UNAVAILABLE)
+            }
+            return reply.send(error)
+        })
         app.addHook("onRequest", async (_request, reply) => {
             reply.header("cache-control", "no-store")
         })
+        await app.register(rateLimit, { ...options.rateLimit, global: false })
 
         app.post(
             "/auth/sign-in/request",
@@ -54,6 +79,7 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                         400: failure,
                         429: failure,
                         502: failure,
+                        503: failure,
                     },
                 },
             },
@@ -102,6 +128,7 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                         200: account,
                         400: failure,
                         401: failure,
+                        503: failure,
                     },
                 },
             },

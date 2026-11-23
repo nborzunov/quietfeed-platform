@@ -1,38 +1,45 @@
 import type { FastifyPluginAsync } from "fastify"
-import { crawlSources, type CrawlSourcesDeps } from "../../application/sources/crawlSources.js"
+import {
+    crawlSources,
+    type CrawlSourcesDeps,
+} from "../../application/sources/crawlSources.js"
 
-const CRAWL_EVERY_MS = 60 * 1000
+export const CRAWL_SCHEDULE_ID = "crawl.run"
+export const DEFAULT_CRAWL_EVERY_MS = 60 * 1000
 
-export function crawlPlugin(deps: CrawlSourcesDeps): FastifyPluginAsync {
+export interface CrawlPluginOptions {
+    everyMs?: number
+}
+
+/**
+ * Crawls every subscribed Source on a BullMQ job scheduler. Each tick is one
+ * job taken by one instance, and global concurrency 1 keeps a slow crawl from
+ * overlapping the next tick on another instance.
+ */
+export function crawlPlugin(
+    deps: CrawlSourcesDeps,
+    options: CrawlPluginOptions = {},
+): FastifyPluginAsync {
     return async (app) => {
-        let stopped = false
-        let running: Promise<void> | undefined
-
-        const run = () => {
-            if (stopped) return
-            if (running) {
-                app.log.info("skipping crawl because the previous run is still in progress")
-                return
-            }
-
-            running = crawlSources(deps, {
+        app.jobs.configureQueue("crawl", {
+            concurrency: 1,
+            globalConcurrency: 1,
+        })
+        app.jobs.handle("crawl.run", async (job, { signal }) => {
+            await crawlSources(deps, {
+                signal,
                 onFeedError(rssLink, error) {
-                    app.log.error({ err: error, rssLink }, "feed fetch failed")
+                    app.log.error(
+                        { err: error, rssLink, jobId: job.id },
+                        "feed fetch failed",
+                    )
                 },
-            }).catch((error: unknown) => {
-                app.log.error({ err: error }, "crawl failed")
-            }).finally(() => {
-                running = undefined
             })
-        }
-
-        const timer = setInterval(run, CRAWL_EVERY_MS)
-        timer.unref()
-
-        app.addHook("onClose", async () => {
-            stopped = true
-            clearInterval(timer)
-            await running
+        })
+        app.jobs.schedule({
+            id: CRAWL_SCHEDULE_ID,
+            jobName: "crawl.run",
+            every: options.everyMs ?? DEFAULT_CRAWL_EVERY_MS,
         })
     }
 }

@@ -15,6 +15,8 @@ export async function crawlSources(
     deps: CrawlSourcesDeps,
     options: {
         now?: Date
+        /** Stops the crawl before the next Source, for example on shutdown. */
+        signal?: AbortSignal
         onFeedError: (rssLink: string, error: unknown) => void
     },
 ): Promise<void> {
@@ -24,6 +26,7 @@ export async function crawlSources(
     )
 
     for (const [index, original] of sources.entries()) {
+        if (options.signal?.aborted) return
         const source = new Source({
             ...original,
             refreshState: original.refresh.dailyReset(now, index * 1000).state,
