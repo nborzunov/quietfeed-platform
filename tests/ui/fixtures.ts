@@ -21,6 +21,8 @@ export async function readerFixture(
 		emptyPosts?: boolean
 		urlPostIds?: boolean
 		noContent?: boolean
+		/** Replaces every Post's article HTML, e.g. to exercise sanitization. */
+		articleContent?: string
 		origin?: string
 	} = {},
 ) {
@@ -124,6 +126,7 @@ export async function readerFixture(
 		contentSnippet:
 			'Good tools make space for the work itself. A considered look at the systems we build and the people who maintain them.',
 		content:
+			options.articleContent ??
 			'<p>Good tools make space for the work itself. The best interfaces help us stay with an idea.</p><h2>A little less friction</h2><p>Small details add up: a clear hierarchy, a considered rhythm, and controls that appear where they are needed.</p>',
 	}))
 	await page.route(
