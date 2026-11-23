@@ -12,6 +12,7 @@ import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptio
 import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postgresUserPostRepository.js"
 import { migrationsFolder } from "../../infrastructure/db/migrationsFolder.js"
 import { refreshSource } from "./refreshSource.js"
+import { Source } from "../../domain/sources/source.js"
 
 if (
     process.env.REQUIRE_DATABASE_TESTS === "1" &&
@@ -104,6 +105,10 @@ test(
                     return { title: "Automatic", fetchedAt: now, items: [] }
                 },
             }
+            // The scheduled crawl only refreshes stored Sources.
+            await first.sources.save(
+                new Source({ rssLink: autoLink, lastFetchAt: new Date(0) }),
+            )
             const auto = refreshSource(
                 autoLink,
                 { ...first, feeds: autoFeeds },

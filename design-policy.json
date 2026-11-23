@@ -231,25 +231,25 @@
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/unsubscribe-menu.svelte",
+			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "w-[min(30rem,calc(100vw-1.5rem))]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/unsubscribe-menu.svelte",
+			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "rounded-[2rem]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/unsubscribe-menu.svelte",
+			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/unsubscribe-menu.svelte",
+			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "rounded-[calc(2rem-0.375rem)]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."

@@ -73,6 +73,14 @@ type FailureBody = {
 	message?: string
 }
 
+/** One error policy for every API failure: long server errors become a generic message. */
+function failure(body: FailureBody | null, status: number): ApiError {
+	const message = body?.message ?? m.requestFailed
+	if (status >= 500 && message.length > 180)
+		return new ApiError(m.theAPIFailed, status)
+	return new ApiError(message, status)
+}
+
 export function errorMessage(error: unknown): string {
 	if (error instanceof ApiError) return error.message
 	return m.requestFailed
@@ -213,6 +221,49 @@ export function toggleRead(
 	)
 }
 
+export type AccountExportKind = 'subscriptions' | 'all'
+
+const exportPaths: Record<AccountExportKind, string> = {
+	subscriptions: '/account/export/subscriptions',
+	all: '/account/export',
+}
+
+/** Downloads an account export with the server-chosen dated file name. */
+export async function downloadAccountExport(
+	kind: AccountExportKind,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ blob: Blob; filename: string }> {
+	let response: Response
+	try {
+		response = await fetchImpl(exportPaths[kind], { credentials: 'include' })
+	} catch {
+		throw new ApiError(m.theAPIIsNotRunning, 0)
+	}
+	if (!response.ok) {
+		const body = (await response.json().catch(() => null)) as FailureBody | null
+		throw failure(body, response.status)
+	}
+	const disposition = response.headers.get('content-disposition') ?? ''
+	const filename =
+		/filename="([^"]+)"/.exec(disposition)?.[1] ?? 'media-crawler-export'
+	return { blob: await response.blob(), filename }
+}
+
+export function deleteAccount(
+	confirmation: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true }> {
+	return request(
+		'/account',
+		{
+			method: 'DELETE',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ confirmation }),
+		},
+		fetchImpl,
+	)
+}
+
 async function request<T>(
 	path: string,
 	init: RequestInit | undefined,
@@ -232,11 +283,7 @@ async function request<T>(
 		(T & FailureBody) | null
 	if (response.ok && body) return body
 	if (response.ok) throw new ApiError(m.emptyResponse, response.status)
-	const message = body?.message ?? m.requestFailed
-	if (response.status >= 500 && message.length > 180) {
-		throw new ApiError(m.theAPIFailed, response.status)
-	}
-	throw new ApiError(message, response.status)
+	throw failure(body, response.status)
 }
 
 export async function getCollection(

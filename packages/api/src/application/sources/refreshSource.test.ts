@@ -189,6 +189,28 @@ test("a first refresh stores a Source even when it has no subscribers", async ()
     )
 })
 
+test("a scheduled refresh of a missing (erased) Source stores and fetches nothing", async () => {
+    const store = memoryRepositories()
+    let fetches = 0
+    const feeds = fetched([post("first")])
+    await refreshSource(
+        rssLink,
+        {
+            ...store,
+            feeds: {
+                fetch: (...args: Parameters<typeof feeds.fetch>) => {
+                    fetches++
+                    return feeds.fetch(...args)
+                },
+            },
+        },
+        "automatic",
+    )
+    assert.equal(await store.sources.findByLink(rssLink), null)
+    assert.deepEqual(await store.posts.listByLink(rssLink), [])
+    assert.equal(fetches, 0)
+})
+
 test("a new subscription starts caught up and subsequently discovered Posts start unread", async () => {
     const store = memoryRepositories({
         sources: [new Source({ rssLink, lastFetchAt: before })],

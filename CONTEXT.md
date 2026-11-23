@@ -4,6 +4,28 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. PRODUCT.md holds product context; DESIGN.md holds the implemented visual system.
 
+## Account export and deletion — 2026-11-23
+
+[Issue #15](https://github.com/nborzunov/media-crawler-app/issues/15) holds the owner-confirmed scope from a design session. Work is on branch `nborzunov/feat/export-delete-data`, started from `0b13842`.
+
+- **Data tab:** downloads active Subscriptions as OPML and all account data as versioned JSON.
+- **Account tab:** shows the email read-only. Delete… opens a dialog that requires the email to be typed.
+- **Erasure:** an immediate hard delete in one transaction. It removes the user, sessions, sign-in codes, all Subscriptions and UserPosts, plus Sources that only this user ever followed and their Posts. A deletion notice is emailed after commit; it never undoes the deletion. [ADR 0002](docs/adr/0002-erase-deleted-accounts.md) records this exception to ADR 0001.
+- **Shared inventory:** export and erasure share one user data inventory. Guard tests fail when a schema table is unclassified, when a user-linked table is not erased, or when an inventory table lacks seed fixtures. PostgreSQL tests check every section generically for two-user isolation, erasure, rollback, and re-registration.
+- **Shared dialog shell:** Unsubscribe and Delete account now share `ConfirmDialog`. The Unsubscribe title is a single catalog message.
+- **Settings layout (owner follow-up):** all tabs use described `SettingsRow` lists with explicitly named actions instead of a form grid.
+- **Dangerous Action Rule (owner request):** destructive actions are confirmed in `ConfirmDialog` and styled with new `danger`/`on-danger` tokens and `dangerButtonClass`. Recorded in DESIGN.md, AGENTS.md, CODING_STANDARDS.md, `.cursor/rules/dangerous-actions.mdc` and `.kiro/steering/dangerous-actions.md`. An app scan found two dangerous actions, Unsubscribe and Delete account; both comply.
+- **Review fixes:** an independent Standards and Spec review led to these changes:
+  - Erasure now takes the per-Source refresh advisory lock and row locks, and a scheduled refresh no longer re-creates an erased Source. A PostgreSQL test covers the lock wait.
+  - A fixture covers a Source shared only through another user's removed subscription.
+  - The guard now catches email and user-id columns that have no foreign key.
+  - The account routes reuse the auth constants, and OPML serialization moved to the API layer.
+  - Export errors use the shared API error policy.
+  - After deletion the client goes to Sign in.
+  - Settings defines its tab style once.
+
+Local verification is recorded in issue #15. Unverified: remote CI, the Railway deployment mapping and its backup schedule, and real delivery of the deletion notice through Resend. Next action: owner review of the local feature work; publish only if requested.
+
 ## Localization guard — 2026-11-23
 
 [Issue #11](https://github.com/nborzunov/media-crawler-app/issues/11) tracks the owner-requested subagent migration review and localization enforcement. Work starts from clean `9322e35` on `feat/localization`. Independent review found and fixed the missed document title, toolbar phrases assembled from fragments/internal identifiers, generated catalog key names and unused entries. English wording and component geometry are preserved.
@@ -45,7 +67,7 @@ Application phase and outcome iteration: unconfirmed. Management milestone: [Mak
 - Domain modules own business rules; client workflows/preferences belong in state modules or containers, separate from presentation. Shared Source/Post data is distinct from per-user UserPost and collections.
 - First subscriptions start existing Posts read. Resubscription preserves prior read state; Posts discovered while unsubscribed start read. Favorites/Later survive unsubscribe and remain independent of read state.
 - Title search is scoped to the current view; sorting/filter preferences persist per browser/user, while search stays local to the view.
-- Retained entities and unfollowed-Source behavior: [ADR 0001](docs/adr/0001-retain-removed-domain-entities.md). Use its established vocabulary and DESIGN.md's components/tokens.
+- Retained entities and unfollowed-Source behavior: [ADR 0001](docs/adr/0001-retain-removed-domain-entities.md). Account deletion is the exception and physically erases the account: [ADR 0002](docs/adr/0002-erase-deleted-accounts.md). Use its established vocabulary and DESIGN.md's components/tokens.
 - Environment-file setup is now explicitly requested: missing files copy from the main checkout, falling back to local examples, through the shared post-checkout hook and install prepare. Runtime pinning and database provisioning remain excluded. Preflight reports prerequisites without installing a runtime or provisioning a database.
 
 ## Verification and limitations
@@ -65,6 +87,8 @@ Follow docs/agents/workflow.md before implementation; docs/agents/design-guardra
 Install with pnpm install. Local PostgreSQL/migrations and API/web startup are described in workflow.md and justfile. pnpm check covers package/browser-tooling types. pnpm verify requires Node 24+ and a disposable TEST_DATABASE_URL. pnpm ui:review generates isolated, indexed fixture captures. Read command definitions in package.json rather than copying them here.
 
 ## Last reviewed
+
+2026-11-23 — Account export and deletion (issue #15) recorded above.
 
 2026-11-23 — Settings follow-up and verification recorded above; earlier record follows.
 

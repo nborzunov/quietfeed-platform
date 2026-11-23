@@ -29,6 +29,7 @@ Important rules:
 
 - Avoid leaking Domain Logic to other layers, like application or infrastructure - We need to utilize DDD on api level as much as possible
 - Avoid leaking Client state logic to components - we must move it out to container components or state. Regular components are just for presentation
+- Dangerous actions, meaning anything that deletes or removes something from the account (deleting the account, unsubscribing, any future delete/remove/reset/revoke), must open `ConfirmDialog` first, and their buttons must use the red `dangerButtonClass`. See `.cursor/rules/dangerous-actions.mdc` and "Dangerous actions" in `DESIGN.md`.
 
 ## Project continuity
 

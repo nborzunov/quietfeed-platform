@@ -50,7 +50,7 @@ export const messages = {
 	updated: 'Updated',
 	filterSubscriptionsByKind: 'Filter subscriptions by Kind',
 	unsubscribe: 'Unsubscribe',
-	unsubscribeFrom: 'Unsubscribe from',
+	unsubscribeConfirm: (name: string) => `Unsubscribe from ${name}?`,
 	unsubscribeDescription:
 		'This subscription will be removed from your list. You can add it again later. Favorites and Later stay available, and your read history is kept.',
 	keepSubscription: 'Keep subscription',
@@ -196,4 +196,23 @@ export const messages = {
 	noWrittenContentRecovery:
 		'This post has no written content. Use Open original to view it on the Source\u2019s website.',
 	retrying: 'Retrying…',
+	data: 'Data',
+	account: 'Account',
+	exportSubscriptions: 'Export subscriptions',
+	exportSubscriptionsDescription: 'For importing into another reader.',
+	downloadOpml: 'Download OPML',
+	exportAllData: 'Export all your data',
+	exportAllDataDescription: 'Everything we store for your account.',
+	downloadJson: 'Download JSON',
+	downloading: 'Downloading…',
+	email: 'Email',
+	deleteAccount: 'Delete account',
+	deleteAccountRowDescription: 'Permanently erase your account and data.',
+	deleteAccountQuestion: 'Delete your account?',
+	deleteAccountDescription:
+		'This permanently deletes your account, subscriptions, reading history, Favorites and Later. It cannot be undone.',
+	typeEmailToConfirm: (email: string) => `Type ${email} to confirm`,
+	keepAccount: 'Keep account',
+	deletePermanently: 'Delete permanently',
+	deleting: 'Deleting…',
 } as const

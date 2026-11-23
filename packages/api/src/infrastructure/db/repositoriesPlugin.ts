@@ -1,4 +1,6 @@
 import fp from "fastify-plugin"
+import type { AccountDataStore } from "../../application/accounts/accountDeps.js"
+import { PostgresAccountDataStore } from "../accounts/postgresAccountDataStore.js"
 import type { Transaction } from "../../application/transaction.js"
 import type { SessionRepository } from "../../domain/auth/sessionRepository.js"
 import type { SignInCodeRepository } from "../../domain/auth/signInCodeRepository.js"
@@ -26,6 +28,7 @@ declare module "fastify" {
             users: UserRepository
             signInCodes: SignInCodeRepository
             sessions: SessionRepository
+            accountData: AccountDataStore
         }
         transaction: Transaction
     }
@@ -42,6 +45,7 @@ export const repositoriesPlugin = fp(
             users: new PostgresUserRepository(database),
             signInCodes: new PostgresSignInCodeRepository(database),
             sessions: new PostgresSessionRepository(database),
+            accountData: new PostgresAccountDataStore(database),
         })
         fastify.decorate("transaction", (work) => database.transaction(work))
     },

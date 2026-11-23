@@ -44,6 +44,14 @@
 				"role": "primary",
 				"displayName": "Accent soft"
 			},
+			"danger": {
+				"role": "semantic",
+				"displayName": "Danger"
+			},
+			"on-danger": {
+				"role": "semantic",
+				"displayName": "On danger"
+			},
 			"dark-canvas": {
 				"role": "neutral",
 				"displayName": "Dark canvas"
@@ -83,6 +91,14 @@
 			"dark-accent-soft": {
 				"role": "primary",
 				"displayName": "Dark accent soft"
+			},
+			"dark-danger": {
+				"role": "semantic",
+				"displayName": "Dark danger"
+			},
+			"dark-on-danger": {
+				"role": "semantic",
+				"displayName": "Dark on danger"
 			}
 		},
 		"typographyMeta": {
@@ -129,7 +145,7 @@
 			{
 				"name": "dialog",
 				"value": "0 28px 72px -34px rgba(24,24,27,0.42)",
-				"purpose": "Add and unsubscribe dialog shell."
+				"purpose": "Add dialog and shared ConfirmDialog shell (unsubscribe, delete account)."
 			}
 		],
 		"motion": [
@@ -194,6 +210,14 @@
 			"description": "Primary actions use ink, including Subscribe and Mark read.",
 			"html": "<button class=\"ds-preview\">Subscribe</button>",
 			"css": ".ds-preview{font-family:var(--font-sans);font-size:1rem;line-height:1.5;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;cursor:pointer;transition:background-color var(--duration-control) var(--ease-control),transform var(--duration-control) var(--ease-control)}.ds-preview{min-height:2.75rem;padding:.625rem 1.25rem;border-radius:2147483647px}.ds-preview:active{transform:scale(.98)}.ds-preview:disabled{opacity:.45;pointer-events:none}.ds-preview{background:var(--color-ink);color:var(--color-canvas);border:0}.ds-preview:hover{background:color-mix(in oklab,var(--color-ink) 90%,transparent);box-shadow:0 10px 24px -16px rgba(24,24,27,.55)}.ds-preview:focus-visible{outline:3px solid var(--color-accent);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-preview{transition-duration:.01ms}}"
+		},
+		{
+			"name": "Danger action",
+			"kind": "button",
+			"refersTo": "button-danger",
+			"description": "Dangerous (destructive) actions only, always confirmed in ConfirmDialog: Delete account, Unsubscribe.",
+			"html": "<button class=\"ds-preview\">Delete permanently</button>",
+			"css": ".ds-preview{font-family:var(--font-sans);font-size:1rem;line-height:1.5;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;cursor:pointer;min-height:2.75rem;padding:.625rem 1.25rem;border:0;border-radius:2147483647px;background:var(--color-danger);color:var(--color-on-danger);transition:background-color var(--duration-control) var(--ease-control),transform var(--duration-control) var(--ease-control)}.ds-preview:hover{background:color-mix(in oklab,var(--color-danger) 90%,transparent)}.ds-preview:active{transform:scale(.98)}.ds-preview:focus-visible{outline:3px solid var(--color-danger);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-preview{transition-duration:.01ms}}"
 		},
 		{
 			"name": "Quiet action",
@@ -299,14 +323,16 @@
 			"Keep Source and Post headings before their controls, and use established Source, Kind, Post, Subscription, Favorite, and Later vocabulary.",
 			"Preserve independent collection/read states and expose their meanings to assistive technology.",
 			"Use subtle separators and typography to organize lists; reserve the dominant hierarchy for content.",
-			"Extend the existing Svelte/Bits UI system and verify neighboring controls together."
+			"Extend the existing Svelte/Bits UI system and verify neighboring controls together.",
+			"Confirm every dangerous (destructive) action in ConfirmDialog and style its buttons with the red danger variant."
 		],
 		"donts": [
 			"Import a landing-page layout or another framework's component system into the reader.",
 			"Add local palettes, fonts, or icon sets that compete with the shared system.",
 			"Turn every list row into an elevated card or spread dialog elevation to ordinary reading surfaces.",
 			"Rely on color/icon shape alone for selected state, collection meaning, errors, or control names.",
-			"Treat passing typechecks, detector results, or screenshots as proof of visual quality."
+			"Treat passing typechecks, detector results, or screenshots as proof of visual quality.",
+			"Use the danger color for anything other than dangerous actions."
 		]
 	}
 }

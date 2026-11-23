@@ -13,6 +13,7 @@ import {
 import closeWithGrace from "close-with-grace"
 import { z } from "zod"
 import { authRoutes } from "./api/auth.js"
+import { accountRoutes } from "./api/account.js"
 import { feedRoutes } from "./api/feed.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
@@ -111,11 +112,14 @@ await app.register(cors, {
     origin: config.WEB_ORIGIN,
     credentials: true,
 })
+const mailer = createMailer(config, {
+    info: (message) => app.log.info(message),
+})
 const auth = {
     users: app.repositories.users,
     signInCodes: app.repositories.signInCodes,
     sessions: app.repositories.sessions,
-    mailer: createMailer(config, { info: (message) => app.log.info(message) }),
+    mailer,
     sessionSecret: config.SESSION_SECRET,
     now: () => new Date(),
     transaction: app.transaction,
@@ -128,6 +132,20 @@ await app.register(
 )
 await app.register(
     feedRoutes(deps, async (token) => (await readSession(token, auth))?.id),
+)
+await app.register(
+    accountRoutes({
+        deps: {
+            subscriptions: app.repositories.subscriptions,
+            sources: app.repositories.sources,
+            accountData: app.repositories.accountData,
+            mailer,
+            transaction: app.transaction,
+            now: () => new Date(),
+        },
+        sessionUser: (token) => readSession(token, auth),
+        secureCookie: config.COOKIE_SECURE === "true",
+    }),
 )
 await app.register(crawlPlugin(deps))
 

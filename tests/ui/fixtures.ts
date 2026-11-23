@@ -5,7 +5,8 @@ export const fixtureOrigin = 'http://127.0.0.1:5187'
 
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
-		url.origin === origin && /^\/(?:auth\/|feed(?:\/|$))/.test(url.pathname)
+		url.origin === origin &&
+		/^\/(?:auth\/|feed(?:\/|$)|account(?:\/|$))/.test(url.pathname)
 	)
 }
 
@@ -129,13 +130,44 @@ export async function readerFixture(
 			options.articleContent ??
 			'<p>Good tools make space for the work itself. The best interfaces help us stay with an idea.</p><h2>A little less friction</h2><p>Small details add up: a clear hierarchy, a considered rhythm, and controls that appear where they are needed.</p>',
 	}))
+	let deleted = false
 	await page.route(
 		(url) => isFixtureApiUrl(url, options.origin),
 		async (route) => {
 			const url = new URL(route.request().url())
 			if (url.pathname === '/auth/sign-in/request')
 				return route.fulfill({ json: { ok: true } })
-			if (url.pathname === '/auth/me' && options.signedOut)
+			if (url.pathname === '/account/export/subscriptions')
+				return route.fulfill({
+					headers: {
+						'content-type': 'text/x-opml; charset=utf-8',
+						'content-disposition':
+							'attachment; filename="media-crawler-subscriptions-2026-11-19.opml"',
+					},
+					body: '<?xml version="1.0" encoding="UTF-8"?><opml version="2.0"/>',
+				})
+			if (url.pathname === '/account/export')
+				return route.fulfill({
+					headers: {
+						'content-disposition':
+							'attachment; filename="media-crawler-export-2026-11-19.json"',
+					},
+					json: { formatVersion: 1, sections: {} },
+				})
+			if (
+				url.pathname === '/account' &&
+				route.request().method() === 'DELETE'
+			) {
+				const body = route.request().postDataJSON()
+				if (body.confirmation.trim().toLowerCase() !== 'reader@local.test')
+					return route.fulfill({
+						status: 400,
+						json: { message: 'Type your account email to confirm deletion' },
+					})
+				deleted = true
+				return route.fulfill({ json: { ok: true } })
+			}
+			if (url.pathname === '/auth/me' && (options.signedOut || deleted))
 				return route.fulfill({ status: 401, json: {} })
 			if (url.pathname === '/auth/me')
 				return route.fulfill({

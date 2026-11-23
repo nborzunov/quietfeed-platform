@@ -113,6 +113,10 @@ export async function refreshSource(
     if (pending) return pending
     const work = async (overlapped = false) => {
         const existing = await deps.sources.findByLink(rssLink)
+        // The scheduled crawl only refreshes stored Sources. Under the refresh lock, a
+        // missing one was erased with its last subscriber's account (ADR 0002); do not
+        // bring it back. (Manual refresh requires a Subscription, so its Source exists.)
+        if (!existing && mode === "automatic") return { posts: [] as Post[] }
         let source =
             existing ?? new Source({ rssLink, lastFetchAt: new Date(0) })
         if (mode === "automatic")

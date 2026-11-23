@@ -2,9 +2,10 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { Dialog, DropdownMenu } from 'bits-ui'
 	import { DotsThreeIcon, TrashIcon } from 'phosphor-svelte'
+	import ConfirmDialog from './confirm-dialog.svelte'
 	import {
 		iconButtonClass,
-		primaryButtonClass,
+		dangerButtonClass,
 		quietButtonClass,
 	} from '#lib/reader/styles.ts'
 
@@ -40,7 +41,7 @@
 			class="z-50 min-w-44 rounded-2xl border border-line/70 bg-reader p-1.5 shadow-[0_18px_42px_-24px_rgba(24,24,27,0.38)]"
 		>
 			<DropdownMenu.Item
-				class="min-h-11 rounded-xl px-3 py-2 text-base font-semibold text-accent outline-none data-highlighted:bg-accent-soft"
+				class="min-h-11 rounded-xl px-3 py-2 text-base font-semibold text-danger outline-none data-highlighted:bg-hover"
 				onSelect={() => (confirmOpen = true)}
 				{disabled}
 			>
@@ -50,40 +51,20 @@
 	</DropdownMenu.Portal>
 </DropdownMenu.Root>
 
-<Dialog.Root open={confirmOpen} onOpenChange={(open) => (confirmOpen = open)}>
-	<Dialog.Portal>
-		<Dialog.Overlay
-			class="modal-backdrop fixed inset-0 z-50 bg-ink/35 backdrop-blur-sm"
-		/>
-		<Dialog.Content
-			class="modal-panel fixed top-1/2 left-1/2 z-50 w-[min(30rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 rounded-[2rem] border border-line/70 bg-canvas p-1.5 shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)] outline-none"
-		>
-			<div class="rounded-[calc(2rem-0.375rem)] bg-reader p-5 sm:p-7">
-				<Dialog.Title
-					level={2}
-					class="text-xl font-bold leading-tight text-ink sm:text-2xl"
-				>
-					{m.unsubscribeFrom}
-					{sourceName}?
-				</Dialog.Title>
-				<Dialog.Description class="mt-3 text-base leading-relaxed text-muted">
-					{m.unsubscribeDescription}
-				</Dialog.Description>
-				<div class="mt-7 flex flex-wrap justify-end gap-2.5">
-					<Dialog.Close type="button" class={quietButtonClass}>
-						{m.keepSubscription}
-					</Dialog.Close>
-					<button
-						type="button"
-						class={primaryButtonClass}
-						{disabled}
-						onclick={confirmUnsubscribe}
-					>
-						<span>{m.unsubscribe}</span>
-						<TrashIcon size={17} weight="regular" aria-hidden="true" />
-					</button>
-				</div>
-			</div>
-		</Dialog.Content>
-	</Dialog.Portal>
-</Dialog.Root>
+<ConfirmDialog
+	open={confirmOpen}
+	onOpenChange={(open) => (confirmOpen = open)}
+	title={m.unsubscribeConfirm(sourceName)}
+	description={m.unsubscribeDescription}
+	onSubmit={confirmUnsubscribe}
+>
+	<div class="mt-7 flex flex-wrap justify-end gap-2.5">
+		<Dialog.Close type="button" class={quietButtonClass}>
+			{m.keepSubscription}
+		</Dialog.Close>
+		<button type="submit" class={dangerButtonClass} {disabled}>
+			<span>{m.unsubscribe}</span>
+			<TrashIcon size={17} weight="regular" aria-hidden="true" />
+		</button>
+	</div>
+</ConfirmDialog>
