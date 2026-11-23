@@ -3,6 +3,11 @@ import type { UserPostRepository } from "../../domain/userPosts/userPostReposito
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
+import {
+    noArchivedImages,
+    withArchivedImages,
+    type ArchivedImageReader,
+} from "../images/archivedImages.js"
 
 export async function getCollection(
     input: { userId: string; collection: "favorite" | "later" },
@@ -11,13 +16,17 @@ export async function getCollection(
         posts: PostRepository
         sources: SourceRepository
         subscriptions: SubscriptionRepository
+        archivedImages?: ArchivedImageReader
     },
 ) {
     const marks = await deps.userPosts.listCollection(
         input.userId,
         input.collection,
     )
-    const posts = await deps.posts.listByIds(marks.map((mark) => mark.postId))
+    const { posts } = await withArchivedImages(
+        deps.archivedImages ?? noArchivedImages,
+        { posts: await deps.posts.listByIds(marks.map((mark) => mark.postId)) },
+    )
     const sources = await deps.sources.listByLinks([
         ...new Set(posts.map((post) => post.rssLink)),
     ])

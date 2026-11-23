@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm"
+import { asc, eq, gt, inArray, sql } from "drizzle-orm"
 import { newestFirst, Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
@@ -75,6 +75,20 @@ export class PostgresPostRepository implements PostRepository {
             .select()
             .from(posts)
             .where(inArray(posts.id, ids))
+        return rows.map(toPost)
+    }
+
+    async listAfter(
+        afterId: string | undefined,
+        limit: number,
+    ): Promise<Post[]> {
+        // Both the filter and the order use the column collation, so the cursor stays consistent.
+        const rows = await this.database.current
+            .select()
+            .from(posts)
+            .where(afterId === undefined ? undefined : gt(posts.id, afterId))
+            .orderBy(asc(posts.id))
+            .limit(limit)
         return rows.map(toPost)
     }
 

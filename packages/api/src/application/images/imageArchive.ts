@@ -1,0 +1,67 @@
+import type { ImageVariant } from "../../domain/images/imageAsset.js"
+
+/**
+ * The provider image cannot be archived and retrying will not help: a blocked
+ * address, oversize body, non-image content, undecodable pixels or a 4xx answer.
+ * The asset is marked failed and readers keep the provider URL.
+ */
+export class ImageRejected extends Error {
+    constructor(message: string) {
+        super(message)
+        this.name = "ImageRejected"
+    }
+}
+
+export interface FetchedImage {
+    bytes: Buffer
+    /** The Content-Type the provider declared. */
+    contentType: string
+}
+
+/** Downloads one provider image; throws `ImageRejected` for permanent refusals. */
+export interface ImageFetcher {
+    fetch(
+        url: string,
+        options?: { signal?: AbortSignal },
+    ): Promise<FetchedImage>
+}
+
+export interface ImageFile {
+    variant: ImageVariant
+    bytes: Buffer
+    contentType: string
+    /** File extension without the dot. */
+    extension: string
+}
+
+/** Turns fetched bytes into the stored files; throws `ImageRejected` for bad input. */
+export interface ImageProcessor {
+    process(bytes: Buffer): Promise<ImageFile[]>
+}
+
+/** S3-compatible object storage with public, immutable reads. */
+export interface ImageBucket {
+    put(key: string, bytes: Buffer, contentType: string): Promise<void>
+}
+
+/** Adds archive jobs; one job per origin URL however often it is asked. */
+export interface ImageArchiveQueue {
+    enqueue(originUrls: string[]): Promise<void>
+}
+
+/**
+ * Asks for images to be archived. Implementations never reject: a failure to
+ * queue is logged and the backfill picks the image up later.
+ */
+export interface ImageArchiveRequests {
+    request(originUrls: string[]): Promise<void>
+}
+
+/** Content-addressed key: identical bytes from any URL share their objects. */
+export function imageObjectKey(
+    contentHash: string,
+    variant: ImageVariant,
+    extension: string,
+): string {
+    return `images/${contentHash.slice(0, 2)}/${contentHash}/${variant}.${extension}`
+}

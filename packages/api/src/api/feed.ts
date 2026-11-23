@@ -37,6 +37,11 @@ import type { UserPostRepository } from "../domain/userPosts/userPostRepository.
 import type { FeedFetcher } from "../application/feeds/feedFetcher.js"
 import type { Transaction } from "../application/transaction.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
+import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
+import {
+    ownImageUrl,
+    type ArchivedImageReader,
+} from "../application/images/archivedImages.js"
 
 export type FeedDeps = {
     sources: SourceRepository
@@ -47,7 +52,15 @@ export type FeedDeps = {
     feeds: FeedFetcher
     transaction: Transaction
     sourceLinks: SourceLinkResolver
+    /** Queues archiving of newly ingested images; absent means no archive. */
+    images?: ImageArchiveRequests
+    /** Ready archives for responses; absent means provider URLs. */
+    archivedImages?: ArchivedImageReader
 }
+
+/** Widths requested for Post thumbnails and Source artwork. */
+const POST_IMAGE_SIZE = 480
+const SOURCE_IMAGE_SIZE = 160
 
 const sourceKind = z.enum(["video", "podcast", "posts"])
 
@@ -187,10 +200,19 @@ export function feedRoutes(
                     }),
                 },
             },
-            async (request) => ({
-                ok: true,
-                userPosts: await getCollection(request.query, deps),
-            }),
+            async (request) => {
+                const userPosts = await getCollection(request.query, deps)
+                return {
+                    ok: true,
+                    userPosts: userPosts.map(({ archivedImage, ...post }) => {
+                        const imageUrl = ownImageUrl(
+                            { imageUrl: post.imageUrl, archivedImage },
+                            POST_IMAGE_SIZE,
+                        )
+                        return { ...post, ...(imageUrl ? { imageUrl } : {}) }
+                    }),
+                }
+            },
         )
 
         app.post(
@@ -308,7 +330,15 @@ export function feedRoutes(
                         feedTitle: preview.title,
                         kind: preview.kind,
                         lastFetchAt: preview.lastFetchAt?.toISOString(),
-                        posts: preview.posts,
+                        posts: preview.posts.map(
+                            ({ archivedImage, ...post }) => ({
+                                ...post,
+                                imageUrl: ownImageUrl(
+                                    { imageUrl: post.imageUrl, archivedImage },
+                                    POST_IMAGE_SIZE,
+                                ),
+                            }),
+                        ),
                     }
                 } catch (error) {
                     if (
@@ -412,7 +442,7 @@ export function feedRoutes(
                             rssLink: item.rssLink,
                             feedTitle: item.title,
                             kind: item.kind,
-                            imageUrl: item.imageUrl,
+                            imageUrl: ownImageUrl(item, SOURCE_IMAGE_SIZE),
                             lastFetchAt: item.lastFetchAt?.toISOString(),
                             refresh: item.refresh,
                             latestPostAt: item.latestPostAt,
@@ -495,9 +525,7 @@ export function feedRoutes(
                             pubDate: item.pubDate,
                             content: item.content,
                             contentSnippet: item.contentSnippet,
-                            ...(item.imageUrl
-                                ? { imageUrl: item.imageUrl }
-                                : {}),
+                            imageUrl: ownImageUrl(item, POST_IMAGE_SIZE),
                             read: item.read,
                             favoriteAt: item.favoriteAt?.toISOString(),
                             laterAt: item.laterAt?.toISOString(),
