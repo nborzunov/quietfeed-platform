@@ -67,6 +67,36 @@ export const messages = {
 		popoverTitle: 'Notifications',
 		notificationsOn: 'Notifications on',
 	},
+	notifyFeed: {
+		title: 'Notifications',
+		/** Bell button name; the count is appended when there are unread ones. */
+		bell: (unread: number) =>
+			unread > 0 ? `Notifications, ${unread} unread` : 'Notifications',
+		openPanel: 'Open notifications',
+		markAllRead: 'Mark all read',
+		settings: 'Notification settings',
+		digestHistory: 'Digest history',
+		backToSubscriptions: 'Back to Subscriptions',
+		unread: 'Unread',
+		loading: 'Loading notifications',
+		loadFailed: 'Could not load notifications. Please try again.',
+		markAllFailed: 'Could not mark notifications read. Please try again.',
+		retry: 'Try again',
+		loadMore: 'Load more',
+		loadingMore: 'Loading…',
+		loadMoreFailed: 'Could not load more.',
+		emptyTitle: 'No notifications yet',
+		emptyDescription:
+			'New Posts from Subscriptions with Notify on, and your Digests, appear here.',
+		newPost: (source: string) => `New Post in ${source}`,
+		burst: (source: string, count: number) => `${source}: ${count} new Posts`,
+		burstDescription: 'Open the unread Posts',
+		digest: (frequency: 'daily' | 'weekly') =>
+			frequency === 'daily' ? 'Your daily Digest' : 'Your weekly Digest',
+		digestSummary: (count: number) =>
+			`${count} new ${count === 1 ? 'Post' : 'Posts'} from your Subscriptions`,
+		more: (count: number) => `+${count} more`,
+	},
 	accountMenu: 'Account menu',
 	system: 'System',
 	backToSubscriptions: 'Back to Subscriptions',

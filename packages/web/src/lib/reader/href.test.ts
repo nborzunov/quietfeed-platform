@@ -38,4 +38,9 @@ test('a link can open a Source with the Unread filter on', () => {
 	assert.equal(unreadFromParam(null), false)
 	assert.equal(unreadFromParam('0'), false)
 	assert.ok(!readerHref({ kind: 'all', source: 'x' }).includes(UNREAD_PARAM))
+	assert.equal(
+		readerHref({ kind: 'all', source: 'favorite', unread: true }),
+		'/?source=favorite&unread=1',
+	)
+	assert.equal(readerHref({ kind: 'all', unread: false }), '/')
 })

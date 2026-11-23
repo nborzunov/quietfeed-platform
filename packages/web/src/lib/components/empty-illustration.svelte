@@ -1,9 +1,20 @@
 <script lang="ts">
-	import { HeartIcon, ClockIcon, MagnifyingGlassIcon } from 'phosphor-svelte'
+	import {
+		BellIcon,
+		HeartIcon,
+		ClockIcon,
+		MagnifyingGlassIcon,
+	} from 'phosphor-svelte'
 	let {
 		variant = 'posts',
 	}: {
-		variant?: 'subscriptions' | 'posts' | 'favorites' | 'later' | 'search'
+		variant?:
+			| 'subscriptions'
+			| 'posts'
+			| 'favorites'
+			| 'later'
+			| 'search'
+			| 'notifications'
 	} = $props()
 </script>
 
@@ -177,6 +188,28 @@
 				stroke-linecap="round"
 				opacity=".4"
 			/>
+		{:else if variant === 'notifications'}
+			<rect
+				x="72"
+				y="49"
+				width="138"
+				height="120"
+				rx="14"
+				fill="var(--color-reader)"
+				stroke="var(--color-line)"
+				stroke-width="2"
+			/>
+			<path
+				d="M94 77h67m-67 21h91m-91 21h43"
+				stroke="var(--color-muted)"
+				stroke-width="5"
+				stroke-linecap="round"
+				opacity=".4"
+			/>
+			<circle cx="217" cy="137" r="44" fill="var(--color-accent-soft)" />
+			<g transform="translate(177 97)" class="text-accent">
+				<BellIcon size={80} weight="regular" />
+			</g>
 		{:else if variant === 'later'}
 			<rect
 				x="72"

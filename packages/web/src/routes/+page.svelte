@@ -27,6 +27,7 @@
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
+	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import {
 		readerHref,
 		routeKey,
@@ -263,6 +264,7 @@
 						<SourceColumn
 							feeds={visibleFeeds}
 							totalCount={data.feeds.length}
+							notificationUnread={$notificationFeed.unreadCount}
 							kind={data.kind}
 							source={data.source}
 							onSelectKind={(kind) => {

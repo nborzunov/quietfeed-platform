@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import CountBadge from '#lib/components/count-badge.svelte'
+	import FeedBell from '#lib/components/notifications/feed-bell.svelte'
 	import TooltipContent from '#lib/components/tooltip-content.svelte'
 	import { DropdownMenu, Tooltip } from 'bits-ui'
 	import {
@@ -181,7 +182,8 @@
 				</DropdownMenu.Root>
 			</div>
 		</div>
-		<div class="hidden md:block">
+		<div class="hidden md:flex md:flex-col md:items-center md:gap-2">
+			<FeedBell triggerClass={iconButton} />
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger class={iconButton} aria-label={m.accountMenu}>
 					<span
