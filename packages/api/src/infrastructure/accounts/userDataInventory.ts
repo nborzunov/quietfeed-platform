@@ -1,0 +1,133 @@
+import { eq, inArray, sql } from "drizzle-orm"
+import type { PgTable } from "drizzle-orm/pg-core"
+import type { Database } from "../db/database.js"
+import {
+    posts,
+    sessions,
+    signInCodes,
+    sources,
+    subscriptions,
+    userPosts,
+    users,
+} from "../db/schema.js"
+
+/** Everything an inventory entry may need to find one account's rows. */
+export type AccountScope = {
+    userId: string
+    email: string
+    /** Sources the user ever subscribed to, including removed Subscriptions. */
+    sourceLinks: string[]
+    /** Sources nobody else ever subscribed to (domain `exclusiveSourceLinks`). */
+    exclusiveSourceLinks: string[]
+}
+
+type Query = (db: Database, scope: AccountScope) => Promise<unknown>
+
+export type InventoryEntry = {
+    table: PgTable
+    /** Section in the account export, or why the table is deliberately left out. */
+    export: { section: string; rows: Query } | { excluded: string }
+    /** Removes the account's rows, or explains why a table with no user data is kept. */
+    erase: Query | { retained: string }
+}
+
+/**
+ * The single list of where account data lives. Every schema table appears exactly
+ * once; `userDataInventory.test.ts` fails otherwise. Parents come before children:
+ * export reads in this order and erasure runs in reverse, which satisfies foreign keys.
+ *
+ * Adding user data (for example Post notes) means adding one entry here and one seed
+ * fixture in `test/support/accountDataFixtures.ts`.
+ */
+export const userDataInventory: InventoryEntry[] = [
+    {
+        table: users,
+        export: {
+            section: "profile",
+            rows: (db, scope) =>
+                db.select().from(users).where(eq(users.id, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db.delete(users).where(eq(users.id, scope.userId)),
+    },
+    {
+        table: sessions,
+        export: { excluded: "Session token hashes are authentication secrets" },
+        erase: (db, scope) =>
+            db.delete(sessions).where(eq(sessions.userId, scope.userId)),
+    },
+    {
+        table: signInCodes,
+        export: { excluded: "Sign-in code hashes are authentication secrets" },
+        erase: (db, scope) =>
+            db.delete(signInCodes).where(eq(signInCodes.email, scope.email)),
+    },
+    {
+        table: sources,
+        export: {
+            section: "sources",
+            rows: (db, scope) =>
+                db
+                    .select({
+                        rssLink: sources.rssLink,
+                        title: sources.title,
+                        kind: sources.kind,
+                        imageUrl: sources.imageUrl,
+                        lastFetchAt: sources.lastFetchAt,
+                    })
+                    .from(sources)
+                    .where(within(sources.rssLink, scope.sourceLinks)),
+        },
+        erase: (db, scope) =>
+            db
+                .delete(sources)
+                .where(within(sources.rssLink, scope.exclusiveSourceLinks)),
+    },
+    {
+        table: posts,
+        export: {
+            section: "posts",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(posts)
+                    .where(within(posts.rssLink, scope.sourceLinks)),
+        },
+        erase: (db, scope) =>
+            db
+                .delete(posts)
+                .where(within(posts.rssLink, scope.exclusiveSourceLinks)),
+    },
+    {
+        table: subscriptions,
+        export: {
+            section: "subscriptions",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(subscriptions)
+                    .where(eq(subscriptions.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db
+                .delete(subscriptions)
+                .where(eq(subscriptions.userId, scope.userId)),
+    },
+    {
+        table: userPosts,
+        export: {
+            section: "userPosts",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(userPosts)
+                    .where(eq(userPosts.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db.delete(userPosts).where(eq(userPosts.userId, scope.userId)),
+    },
+]
+
+function within(column: Parameters<typeof inArray>[0], values: string[]) {
+    return values.length > 0 ? inArray(column, values) : sql`false`
+}

@@ -4,6 +4,10 @@ export const fieldClass =
 export const primaryButtonClass =
 	'group inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 text-base font-bold text-canvas transition-[background-color,box-shadow,transform] duration-(--duration-control) ease-control hover:bg-ink/90 hover:shadow-[0_10px_24px_-16px_rgba(24,24,27,0.55)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45'
 
+/** Dangerous (destructive) actions only; see DESIGN.md "Dangerous actions". Always paired with ConfirmDialog. */
+export const dangerButtonClass =
+	'group inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-danger px-5 py-2.5 text-base font-bold text-on-danger transition-[background-color,box-shadow,transform] duration-(--duration-control) ease-control hover:bg-danger/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45'
+
 export const quietButtonClass =
 	'group inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line/80 bg-reader px-5 py-2.5 text-base font-bold text-ink transition-[background-color,box-shadow,transform] duration-(--duration-control) ease-control hover:bg-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45'
 

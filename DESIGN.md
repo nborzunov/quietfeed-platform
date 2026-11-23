@@ -12,6 +12,8 @@ colors:
   line: 'oklch(0.875 0.012 78)'
   accent: 'oklch(0.47 0.14 29)'
   accent-soft: 'oklch(0.92 0.045 55)'
+  danger: 'oklch(0.52 0.2 27)'
+  on-danger: 'oklch(0.99 0.005 78)'
   dark-canvas: 'oklch(0.2 0.012 270)'
   dark-reader: 'oklch(0.25 0.012 270)'
   dark-hover: 'oklch(0.31 0.014 270)'
@@ -22,6 +24,8 @@ colors:
   dark-line: 'oklch(0.36 0.012 270)'
   dark-accent: 'oklch(0.77 0.12 54)'
   dark-accent-soft: 'oklch(0.34 0.06 54)'
+  dark-danger: 'oklch(0.72 0.16 25)'
+  dark-on-danger: 'oklch(0.2 0.012 270)'
 typography:
   body:
     fontFamily: 'Source Sans 3 Variable, ui-sans-serif, system-ui, sans-serif'
@@ -78,6 +82,11 @@ components:
   button-quiet:
     backgroundColor: '{colors.reader}'
     textColor: '{colors.ink}'
+    rounded: '{rounded.pill}'
+    padding: '0.625rem 1.25rem'
+  button-danger:
+    backgroundColor: '{colors.danger}'
+    textColor: '{colors.on-danger}'
     rounded: '{rounded.pill}'
     padding: '0.625rem 1.25rem'
   button-text:
@@ -148,6 +157,10 @@ The frontmatter lists light roles directly and dark overrides with `dark-` prefi
 
 **The Semantic Color Rule.** Use the role required by the element and let the theme resolve its value. Do not introduce another accent or independent light/dark palette for a local component.
 
+### Danger
+
+`danger` is reserved for destructive actions, and `on-danger` is the text on a danger fill. In light mode danger is a saturated red with paper text; in dark mode it is a lighter red with ink text. Both pairs, and danger text on reader/canvas, exceed 5:1 contrast. Danger is not a second accent: never use it for selection, emphasis, errors or decoration.
+
 Text selection uses accent-soft with ink. Prose links use accent and remain underlined, including hover/focus; hover/focus changes their foreground to ink.
 
 ## Typography
@@ -176,7 +189,7 @@ The signed-in reader fills 100dvh and keeps scrolling inside the active panels. 
 
 Post rows pair a 3.5rem artwork/fallback lane with flexible text and one options button. In mobile collection rows, Source gets its own line; publication dates remain intact. Preserve title/snippet priority and allow deliberate wrapping instead of horizontal overflow.
 
-Dialogs stay within the viewport. Add uses the smaller of 34rem and viewport width minus 1.5rem, with viewport-height scrolling. Unsubscribe uses the smaller of 30rem and viewport width minus 1.5rem. A genuinely empty library shows one centered Subscriptions empty state across the available area, hides its unused filters/tabs/sorting, and omits the unselected Posts pane. Filtered-out Subscriptions retain their controls and split layout. A populated unselected library retains its Source-selection cue. Add remains available in the Source header and desktop rail/mobile More menu.
+Dialogs stay within the viewport. Add uses the smaller of 34rem and viewport width minus 1.5rem, with viewport-height scrolling. Confirmation dialogs (Unsubscribe, Delete account) use the smaller of 30rem and viewport width minus 1.5rem. A genuinely empty library shows one centered Subscriptions empty state across the available area, hides its unused filters/tabs/sorting, and omits the unselected Posts pane. Filtered-out Subscriptions retain their controls and split layout. A populated unselected library retains its Source-selection cue. Add remains available in the Source header and desktop rail/mobile More menu.
 
 ## Elevation & Depth
 
@@ -260,9 +273,20 @@ Format dates through `reader/text.ts`. Keep refresh status secondary to the titl
 
 Reader links use stable compact `r_` references for URL-shaped Source/Post identifiers, resolved from fresh API data rather than browser-local storage. Collections and existing simple IDs retain their names; legacy full-URL links continue to load. Unknown or ambiguous compact references show an unavailable state rather than selecting another record.
 
+### Dangerous actions
+
+**The Dangerous Action Rule.** An action is dangerous when it deletes or removes something from the user's account: deleting the account, unsubscribing from a Source, and any future delete, remove, reset or revoke action. This holds even when the thing can be added back later. Every dangerous action:
+
+1. Asks for confirmation in `ConfirmDialog` first. The title names the consequence as a question, the description says what is lost and whether it can be undone, a quiet keep action cancels, and the final action repeats the verb. Irreversible erasure additionally asks the user to type an identifying value (Delete account uses the account email).
+2. Uses red. Buttons that perform or open a dangerous action use `dangerButtonClass` (`button-danger`). A menu item that opens one uses `text-danger`. The trash icon accompanies delete and unsubscribe verbs.
+
+Toggles that the same control undoes in one click (read, Favorite, Later), Sign out and navigation are not dangerous and never use danger styling. When adding an action, decide whether it is dangerous and record the decision in the issue.
+
 ### Dialogs and feedback
 
 Use Bits UI Dialog for focus management, accessible title/description, and close/cancel paths. Overlay uses ink at 35% with the existing background blur. Add subscription is a two-step form: URL entry has one Continue action, which fetches a preview; review shows the Source and up to three Posts, initial read/history guidance, and one Subscribe action. Back to link is a text recovery action that preserves the URL and clears the old preview. Preview/save failures stay on their own step and can be retried. Closing invalidates pending work. No subscription is created before a successful preview and explicit confirmation. Scoped errors/status messages stay near the affected content and use semantic announcement roles.
+
+`ConfirmDialog` owns the shell for confirming a consequential action: title, description, form submission and the shared shell geometry. Unsubscribe and Delete account pass their own actions as children: a quiet keep action and a primary action with the trash icon. Delete account also requires the account email to be typed before its primary action is enabled; it shows its errors inline and keeps the dialog open so the action can be retried.
 
 ## Do's and Don'ts
 
@@ -270,11 +294,12 @@ Use Bits UI Dialog for focus management, accessible title/description, and close
 
 ### Do
 
-- Preserve warm neutrals, the single accent, Source Sans 3, and both themes.
+- Preserve warm neutrals, the single accent (danger is reserved for dangerous actions), Source Sans 3, and both themes.
 - Keep Source and Post headings before their controls, and use established Source, Kind, Post, Subscription, Favorite, and Later vocabulary.
 - Preserve independent collection/read states and expose their meanings to assistive technology.
 - Use subtle separators and typography to organize lists; reserve the dominant hierarchy for content.
 - Extend the existing Svelte/Bits UI system and verify neighboring controls together.
+- Confirm every dangerous action in `ConfirmDialog` and make its buttons red with `dangerButtonClass` (see Dangerous actions).
 
 ### Don't
 
@@ -296,6 +321,6 @@ Use Svelte-aware guidance for this application. Apply visual judgement from desi
 
 ## Settings
 
-Settings is available from the avatar account menu on desktop and mobile More menu. The page uses a centered reading-width column, shared Back icon action and shared fields. General and Appearance use Bits UI tabs with keyboard navigation; the selected tab uses the reader surface and ink, matching existing Kind selection roles. General offers English as the sole supported language. Appearance offers System, Light and Dark. System is the default and follows OS changes; choosing it removes the saved override. Explicit Light/Dark preferences persist in this browser. Keep the page concise: heading, tabs, setting labels and controls, without explanatory filler. No new tokens or shared control variants are introduced.
+Settings is available from the avatar account menu on desktop and mobile More menu. The page uses a centered reading-width column, shared Back icon action and shared fields. General, Appearance, Data and Account use Bits UI tabs with keyboard navigation (Data and Account appear only when signed in). Below the `sm` breakpoint, tabs use tighter horizontal padding so all four fit at 390px without page overflow; the selected tab uses the reader surface and ink, matching existing Kind selection roles. General offers English as the sole supported language. Appearance offers System, Light and Dark. System is the default and follows OS changes; choosing it removes the saved override. Explicit Light/Dark preferences persist in this browser. Each tab shows its settings as `SettingsRow`s inside a reader-surface list with the surface radius and hairline dividers, not as a form grid. A row has a title, its control and, only when the title is not self-explanatory (exports, account deletion), a short description. Fields use the title as their label, and a description, when present, is the control's accessible description. Actions are quiet buttons whose icon and verb name the outcome, except dangerous actions, which use the danger button (see Dangerous actions). Data offers Download OPML (active subscriptions) and Download JSON (all account data). Account shows the email, then a separate list with Delete account (trash icon), which opens the Delete account confirmation. After deletion the client returns to Sign in. On mobile, controls stack below their description at full width. Keep descriptions to one short phrase (a few words); the dialog or control carries the details. The only new variant is the danger button for Delete account (see Dangerous actions).
 
 Interface copy, interpolated labels and relative-time/count messages belong in `packages/web/src/lib/i18n/en.ts`; use the catalog rather than adding inline English strings. The English formatting locale is explicit. Source-provided content and API-provided error details remain external content.

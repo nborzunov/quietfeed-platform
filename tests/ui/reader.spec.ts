@@ -320,10 +320,18 @@ test('review polished dialogs and keyboard navigation labels', async ({
 		.getByRole('region', { name: 'Posts' })
 		.getByRole('button', { name: 'Unsubscribe from Increment' })
 		.click()
-	await page.getByRole('menuitem', { name: 'Unsubscribe', exact: true }).click()
+	const unsubscribeItem = page.getByRole('menuitem', {
+		name: 'Unsubscribe',
+		exact: true,
+	})
+	await expect(unsubscribeItem).toHaveClass(/\btext-danger\b/)
+	await unsubscribeItem.click()
 	await expect(
 		page.getByRole('button', { name: 'Keep subscription' }),
 	).toBeVisible()
+	await expect(
+		page.getByRole('dialog').getByRole('button', { name: 'Unsubscribe' }),
+	).toHaveClass(/\bbg-danger\b/)
 	await page.screenshot({
 		path: info.outputPath('unsubscribe.png'),
 		animations: 'disabled',
@@ -773,4 +781,86 @@ test('settings exposes General and Appearance and remembers the chosen theme', a
 	await expect(
 		page.getByRole('navigation', { name: 'Main navigation' }),
 	).toBeVisible()
+})
+
+async function openSettings(page: Page, isMobile: boolean) {
+	await page.goto(sourceUrl)
+	await page
+		.getByRole('button', {
+			name: isMobile ? 'More' : 'Account menu',
+			exact: true,
+		})
+		.click()
+	await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+}
+
+test('settings Data tab downloads subscriptions and all data', async ({
+	page,
+	isMobile,
+}, testInfo) => {
+	await openSettings(page, isMobile)
+	await page.getByRole('tab', { name: 'Data', exact: true }).click()
+	await expect(
+		page.getByRole('tab', { name: 'Data', exact: true }),
+	).toHaveAttribute('data-state', 'active')
+	await expect(
+		page.getByRole('tab', { name: 'General', exact: true }),
+	).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+	await page.screenshot({ path: testInfo.outputPath('settings-data.png') })
+	const opml = page.waitForEvent('download')
+	await page.getByRole('button', { name: 'Download OPML' }).click()
+	expect((await opml).suggestedFilename()).toBe(
+		'media-crawler-subscriptions-2026-11-19.opml',
+	)
+	const json = page.waitForEvent('download')
+	await page.getByRole('button', { name: 'Download JSON' }).click()
+	expect((await json).suggestedFilename()).toBe(
+		'media-crawler-export-2026-11-19.json',
+	)
+})
+
+test('settings Account tab deletes the account only after the email is typed', async ({
+	page,
+	isMobile,
+}, testInfo) => {
+	await openSettings(page, isMobile)
+	await page.getByRole('tab', { name: 'Account', exact: true }).click()
+	await expect(
+		page.getByRole('tab', { name: 'General', exact: true }),
+	).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+	await expect(page.getByText('reader@local.test')).toBeVisible()
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	).toBe(true)
+	await page.screenshot({ path: testInfo.outputPath('settings-account.png') })
+	await page
+		.getByRole('button', { name: 'Delete account', exact: true })
+		.click()
+	const dialog = page.getByRole('dialog', { name: 'Delete your account?' })
+	await expect(dialog).toBeVisible()
+	const confirm = dialog.getByRole('button', { name: 'Delete permanently' })
+	await expect(confirm).toBeDisabled()
+	const field = dialog.getByLabel('Type reader@local.test to confirm')
+	await field.fill('someone@else.test')
+	await expect(confirm).toBeDisabled()
+	await page.screenshot({
+		path: testInfo.outputPath('settings-delete-dialog.png'),
+	})
+	await dialog.getByRole('button', { name: 'Keep account' }).click()
+	await expect(dialog).toBeHidden()
+	await page
+		.getByRole('button', { name: 'Delete account', exact: true })
+		.click()
+	await expect(field).toHaveValue('')
+	await field.fill(' Reader@Local.test ')
+	await confirm.click()
+	await expect(page).toHaveURL(/\/sign-in$/)
+	await expect(
+		page.getByRole('textbox', { name: 'Email address' }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('navigation', { name: 'Main navigation' }),
+	).toHaveCount(0)
 })

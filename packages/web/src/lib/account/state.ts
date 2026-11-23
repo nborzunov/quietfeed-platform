@@ -1,0 +1,88 @@
+import { writable } from 'svelte/store'
+import {
+	deleteAccount,
+	downloadAccountExport,
+	errorMessage,
+	type AccountExportKind,
+} from '../api.ts'
+
+/** Mirrors the API rule: the owner retypes their email, ignoring case and surrounding space. */
+export function confirmsEmail(typed: string, email: string): boolean {
+	return typed.trim().toLowerCase() === email.trim().toLowerCase()
+}
+
+/** Account export and erasure workflows, independent of Settings rendering. */
+export function createAccountState(effects: {
+	email: string
+	save: (blob: Blob, filename: string) => void
+	onDeleted: () => Promise<void>
+	download?: typeof downloadAccountExport
+	erase?: typeof deleteAccount
+}) {
+	const download = effects.download ?? downloadAccountExport
+	const erase = effects.erase ?? deleteAccount
+	const state = writable({
+		downloading: undefined as AccountExportKind | undefined,
+		exportMessage: '',
+		deleteOpen: false,
+		confirmation: '',
+		deleting: false,
+		deleteMessage: '',
+	})
+	let current: Parameters<typeof state.set>[0]
+	state.subscribe((value) => {
+		current = value
+	})
+	let disposed = false
+
+	return {
+		subscribe: state.subscribe,
+		async download(kind: AccountExportKind) {
+			if (disposed || current.downloading) return
+			state.update((s) => ({ ...s, downloading: kind, exportMessage: '' }))
+			try {
+				const file = await download(kind)
+				if (!disposed) effects.save(file.blob, file.filename)
+			} catch (error) {
+				if (!disposed)
+					state.update((s) => ({ ...s, exportMessage: errorMessage(error) }))
+			} finally {
+				if (!disposed) state.update((s) => ({ ...s, downloading: undefined }))
+			}
+		},
+		setDeleteOpen(open: boolean) {
+			if (disposed || current.deleting) return
+			state.update((s) => ({
+				...s,
+				deleteOpen: open,
+				confirmation: '',
+				deleteMessage: '',
+			}))
+		},
+		setConfirmation(confirmation: string) {
+			if (disposed || current.deleting) return
+			state.update((s) => ({ ...s, confirmation, deleteMessage: '' }))
+		},
+		async confirmDelete() {
+			if (disposed || current.deleting) return
+			if (!confirmsEmail(current.confirmation, effects.email)) return
+			state.update((s) => ({ ...s, deleting: true, deleteMessage: '' }))
+			try {
+				await erase(current.confirmation)
+			} catch (error) {
+				if (!disposed)
+					state.update((s) => ({
+						...s,
+						deleting: false,
+						deleteMessage: errorMessage(error),
+					}))
+				return
+			}
+			if (disposed) return
+			await effects.onDeleted()
+		},
+		dispose() {
+			disposed = true
+		},
+	}
+}

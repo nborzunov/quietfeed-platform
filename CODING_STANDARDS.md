@@ -4,6 +4,7 @@ For each changed area, review against these sources:
 
 - `AGENTS.md`: domain rules belong to the API domain; client workflows and preferences belong to state modules or containers. Presentation components receive state and callbacks.
 - `.cursor/rules/control-flow.mdc` and `.cursor/rules/domain-errors.mdc`: existing control-flow and entity-error conventions.
+- `.cursor/rules/dangerous-actions.mdc`: every destructive action is confirmed in `ConfirmDialog` and styled with the red danger variant. Check new actions against it.
 - `packages/api/README.md`: application/infrastructure boundaries, supported test seams, and PostgreSQL verification requirements.
 - `CONTEXT.md` and the relevant `docs/adr/`: domain vocabulary and settled decisions.
 - `DESIGN.md` and `docs/agents/design-guardrails.md`: UI consistency, shared components/tokens, variant justification, static policy exceptions, and rendered review evidence. Assess changed screens as well as code.

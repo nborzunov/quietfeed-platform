@@ -19,6 +19,8 @@
 	--color-line: oklch(0.875 0.012 78);
 	--color-accent: oklch(0.47 0.14 29);
 	--color-accent-soft: oklch(0.92 0.045 55);
+	--color-danger: oklch(0.52 0.2 27);
+	--color-on-danger: oklch(0.99 0.005 78);
 }
 
 html.dark {
@@ -32,6 +34,8 @@ html.dark {
 	--color-line: oklch(0.36 0.012 270);
 	--color-accent: oklch(0.77 0.12 54);
 	--color-accent-soft: oklch(0.34 0.06 54);
+	--color-danger: oklch(0.72 0.16 25);
+	--color-on-danger: oklch(0.2 0.012 270);
 	color-scheme: dark;
 }
 

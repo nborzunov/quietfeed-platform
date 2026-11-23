@@ -46,7 +46,10 @@ test("failed attempts consume shared manual cooldown and state survives a new se
     assert.equal(calls, 2)
 })
 test("concurrent automatic and manual requests fetch once", async () => {
-    const store = memoryRepositories()
+    // The scheduled crawl only refreshes stored Sources.
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink: link, lastFetchAt: new Date(0) })],
+    })
     let calls = 0
     let finish!: () => void
     const gate = new Promise<void>((resolve) => {
