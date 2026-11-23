@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import { Dialog, DropdownMenu } from 'bits-ui'
 	import { DotsThreeIcon, TrashIcon } from 'phosphor-svelte'
 	import {
@@ -9,8 +10,8 @@
 
 	let {
 		disabled,
-		label = 'Subscription actions',
-		sourceName = 'this subscription',
+		label = m.subscriptionActions,
+		sourceName = m.thisSubscription,
 		onUnsubscribe,
 	}: {
 		disabled: boolean
@@ -43,7 +44,7 @@
 				onSelect={() => (confirmOpen = true)}
 				{disabled}
 			>
-				Unsubscribe
+				{m.unsubscribe}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Portal>
@@ -62,16 +63,15 @@
 					level={2}
 					class="text-xl font-bold leading-tight text-ink sm:text-2xl"
 				>
-					Unsubscribe from {sourceName}?
+					{m.unsubscribeFrom}
+					{sourceName}?
 				</Dialog.Title>
 				<Dialog.Description class="mt-3 text-base leading-relaxed text-muted">
-					This subscription will be removed from your list. You can add it again
-					later. Favorites and Later stay available, and your read history is
-					kept.
+					{m.unsubscribeDescription}
 				</Dialog.Description>
 				<div class="mt-7 flex flex-wrap justify-end gap-2.5">
 					<Dialog.Close type="button" class={quietButtonClass}>
-						Keep subscription
+						{m.keepSubscription}
 					</Dialog.Close>
 					<button
 						type="button"
@@ -79,7 +79,7 @@
 						{disabled}
 						onclick={confirmUnsubscribe}
 					>
-						<span>Unsubscribe</span>
+						<span>{m.unsubscribe}</span>
 						<TrashIcon size={17} weight="regular" aria-hidden="true" />
 					</button>
 				</div>

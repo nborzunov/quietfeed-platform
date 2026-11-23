@@ -1,3 +1,4 @@
+import { messages as m } from '#lib/i18n/en.ts'
 import { writable } from 'svelte/store'
 import { errorMessage, requestSignInCode, verifySignInCode } from '../api.ts'
 
@@ -44,7 +45,7 @@ export function createSignInState(effects: {
 					state.update((s) => ({
 						...s,
 						phase: 'code',
-						message: resending ? 'A new code is on its way.' : '',
+						message: resending ? m.aNewCodeIsOnItsWay : '',
 					}))
 			} catch (error) {
 				if (!disposed)

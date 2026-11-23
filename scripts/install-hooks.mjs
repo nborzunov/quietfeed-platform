@@ -6,10 +6,11 @@ import {
 	mkdirSync,
 	readFileSync,
 	readdirSync,
+	realpathSync,
 	statSync,
 	writeFileSync,
 } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
@@ -21,7 +22,8 @@ if (
 	const configured = spawnSync('git', ['config', '--get', 'core.hooksPath'], {
 		encoding: 'utf8',
 	}).stdout.trim()
-	const active = resolve(git('rev-parse', '--git-path', 'hooks'))
+	const activePath = resolve(git('rev-parse', '--git-path', 'hooks'))
+	const active = existsSync(activePath) ? realpathSync(activePath) : activePath
 	const ownLegacyHook =
 		resolve('.githooks') === active &&
 		existsSync(join(active, 'pre-commit')) &&
@@ -36,14 +38,17 @@ if (
 				statSync(join(active, name)).mode & 0o111,
 		)
 	}
-	const owned = active === target && existsSync(join(target, '.reader-guard'))
+	const managedTarget = existsSync(join(target, '.reader-guard'))
+	const owned = active === target && managedTarget
+	const missingConfiguredPath = configured && !existsSync(active)
 	if (
 		!owned &&
+		!missingConfiguredPath &&
 		((configured && !ownLegacyHook) ||
 			hooks.some((name) => !ownLegacyHook || name !== 'pre-commit'))
 	) {
 		console.warn(
-			`Existing hooks preserved: ${active}. Chain scripts/branch-guard.mjs from pre-commit and scripts/setup-env.mjs from post-checkout.`,
+			`Existing hooks preserved: ${active}. Chain scripts/branch-guard.mjs and node scripts/localization-check.mjs --staged from pre-commit, and scripts/setup-env.mjs from post-checkout.`,
 		)
 	} else {
 		mkdirSync(target, { recursive: true })
@@ -54,7 +59,7 @@ if (
 		const guard = join(target, 'branch-guard.mjs').replaceAll("'", "'\\''")
 		writeFileSync(
 			join(target, 'pre-commit'),
-			`#!/bin/sh\nexec node '${guard}'\n`,
+			`#!/bin/sh\nnode '${guard}' || exit $?\n# Older branches may predate localization enforcement.\nif [ -f scripts/localization-check.mjs ]; then\n  exec node scripts/localization-check.mjs --staged\nfi\nif git cat-file -e :scripts/localization-check.mjs 2>/dev/null || git cat-file -e HEAD:scripts/localization-check.mjs 2>/dev/null; then\n  echo 'Localization checker is missing from the working tree; restore scripts/localization-check.mjs before committing.' >&2\n  exit 1\nfi\n`,
 			{ mode: 0o755 },
 		)
 		writeFileSync(
@@ -69,7 +74,18 @@ if (
 		const setup = join(target, 'setup-env.mjs').replaceAll("'", "'\\''")
 		const checkoutHook = join(target, 'post-checkout')
 		const checkoutScript = `#!/bin/sh\nexec node '${setup}'\n`
-		if (!existsSync(checkoutHook)) {
+		const previousCheckout = existsSync(checkoutHook)
+			? readFileSync(checkoutHook, 'utf8')
+			: ''
+		const generatedCheckout = previousCheckout
+			.match(/^#!\/bin\/sh\nexec node '(.+\/setup-env\.mjs)'\n$/)?.[1]
+			?.replaceAll("'\\''", "'")
+		const staleGeneratedCheckout =
+			managedTarget &&
+			generatedCheckout &&
+			basename(dirname(generatedCheckout)) === 'reader-hooks' &&
+			!existsSync(generatedCheckout)
+		if (!existsSync(checkoutHook) || staleGeneratedCheckout) {
 			writeFileSync(checkoutHook, checkoutScript, {
 				mode: 0o755,
 			})
@@ -80,7 +96,7 @@ if (
 		}
 		execFileSync('git', ['config', '--local', 'core.hooksPath', target])
 		console.log(
-			'Installed shared branch guard and workspace environment setup.',
+			'Installed shared branch/localization guards and workspace environment setup.',
 		)
 	}
 }

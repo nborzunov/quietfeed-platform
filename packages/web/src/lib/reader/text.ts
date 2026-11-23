@@ -1,3 +1,4 @@
+import { locale, messages as m } from '#lib/i18n/en.ts'
 import type { SourceKind } from '#lib/api.ts'
 
 export function formatWhen(
@@ -8,7 +9,7 @@ export function formatWhen(
 	const date = new Date(value)
 	if (Number.isNaN(date.getTime())) return ''
 	const sameYear = date.getFullYear() === now.getFullYear()
-	return new Intl.DateTimeFormat(undefined, {
+	return new Intl.DateTimeFormat(locale, {
 		month: 'short',
 		day: 'numeric',
 		year: sameYear ? undefined : 'numeric',
@@ -18,8 +19,8 @@ export function formatWhen(
 export function formatDateTime(value: string | undefined): string {
 	const date = new Date(value ?? '')
 	if (!Number.isFinite(date.getTime()) || date.getTime() === 0)
-		return 'Not refreshed yet'
-	return new Intl.DateTimeFormat(undefined, {
+		return m.notRefreshedYet
+	return new Intl.DateTimeFormat(locale, {
 		dateStyle: 'medium',
 		timeStyle: 'short',
 	}).format(date)
@@ -27,11 +28,11 @@ export function formatDateTime(value: string | undefined): string {
 
 export function formatUpdated(value: string | undefined, now: number): string {
 	const timestamp = Date.parse(value ?? '')
-	if (!Number.isFinite(timestamp) || timestamp === 0) return 'never'
+	if (!Number.isFinite(timestamp) || timestamp === 0) return m.never
 	const minutes = Math.max(0, Math.floor((now - timestamp) / 60000))
-	if (minutes < 1) return 'just now'
-	if (minutes < 60) return `${minutes} min ago`
-	if (minutes < 1440) return `${Math.floor(minutes / 60)} hr ago`
+	if (minutes < 1) return m.justNow
+	if (minutes < 60) return m.minutesAgo(minutes)
+	if (minutes < 1440) return m.hoursAgo(Math.floor(minutes / 60))
 	return formatWhen(value, new Date(now))
 }
 
@@ -59,14 +60,13 @@ export function sourceKind(kind: SourceKind | undefined): SourceKind {
 
 export function kindLabel(kind: SourceKind | undefined): string {
 	const value = sourceKind(kind)
-	if (value === 'video') return 'Video'
-	if (value === 'podcast') return 'Podcast'
-	return 'Posts'
+	if (value === 'video') return m.video
+	if (value === 'podcast') return m.podcast
+	return m.posts
 }
 
 export function postCountLabel(count: number): string {
-	if (count === 1) return '1 post'
-	return `${count} posts`
+	return m.postCount(count)
 }
 
 export function initials(email: string): string {

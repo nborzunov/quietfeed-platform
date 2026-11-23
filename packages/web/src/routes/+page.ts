@@ -1,3 +1,4 @@
+import { messages as m } from '#lib/i18n/en.ts'
 import {
 	getCollection,
 	errorMessage,
@@ -42,7 +43,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 			...empty,
 			feeds,
 			error,
-			itemsError: 'This Source is no longer in your Subscriptions.',
+			itemsError: m.thisSourceIsNoLongerInYourSubscriptions,
 		}
 	source = resolved
 	if (source.length === 0) return { ...empty, feeds, error }

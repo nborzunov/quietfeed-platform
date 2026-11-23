@@ -1,3 +1,4 @@
+import { messages as m } from '#lib/i18n/en.ts'
 export class ApiError extends Error {
 	readonly status: number
 
@@ -74,7 +75,7 @@ type FailureBody = {
 
 export function errorMessage(error: unknown): string {
 	if (error instanceof ApiError) return error.message
-	return 'Request failed'
+	return m.requestFailed
 }
 
 export async function readAccount(
@@ -224,16 +225,16 @@ async function request<T>(
 			credentials: 'include',
 		})
 	} catch {
-		throw new ApiError('The API is not running', 0)
+		throw new ApiError(m.theAPIIsNotRunning, 0)
 	}
 
 	const body = (await response.json().catch(() => null)) as
 		(T & FailureBody) | null
 	if (response.ok && body) return body
-	if (response.ok) throw new ApiError('Empty response', response.status)
-	const message = body?.message ?? 'Request failed'
+	if (response.ok) throw new ApiError(m.emptyResponse, response.status)
+	const message = body?.message ?? m.requestFailed
 	if (response.status >= 500 && message.length > 180) {
-		throw new ApiError('The API failed', response.status)
+		throw new ApiError(m.theAPIFailed, response.status)
 	}
 	throw new ApiError(message, response.status)
 }

@@ -1,2 +1,9 @@
 #!/bin/sh
-exec node scripts/branch-guard.mjs
+node scripts/branch-guard.mjs || exit $?
+if [ -f scripts/localization-check.mjs ]; then
+  exec node scripts/localization-check.mjs --staged
+fi
+if git cat-file -e :scripts/localization-check.mjs 2>/dev/null || git cat-file -e HEAD:scripts/localization-check.mjs 2>/dev/null; then
+  echo 'Localization checker is missing from the working tree; restore scripts/localization-check.mjs before committing.' >&2
+  exit 1
+fi

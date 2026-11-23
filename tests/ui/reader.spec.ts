@@ -655,32 +655,31 @@ test('review app navigation keeps account actions in More on mobile', async ({
 	await page.goto('/?source=favorite')
 	const nav = page.getByRole('navigation', { name: 'Main navigation' })
 	await expect(nav).toBeVisible()
-	const wasDark = await page
-		.locator('html')
-		.evaluate((el) => el.classList.contains('dark'))
-	const themeLabel = wasDark ? 'Use light theme' : 'Use dark theme'
-	if (isMobile) {
-		await expect(nav.getByRole('link')).toHaveCount(3)
-		await expect(
-			nav.getByRole('button', { name: 'Add a subscription' }),
-		).toHaveCount(0)
-		await nav.getByRole('button', { name: 'More', exact: true }).click()
+
+	await expect(nav.getByRole('link')).toHaveCount(3)
+	await expect(
+		nav.getByRole('button', { name: /Use (light|dark) theme/ }),
+	).toHaveCount(0)
+	await expect(nav.getByRole('button', { name: /Sign out/ })).toHaveCount(0)
+	await nav
+		.getByRole('button', {
+			name: isMobile ? 'More' : 'Account menu',
+			exact: true,
+		})
+		.click()
+	if (isMobile)
 		await expect(
 			page.getByRole('menuitem', { name: 'Add a subscription' }),
 		).toBeVisible()
-		await page.screenshot({ path: info.outputPath('mobile-more.png') })
-		await page.getByRole('menuitem', { name: themeLabel, exact: true }).click()
-	} else
-		await nav.getByRole('button', { name: themeLabel, exact: true }).click()
-	if (wasDark) await expect(page.locator('html')).not.toHaveClass(/dark/)
-	else await expect(page.locator('html')).toHaveClass(/dark/)
-	if (isMobile) {
-		await nav.getByRole('button', { name: 'More', exact: true }).click()
-		await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
-	} else
-		await nav
-			.getByRole('button', { name: 'Sign out reader@local.test', exact: true })
-			.click()
+	await expect(
+		page.getByRole('menuitem', { name: 'Settings', exact: true }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('menuitem', { name: /Use (light|dark) theme/ }),
+	).toHaveCount(0)
+	await page.screenshot({ path: info.outputPath('account-menu.png') })
+	await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
+
 	await expect(
 		page.getByRole('link', { name: 'Sign in', exact: true }),
 	).toBeVisible()
@@ -710,4 +709,68 @@ test('filtered subscriptions retain their controls instead of entering the new-a
 	await expect(subscriptions.getByRole('link', { name: /^Open / })).toHaveCount(
 		4,
 	)
+})
+
+test('settings exposes General and Appearance and remembers the chosen theme', async ({
+	page,
+	isMobile,
+}, testInfo) => {
+	await page.goto(sourceUrl)
+	await page
+		.getByRole('button', {
+			name: isMobile ? 'More' : 'Account menu',
+			exact: true,
+		})
+		.click()
+	await page
+		.getByRole('menuitem', {
+			name: 'Settings',
+			exact: true,
+		})
+		.click()
+	await expect(
+		page.getByRole('tab', { name: 'General', exact: true }),
+	).toHaveAttribute('aria-selected', 'true')
+	await expect(page.getByLabel('Language', { exact: true })).toHaveValue('en')
+	await expect(
+		page.getByLabel('Language', { exact: true }).locator('option'),
+	).toHaveText(['English'])
+	await page.screenshot({ path: testInfo.outputPath('settings-general.png') })
+	await page.getByRole('tab', { name: 'Appearance', exact: true }).click()
+	await expect(
+		page.getByRole('tab', { name: 'Appearance', exact: true }),
+	).toHaveAttribute('data-state', 'active')
+	await expect(
+		page.getByRole('tab', { name: 'General', exact: true }),
+	).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+	await page.screenshot({
+		path: testInfo.outputPath('settings-appearance.png'),
+	})
+	const chosen = testInfo.project.name.endsWith('dark') ? 'light' : 'dark'
+	await page.getByLabel('Color theme', { exact: true }).selectOption(chosen)
+	await expect(page.locator('html')).toHaveClass(
+		chosen === 'dark' ? 'dark' : '',
+	)
+	await page.reload()
+	await page.getByRole('tab', { name: 'Appearance', exact: true }).click()
+	await expect(page.getByLabel('Color theme', { exact: true })).toHaveValue(
+		chosen,
+	)
+	// Returning to System clears the override and follows subsequent OS changes.
+	await page.getByLabel('Color theme', { exact: true }).selectOption('system')
+	await page.emulateMedia({ colorScheme: 'dark' })
+	await expect(page.locator('html')).toHaveClass('dark')
+	await page.emulateMedia({ colorScheme: 'light' })
+	await expect(page.locator('html')).toHaveClass('')
+	await page.reload()
+	await page.getByRole('tab', { name: 'Appearance', exact: true }).click()
+	await expect(page.getByLabel('Color theme', { exact: true })).toHaveValue(
+		'system',
+	)
+	await page
+		.getByRole('link', { name: 'Back to Subscriptions', exact: true })
+		.click()
+	await expect(
+		page.getByRole('navigation', { name: 'Main navigation' }),
+	).toBeVisible()
 })

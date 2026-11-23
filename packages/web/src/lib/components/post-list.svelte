@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import type { Snippet } from 'svelte'
 	import { quietButtonClass } from '#lib/reader/styles.ts'
@@ -66,7 +67,7 @@
 				<a
 					href={readerHref({ kind })}
 					class="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-hover hover:text-ink md:hidden"
-					aria-label="Back to subscriptions"
+					aria-label={m.backToSubscriptionList}
 				>
 					<ArrowLeftIcon size={19} aria-hidden="true" />
 				</a>
@@ -91,14 +92,14 @@
 				{#if !error}
 					<p class="mt-1 text-sm text-muted">
 						{items.length !== totalCount
-							? `${items.length} of ${postCountLabel(totalCount)}`
+							? m.filteredCount(items.length, postCountLabel(totalCount))
 							: postCountLabel(items.length)}
 					</p>
 				{/if}
 			</div>
 			{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<UnsubscribeMenu
 					disabled={busy}
-					label="Unsubscribe from {sourceName}"
+					label={m.unsubscribeSource(sourceName)}
 					{sourceName}
 					{onUnsubscribe}
 				/>{/if}
@@ -111,7 +112,7 @@
 		<div class="px-4 py-6 md:px-6" aria-busy={busy}>
 			<p class="text-base text-accent" role="status">{error}</p>
 			<button class="{quietButtonClass} mt-3" disabled={busy} onclick={onRetry}>
-				{busy ? 'Retrying…' : 'Retry'}
+				{busy ? m.retrying : m.retry}
 			</button>
 		</div>
 	{:else if items.length === 0}
@@ -125,19 +126,19 @@
 							? 'later'
 							: 'posts'}
 				title={totalCount > 0
-					? 'No matching posts'
+					? m.noMatchingPosts
 					: sourceLink === 'favorite'
-						? 'No Favorites yet'
+						? m.noFavoritesYet
 						: sourceLink === 'later'
-							? 'Nothing saved for Later'
-							: 'No posts yet'}
+							? m.nothingSavedForLater
+							: m.noPostsYet}
 				description={totalCount > 0
-					? 'No posts match this view. Try clearing your search or filters.'
+					? m.noPostsMatchThisViewTryClearingYourSearchOrFilters
 					: sourceLink === 'favorite'
-						? 'Add a post to Favorites from its options menu.'
+						? m.addAPostToFavoritesFromItsOptionsMenu
 						: sourceLink === 'later'
-							? 'Save a post for Later from its options menu.'
-							: 'This subscription has no posts yet.'}
+							? m.saveAPostForLaterFromItsOptionsMenu
+							: m.thisSubscriptionHasNoPostsYet}
 			/>
 		</div>
 	{:else}
@@ -165,17 +166,17 @@
 								aria-current={item.postId === selectedPostId
 									? 'page'
 									: undefined}
-								aria-label="Open post: {item.title?.trim() || 'Untitled post'}"
+								aria-label={m.openPost(item.title?.trim() || m.untitledPost)}
 								aria-describedby={`${descriptionId}-${index}`}
 							></a>
 							<span class="sr-only" id={`${descriptionId}-${index}`}>
 								{item.sourceTitle || sourceName}. {item.pubDate
 									? formatWhen(item.pubDate) + '.'
 									: ''}
-								{item.read ? 'Read' : 'Unread'}. {item.favoriteAt
-									? 'In Favorites.'
+								{item.read ? m.read : m.unread}. {item.favoriteAt
+									? m.inFavorites
 									: ''}
-								{item.laterAt ? 'Saved for Later.' : ''}
+								{item.laterAt ? m.savedForLaterDescription : ''}
 							</span>
 							<div
 								class="pointer-events-none relative z-0 grid min-h-[5.5rem] min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-2 py-3.5 md:px-3"
@@ -197,7 +198,7 @@
 												: 'font-bold text-ink',
 										]}
 									>
-										{item.title?.trim() || 'Untitled post'}
+										{item.title?.trim() || m.untitledPost}
 									</span>
 									<span
 										class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold tracking-wide text-muted"
@@ -228,7 +229,7 @@
 										<span
 											class={item.read ? 'text-muted' : 'font-bold text-accent'}
 										>
-											{item.read ? 'Read' : 'Unread'}
+											{item.read ? m.read : m.unread}
 										</span>
 									</span>
 									{#if snippet}
@@ -242,7 +243,7 @@
 							</div>
 							<div class="relative z-10 pr-1">
 								<PostActions
-									title={item.title?.trim() || 'Untitled post'}
+									title={item.title?.trim() || m.untitledPost}
 									read={item.read}
 									favorite={!!item.favoriteAt}
 									later={!!item.laterAt}

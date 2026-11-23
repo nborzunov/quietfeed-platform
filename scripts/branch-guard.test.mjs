@@ -2,6 +2,9 @@ import {
 	mkdtempSync,
 	mkdirSync,
 	readFileSync,
+	realpathSync,
+	copyFileSync,
+	symlinkSync,
 	writeFileSync,
 	rmSync,
 } from 'node:fs'
@@ -86,4 +89,137 @@ test('installer preserves a custom hook path', () =>
 		git('config', 'core.hooksPath', 'custom-hooks')
 		execFileSync(process.execPath, [installer], { cwd, stdio: 'pipe' })
 		assert.equal(git('config', '--get', 'core.hooksPath'), 'custom-hooks')
+	}))
+
+test('installer repairs a missing configured hook directory without replacing an existing custom path', () =>
+	repository((cwd, git) => {
+		git('switch', '-c', 'feat/localization-hooks')
+		git('config', 'core.hooksPath', join(cwd, 'removed-repository', 'hooks'))
+		execFileSync(process.execPath, [installer], { cwd })
+		assert.equal(
+			realpathSync(git('config', '--get', 'core.hooksPath')),
+			realpathSync(join(cwd, '.git', 'reader-hooks')),
+		)
+		git('commit', '--allow-empty', '-m', 'repaired hooks')
+	}))
+
+test('installed precommit invokes the staged localization check and blocks a violation', () =>
+	repository((cwd, git) => {
+		git('switch', '-c', 'feat/localization-hooks')
+		mkdirSync(join(cwd, 'scripts'))
+		// Fixture checker records invocation and simulates a staged-source violation.
+		writeFileSync(
+			join(cwd, 'scripts', 'localization-check.mjs'),
+			`
+   import { execFileSync } from 'node:child_process'
+   if (process.argv[2] !== '--staged') process.exit(9)
+   const staged = execFileSync('git', ['show', ':view.svelte'], { encoding: 'utf8' })
+   if (staged.includes('Inline text')) { console.error('localization fixture violation'); process.exit(1) }
+  `,
+		)
+		git('add', 'scripts/localization-check.mjs')
+		execFileSync(process.execPath, [installer], { cwd })
+		writeFileSync(join(cwd, 'view.svelte'), '<p>Inline text</p>')
+		git('add', 'view.svelte')
+		writeFileSync(join(cwd, 'view.svelte'), '<p>{messages.label}</p>')
+		const rejected = spawnSync('git', ['commit', '-m', 'reject staged copy'], {
+			cwd,
+			encoding: 'utf8',
+		})
+		assert.notEqual(rejected.status, 0)
+		assert.match(rejected.stderr, /localization fixture violation/)
+		git('add', 'view.svelte')
+		writeFileSync(join(cwd, 'view.svelte'), '<p>Inline text</p>')
+		git('commit', '-m', 'localized index accepted')
+		// Reinstallation must retain enforcement, not regress to the branch-only hook.
+		execFileSync(process.execPath, [installer], { cwd })
+		git('add', 'view.svelte')
+		const afterReinstall = spawnSync('git', ['commit', '-m', 'reject again'], {
+			cwd,
+			encoding: 'utf8',
+		})
+		assert.notEqual(afterReinstall.status, 0)
+		assert.match(afterReinstall.stderr, /localization fixture violation/)
+		// Deleting only the working copy must not skip a checker still in the index.
+		rmSync(join(cwd, 'scripts/localization-check.mjs'))
+		const missingChecker = spawnSync(
+			'git',
+			['commit', '-m', 'must not bypass missing checker'],
+			{ cwd, encoding: 'utf8' },
+		)
+		assert.notEqual(missingChecker.status, 0)
+		assert.match(
+			missingChecker.stderr,
+			/Localization checker is missing from the working tree/,
+		)
+		// A staged deletion must not disable enforcement on an already-guarded branch either.
+		git('add', '-u', 'scripts/localization-check.mjs')
+		const deletedChecker = spawnSync(
+			'git',
+			['commit', '-m', 'must not bypass deleted checker'],
+			{ cwd, encoding: 'utf8' },
+		)
+		assert.notEqual(deletedChecker.status, 0)
+		assert.match(
+			deletedChecker.stderr,
+			/Localization checker is missing from the working tree/,
+		)
+	}))
+
+test('installer migrates a stale generated checkout hook but preserves custom checkout code', () =>
+	repository((cwd, git) => {
+		const hooks = join(cwd, '.git/reader-hooks')
+		mkdirSync(hooks)
+		writeFileSync(join(hooks, '.reader-guard'), 'Reader feature-branch guard\n')
+		writeFileSync(
+			join(hooks, 'post-checkout'),
+			"#!/bin/sh\nexec node '/removed-repository/.git/reader-hooks/setup-env.mjs'\n",
+		)
+		git('config', 'core.hooksPath', hooks)
+		execFileSync(process.execPath, [installer], { cwd })
+		assert.equal(
+			readFileSync(join(hooks, 'post-checkout'), 'utf8'),
+			`#!/bin/sh\nexec node '${realpathSync(hooks)}/setup-env.mjs'\n`,
+		)
+		const custom = '#!/bin/sh\n# User-owned custom checkout setup\nexit 0\n'
+		writeFileSync(join(hooks, 'post-checkout'), custom)
+		execFileSync(process.execPath, [installer], { cwd, stdio: 'pipe' })
+		assert.equal(readFileSync(join(hooks, 'post-checkout'), 'utf8'), custom)
+	}))
+
+test('installed precommit runs the real checker against staged frontend contents', () =>
+	repository((cwd, git) => {
+		git('switch', '-c', 'feat/real-localization-check')
+		mkdirSync(join(cwd, 'scripts'))
+		mkdirSync(join(cwd, 'packages/web/src/routes'), { recursive: true })
+		writeFileSync(join(cwd, 'packages/web/package.json'), '{}')
+		symlinkSync(
+			resolve('packages/web/node_modules'),
+			join(cwd, 'packages/web/node_modules'),
+			'dir',
+		)
+		copyFileSync(
+			resolve('scripts/localization-check.mjs'),
+			join(cwd, 'scripts/localization-check.mjs'),
+		)
+		const view = join(cwd, 'packages/web/src/routes/+page.svelte')
+		writeFileSync(view, '<p>Inline text</p>')
+		git(
+			'add',
+			'scripts/localization-check.mjs',
+			'packages/web/package.json',
+			'packages/web/src/routes/+page.svelte',
+		)
+		execFileSync(process.execPath, [installer], { cwd })
+		writeFileSync(view, '<p>{messages.title}</p>')
+		const rejected = spawnSync(
+			'git',
+			['commit', '-m', 'inline staged frontend'],
+			{ cwd, encoding: 'utf8' },
+		)
+		assert.notEqual(rejected.status, 0)
+		assert.match(rejected.stderr, /inline-text/)
+		git('add', 'packages/web/src/routes/+page.svelte')
+		writeFileSync(view, '<p>Inline text</p>')
+		git('commit', '-m', 'localized staged frontend')
 	}))

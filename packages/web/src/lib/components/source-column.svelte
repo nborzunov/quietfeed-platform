@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { messages as m } from '#lib/i18n/en.ts'
 	import TooltipContent from '#lib/components/tooltip-content.svelte'
 	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import type { Snippet } from 'svelte'
@@ -55,12 +56,15 @@
 	})
 
 	function sourceCountLabel(count: number): string {
-		return `${count} ${count === 1 ? 'subscription' : 'subscriptions'}`
+		return m.subscriptionCount(count)
 	}
 
 	function sourceLinkLabel(feed: TimelineFeed): string {
-		const label = `Open ${kindLabel(feed.kind)} subscription: ${sourceTitle(feed.feedTitle, feed.rssLink)}`
-		return feed.unreadCount > 0 ? `${label}, ${feed.unreadCount} unread` : label
+		const label = m.openSubscription(
+			kindLabel(feed.kind),
+			sourceTitle(feed.feedTitle, feed.rssLink),
+		)
+		return feed.unreadCount > 0 ? m.unreadCount(label, feed.unreadCount) : label
 	}
 </script>
 
@@ -85,15 +89,15 @@
 					? 'search'
 					: 'subscriptions'}
 				title={totalCount > 0 && feeds.length === 0
-					? 'No matching subscriptions'
+					? m.noMatchingSubscriptions
 					: emptyLabel}
 				description={totalCount > 0 && feeds.length === 0
-					? 'Try another search or clear your filters.'
-					: 'Add a YouTube channel, a Spotify show, or an RSS link.'}
+					? m.tryAnotherSearchOrClearYourFilters
+					: m.addAYouTubeChannelASpotifyShowOrAnRSSLink}
 			>
 				{#if !(totalCount > 0 && feeds.length === 0)}
 					<button type="button" class={primaryButtonClass} onclick={onAdd}>
-						Add a subscription<ButtonIcon>
+						{m.addASubscription}<ButtonIcon>
 							<PlusIcon size={17} aria-hidden="true" />
 						</ButtonIcon>
 					</button>
@@ -152,10 +156,9 @@
 								<UnsubscribeMenu
 									disabled={busy}
 									sourceName={sourceTitle(feed.feedTitle, feed.rssLink)}
-									label="Subscription actions for {sourceTitle(
-										feed.feedTitle,
-										feed.rssLink,
-									)}"
+									label={m.subscriptionActionsFor(
+										sourceTitle(feed.feedTitle, feed.rssLink),
+									)}
 									onUnsubscribe={() => onUnsubscribe(feed.rssLink)}
 								/>
 							</div>
@@ -182,30 +185,30 @@
 		<header class="shrink-0 border-b border-line/70 px-4 pt-5 pb-3">
 			<div class="flex items-center justify-between gap-3">
 				{#if source}
-					<p class="text-xl font-bold text-ink">Subscriptions</p>
+					<p class="text-xl font-bold text-ink">{m.subscriptions}</p>
 				{:else}
-					<h1 class="text-xl font-bold text-ink">Subscriptions</h1>
+					<h1 class="text-xl font-bold text-ink">{m.subscriptions}</h1>
 				{/if}
 				<Tooltip.Root>
 					<Tooltip.Trigger
 						class="grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.98]"
-						aria-label="Add a subscription"
+						aria-label={m.addASubscription}
 						onclick={onAdd}
 					>
 						<PlusIcon size={20} weight="regular" aria-hidden="true" />
 					</Tooltip.Trigger>
-					<TooltipContent side="bottom">Add a subscription</TooltipContent>
+					<TooltipContent side="bottom">{m.addASubscription}</TooltipContent>
 				</Tooltip.Root>
 			</div>
 			{#if totalCount > 0 || error}
 				<Tabs.List
 					class="mt-4 grid grid-cols-4 gap-0.5 rounded-xl bg-sunken/60 p-1"
-					aria-label="Filter subscriptions by Kind"
+					aria-label={m.filterSubscriptionsByKind}
 				>
-					{@render tab('all', 'All')}
-					{@render tab('posts', 'Posts')}
-					{@render tab('video', 'Video')}
-					{@render tab('podcast', 'Podcast')}
+					{@render tab('all', m.all)}
+					{@render tab('posts', m.posts)}
+					{@render tab('video', m.video)}
+					{@render tab('podcast', m.podcast)}
 				</Tabs.List>
 				{@render toolbar()}
 			{/if}
@@ -221,30 +224,28 @@
 
 		{#if totalCount === 0 && !error}
 			<div class="min-h-0 flex-1">
-				{@render rows(feeds, 'No subscriptions yet')}
+				{@render rows(feeds, m.noSubscriptionsYet)}
 			</div>
 		{:else}
 			<Tabs.Content value="all" class="min-h-0 flex-1">
-				{@render rows(feeds, 'No subscriptions yet')}
+				{@render rows(feeds, m.noSubscriptionsYet)}
 			</Tabs.Content>
 			<Tabs.Content value="posts" class="min-h-0 flex-1">
 				{@render rows(
 					postFeeds,
-					totalCount === 0 ? 'No subscriptions yet' : 'No post subscriptions',
+					totalCount === 0 ? m.noSubscriptionsYet : m.noPostSubscriptions,
 				)}
 			</Tabs.Content>
 			<Tabs.Content value="video" class="min-h-0 flex-1">
 				{@render rows(
 					videoFeeds,
-					totalCount === 0 ? 'No subscriptions yet' : 'No video subscriptions',
+					totalCount === 0 ? m.noSubscriptionsYet : m.noVideoSubscriptions,
 				)}
 			</Tabs.Content>
 			<Tabs.Content value="podcast" class="min-h-0 flex-1">
 				{@render rows(
 					podcastFeeds,
-					totalCount === 0
-						? 'No subscriptions yet'
-						: 'No podcast subscriptions',
+					totalCount === 0 ? m.noSubscriptionsYet : m.noPodcastSubscriptions,
 				)}
 			</Tabs.Content>
 		{/if}
