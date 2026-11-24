@@ -19,6 +19,7 @@
 		sourceTitle,
 	} from '#lib/reader/text.ts'
 	import { primaryButtonClass, segmentTabClass } from '#lib/reader/styles.ts'
+	import LoadError from '#lib/components/load-error.svelte'
 
 	let {
 		feeds,
@@ -27,6 +28,7 @@
 		onSelectKind,
 		error,
 		busy,
+		onRetry,
 		onAdd,
 		onUnsubscribe,
 		emailEnabled,
@@ -45,6 +47,8 @@
 		onSelectKind: (kind: string) => void
 		error: string | null
 		busy: boolean
+		/** Loads the Subscriptions again after `error`. */
+		onRetry: () => void
 		onAdd: () => void
 		onUnsubscribe: (rssLink: string) => void
 		emailEnabled: boolean
@@ -262,12 +266,7 @@
 				{@render toolbar()}
 			{/if}
 			{#if error}
-				<p
-					class="mt-4 rounded-xl bg-accent-soft px-3 py-2 text-base text-accent"
-					role="status"
-				>
-					{error}
-				</p>
+				<LoadError class="mt-4" message={error} {busy} {onRetry} />
 			{/if}
 		</header>
 

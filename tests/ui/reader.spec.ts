@@ -196,19 +196,20 @@ test('Post links describe personal context and mobile dates remain intact', asyn
 })
 
 test(
-	'Retry recovers Posts after a temporary load error',
+	'Try again recovers Posts after a temporary load error',
 	{ tag: '@visual' },
 	async ({ page }, info) => {
 		const options = { failItems: true }
 		await readerFixture(page, options)
 		await page.goto(sourceUrl)
 		const posts = page.getByRole('region', { name: 'Posts' })
-		await expect(posts.getByRole('status')).toContainText(
-			'Could not load posts',
+		await expect(posts.getByRole('status')).toHaveText(
+			'Media Crawler is unavailable for a moment. Try again shortly.',
 		)
+		await expect(posts).not.toContainText('Raw server text')
 		await page.screenshot({ path: info.outputPath('posts-error.png') })
 		options.failItems = false
-		await posts.getByRole('button', { name: 'Retry', exact: true }).click()
+		await posts.getByRole('button', { name: 'Try again', exact: true }).click()
 		await expect(posts.getByRole('link', { name: /^Open post:/ })).toHaveCount(
 			3,
 		)
@@ -386,7 +387,7 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 	await page.route('**/api/auth/sign-in/verify', (route) =>
 		route.fulfill({
 			status: 401,
-			json: { message: 'Invalid code. Please try again.' },
+			json: { error: 'invalid-code', message: 'That code didn’t work.' },
 		}),
 	)
 	await page.goto('/sign-in')
@@ -413,7 +414,9 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 	expect(requests).toBe(2)
 	await code.fill('123456')
 	await code.press('Enter')
-	await expect(page.getByRole('status')).toContainText('Invalid code')
+	await expect(page.getByRole('status')).toHaveText(
+		'That code didn’t work. Check the six digits, or ask for a new code.',
+	)
 	await expect(code).toBeEnabled()
 	await expect(changeEmail).toBeEnabled()
 	await expect(resendCode).toBeEnabled()
@@ -492,8 +495,11 @@ test('subscription wizard previews before saving and supports editing and retrie
 		previewCalls++
 		if (previewCalls === 1)
 			return route.fulfill({
-				status: 503,
-				json: { message: 'Preview unavailable. Try again.' },
+				status: 422,
+				json: {
+					error: 'source-unavailable',
+					message: 'Provider unavailable (503)',
+				},
 			})
 		return route.fulfill({
 			json: {
@@ -517,7 +523,7 @@ test('subscription wizard previews before saving and supports editing and retrie
 		if (saves === 1)
 			return route.fulfill({
 				status: 503,
-				json: { message: 'Could not subscribe. Try again.' },
+				json: { error: 'unavailable', message: 'Could not subscribe.' },
 			})
 		return route.fulfill({ json: { rssLink: source } })
 	})
@@ -532,7 +538,9 @@ test('subscription wizard previews before saving and supports editing and retrie
 	).toBeFocused()
 	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill(source)
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
-	await expect(dialog.getByRole('alert')).toContainText('Preview unavailable')
+	await expect(dialog.getByRole('alert')).toHaveText(
+		'This Source isn’t responding right now. Try again later.',
+	)
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
 	await expect(
 		dialog.getByRole('heading', { name: 'Review subscription' }),
@@ -551,7 +559,9 @@ test('subscription wizard previews before saving and supports editing and retrie
 	).toHaveValue(source)
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
 	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
-	await expect(dialog.getByRole('alert')).toContainText('Could not subscribe')
+	await expect(dialog.getByRole('alert')).toHaveText(
+		'Media Crawler is unavailable for a moment. Try again shortly.',
+	)
 	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
 	await expect(dialog).toHaveCount(0)
 	await expect(

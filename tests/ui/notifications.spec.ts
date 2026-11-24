@@ -121,13 +121,16 @@ test('Save sends every change, Discard puts them back, and a failed write stays 
 	expect(writes).toEqual([])
 
 	await page.route('**/api/settings/channels', (route) =>
-		route.fulfill({ status: 500, json: { message: 'Email is unavailable.' } }),
+		route.fulfill({
+			status: 500,
+			json: { error: 'internal', message: 'Email is unavailable.' },
+		}),
 	)
 	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
 	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
 	await save(page).click()
 	await expect(saveBar(page).getByRole('alert')).toHaveText(
-		'Some changes weren’t saved. Email is unavailable.',
+		'Some changes weren’t saved. Something went wrong on our side. Try again in a moment.',
 	)
 	await page.screenshot({
 		path: testInfo.outputPath('settings-save-failed.png'),

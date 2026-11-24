@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
+	import LoadError from '#lib/components/load-error.svelte'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import type { Snippet } from 'svelte'
-	import { quietButtonClass } from '#lib/reader/styles.ts'
 	import PostRow from '#lib/components/post-row.svelte'
 	import { ScrollArea } from 'bits-ui'
 	import { ArrowLeftIcon } from 'phosphor-svelte'
@@ -123,12 +123,7 @@
 	</header>
 
 	{#if error}
-		<div class="px-4 py-6 md:px-6" aria-busy={busy}>
-			<p class="text-base text-accent" role="status">{error}</p>
-			<button class="{quietButtonClass} mt-3" disabled={busy} onclick={onRetry}>
-				{busy ? m.retrying : m.retry}
-			</button>
-		</div>
+		<LoadError class="px-4 py-6 md:px-6" message={error} {busy} {onRetry} />
 	{:else if items.length === 0}
 		<EmptyState
 			class="min-h-0 flex-1 overflow-y-auto"

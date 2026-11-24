@@ -8,6 +8,7 @@ import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { refreshSource } from "./refreshSource.js"
+import { refreshStateView } from "./refreshEvents.js"
 
 const rssLink = "https://example.com/feed"
 const now = new Date("2026-11-08T12:00:00Z")
@@ -66,9 +67,9 @@ test("a refresh announces refreshing, then succeeded with the stored state, to t
     assert.equal("attemptAt" in done.refresh, false)
 })
 
-test("a failed refresh announces failed with its error; a refresh in cooldown announces nothing", async () => {
+test("a failed refresh announces failed with its error code; a refresh in cooldown announces nothing", async () => {
     const { deps, events } = world(async () => {
-        throw new Error("boom")
+        throw new Error("getaddrinfo ENOTFOUND internal.example")
     })
     await assert.rejects(refreshSource(rssLink, deps, "manual", now))
     const states = events.published
@@ -78,7 +79,8 @@ test("a failed refresh announces failed with its error; a refresh in cooldown an
         states.map((s) => s.status),
         ["refreshing", "failed"],
     )
-    assert.ok(states[1]!.refresh.error)
+    // A stable code, never the stored error text.
+    assert.equal(states[1]!.refresh.error, "source-unavailable")
 
     events.published.length = 0
     await refreshSource(
@@ -91,4 +93,17 @@ test("a failed refresh announces failed with its error; a refresh in cooldown an
         events.published.filter((e) => e.name === "source.refreshState").length,
         0,
     )
+})
+
+test("the refresh view names a removed Source and hides stored error text", () => {
+    assert.equal(
+        refreshStateView({ error: "Source was not found (404)", removed: true })
+            .error,
+        "source-removed",
+    )
+    assert.equal(
+        refreshStateView({ error: "Provider unavailable (503)" }).error,
+        "source-unavailable",
+    )
+    assert.equal("error" in refreshStateView({ manualAt: 1 }), false)
 })

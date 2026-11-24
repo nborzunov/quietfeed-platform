@@ -10,8 +10,6 @@ import {
     type NotificationFeedDeps,
     type NotificationFeedEntry,
 } from "../application/notifications/notificationFeed.js"
-import { MissingNotification } from "../domain/notifications/notification.js"
-import { InvalidPageCursor } from "../domain/pagination.js"
 import {
     requireSignedIn,
     signedInUserId,
@@ -98,24 +96,17 @@ export function notificationRoutes(
 
         app.route({
             ...listNotificationsContract,
-            handler: async (request, reply) => {
-                try {
-                    const page = await listNotificationFeed(
-                        deps,
-                        signedInUserId(request),
-                        request.query,
-                    )
-                    return {
-                        ok: true as const,
-                        notifications: page.items.map(item),
-                        nextCursor: page.nextCursor,
-                    }
-                } catch (error) {
-                    if (!(error instanceof InvalidPageCursor)) throw error
-                    return reply.code(400).send({
-                        error: "invalid-cursor",
-                        message: error.message,
-                    })
+            // InvalidPageCursor answers 400 `invalid-cursor` (registerErrorHandling).
+            handler: async (request) => {
+                const page = await listNotificationFeed(
+                    deps,
+                    signedInUserId(request),
+                    request.query,
+                )
+                return {
+                    ok: true as const,
+                    notifications: page.items.map(item),
+                    nextCursor: page.nextCursor,
                 }
             },
         })
@@ -157,26 +148,19 @@ export function notificationRoutes(
 
         app.route({
             ...markNotificationReadContract,
-            handler: async (request, reply) => {
-                try {
-                    const { notification, unreadCount } =
-                        await markNotificationRead(
-                            deps,
-                            signedInUserId(request),
-                            request.params.notificationId,
-                        )
-                    return {
-                        ok: true as const,
-                        notificationId: notification.id,
-                        readAt: notification.readAt!.toISOString(),
-                        unreadCount,
-                    }
-                } catch (error) {
-                    if (!(error instanceof MissingNotification)) throw error
-                    return reply.code(404).send({
-                        error: "notification-not-found",
-                        message: error.message,
-                    })
+            // MissingNotification answers 404 `notification-not-found`.
+            handler: async (request) => {
+                const { notification, unreadCount } =
+                    await markNotificationRead(
+                        deps,
+                        signedInUserId(request),
+                        request.params.notificationId,
+                    )
+                return {
+                    ok: true as const,
+                    notificationId: notification.id,
+                    readAt: notification.readAt!.toISOString(),
+                    unreadCount,
                 }
             },
         })

@@ -6,6 +6,7 @@ import {
     type FastifyPluginAsyncZod,
 } from "@fastify/type-provider-zod"
 import Fastify from "fastify"
+import { registerErrorHandling } from "../../api/errors.js"
 
 export async function createRouteTestApp(
     t: TestContext,
@@ -15,6 +16,7 @@ export async function createRouteTestApp(
     t.after(() => app.close())
     app.setValidatorCompiler(validatorCompiler)
     app.setSerializerCompiler(serializerCompiler)
+    registerErrorHandling(app)
     app.register(cookie)
     for (const route of routes) app.register(route)
     await app.ready()

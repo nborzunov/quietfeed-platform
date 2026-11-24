@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
+	import LoadError from '#lib/components/load-error.svelte'
 	import type { NotificationSettingsViewState } from '#lib/notifications/state.ts'
 	import { notifyCount, searchSubscriptions } from '#lib/notifications/rules.ts'
 	import type { DigestSettings } from '#lib/api.ts'
@@ -51,14 +52,11 @@
 {#if view.status === 'loading'}
 	<p class="mt-6 text-base text-muted" role="status">{m.notify.loading}</p>
 {:else if view.status === 'error' || !settings}
-	<div class="mt-6">
-		<p class="text-base text-accent" role="alert">
-			{view.message || m.notify.loadFailed}
-		</p>
-		<button type="button" class="{quietButtonClass} mt-3" onclick={onRetry}>
-			{m.retry}
-		</button>
-	</div>
+	<LoadError
+		class="mt-6"
+		message={view.message || m.notify.loadFailed}
+		{onRetry}
+	/>
 {:else}
 	{#if view.message}
 		<p role="alert" class="mt-6 text-sm font-semibold text-accent">

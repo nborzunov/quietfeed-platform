@@ -1,4 +1,9 @@
-import { messages as m } from '#lib/i18n/en.ts'
+import {
+	failureKind,
+	failureMessage,
+	type ApiFailure,
+	type FailureKind,
+} from '#lib/api-failure.ts'
 /**
  * Every API request goes under `/api`. Page paths such as `/settings` and
  * `/unsubscribe` are also API routes, so the prefix keeps them apart; the dev and
@@ -11,13 +16,71 @@ export function apiUrl(path: string): string {
 	return `${API_PREFIX}${path}`
 }
 
-export class ApiError extends Error {
-	readonly status: number
+export type { FailureKind } from '#lib/api-failure.ts'
 
-	constructor(message: string, status: number) {
-		super(message)
+/**
+ * A failed API request. `message` is catalog copy for the reader (see
+ * `failureMessage`), never the server's own text.
+ */
+export class ApiError extends Error implements ApiFailure {
+	readonly status: number
+	readonly code: string
+	readonly retryAfterSeconds?: number
+	readonly kind: FailureKind
+
+	constructor(status: number, code = '', retryAfterSeconds?: number) {
+		const failure = { status, code, retryAfterSeconds }
+		super(failureMessage(failure))
+		this.name = 'ApiError'
 		this.status = status
+		this.code = code
+		this.retryAfterSeconds = retryAfterSeconds
+		this.kind = failureKind(failure)
 	}
+}
+
+/** The session ended (a 401 `signed-out`); the app shell returns to Sign in. */
+const sessionExpiredListeners = new Set<() => void>()
+
+export function onSessionExpired(listener: () => void): () => void {
+	sessionExpiredListeners.add(listener)
+	return () => sessionExpiredListeners.delete(listener)
+}
+
+/** A request that never got an answer: offline, or the API or its proxy is down. */
+function noResponse(): ApiError {
+	const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+	return new ApiError(0, offline ? 'offline' : 'unreachable')
+}
+
+function retryAfterSeconds(
+	response: Response,
+	body: FailureBody | null,
+): number | undefined {
+	const header = response.headers.get('retry-after')
+	if (header && /^\d+$/.test(header)) return Number(header)
+	const at = header ? Date.parse(header) : Date.parse(body?.retryAt ?? '')
+	if (Number.isNaN(at)) return undefined
+	return Math.max(0, Math.round((at - Date.now()) / 1000))
+}
+
+/** Maps a failed response to an ApiError and announces an ended session. */
+function failure(response: Response, body: FailureBody | null): ApiError {
+	const code =
+		typeof body?.error === 'string'
+			? body.error
+			: // A 5xx without the API's failure body came from a proxy: the API is not answering.
+				response.status >= 500
+				? 'unreachable'
+				: ''
+	const error = new ApiError(
+		response.status,
+		code,
+		retryAfterSeconds(response, body),
+	)
+	if (error.kind === 'signed-out')
+		for (const listener of [...sessionExpiredListeners]) listener()
+	return error
 }
 
 export type Account = {
@@ -85,37 +148,43 @@ export type FeedItem = {
 	read: boolean
 }
 
+/** The API's `failure` body; `retryAt` comes with the Source preview limit. */
 type FailureBody = {
-	message?: string
+	error?: unknown
+	retryAt?: string
 }
 
-/** One error policy for every API failure: long server errors become a generic message. */
-function failure(body: FailureBody | null, status: number): ApiError {
-	const message = body?.message ?? m.requestFailed
-	if (status >= 500 && message.length > 180)
-		return new ApiError(m.theAPIFailed, status)
-	return new ApiError(message, status)
-}
-
+/** Reader-facing copy for any thrown value. */
 export function errorMessage(error: unknown): string {
 	if (error instanceof ApiError) return error.message
-	return m.requestFailed
+	return failureMessage({ status: 500, code: '' })
 }
 
-export async function readAccount(
-	fetchImpl: typeof fetch = fetch,
-): Promise<{ account: Account | null; apiDown: boolean }> {
+/**
+ * The signed-in account, or why it could not be read. `connection` is set when
+ * the API did not answer usefully; the app shell shows it and retries.
+ */
+export async function readAccount(fetchImpl: typeof fetch = fetch): Promise<{
+	account: Account | null
+	connection: 'offline' | 'unreachable' | null
+}> {
+	const down = (connection: 'offline' | 'unreachable') => ({
+		account: null,
+		connection,
+	})
+	let response: Response
 	try {
-		const response = await fetchImpl(apiUrl('/auth/me'), {
+		response = await fetchImpl(apiUrl('/auth/me'), {
 			credentials: 'include',
 		})
-		if (response.status === 401) return { account: null, apiDown: false }
-		if (!response.ok) return { account: null, apiDown: true }
-		const account = (await response.json()) as Account
-		return { account, apiDown: false }
 	} catch {
-		return { account: null, apiDown: true }
+		return down(noResponse().code === 'offline' ? 'offline' : 'unreachable')
 	}
+	if (response.status === 401) return { account: null, connection: null }
+	if (!response.ok) return down('unreachable')
+	const account = (await response.json().catch(() => null)) as Account | null
+	if (!account) return down('unreachable')
+	return { account, connection: null }
 }
 
 export function requestSignInCode(
@@ -257,11 +326,11 @@ export async function downloadAccountExport(
 			credentials: 'include',
 		})
 	} catch {
-		throw new ApiError(m.theAPIIsNotRunning, 0)
+		throw noResponse()
 	}
 	if (!response.ok) {
 		const body = (await response.json().catch(() => null)) as FailureBody | null
-		throw failure(body, response.status)
+		throw failure(response, body)
 	}
 	const disposition = response.headers.get('content-disposition') ?? ''
 	const filename =
@@ -296,14 +365,14 @@ async function request<T>(
 			credentials: 'include',
 		})
 	} catch {
-		throw new ApiError(m.theAPIIsNotRunning, 0)
+		throw noResponse()
 	}
 
-	const body = (await response.json().catch(() => null)) as
-		(T & FailureBody) | null
+	const body = (await response.json().catch(() => null)) as T | null
 	if (response.ok && body) return body
-	if (response.ok) throw new ApiError(m.requestFailed, response.status)
-	throw failure(body, response.status)
+	// A 2xx without JSON did not come from the API (a captive portal, a proxy page).
+	if (response.ok) throw new ApiError(502, 'unreachable')
+	throw failure(response, body as FailureBody | null)
 }
 
 export async function getCollection(

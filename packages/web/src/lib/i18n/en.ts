@@ -59,7 +59,7 @@ export const messages = {
 		notifyCaption: 'Notify',
 		emailCaption: 'Email',
 		loading: 'Loading notification settings…',
-		loadFailed: 'Your notification settings couldn’t be loaded.',
+		loadFailed: 'Your notification settings couldn’t load.',
 		bellOn: (title: string) => `Notifications on for ${title}`,
 		bellOff: (title: string) => `Notifications off for ${title}`,
 		notifyMe: 'Notify me about new Posts',
@@ -95,12 +95,11 @@ export const messages = {
 		backToSubscriptions: 'Back to Subscriptions',
 		unread: 'Unread',
 		loading: 'Loading notifications',
-		loadFailed: 'Could not load notifications. Please try again.',
-		markAllFailed: 'Could not mark notifications read. Please try again.',
-		retry: 'Try again',
+		markAllFailed: (reason: string) =>
+			`Notifications weren’t marked read. ${reason}`,
 		loadMore: 'Load more',
 		loadingMore: 'Loading…',
-		loadMoreFailed: 'Could not load more.',
+		loadMoreFailed: 'Older notifications couldn’t load.',
 		emptyTitle: 'No notifications yet',
 		emptyDescription:
 			'Turn on the bell for a Subscription to hear about its new Posts here. Your Digests appear here too.',
@@ -192,8 +191,6 @@ export const messages = {
 		'It may be incomplete or no longer valid. You can choose which emails you get in Settings.',
 	emailUnsubscribeManageNotifications: 'Manage notifications',
 	skipToContent: 'Skip to content',
-	theAPIIsNotRunning:
-		'Media Crawler can’t be reached right now. Please try again soon.',
 	mediaCrawler: 'Media crawler',
 	yourReadingSpace: 'Your reading space',
 	everythingYouFollowInOneReader: 'Everything you follow, in one reader.',
@@ -219,8 +216,6 @@ export const messages = {
 		backToHistory: 'Back to Digest history',
 		loadingHistory: 'Loading Digests…',
 		loadingDigest: 'Loading Digest…',
-		historyFailed: 'Digests could not be loaded.',
-		digestFailed: 'This Digest could not be loaded.',
 		emptyTitle: 'No Digests yet',
 		emptyDescription:
 			'Turn on Digests to get a daily or weekly list of new Posts. Every Digest is kept here.',
@@ -234,6 +229,81 @@ export const messages = {
 			'This Digest isn’t available. It may belong to another account.',
 		openDigest: (title: string, date: string, posts: string) =>
 			`Open ${title}, ${date}, ${posts}`,
+	},
+	/**
+	 * What a failed request means for the reader (see `lib/api-failure.ts`): what
+	 * happened, then what to do. Never show the API's own message.
+	 */
+	errors: {
+		offline: 'You’re offline. Check your connection, then try again.',
+		unreachable:
+			'Media Crawler can’t be reached right now. Check your connection, then try again.',
+		unavailable:
+			'Media Crawler is unavailable for a moment. Try again shortly.',
+		server: 'Something went wrong on our side. Try again in a moment.',
+		rateLimited: (wait: string) =>
+			`You’ve done that many times in a short while. Try again ${wait}.`,
+		sessionEnded: 'Your session has ended. Sign in again to keep reading.',
+		forbidden:
+			'This belongs to a different account. Sign in with that account to see it.',
+		notFound: 'This isn’t available anymore. It may have been removed.',
+		invalidRequest: 'That didn’t go through. Reload the page, then try again.',
+		invalidLink: 'Enter a public link that starts with https:// or http://.',
+		invalidYouTubeLink: 'Paste a link to a YouTube channel.',
+		invalidSpotifyLink: 'Paste a link to a Spotify show.',
+		notAFeed:
+			'This link doesn’t lead to a feed. Try the Source’s RSS link instead.',
+		youtubeUnreadable:
+			'This YouTube channel couldn’t be read. Check the link, then try again.',
+		spotifyUnreadable:
+			'This Spotify show couldn’t be read. Check the link, then try again.',
+		sourceUnavailable:
+			'This Source isn’t responding right now. Try again later.',
+		sourceRemoved:
+			'This Source is no longer at its link. It may have moved or closed.',
+		previewRequired: 'Check the link first, then subscribe.',
+		alreadySubscribed: 'You already follow this Source.',
+		notSubscribed:
+			'You no longer follow this Source. Subscribe again to see its Posts.',
+		postNotFound: 'This Post is no longer available. Reload to see the latest.',
+		notificationNotFound: 'This notification is no longer available.',
+		digestNotFound:
+			'This Digest isn’t available. It may belong to another account.',
+		listChanged: 'This list has changed. Try again to load the latest.',
+		invalidTimezone: 'Choose a time zone from the list.',
+		invalidDigestSettings: 'Choose a day and time for your Digest.',
+		invalidSettings:
+			'Some of these settings aren’t valid. Check them, then save again.',
+		notConfirmed: 'Type your account email exactly as shown to confirm.',
+		invalidUnsubscribeLink:
+			'This link doesn’t work. You can choose which emails you get in Settings.',
+		invalidEmail: 'Enter a valid email address, like name@example.com.',
+		invalidCode:
+			'That code didn’t work. Check the six digits, or ask for a new code.',
+		codeTooSoon: (wait: string) =>
+			`A code was just sent. You can ask for another ${wait}.`,
+		emailNotSent: 'The sign-in email couldn’t be sent. Try again in a moment.',
+		refreshFailed:
+			'The last check for new Posts didn’t work. We’ll keep trying.',
+		waitMoment: 'in a moment',
+		waitSeconds: (count: number) =>
+			`in ${count} ${count === 1 ? 'second' : 'seconds'}`,
+		waitMinutes: (count: number) =>
+			`in about ${count} ${count === 1 ? 'minute' : 'minutes'}`,
+		waitHours: (count: number) =>
+			`in about ${count} ${count === 1 ? 'hour' : 'hours'}`,
+		/** Global banner when the API cannot be reached; it retries on its own when back online. */
+		connectionOffline:
+			'You’re offline. Your reader will reconnect when you’re back online.',
+		connectionUnreachable:
+			'Media Crawler can’t be reached right now. Your reading list will be back soon.',
+		/** The error route (`+error.svelte`). */
+		pageNotFoundTitle: 'Page not found',
+		pageNotFoundDescription:
+			'This page doesn’t exist or has moved. Your Subscriptions are one click away.',
+		pageErrorTitle: 'This page didn’t open',
+		pageErrorDescription:
+			'Something went wrong while opening it. Try again, or go back to your Subscriptions.',
 	},
 	live: {
 		/** Bar above the open Source's Posts; the Posts are not inserted until shown. */
@@ -259,8 +329,6 @@ export const messages = {
 	sixDigitCode: 'Six-digit code',
 	changeEmail: 'Change email',
 	resendCode: 'Resend code',
-	requestFailed: 'Something went wrong. Please try again.',
-	theAPIFailed: 'Something went wrong on our side. Please try again.',
 	sourceUnavailable: 'Source unavailable',
 	chooseASourceToStartReading: 'Choose a Source to start reading',
 	whatWouldYouLikeToCatchUpOn: 'What would you like to catch up on?',
@@ -305,7 +373,7 @@ export const messages = {
 	youNoLongerFollowThisSource: 'You no longer follow this source',
 	thisSourceDidNotProvideWrittenContent:
 		'This Source did not provide written content.',
-	retry: 'Retry',
+	retry: 'Try again',
 	noMatchingPosts: 'No matching posts',
 	noFavoritesYet: 'No Favorites yet',
 	nothingSavedForLater: 'Nothing saved for Later',

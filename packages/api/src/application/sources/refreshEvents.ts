@@ -7,11 +7,25 @@ import type { RefreshState } from "../../domain/sources/refreshPolicy.js"
 
 export type RefreshEvents = Pick<EventBus<EventPayloads>, "publish">
 
+/**
+ * What readers see of a failed refresh: a stable code, never the stored error
+ * text (it can hold provider statuses or network details).
+ */
+export type RefreshErrorCode = "source-removed" | "source-unavailable"
+
+export function refreshErrorCode(
+    state: RefreshState,
+): RefreshErrorCode | undefined {
+    if (state.error === undefined) return undefined
+    return state.removed ? "source-removed" : "source-unavailable"
+}
+
 /** The part of the refresh state readers see, as in `GET /feed`. */
 export function refreshStateView(state: RefreshState): RefreshStateView {
+    const error = refreshErrorCode(state)
     return {
         ...(state.retryAt !== undefined ? { retryAt: state.retryAt } : {}),
-        ...(state.error !== undefined ? { error: state.error } : {}),
+        ...(error !== undefined ? { error } : {}),
         ...(state.dueAt !== undefined ? { dueAt: state.dueAt } : {}),
         ...(state.manualAt !== undefined ? { manualAt: state.manualAt } : {}),
     }

@@ -12,7 +12,8 @@ import {
     type RealtimeHub,
     type RealtimeSink,
 } from "../application/realtime/realtimeHub.js"
-import { SESSION_COOKIE, SIGNED_OUT } from "./auth.js"
+import { SESSION_COOKIE } from "./auth.js"
+import { SIGNED_OUT } from "./errors.js"
 import {
     EVENTS_PATH,
     HEARTBEAT_FRAME,

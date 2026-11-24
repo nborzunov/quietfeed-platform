@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { messages as m } from '../i18n/en.ts'
 import { get } from 'svelte/store'
 import { ApiError, type UnsubscribeResult } from '../api.ts'
 import { createUnsubscribeState } from './state.ts'
@@ -39,7 +40,7 @@ test('a missing or rejected link shows the invalid state', async () => {
 	const rejected = createUnsubscribeState({
 		token: 'bad',
 		preview: async () => {
-			throw new ApiError('This unsubscribe link is not valid', 400)
+			throw new ApiError(400, 'invalid-token')
 		},
 	})
 	await rejected.load()
@@ -55,14 +56,14 @@ test('an API failure keeps the step and Retry repeats it', async () => {
 		preview: async () => source,
 		apply: async () => {
 			applies += 1
-			if (failures-- > 0) throw new ApiError('The API failed.', 503)
+			if (failures-- > 0) throw new ApiError(503, 'unavailable')
 			return source
 		},
 	})
 	await flow.load()
 	await flow.confirm()
 	assert.equal(get(flow).phase, 'error')
-	assert.equal(get(flow).message, 'The API failed.')
+	assert.equal(get(flow).message, m.errors.unavailable)
 	assert.deepEqual(get(flow).result, source)
 	await flow.retry()
 	assert.equal(get(flow).phase, 'done')

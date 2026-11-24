@@ -3,6 +3,8 @@
 	import { goto, invalidateAll } from '$app/navigation'
 	import { onDestroy } from 'svelte'
 	import { createSignInState } from '#lib/auth/state.ts'
+	import { sessionEnded } from '#lib/auth/session.ts'
+	import { page } from '$app/state'
 	import {
 		fieldClass,
 		primaryButtonClass,
@@ -39,6 +41,14 @@
 		<h1 class="mt-8 text-3xl font-bold leading-tight text-ink">
 			{$signIn.phase === 'code' && !data.account ? m.checkYourEmail : m.signIn}
 		</h1>
+		{#if !data.account && $signIn.phase === 'email' && sessionEnded(page.url)}
+			<p
+				class="mt-4 rounded-xl bg-accent-soft px-3 py-2 text-base text-accent"
+				role="status"
+			>
+				{m.errors.sessionEnded}
+			</p>
+		{/if}
 		{#if !data.account}
 			<p class="mt-3 text-base leading-relaxed text-muted">
 				{#if $signIn.phase === 'email'}
