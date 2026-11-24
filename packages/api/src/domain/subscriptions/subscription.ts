@@ -1,3 +1,8 @@
+import {
+    applyNotifyChange,
+    type NotifyChange,
+    type NotifyPreference,
+} from "./notifyChange.js"
 export class InvalidSubscription extends Error {
     constructor(message: string) {
         super(message)
@@ -16,12 +21,7 @@ export class AlreadySubscribed extends Error {
     }
 }
 
-/** Per-Subscription Notify choice. In-app delivery is implied whenever `notify` is on. */
-export type NotifyPreference = {
-    notify: boolean
-    /** Saved Email choice; applies only while the global Email channel is on. */
-    email: boolean
-}
+export type { NotifyPreference }
 
 export class Subscription {
     readonly removedAt?: Date
@@ -35,20 +35,17 @@ export class Subscription {
         return new Subscription({ ...this, removedAt: now })
     }
 
-    /**
-     * Applies a Notify change. Turning Notify on without an explicit Email choice
-     * preselects the currently enabled global channels; other changes never touch
-     * the saved Email choice unless it is given.
-     */
+    /** Applies a Notify change (`applyNotifyChange`, shared with the web client). */
     changeNotify(
-        change: { notify?: boolean; email?: boolean },
+        change: NotifyChange,
         globalEmailEnabled: boolean,
     ): Subscription {
-        const notify = change.notify ?? this.notify
-        let notifyEmail = change.email ?? this.notifyEmail
-        if (change.email === undefined && notify && !this.notify)
-            notifyEmail = globalEmailEnabled
-        return new Subscription({ ...this, notify, notifyEmail })
+        const { notify, email } = applyNotifyChange(
+            this.notifyPreference,
+            change,
+            globalEmailEnabled,
+        )
+        return new Subscription({ ...this, notify, notifyEmail: email })
     }
 
     get notifyPreference(): NotifyPreference {

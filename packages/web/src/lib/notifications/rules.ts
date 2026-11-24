@@ -1,23 +1,26 @@
 import type { NotificationSettings, SubscriptionNotify } from '../api.ts'
+import {
+	applyNotifyChange as applyNotifyRule,
+	type NotifyChange,
+} from '../../../../api/src/domain/subscriptions/notifyChange.ts'
 
 /** The global channels as the settings expose them; in-app is always on. */
 export type Channels = NotificationSettings['channels']
 
-export type NotifyChange = { notify?: boolean; email?: boolean }
+export type { NotifyChange }
 
 /**
- * Mirrors the API rule (`Subscription.changeNotify`) so a Notify change shows
- * before the response arrives; the response then replaces it. Turning Notify on
- * preselects Email when the global Email channel is on.
+ * Shows a Notify change before the response arrives, using the API's own rule
+ * (`Subscription.changeNotify` runs the same function); the response then
+ * replaces it.
  */
 export function applyNotifyChange<
 	T extends Pick<SubscriptionNotify, 'notify' | 'email'>,
 >(subscription: T, change: NotifyChange, channels: Channels): T {
-	const notify = change.notify ?? subscription.notify
-	let email = change.email ?? subscription.email
-	if (change.email === undefined && notify && !subscription.notify)
-		email = channels.email
-	return { ...subscription, notify, email }
+	return {
+		...subscription,
+		...applyNotifyRule(subscription, change, channels.email),
+	}
 }
 
 export function notifyCount(subscriptions: SubscriptionNotify[]): number {
