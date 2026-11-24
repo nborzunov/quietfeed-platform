@@ -88,46 +88,52 @@ async function openFeed(page: Page) {
 	return page.getByRole('dialog', { name: 'Notifications' })
 }
 
-test('review notification feed with mixed unread and read items', async ({
-	page,
-}, info) => {
-	await readerFixture(page, { notifications: mixedItems() })
-	await page.goto('/')
-	await expect(
-		page
-			.getByRole('button', { name: 'Notifications, 3 unread' })
-			.or(page.getByRole('link', { name: 'Notifications, 3 unread' })),
-	).toBeVisible()
-	const feed = await openFeed(page)
-	await expect(feed.locator('[data-notification]')).toHaveCount(4)
-	await expect(feed.locator('[data-unread="true"]')).toHaveCount(3)
-	await expect(feed.getByText('Works in Progress: 6 new Posts')).toBeVisible()
-	await expect(feed.getByText('Your daily Digest')).toBeVisible()
-	await expect(feed.getByText('+4 more')).toBeVisible()
-	await expect(
-		feed.getByRole('link', { name: 'Notification settings' }),
-	).toHaveAttribute('href', '/settings?tab=notifications')
-	await expect(
-		feed.getByRole('link', { name: 'Digest history' }),
-	).toHaveAttribute('href', '/digests')
-	expect(
-		await page.evaluate(
-			() => document.documentElement.scrollWidth <= innerWidth,
-		),
-	).toBe(true)
-	await page.screenshot({ path: info.outputPath('notification-feed.png') })
-})
+test(
+	'review notification feed with mixed unread and read items',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		await readerFixture(page, { notifications: mixedItems() })
+		await page.goto('/')
+		await expect(
+			page
+				.getByRole('button', { name: 'Notifications, 3 unread' })
+				.or(page.getByRole('link', { name: 'Notifications, 3 unread' })),
+		).toBeVisible()
+		const feed = await openFeed(page)
+		await expect(feed.locator('[data-notification]')).toHaveCount(4)
+		await expect(feed.locator('[data-unread="true"]')).toHaveCount(3)
+		await expect(feed.getByText('Works in Progress: 6 new Posts')).toBeVisible()
+		await expect(feed.getByText('Your daily Digest')).toBeVisible()
+		await expect(feed.getByText('+4 more')).toBeVisible()
+		await expect(
+			feed.getByRole('link', { name: 'Notification settings' }),
+		).toHaveAttribute('href', '/settings?tab=notifications')
+		await expect(
+			feed.getByRole('link', { name: 'Digest history' }),
+		).toHaveAttribute('href', '/digests')
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		).toBe(true)
+		await page.screenshot({ path: info.outputPath('notification-feed.png') })
+	},
+)
 
-test('review notification feed empty state', async ({ page }, info) => {
-	await readerFixture(page)
-	const feed = await openFeed(page)
-	await expect(
-		feed.getByRole('heading', { name: 'No notifications yet' }),
-	).toBeVisible()
-	await page.screenshot({
-		path: info.outputPath('notification-feed-empty.png'),
-	})
-})
+test(
+	'review notification feed empty state',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		await readerFixture(page)
+		const feed = await openFeed(page)
+		await expect(
+			feed.getByRole('heading', { name: 'No notifications yet' }),
+		).toBeVisible()
+		await page.screenshot({
+			path: info.outputPath('notification-feed-empty.png'),
+		})
+	},
+)
 
 test('opening a notification goes to its target and marks it read', async ({
 	page,
@@ -144,9 +150,6 @@ test('opening a notification goes to its target and marks it read', async ({
 	await expect
 		.poll(() => requests)
 		.toContain('POST /notifications/n-burst/read')
-	expect(
-		items.find((i) => i.notificationId === 'n-burst')!.readAt,
-	).not.toBeNull()
 	// The Source opens with its unread filter on.
 	await expect(
 		page.getByRole('heading', { name: 'Works in Progress' }),
@@ -173,14 +176,15 @@ test('opening a new Post notification opens that Post and marks it read', async 
 		.getByRole('link', { name: /The quiet craft of maintaining software/ })
 		.last()
 		.click()
-	await expect(page).toHaveURL(/post=craft/)
+	await expect(
+		page.getByRole('article').getByRole('heading', {
+			name: 'The quiet craft of maintaining software',
+		}),
+	).toBeVisible()
 	await expect.poll(() => requests).toContain('POST /notifications/n-post/read')
-	expect(
-		items.find((i) => i.notificationId === 'n-post')!.readAt,
-	).not.toBeNull()
 })
 
-test('opening a Post from a link reads its notification on the server', async ({
+test('opening a Post from a link asks the API to read its Notification', async ({
 	page,
 }) => {
 	const items = mixedItems()
@@ -191,18 +195,6 @@ test('opening a Post from a link reads its notification on the server', async ({
 	await expect
 		.poll(() => requests)
 		.toContain('POST /notifications/read-by-post')
-	expect(
-		items.find((i) => i.notificationId === 'n-post')!.readAt,
-	).not.toBeNull()
-	expect(requests).not.toContain('POST /notifications/n-burst/read')
-})
-
-test('a Digest notification links to its Digest page', async ({ page }) => {
-	await readerFixture(page, { notifications: mixedItems() })
-	const feed = await openFeed(page)
-	await expect(
-		feed.getByRole('link', { name: /Your daily Digest/ }),
-	).toHaveAttribute('href', '/digests/dig-1')
 })
 
 test('mark all read clears the unread styling and badge', async ({ page }) => {

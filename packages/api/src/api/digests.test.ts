@@ -1,17 +1,11 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
-import cookie from "@fastify/cookie"
-import {
-    serializerCompiler,
-    validatorCompiler,
-    type ZodTypeProvider,
-} from "@fastify/type-provider-zod"
-import Fastify from "fastify"
+import { test, type TestContext } from "node:test"
 import { Digest } from "../domain/digests/digest.js"
 import { Post } from "../domain/posts/post.js"
 import { Source } from "../domain/sources/source.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { User } from "../domain/users/user.js"
+import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
 import { digestRoutes } from "./digests.js"
 
@@ -52,7 +46,7 @@ function digest(
     })
 }
 
-async function start() {
+function start(t: TestContext) {
     const repositories = memoryRepositories({
         users: [reader],
         sources: [
@@ -104,25 +98,20 @@ async function start() {
             ),
         ],
     })
-    const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>()
-    app.setValidatorCompiler(validatorCompiler)
-    app.setSerializerCompiler(serializerCompiler)
-    await app.register(cookie)
-    await app.register(
+    return createRouteTestApp(
+        t,
         digestRoutes({
             deps: repositories,
             sessionUserId: async (token) =>
                 token === "valid" ? reader.id : undefined,
         }),
     )
-    await app.ready()
-    return app
 }
 
 const signedIn = { cookie: "session=valid" }
 
-test("Digest routes require a session", async () => {
-    const app = await start()
+test("Digest routes require a session", async (t) => {
+    const app = await start(t)
     for (const url of ["/digests", "/digests/d-new"]) {
         const response = await app.inject({ method: "GET", url })
         assert.equal(response.statusCode, 401, url)
@@ -130,8 +119,8 @@ test("Digest routes require a session", async () => {
     }
 })
 
-test("history lists the user's Digests newest first with counts, paginated", async () => {
-    const app = await start()
+test("history lists the user's Digests newest first with counts, paginated", async (t) => {
+    const app = await start(t)
     const first = await app.inject({
         method: "GET",
         url: "/digests?limit=2",
@@ -172,10 +161,16 @@ test("history lists the user's Digests newest first with counts, paginated", asy
         ["d-old"],
     )
     assert.equal(second.json().nextCursor, null)
+    const invalid = await app.inject({
+        method: "GET",
+        url: "/digests?limit=x",
+        headers: signedIn,
+    })
+    assert.equal(invalid.statusCode, 400)
 })
 
-test("a Digest is grouped by Source in Digest order with current read, Favorite and Later", async () => {
-    const app = await start()
+test("a Digest is grouped by Source in Digest order with current read, Favorite and Later", async (t) => {
+    const app = await start(t)
     const response = await app.inject({
         method: "GET",
         url: "/digests/d-new",
@@ -223,8 +218,8 @@ test("a Digest is grouped by Source in Digest order with current read, Favorite 
     assert.equal(body.groups[1].posts[0].read, false)
 })
 
-test("another user's or an unknown Digest is not found", async () => {
-    const app = await start()
+test("another user's or an unknown Digest is not found", async (t) => {
+    const app = await start(t)
     for (const id of ["d-other", "missing"]) {
         const response = await app.inject({
             method: "GET",

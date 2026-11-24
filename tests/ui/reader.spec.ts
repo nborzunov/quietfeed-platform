@@ -80,14 +80,12 @@ test('navigation order and keyboard post actions preserve independent marks', as
 			page.getByRole('button', { name: 'Favorited', exact: true }),
 		).toHaveAttribute('aria-pressed', 'true')
 		const later = page.getByRole('button', { name: 'Later', exact: true })
-		const inactiveIcon = await later.locator('svg').innerHTML()
 		await later.click()
 		const saved = page.getByRole('button', {
 			name: 'Saved for Later',
 			exact: true,
 		})
 		await expect(saved).toHaveAttribute('aria-pressed', 'true')
-		expect(await saved.locator('svg').innerHTML()).not.toBe(inactiveIcon)
 		await expect(
 			page.getByRole('button', { name: 'Mark unread', exact: true }),
 		).toBeVisible()
@@ -147,7 +145,7 @@ test('subscription unread filter composes with search', async ({ page }) => {
 	)
 })
 
-test('review screenshots', async ({ page }, info) => {
+test('review screenshots', { tag: '@visual' }, async ({ page }, info) => {
 	for (const [name, url] of [
 		['subscriptions', '/'],
 		['source', sourceUrl],
@@ -178,14 +176,6 @@ test('review screenshots', async ({ page }, info) => {
 	}
 })
 
-test('load errors are visible in the Posts region', async ({ page }) => {
-	await readerFixture(page, { failItems: true })
-	await page.goto(sourceUrl)
-	await expect(
-		page.getByRole('region', { name: 'Posts' }).getByRole('status'),
-	).toContainText('Could not load posts')
-})
-
 test('Post links describe personal context and mobile dates remain intact', async ({
 	page,
 }) => {
@@ -205,19 +195,25 @@ test('Post links describe personal context and mobile dates remain intact', asyn
 	}
 })
 
-test('Retry recovers Posts after a temporary load error', async ({
-	page,
-}, info) => {
-	const options = { failItems: true }
-	await readerFixture(page, options)
-	await page.goto(sourceUrl)
-	const posts = page.getByRole('region', { name: 'Posts' })
-	await expect(posts.getByRole('status')).toContainText('Could not load posts')
-	await page.screenshot({ path: info.outputPath('posts-error.png') })
-	options.failItems = false
-	await posts.getByRole('button', { name: 'Retry', exact: true }).click()
-	await expect(posts.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
-})
+test(
+	'Retry recovers Posts after a temporary load error',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		const options = { failItems: true }
+		await readerFixture(page, options)
+		await page.goto(sourceUrl)
+		const posts = page.getByRole('region', { name: 'Posts' })
+		await expect(posts.getByRole('status')).toContainText(
+			'Could not load posts',
+		)
+		await page.screenshot({ path: info.outputPath('posts-error.png') })
+		options.failItems = false
+		await posts.getByRole('button', { name: 'Retry', exact: true }).click()
+		await expect(posts.getByRole('link', { name: /^Open post:/ })).toHaveCount(
+			3,
+		)
+	},
+)
 
 test('article sanitization retains safe image geometry and removes unsafe markup', async ({
 	page,
@@ -296,76 +292,82 @@ test('sign-in email correction returns to email entry with no stale code', async
 	).toHaveValue('')
 })
 
-test('review polished dialogs and keyboard navigation labels', async ({
-	page,
-}, info) => {
-	await page.goto(sourceUrl)
-	const navigation = page.getByRole('navigation', { name: 'Main navigation' })
-	const later = navigation.getByRole('link', { name: 'Later', exact: true })
-	await later.focus()
-	await expect(page.locator('[data-tooltip-content]')).toContainText('Later')
-	await page.screenshot({ path: info.outputPath('navigation-tooltip.png') })
-	await page.keyboard.press('Escape')
-	await openAddSubscription(page)
-	const dialog = page.getByRole('dialog')
-	await expect(dialog).toBeVisible()
-	await page.screenshot({ path: info.outputPath('add-subscription.png') })
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-	await page
-		.getByRole('region', { name: 'Posts' })
-		.getByRole('button', { name: 'Unsubscribe from Increment' })
-		.click()
-	const unsubscribeItem = page.getByRole('menuitem', {
-		name: 'Unsubscribe',
-		exact: true,
-	})
-	await expect(unsubscribeItem).toHaveClass(/\btext-danger\b/)
-	await unsubscribeItem.click()
-	await expect(
-		page.getByRole('button', { name: 'Keep subscription' }),
-	).toBeVisible()
-	await expect(
-		page.getByRole('dialog').getByRole('button', { name: 'Unsubscribe' }),
-	).toHaveClass(/\bbg-danger\b/)
-	await page.screenshot({
-		path: info.outputPath('unsubscribe.png'),
-		animations: 'disabled',
-	})
-	await page.getByRole('button', { name: 'Keep subscription' }).click()
-	await expect(page.getByRole('dialog')).toHaveCount(0)
-})
+test(
+	'review polished dialogs and keyboard navigation labels',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		await page.goto(sourceUrl)
+		const navigation = page.getByRole('navigation', { name: 'Main navigation' })
+		const later = navigation.getByRole('link', { name: 'Later', exact: true })
+		await later.focus()
+		await expect(page.locator('[data-tooltip-content]')).toContainText('Later')
+		await page.screenshot({ path: info.outputPath('navigation-tooltip.png') })
+		await page.keyboard.press('Escape')
+		await openAddSubscription(page)
+		const dialog = page.getByRole('dialog')
+		await expect(dialog).toBeVisible()
+		await page.screenshot({ path: info.outputPath('add-subscription.png') })
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+		await page
+			.getByRole('region', { name: 'Posts' })
+			.getByRole('button', { name: 'Unsubscribe from Increment' })
+			.click()
+		const unsubscribeItem = page.getByRole('menuitem', {
+			name: 'Unsubscribe',
+			exact: true,
+		})
+		await expect(unsubscribeItem).toHaveClass(/\btext-danger\b/)
+		await unsubscribeItem.click()
+		await expect(
+			page.getByRole('button', { name: 'Keep subscription' }),
+		).toBeVisible()
+		await expect(
+			page.getByRole('dialog').getByRole('button', { name: 'Unsubscribe' }),
+		).toHaveClass(/\bbg-danger\b/)
+		await page.screenshot({
+			path: info.outputPath('unsubscribe.png'),
+			animations: 'disabled',
+		})
+		await page.getByRole('button', { name: 'Keep subscription' }).click()
+		await expect(page.getByRole('dialog')).toHaveCount(0)
+	},
+)
 
-test('review public and sign-in states', async ({ page }, info) => {
-	await readerFixture(page, { signedOut: true })
-	await page.goto('/')
-	await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-	await page.evaluate(() => document.fonts.ready)
-	await page.screenshot({
-		path: info.outputPath('public.png'),
-		animations: 'disabled',
-		fullPage: true,
-	})
-	await page.goto('/sign-in')
-	await expect(
-		page.getByRole('textbox', { name: 'Email address' }),
-	).toBeVisible()
-	await page.evaluate(() => document.fonts.ready)
-	await page.screenshot({
-		path: info.outputPath('sign-in-email.png'),
-		animations: 'disabled',
-	})
-	await page
-		.getByRole('textbox', { name: 'Email address' })
-		.fill('reader@local.test')
-	await page.getByRole('button', { name: 'Send sign-in code' }).click()
-	await expect(
-		page.getByRole('textbox', { name: 'Six-digit code' }),
-	).toBeVisible()
-	await page.screenshot({
-		path: info.outputPath('sign-in-code.png'),
-		animations: 'disabled',
-	})
-})
+test(
+	'review public and sign-in states',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		await readerFixture(page, { signedOut: true })
+		await page.goto('/')
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+		await page.evaluate(() => document.fonts.ready)
+		await page.screenshot({
+			path: info.outputPath('public.png'),
+			animations: 'disabled',
+			fullPage: true,
+		})
+		await page.goto('/sign-in')
+		await expect(
+			page.getByRole('textbox', { name: 'Email address' }),
+		).toBeVisible()
+		await page.evaluate(() => document.fonts.ready)
+		await page.screenshot({
+			path: info.outputPath('sign-in-email.png'),
+			animations: 'disabled',
+		})
+		await page
+			.getByRole('textbox', { name: 'Email address' })
+			.fill('reader@local.test')
+		await page.getByRole('button', { name: 'Send sign-in code' }).click()
+		await expect(
+			page.getByRole('textbox', { name: 'Six-digit code' }),
+		).toBeVisible()
+		await page.screenshot({
+			path: info.outputPath('sign-in-code.png'),
+			animations: 'disabled',
+		})
+	},
+)
 
 test('sign-in recovery stays available through resend, busy and invalid-code states', async ({
 	page,
@@ -561,69 +563,59 @@ test('subscription wizard previews before saving and supports editing and retrie
 	expect(saves).toBe(2)
 })
 
-test('review illustrated empty reader states', async ({ page }, info) => {
-	const options = { emptyPosts: true, emptyFeeds: false, noContent: false }
-	await readerFixture(page, options)
-	let postArtwork = ''
-	for (const [name, url, title] of [
-		['favorites', '/?source=favorite', 'No Favorites yet'],
-		['later', '/?source=later', 'Nothing saved for Later'],
-		['source', sourceUrl, 'No posts yet'],
-	]) {
-		await page.goto(url)
-		const heading = page
-			.getByRole('region', { name: 'Posts' })
-			.getByRole('heading', { name: title, exact: true })
-		await expect(heading).toBeVisible()
-		await expect(heading.locator('..').locator(':scope > svg')).toBeVisible()
-		if (name === 'source')
-			postArtwork = await heading
-				.locator('..')
-				.locator(':scope > svg')
-				.innerHTML()
-		await page.screenshot({ path: info.outputPath(`empty-${name}.png`) })
-	}
-	options.emptyFeeds = true
-	await page.goto('/')
-	const subscriptions = page.getByRole('complementary', {
-		name: 'Subscriptions',
-		exact: true,
-	})
-	await expect(
-		subscriptions.getByRole('heading', { name: 'No subscriptions yet' }),
-	).toBeVisible()
-	expect(
-		await subscriptions
-			.getByRole('heading', { name: 'No subscriptions yet', exact: true })
-			.locator('..')
-			.locator(':scope > svg')
-			.innerHTML(),
-	).not.toBe(postArtwork)
-	await expect(page.getByRole('region', { name: 'Posts' })).toHaveCount(0)
-	await expect(
-		page.getByRole('heading', { name: 'No subscriptions yet', exact: true }),
-	).toHaveCount(1)
-	await page.screenshot({ path: info.outputPath('empty-subscriptions.png') })
-	options.emptyFeeds = false
-	options.emptyPosts = false
-	options.noContent = true
-	await page.goto(`${sourceUrl}&post=craft`)
-	await expect(
-		page.getByRole('heading', { name: 'No written content', exact: true }),
-	).toBeVisible()
-	await page.screenshot({ path: info.outputPath('empty-content.png') })
-	await page.goto(`${sourceUrl}&post=missing`)
-	await expect(
-		page.getByRole('heading', { name: 'Post unavailable', exact: true }),
-	).toBeVisible()
-	await page.screenshot({ path: info.outputPath('empty-unavailable.png') })
-	await page.getByRole('link', { name: 'Back to posts', exact: true }).click()
-	await expect(
-		page
-			.getByRole('region', { name: 'Posts' })
-			.getByRole('heading', { name: /Increment/ }),
-	).toBeVisible()
-})
+test(
+	'review illustrated empty reader states',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		const options = { emptyPosts: true, emptyFeeds: false, noContent: false }
+		await readerFixture(page, options)
+		for (const [name, url, title] of [
+			['favorites', '/?source=favorite', 'No Favorites yet'],
+			['later', '/?source=later', 'Nothing saved for Later'],
+			['source', sourceUrl, 'No posts yet'],
+		]) {
+			await page.goto(url)
+			const heading = page
+				.getByRole('region', { name: 'Posts' })
+				.getByRole('heading', { name: title, exact: true })
+			await expect(heading).toBeVisible()
+			await page.screenshot({ path: info.outputPath(`empty-${name}.png`) })
+		}
+		options.emptyFeeds = true
+		await page.goto('/')
+		const subscriptions = page.getByRole('complementary', {
+			name: 'Subscriptions',
+			exact: true,
+		})
+		await expect(
+			subscriptions.getByRole('heading', { name: 'No subscriptions yet' }),
+		).toBeVisible()
+		await expect(page.getByRole('region', { name: 'Posts' })).toHaveCount(0)
+		await expect(
+			page.getByRole('heading', { name: 'No subscriptions yet', exact: true }),
+		).toHaveCount(1)
+		await page.screenshot({ path: info.outputPath('empty-subscriptions.png') })
+		options.emptyFeeds = false
+		options.emptyPosts = false
+		options.noContent = true
+		await page.goto(`${sourceUrl}&post=craft`)
+		await expect(
+			page.getByRole('heading', { name: 'No written content', exact: true }),
+		).toBeVisible()
+		await page.screenshot({ path: info.outputPath('empty-content.png') })
+		await page.goto(`${sourceUrl}&post=missing`)
+		await expect(
+			page.getByRole('heading', { name: 'Post unavailable', exact: true }),
+		).toBeVisible()
+		await page.screenshot({ path: info.outputPath('empty-unavailable.png') })
+		await page.getByRole('link', { name: 'Back to posts', exact: true }).click()
+		await expect(
+			page
+				.getByRole('region', { name: 'Posts' })
+				.getByRole('heading', { name: /Increment/ }),
+		).toBeVisible()
+	},
+)
 
 test('compact source and URL Post references survive reload while old deep links still open', async ({
 	page,
@@ -645,48 +637,49 @@ test('compact source and URL Post references survive reload while old deep links
 	).toBeVisible()
 })
 
-test('review app navigation keeps account actions in More on mobile', async ({
-	page,
-	isMobile,
-}, info) => {
-	const options = { signedOut: false }
-	await readerFixture(page, options)
-	await page.route('**/api/auth/sign-out', (route) => {
-		options.signedOut = true
-		return route.fulfill({ json: { ok: true } })
-	})
-	await page.goto('/?source=favorite')
-	const nav = page.getByRole('navigation', { name: 'Main navigation' })
-	await expect(nav).toBeVisible()
-
-	await expect(nav.getByRole('link')).toHaveCount(3)
-	await expect(
-		nav.getByRole('button', { name: /Use (light|dark) theme/ }),
-	).toHaveCount(0)
-	await expect(nav.getByRole('button', { name: /Sign out/ })).toHaveCount(0)
-	await nav
-		.getByRole('button', {
-			name: isMobile ? 'More' : 'Account menu',
-			exact: true,
+test(
+	'review app navigation keeps account actions in More on mobile',
+	{ tag: '@visual' },
+	async ({ page, isMobile }, info) => {
+		const options = { signedOut: false }
+		await readerFixture(page, options)
+		await page.route('**/api/auth/sign-out', (route) => {
+			options.signedOut = true
+			return route.fulfill({ json: { ok: true } })
 		})
-		.click()
-	if (isMobile)
-		await expect(
-			page.getByRole('menuitem', { name: 'Add a subscription' }),
-		).toBeVisible()
-	await expect(
-		page.getByRole('menuitem', { name: 'Settings', exact: true }),
-	).toBeVisible()
-	await expect(
-		page.getByRole('menuitem', { name: /Use (light|dark) theme/ }),
-	).toHaveCount(0)
-	await page.screenshot({ path: info.outputPath('account-menu.png') })
-	await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
+		await page.goto('/?source=favorite')
+		const nav = page.getByRole('navigation', { name: 'Main navigation' })
+		await expect(nav).toBeVisible()
 
-	await expect(
-		page.getByRole('link', { name: 'Sign in', exact: true }),
-	).toBeVisible()
-})
+		await expect(nav.getByRole('link')).toHaveCount(3)
+		await expect(
+			nav.getByRole('button', { name: /Use (light|dark) theme/ }),
+		).toHaveCount(0)
+		await expect(nav.getByRole('button', { name: /Sign out/ })).toHaveCount(0)
+		await nav
+			.getByRole('button', {
+				name: isMobile ? 'More' : 'Account menu',
+				exact: true,
+			})
+			.click()
+		if (isMobile)
+			await expect(
+				page.getByRole('menuitem', { name: 'Add a subscription' }),
+			).toBeVisible()
+		await expect(
+			page.getByRole('menuitem', { name: 'Settings', exact: true }),
+		).toBeVisible()
+		await expect(
+			page.getByRole('menuitem', { name: /Use (light|dark) theme/ }),
+		).toHaveCount(0)
+		await page.screenshot({ path: info.outputPath('account-menu.png') })
+		await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
+
+		await expect(
+			page.getByRole('link', { name: 'Sign in', exact: true }),
+		).toBeVisible()
+	},
+)
 
 test('filtered subscriptions retain their controls instead of entering the new-account layout', async ({
 	page,

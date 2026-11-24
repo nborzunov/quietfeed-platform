@@ -4,6 +4,18 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. PRODUCT.md holds product context; DESIGN.md holds the implemented visual system.
 
+## Test suite cleanup — 2026-11-24
+
+Local follow-up on `nborzunov/feat/digests-and-notifications`, based on `3f26456`. API validation now uses the real Fastify routes. Notification feed paging and recovery are checked through the store, and localization hook behavior through the installed hook and real checker. The regular browser suite exercises light desktop and dark mobile, with `@visual` cases in all four viewport/theme combinations. `UI_TEST_PORT` allows concurrent worktrees to use separate browser test ports. The two-instance test waits for sign-in mail to arrive before verifying the code.
+
+Local static checks, typechecks, 327 API tests (including PostgreSQL and Docker), 77 web tests, 122 tooling tests, and the production build passed. The browser stage was run separately after another worktree released the default port. It passed 115 cases with one desktop skip for a mobile-only scenario. Scheduled browser cases fell from 200 to 116, with local runs of about 120 seconds before and 32 seconds after under different background load. The visual review passed all 40 cases on an alternate port. Targeted real-stack E2E passed for cross-tab updates and Digest delivery and history. The remaining six E2E cases and remote CI were outside this verification run.
+
+The route test follow-up gives Settings, Notifications and Digests a shared Fastify fixture with automatic cleanup. Tests verify saved state through later requests and observe unread changes through the event bus. The domain suite covers the three-to-four Post burst boundary, and the PostgreSQL suite verifies Notify survives resubscription. The [API test boundaries](packages/api/README.md#test-boundaries) record where to put new cases. `pnpm verify:checks` passed with 327 API, 77 web and 122 tooling tests and zero skips. All 39 focused tests passed after the final assertion edits. Browser and remote CI results are from the earlier run recorded above or the issue history.
+
+The next pass extends the route fixture to Auth, Account, Unsubscribe and Feed. Unsubscribe checks saved choices through Settings, the Account throttle test distinguishes two sessions on the same IP, and Feed image checks follow URLs returned by the API to stored images. The PostgreSQL account and schema suites now share one migrated connection pool per file and still seed fresh rows per test. Their 17 tests took 2.06 seconds before and 1.30 seconds after in local runs against fresh disposable databases. The isolated migration upgrade test also passed. `pnpm verify:checks` passed again with 526 tests and zero skips. The 17 PostgreSQL cases also skipped cleanly when run without a test database URL.
+
+Next action is local review of the test changes on the feature branch. Issues [#15](https://github.com/nborzunov/media-crawler-app/issues/15), [#20](https://github.com/nborzunov/media-crawler-app/issues/20) and [#28](https://github.com/nborzunov/media-crawler-app/issues/28) hold the relevant feature verification history. [Handoff #2](https://github.com/nborzunov/media-crawler-app/issues/2) remains Ready, verified on the board on 2026-11-24.
+
 ## Digests and notifications — 2026-11-24
 
 [Epic #16](https://github.com/nborzunov/media-crawler-app/issues/16) holds the owner decisions of 2026-11-23; sub-issues #18–#28 carry the parts. Work is integrated on `nborzunov/feat/digests-and-notifications`; #28 (live wiring, end-to-end verification and docs) closes it on `feat/dn-d1`.
@@ -99,6 +111,8 @@ Follow docs/agents/workflow.md before implementation; docs/agents/design-guardra
 Install with pnpm install. Local PostgreSQL/migrations and API/web startup are described in workflow.md and justfile. pnpm check covers package/browser-tooling types. pnpm verify requires Node 24+ and a disposable TEST_DATABASE_URL. pnpm ui:review generates isolated, indexed fixture captures. Read command definitions in package.json rather than copying them here.
 
 ## Last reviewed
+
+2026-11-24 — Test suite cleanup and route test architecture recorded above.
 
 2026-11-24 — Digests and notifications (epic #16, #28) recorded above.
 

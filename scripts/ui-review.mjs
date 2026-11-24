@@ -29,7 +29,7 @@ const result = spawnSync(
 		'playwright',
 		'test',
 		'--grep',
-		'review |Retry recovers',
+		'@visual',
 		'--output',
 		path.join(runDir, 'screenshots'),
 		...args,

@@ -8,6 +8,14 @@ Source refresh fetches outside the transaction, then stores the Source, Posts, a
 
 Tests exercise supported module interfaces. Stateful in-memory repository adapters make scenarios deterministic; their transaction tests do not establish PostgreSQL adapter behavior. Changes to database transaction semantics require verification against PostgreSQL as well.
 
+### Test boundaries
+
+- Domain tests cover Notify and Email rules, the three-to-four Post burst boundary, and Digest schedule calculations including DST. Application tests cover representative crawls and Digest generation, including which Notifications and email jobs they produce.
+- Route tests use the real Fastify plugins with `createRouteTestApp` and `app.inject()`. The helper configures cookies and Zod and closes the app with the test context. Each suite supplies its own session resolver and data. Settings covers request validation and saved preferences, Notifications covers the feed, read actions and unread events, and Digests covers history and detail responses. Read mutations back through the API and subscribe to published events through the event bus interface. For example, Unsubscribe mounts both route plugins and reads saved choices through Settings.
+- PostgreSQL tests cover persistence, rollback and concurrent writes, including Notify surviving resubscription and concurrent runs creating one Digest. Redis tests cover queue and event transport across instances and recovery after an outage.
+- The account and schema suites use `postgresTestDatabase` for one migrated pool per file. Each test seeds distinct rows. The migration upgrade test owns a separate scratch database so it can apply migrations in stages.
+- Browser fixture tests cover interaction and rendering. Real-stack browser scenarios exercise the full path through a crawl or Digest tick, delivery, and the reader.
+
 Account export and erasure (ADR 0002) both run from one user data inventory, `src/infrastructure/accounts/userDataInventory.ts`. To add a table that holds user data, add its inventory entry (export section or exclusion reason, plus erasure) and its seed rows in `src/test/support/accountDataFixtures.ts`. The guard tests fail until both exist. If the change alters an existing section's shape, update `EXPORT_COLUMNS` in the PostgreSQL test and bump `ACCOUNT_EXPORT_FORMAT_VERSION`.
 
 ## Redis, jobs and events

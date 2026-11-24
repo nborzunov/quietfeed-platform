@@ -1,18 +1,12 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
-import cookie from "@fastify/cookie"
-import {
-    serializerCompiler,
-    validatorCompiler,
-    type ZodTypeProvider,
-} from "@fastify/type-provider-zod"
-import Fastify from "fastify"
+import { test, type TestContext } from "node:test"
 import { Digest } from "../domain/digests/digest.js"
 import type { EventPayloads } from "../domain/events/payloads.js"
 import { Notification } from "../domain/notifications/notification.js"
 import { Post } from "../domain/posts/post.js"
 import { Source } from "../domain/sources/source.js"
 import { MemoryEventBus } from "../infrastructure/events/memoryEventBus.js"
+import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
 import { listNotificationsContract } from "./contracts/index.js"
 import { notificationRoutes } from "./notifications.js"
@@ -89,42 +83,45 @@ function seed() {
     })
 }
 
-async function start() {
+async function start(t: TestContext) {
     const repositories = seed()
     const events = new MemoryEventBus<EventPayloads>()
-    const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>()
-    app.setValidatorCompiler(validatorCompiler)
-    app.setSerializerCompiler(serializerCompiler)
-    await app.register(cookie)
-    await app.register(
+    t.after(() => events.close())
+    const unreadChanges: EventPayloads["unread.changed"][] = []
+    events.subscribe("unread.changed", (payload) => unreadChanges.push(payload))
+    const app = await createRouteTestApp(
+        t,
         notificationRoutes({
             deps: { ...repositories, events, now: () => readTime },
-            sessionUserId: async (token) =>
-                token === "valid" ? "u1" : undefined,
+            sessionUserId: async (token) => {
+                if (token === "valid") return "u1"
+                if (token === "other") return "u2"
+            },
         }),
     )
-    await app.ready()
-    return { app, repositories, events }
+    return { app, unreadChanges }
 }
 
 const signedIn = { cookie: "session=valid" }
+const otherReader = { cookie: "session=other" }
 
-test("every notification route requires a session", async () => {
-    const { app } = await start()
-    for (const [method, url] of [
+test("every notification route requires a session", async (t) => {
+    const { app } = await start(t)
+    for (const [method, url, payload] of [
         ["GET", "/notifications"],
         ["GET", "/notifications/unread-count"],
         ["POST", "/notifications/n-post/read"],
         ["POST", "/notifications/read-all"],
+        ["POST", "/notifications/read-by-post", { postId: "p1" }],
     ] as const) {
-        const response = await app.inject({ method, url })
+        const response = await app.inject({ method, url, payload })
         assert.equal(response.statusCode, 401, url)
         assert.equal(response.json().error, "signed-out")
     }
 })
 
-test("the feed lists the user's notifications newest first, with what each item shows", async () => {
-    const { app } = await start()
+test("the feed lists the user's notifications newest first, with what each item shows", async (t) => {
+    const { app } = await start(t)
     const response = await app.inject({
         method: "GET",
         url: "/notifications",
@@ -188,8 +185,8 @@ test("the feed lists the user's notifications newest first, with what each item 
     })
 })
 
-test("the feed is paginated with a cursor", async () => {
-    const { app } = await start()
+test("the feed paginates with a cursor and rejects out-of-range page sizes", async (t) => {
+    const { app } = await start(t)
     const first = (
         await app.inject({
             method: "GET",
@@ -218,10 +215,18 @@ test("the feed is paginated with a cursor", async () => {
         ["n-digest"],
     )
     assert.equal(second.nextCursor, null)
+    for (const limit of [0, 101]) {
+        const invalid = await app.inject({
+            method: "GET",
+            url: `/notifications?limit=${limit}`,
+            headers: signedIn,
+        })
+        assert.equal(invalid.statusCode, 400)
+    }
 })
 
-test("marking one read returns the new unread count and announces it once", async () => {
-    const { app, events } = await start()
+test("marking one read returns the new unread count and announces it once", async (t) => {
+    const { app, unreadChanges } = await start(t)
     const count = await app.inject({
         method: "GET",
         url: "/notifications/unread-count",
@@ -243,14 +248,13 @@ test("marking one read returns the new unread count and announces it once", asyn
             unreadCount: 2,
         })
     }
-    assert.deepEqual(
-        events.published.map((event) => event.payload),
-        [{ userId: "u1", kind: "notifications", unreadCount: 2 }],
-    )
+    assert.deepEqual(unreadChanges, [
+        { userId: "u1", kind: "notifications", unreadCount: 2 },
+    ])
 })
 
-test("another user's or a missing notification is not found and stays unread", async () => {
-    const { app, repositories } = await start()
+test("another user's or a missing notification is not found and stays unread", async (t) => {
+    const { app } = await start(t)
     for (const id of ["n-other", "missing"]) {
         const response = await app.inject({
             method: "POST",
@@ -260,26 +264,33 @@ test("another user's or a missing notification is not found and stays unread", a
         assert.equal(response.statusCode, 404)
         assert.equal(response.json().error, "notification-not-found")
     }
-    assert.equal(
-        (await repositories.notifications.findById("u2", "n-other"))?.read,
-        false,
-    )
+    const otherCount = await app.inject({
+        method: "GET",
+        url: "/notifications/unread-count",
+        headers: otherReader,
+    })
+    assert.deepEqual(otherCount.json(), { ok: true, unreadCount: 1 })
 })
 
-test("mark all read clears the user's unread notifications only", async () => {
-    const { app, repositories, events } = await start()
+test("mark all read clears the user's unread notifications only", async (t) => {
+    const { app, unreadChanges } = await start(t)
     const response = await app.inject({
         method: "POST",
         url: "/notifications/read-all",
         headers: signedIn,
     })
     assert.deepEqual(response.json(), { ok: true, marked: 3, unreadCount: 0 })
-    assert.equal(await repositories.notifications.countUnread("u1"), 0)
-    assert.equal(await repositories.notifications.countUnread("u2"), 1)
-    assert.deepEqual(
-        events.published.map((event) => event.payload),
-        [{ userId: "u1", kind: "notifications", unreadCount: 0 }],
-    )
+    for (const [headers, unreadCount] of [
+        [signedIn, 0],
+        [otherReader, 1],
+    ] as const) {
+        const count = await app.inject({
+            method: "GET",
+            url: "/notifications/unread-count",
+            headers,
+        })
+        assert.deepEqual(count.json(), { ok: true, unreadCount })
+    }
 
     const again = await app.inject({
         method: "POST",
@@ -287,11 +298,13 @@ test("mark all read clears the user's unread notifications only", async () => {
         headers: signedIn,
     })
     assert.deepEqual(again.json(), { ok: true, marked: 0, unreadCount: 0 })
-    assert.equal(events.published.length, 1)
+    assert.deepEqual(unreadChanges, [
+        { userId: "u1", kind: "notifications", unreadCount: 0 },
+    ])
 })
 
-test("opening a Post reads its new_post notification, idempotently, and never a burst", async () => {
-    const { app, repositories, events } = await start()
+test("opening a Post reads its new_post notification, idempotently, and never a burst", async (t) => {
+    const { app, unreadChanges } = await start(t)
     for (let repeat = 0; repeat < 2; repeat++) {
         const response = await app.inject({
             method: "POST",
@@ -306,20 +319,6 @@ test("opening a Post reads its new_post notification, idempotently, and never a 
             unreadCount: 2,
         })
     }
-    assert.equal(
-        (await repositories.notifications.findById("u1", "n-post"))?.read,
-        true,
-    )
-    assert.equal(
-        (await repositories.notifications.findById("u2", "n-other"))?.read,
-        false,
-        "another user's notification for the same Post stays unread",
-    )
-    assert.deepEqual(
-        events.published.map((event) => event.payload),
-        [{ userId: "u1", kind: "notifications", unreadCount: 2 }],
-    )
-
     // "a" is one of the burst's Posts: opening it keeps the burst unread.
     const burstPost = await app.inject({
         method: "POST",
@@ -328,40 +327,29 @@ test("opening a Post reads its new_post notification, idempotently, and never a 
         payload: { postId: "a" },
     })
     assert.deepEqual(burstPost.json(), { ok: true, marked: 0, unreadCount: 2 })
-    assert.equal(
-        (await repositories.notifications.findById("u1", "n-burst"))?.read,
-        false,
-    )
-
-    const signedOut = await app.inject({
-        method: "POST",
-        url: "/notifications/read-by-post",
-        payload: { postId: "p1" },
-    })
-    assert.equal(signedOut.statusCode, 401)
-})
-
-test("opening a Post looks up only that Post's notifications and counts once", async () => {
-    const { app, repositories } = await start()
-    const asked: unknown[] = []
-    let counts = 0
-    const listUnreadByPost = repositories.notifications.listUnreadByPost
-    const countUnread = repositories.notifications.countUnread
-    repositories.notifications.listUnreadByPost = async (...args) => {
-        asked.push(args.slice(0, 2))
-        return listUnreadByPost(...args)
-    }
-    repositories.notifications.countUnread = async (userId) => {
-        counts++
-        return countUnread(userId)
-    }
-    const response = await app.inject({
-        method: "POST",
-        url: "/notifications/read-by-post",
+    const feed = await app.inject({
+        method: "GET",
+        url: "/notifications",
         headers: signedIn,
-        payload: { postId: "p1" },
     })
-    assert.deepEqual(response.json(), { ok: true, marked: 1, unreadCount: 2 })
-    assert.deepEqual(asked, [["u1", "p1"]])
-    assert.equal(counts, 1)
+    const { notifications } =
+        listNotificationsContract.schema.response[200].parse(feed.json())
+    assert.deepEqual(
+        Object.fromEntries(
+            notifications.map(({ notificationId, readAt }) => [
+                notificationId,
+                readAt,
+            ]),
+        ),
+        { "n-post": readTime.toISOString(), "n-burst": null, "n-digest": null },
+    )
+    const otherCount = await app.inject({
+        method: "GET",
+        url: "/notifications/unread-count",
+        headers: otherReader,
+    })
+    assert.deepEqual(otherCount.json(), { ok: true, unreadCount: 1 })
+    assert.deepEqual(unreadChanges, [
+        { userId: "u1", kind: "notifications", unreadCount: 2 },
+    ])
 })

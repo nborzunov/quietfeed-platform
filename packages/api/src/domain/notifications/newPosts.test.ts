@@ -30,15 +30,16 @@ test("only UserPosts created unread count as started unread, grouped per reader 
     )
 })
 
-test("the unread rule: 3 new Posts notify one by one, 4 become one burst", () => {
-    const three = { userId: "ada", rssLink, postIds: ["p1", "p2", "p3"] }
+test("three new Posts notify individually and four form a burst", () => {
+    const postIds = ["p1", "p2", "p3", "p4"]
+    const three = { userId: "ada", rssLink, postIds: postIds.slice(0, 3) }
+    const subscription = notifying("ada")
     assert.deepEqual(
-        newPostTargets(three, notifying("ada")).map((t) => t.type),
-        ["new_post", "new_post", "new_post"],
+        newPostTargets(three, subscription),
+        three.postIds.map((postId) => ({ type: "new_post", postId, rssLink })),
     )
-    const four = { ...three, postIds: [...three.postIds, "p4"] }
-    assert.deepEqual(newPostTargets(four, notifying("ada")), [
-        { type: "new_posts_burst", rssLink, postIds: ["p1", "p2", "p3", "p4"] },
+    assert.deepEqual(newPostTargets({ ...three, postIds }, subscription), [
+        { type: "new_posts_burst", rssLink, postIds },
     ])
 })
 

@@ -5,12 +5,7 @@ import type { NotificationItem } from '../api.ts'
 import type { RealtimeEvents } from '../realtime/events.ts'
 import { routeKey } from '../reader/href.ts'
 import { createNotificationFeed } from './feed.ts'
-import {
-	appendPage,
-	mergeFirstPage,
-	moreCount,
-	notificationHref,
-} from './feed-rules.ts'
+import { moreCount, notificationHref } from './feed-rules.ts'
 
 const source = { rssLink: 'https://increment.com/feed', feedTitle: 'Increment' }
 const post = (id: string, readAt: string | null = null): NotificationItem => ({
@@ -77,26 +72,15 @@ test('targets: Post, Source filtered to unread, Digest page', () => {
 	assert.equal(moreCount(burst), 0)
 })
 
-test('merging a fresh first page keeps loaded older items and drops duplicates', () => {
-	const merged = mergeFirstPage([post('2'), post('1')], [post('4'), post('2')])
-	assert.deepEqual(
-		merged.map((i) => i.notificationId),
-		['4', '2', '1'],
-	)
-	assert.deepEqual(
-		appendPage([post('4')], [post('4'), post('3')]).map(
-			(i) => i.notificationId,
-		),
-		['4', '3'],
-	)
-})
-
-test('start loads the first page and count, then follows live events', async () => {
+test('live updates refresh the first page without losing or duplicating older items', async () => {
 	const realtime = fakeRealtime()
-	let items = [post('2'), post('1')]
+	let items = [post('3'), post('2')]
 	const feed = createNotificationFeed({
 		realtime,
-		list: async () => ({ notifications: items, nextCursor: null }),
+		list: async (page) =>
+			page?.cursor === 'older'
+				? { notifications: [post('2'), post('1')], nextCursor: null }
+				: { notifications: items, nextCursor: 'older' },
 		count: async () => items.filter((i) => i.readAt === null).length,
 	})
 	feed.start()
@@ -105,17 +89,23 @@ test('start loads the first page and count, then follows live events', async () 
 	assert.equal(get(feed).status, 'ready')
 	assert.equal(get(feed).unreadCount, 2)
 
-	items = [post('3'), ...items]
+	await feed.loadMore()
+	assert.deepEqual(
+		get(feed).items.map((i) => i.notificationId),
+		['3', '2', '1'],
+	)
+
+	items = [post('4'), post('3')]
 	realtime.emit('notification.created', {
 		userId: 'u',
-		notificationId: '3',
+		notificationId: '4',
 		type: 'new_post',
-		createdAt: '2026-11-19T03:00:00.000Z',
+		createdAt: '2026-11-19T04:00:00.000Z',
 	})
 	await flush()
 	assert.deepEqual(
 		get(feed).items.map((i) => i.notificationId),
-		['3', '2', '1'],
+		['4', '3', '2', '1'],
 	)
 
 	realtime.emit('unread.changed', {
@@ -125,9 +115,9 @@ test('start loads the first page and count, then follows live events', async () 
 	})
 	assert.equal(get(feed).unreadCount, 9)
 
-	items = [post('4'), ...items]
+	items = [post('5'), post('4')]
 	await realtime.refetch()
-	assert.equal(get(feed).items[0].notificationId, '4')
+	assert.equal(get(feed).items[0].notificationId, '5')
 
 	feed.stop()
 	assert.equal(realtime.listening, 0)
@@ -274,14 +264,10 @@ test("opening a Post always asks the server to read its single-Post Notification
 	feed.stop()
 })
 
-test('a failed open refetches the truth', async () => {
-	let lists = 0
+test('a failed open restores the unread state from the server', async () => {
 	const feed = createNotificationFeed({
 		realtime: fakeRealtime(),
-		list: async () => {
-			lists++
-			return { notifications: [post('1')], nextCursor: null }
-		},
+		list: async () => ({ notifications: [post('1')], nextCursor: null }),
 		count: async () => 1,
 		markPostRead: async () => {
 			throw new Error('down')
@@ -289,8 +275,11 @@ test('a failed open refetches the truth', async () => {
 	})
 	feed.start()
 	await flush()
-	await feed.openedPost('post-1')
+	const opening = feed.openedPost('post-1')
+	assert.ok(get(feed).items[0].readAt, 'the item is read optimistically')
+	await opening
 	await flush()
-	assert.equal(lists, 2)
+	assert.equal(get(feed).items[0].readAt, null)
+	assert.equal(get(feed).unreadCount, 1)
 	feed.stop()
 })

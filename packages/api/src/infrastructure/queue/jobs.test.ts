@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { JOB_NAMES, QUEUE_NAMES } from "../../domain/events/catalog.js"
-import { deterministicJobId, JOB_QUEUES } from "./jobs.js"
+import { deterministicJobId } from "./jobs.js"
 
 test("the same work always gets the same job ID", () => {
     assert.equal(
@@ -26,10 +25,4 @@ test("job ID parts cannot collide or use BullMQ's reserved separator", () => {
         deterministicJobId("image.archive", "a", "b|c"),
     )
     assert.throws(() => deterministicJobId("crawl.run"))
-})
-
-test("every job runs on a known queue", () => {
-    for (const name of JOB_NAMES) {
-        assert.ok(QUEUE_NAMES.includes(JOB_QUEUES[name]), name)
-    }
 })

@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apiRoutePath, isFixtureApiUrl } from '../tests/ui/fixtures.ts'
+import {
+	apiRoutePath,
+	fixtureOrigin,
+	isFixtureApiUrl,
+} from '../tests/ui/fixtures.ts'
 
 test('fixture interception covers /api paths, not pages, source modules or external sites', () => {
 	for (const value of [
@@ -14,7 +18,7 @@ test('fixture interception covers /api paths, not pages, source modules or exter
 		'/api/notifications/n-1/read',
 		'/api/events',
 	])
-		assert.equal(isFixtureApiUrl(new URL(value, 'http://127.0.0.1:5187')), true)
+		assert.equal(isFixtureApiUrl(new URL(value, fixtureOrigin)), true)
 	for (const value of [
 		'/src/lib/auth/state.ts',
 		'/feedback',
@@ -25,10 +29,7 @@ test('fixture interception covers /api paths, not pages, source modules or exter
 		'/notifications',
 		'/api/eventsource',
 	])
-		assert.equal(
-			isFixtureApiUrl(new URL(value, 'http://127.0.0.1:5187')),
-			false,
-		)
+		assert.equal(isFixtureApiUrl(new URL(value, fixtureOrigin)), false)
 	assert.equal(
 		isFixtureApiUrl(new URL('https://example.com/api/auth/me')),
 		false,
@@ -41,7 +42,7 @@ test('fixture interception covers /api paths, not pages, source modules or exter
 		true,
 	)
 	assert.equal(
-		apiRoutePath(new URL('http://127.0.0.1:5187/api/settings/digest?x=1')),
+		apiRoutePath(new URL('/api/settings/digest?x=1', fixtureOrigin)),
 		'/settings/digest',
 	)
 })

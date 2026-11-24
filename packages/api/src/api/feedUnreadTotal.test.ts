@@ -1,12 +1,7 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
-import cookie from "@fastify/cookie"
-import {
-    serializerCompiler,
-    validatorCompiler,
-    type ZodTypeProvider,
-} from "@fastify/type-provider-zod"
-import Fastify from "fastify"
+import { test, type TestContext } from "node:test"
+import { resolveSourceLink } from "../application/sources/resolveSourceLink.js"
+import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
@@ -15,7 +10,7 @@ import { feedRoutes, type FeedDeps } from "./feed.js"
 const active = "https://example.com/active.xml"
 const removed = "https://example.com/removed.xml"
 
-async function start() {
+function start(t: TestContext) {
     const repositories = memoryRepositories({
         subscriptions: [
             new Subscription({ userId: "u1", rssLink: active }),
@@ -49,21 +44,25 @@ async function start() {
             }),
         ],
     })
-    const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>()
-    app.setValidatorCompiler(validatorCompiler)
-    app.setSerializerCompiler(serializerCompiler)
-    await app.register(cookie)
-    await app.register(
-        feedRoutes(repositories as unknown as FeedDeps, async (token) =>
+    const deps: FeedDeps = {
+        ...repositories,
+        sourceLinks: { resolve: resolveSourceLink },
+        feeds: {
+            async fetch() {
+                throw new Error("Unread counts should come from stored Posts")
+            },
+        },
+    }
+    return createRouteTestApp(
+        t,
+        feedRoutes(deps, async (token) =>
             token === "valid" ? "u1" : undefined,
         ),
     )
-    await app.ready()
-    return app
 }
 
-test("the unread total counts unread Posts in active Subscriptions only", async () => {
-    const app = await start()
+test("the unread total counts unread Posts in active Subscriptions only", async (t) => {
+    const app = await start(t)
     const response = await app.inject({
         method: "GET",
         url: "/feed/unread-total?userId=u1",
@@ -72,11 +71,10 @@ test("the unread total counts unread Posts in active Subscriptions only", async 
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), { ok: true, unreadTotal: 2 })
     assert.equal(response.headers["cache-control"], "no-store")
-    await app.close()
 })
 
-test("the unread total needs a session for the same user", async () => {
-    const app = await start()
+test("the unread total needs a session for the same user", async (t) => {
+    const app = await start(t)
     const anonymous = await app.inject({
         method: "GET",
         url: "/feed/unread-total?userId=u1",
@@ -88,5 +86,4 @@ test("the unread total needs a session for the same user", async () => {
         headers: { cookie: "session=valid" },
     })
     assert.equal(other.statusCode, 403)
-    await app.close()
 })

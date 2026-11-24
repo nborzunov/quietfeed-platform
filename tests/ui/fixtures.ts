@@ -5,7 +5,7 @@ import type {
 	TimelineFeed,
 } from '../../packages/web/src/lib/api.ts'
 
-export const fixtureOrigin = 'http://127.0.0.1:5187'
+export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '5187'}`
 
 /** Browser API calls go under `/api` (see `API_PREFIX` in the web client). */
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {

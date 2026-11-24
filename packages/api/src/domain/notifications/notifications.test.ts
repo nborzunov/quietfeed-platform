@@ -9,9 +9,7 @@ import {
     usedUpReason,
 } from "./emailDelivery.js"
 import {
-    BURST_THRESHOLD,
     InvalidNotification,
-    isBurst,
     Notification,
     notificationDedupeKey,
 } from "./notification.js"
@@ -22,10 +20,7 @@ import {
 
 const at = new Date("2026-11-23T12:00:00.000Z")
 
-test("more than three new Posts in one crawl is a burst", () => {
-    assert.equal(BURST_THRESHOLD, 3)
-    assert.equal(isBurst(3), false)
-    assert.equal(isBurst(4), true)
+test("a burst Notification rejects fewer than four Posts", () => {
     assert.throws(
         () =>
             new Notification({

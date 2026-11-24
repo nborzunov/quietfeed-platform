@@ -62,55 +62,63 @@ async function capture(page: Page, path: string) {
 	await page.screenshot({ path, animations: 'disabled' })
 }
 
-test('review email unsubscribe states', async ({ page }, info) => {
-	await readerFixture(page, { signedOut: true })
-	const calls = await unsubscribeApi(page)
+test(
+	'review email unsubscribe states',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		await readerFixture(page, { signedOut: true })
+		const calls = await unsubscribeApi(page)
 
-	await page.goto('/unsubscribe?token=signed.token')
-	await expect(
-		page.getByRole('heading', {
-			level: 1,
-			name: 'Stop emails from Increment?',
-		}),
-	).toBeVisible()
-	expect(calls).toEqual(['GET'])
-	await capture(page, info.outputPath('unsubscribe-source-confirm.png'))
+		await page.goto('/unsubscribe?token=signed.token')
+		await expect(
+			page.getByRole('heading', {
+				level: 1,
+				name: 'Stop emails from Increment?',
+			}),
+		).toBeVisible()
+		expect(calls).toEqual(['GET'])
+		await capture(page, info.outputPath('unsubscribe-source-confirm.png'))
 
-	await page.getByRole('button', { name: 'Stop emails' }).click()
-	await expect(
-		page.getByRole('heading', { level: 1, name: 'Emails stopped' }),
-	).toBeVisible()
-	await expect(
-		page.getByText('You won’t get emails about new Posts from Increment.'),
-	).toBeVisible()
-	await expect(
-		page.getByRole('link', { name: 'Manage notifications' }),
-	).toHaveAttribute('href', '/settings?tab=notifications')
-	expect(calls).toEqual(['GET', 'POST'])
-	await capture(page, info.outputPath('unsubscribe-source-done.png'))
-})
+		await page.getByRole('button', { name: 'Stop emails' }).click()
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'Emails stopped' }),
+		).toBeVisible()
+		await expect(
+			page.getByText('You won’t get emails about new Posts from Increment.'),
+		).toBeVisible()
+		await expect(
+			page.getByRole('link', { name: 'Manage notifications' }),
+		).toHaveAttribute('href', '/settings?tab=notifications')
+		expect(calls).toEqual(['GET', 'POST'])
+		await capture(page, info.outputPath('unsubscribe-source-done.png'))
+	},
+)
 
-test('review digest unsubscribe and invalid link states', async ({
-	page,
-}, info) => {
-	await readerFixture(page, { signedOut: true })
-	await unsubscribeApi(page, { result: { ok: true, purpose: 'digest_email' } })
-	await page.goto('/unsubscribe?token=signed.token')
-	await expect(
-		page.getByRole('heading', { level: 1, name: 'Stop digest emails?' }),
-	).toBeVisible()
-	await capture(page, info.outputPath('unsubscribe-digest-confirm.png'))
+test(
+	'review digest unsubscribe and invalid link states',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		await readerFixture(page, { signedOut: true })
+		await unsubscribeApi(page, {
+			result: { ok: true, purpose: 'digest_email' },
+		})
+		await page.goto('/unsubscribe?token=signed.token')
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'Stop digest emails?' }),
+		).toBeVisible()
+		await capture(page, info.outputPath('unsubscribe-digest-confirm.png'))
 
-	await page.unrouteAll({ behavior: 'ignoreErrors' })
-	await readerFixture(page, { signedOut: true })
-	await unsubscribeApi(page, { invalid: true })
-	await page.goto('/unsubscribe?token=tampered')
-	await expect(
-		page.getByRole('heading', { level: 1, name: 'This link doesn’t work' }),
-	).toBeVisible()
-	await expect(page.getByRole('button')).toHaveCount(0)
-	await capture(page, info.outputPath('unsubscribe-invalid.png'))
-})
+		await page.unrouteAll({ behavior: 'ignoreErrors' })
+		await readerFixture(page, { signedOut: true })
+		await unsubscribeApi(page, { invalid: true })
+		await page.goto('/unsubscribe?token=tampered')
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'This link doesn’t work' }),
+		).toBeVisible()
+		await expect(page.getByRole('button')).toHaveCount(0)
+		await capture(page, info.outputPath('unsubscribe-invalid.png'))
+	},
+)
 
 test('a link without a token is invalid without calling the API', async ({
 	page,

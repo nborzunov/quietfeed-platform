@@ -1,12 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import cookie from "@fastify/cookie"
-import {
-    serializerCompiler,
-    validatorCompiler,
-    type ZodTypeProvider,
-} from "@fastify/type-provider-zod"
-import Fastify from "fastify"
+import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import sharp from "sharp"
 import { archiveImage } from "../application/images/archiveImage.js"
 import { archivedImageReader } from "../application/images/archivedImages.js"
@@ -35,7 +29,7 @@ const userId = "ada"
 const PUBLIC_BASE = "https://img.test"
 const now = new Date("2026-11-23T10:00:00Z")
 
-test("ingested Post, inline and Source images are archived and returned by the API", async () => {
+test("ingested Post, inline and Source images are archived and returned by the API", async (t) => {
     const png = await sharp({
         create: {
             width: 1600,
@@ -46,10 +40,8 @@ test("ingested Post, inline and Source images are archived and returned by the A
     })
         .png()
         .toBuffer()
-    const fetched: string[] = []
     const fetcher: ImageFetcher = {
         async fetch(url) {
-            fetched.push(url)
             if (url.endsWith("/broken.png"))
                 throw new ImageRejected(
                     "Content type text/html is not an image",
@@ -115,29 +107,10 @@ test("ingested Post, inline and Source images are archived and returned by the A
 
     await refreshSource(rssLink, deps)
 
-    assert.deepEqual(fetched.sort(), [
-        "https://news.example/broken.png",
-        "https://news.example/logo.png",
-        "https://news.example/media/inline.png",
-        "https://news.example/thumb.png",
-    ])
-    const thumb = await repositories.imageAssets.findByOriginUrl(
-        "https://news.example/thumb.png",
+    const app = await createRouteTestApp(
+        t,
+        feedRoutes(deps, async () => userId),
     )
-    assert.equal(thumb?.status, "ready")
-    for (const key of Object.values(thumb!.variants)) {
-        assert.ok(bucket.objects.has(key!), `missing ${key}`)
-    }
-    const variant480 = bucket.objects.get(thumb!.variants["480"]!)!
-    assert.equal(variant480.contentType, "image/webp")
-    assert.equal((await sharp(variant480.bytes).metadata()).width, 480)
-
-    const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>()
-    app.setValidatorCompiler(validatorCompiler)
-    app.setSerializerCompiler(serializerCompiler)
-    await app.register(cookie)
-    await app.register(feedRoutes(deps, async () => userId))
-    await app.ready()
     const get = async (url: string) => {
         const response = await app.inject({
             method: "GET",
@@ -147,22 +120,32 @@ test("ingested Post, inline and Source images are archived and returned by the A
         assert.equal(response.statusCode, 200, response.body)
         return response.json()
     }
-    const archived = (variant: string) =>
-        `${PUBLIC_BASE}/${thumb!.variants[variant as "480"]}`
+    async function assertArchivedImage(url: string, width: number) {
+        const image = new URL(url)
+        assert.equal(image.origin, PUBLIC_BASE)
+        const object = bucket.objects.get(image.pathname.slice(1))
+        assert.ok(object, `missing object for ${url}`)
+        assert.equal(object.contentType, "image/webp")
+        assert.equal((await sharp(object.bytes).metadata()).width, width)
+    }
 
     const items = await get(
         `/feed/items?userId=${userId}&rawRssLink=${encodeURIComponent(rssLink)}`,
     )
     const item = items.userPosts[0]
-    assert.equal(item.imageUrl, archived("480"))
-    // The inline image is the same picture, so it shares the content-hash objects.
-    assert.equal(
-        item.content,
-        `<p>Hi</p><img src="${archived("1200")}" ><img src="https://news.example/broken.png">`,
-    )
+    const [inline, broken] = [
+        ...(item.content as string).matchAll(/<img src="([^"]+)"/g),
+    ]
+    assert.ok(inline?.[1])
+    assert.equal(broken?.[1], "https://news.example/broken.png")
+    assert.doesNotMatch(item.content, /srcset=/)
 
     const timeline = await get(`/feed?userId=${userId}`)
-    assert.equal(timeline.feeds[0].imageUrl, archived("160"))
+    await Promise.all([
+        assertArchivedImage(item.imageUrl, 480),
+        assertArchivedImage(inline[1], 1200),
+        assertArchivedImage(timeline.feeds[0].imageUrl, 160),
+    ])
 
     const toggled = await app.inject({
         method: "POST",
@@ -174,9 +157,7 @@ test("ingested Post, inline and Source images are archived and returned by the A
     const favorites = await get(
         `/feed/collection?userId=${userId}&collection=favorite`,
     )
-    assert.equal(favorites.userPosts[0].imageUrl, archived("480"))
+    assert.equal(favorites.userPosts[0].imageUrl, item.imageUrl)
     assert.equal("archivedImage" in favorites.userPosts[0], false)
-    assert.match(favorites.userPosts[0].content, new RegExp(archived("1200")))
-
-    await app.close()
+    assert.equal(favorites.userPosts[0].content, item.content)
 })

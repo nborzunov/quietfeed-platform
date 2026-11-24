@@ -103,69 +103,6 @@ test('installer repairs a missing configured hook directory without replacing an
 		git('commit', '--allow-empty', '-m', 'repaired hooks')
 	}))
 
-test('installed precommit invokes the staged localization check and blocks a violation', () =>
-	repository((cwd, git) => {
-		git('switch', '-c', 'feat/localization-hooks')
-		mkdirSync(join(cwd, 'scripts'))
-		// Fixture checker records invocation and simulates a staged-source violation.
-		writeFileSync(
-			join(cwd, 'scripts', 'localization-check.mjs'),
-			`
-   import { execFileSync } from 'node:child_process'
-   if (process.argv[2] !== '--staged') process.exit(9)
-   const staged = execFileSync('git', ['show', ':view.svelte'], { encoding: 'utf8' })
-   if (staged.includes('Inline text')) { console.error('localization fixture violation'); process.exit(1) }
-  `,
-		)
-		git('add', 'scripts/localization-check.mjs')
-		execFileSync(process.execPath, [installer], { cwd })
-		writeFileSync(join(cwd, 'view.svelte'), '<p>Inline text</p>')
-		git('add', 'view.svelte')
-		writeFileSync(join(cwd, 'view.svelte'), '<p>{messages.label}</p>')
-		const rejected = spawnSync('git', ['commit', '-m', 'reject staged copy'], {
-			cwd,
-			encoding: 'utf8',
-		})
-		assert.notEqual(rejected.status, 0)
-		assert.match(rejected.stderr, /localization fixture violation/)
-		git('add', 'view.svelte')
-		writeFileSync(join(cwd, 'view.svelte'), '<p>Inline text</p>')
-		git('commit', '-m', 'localized index accepted')
-		// Reinstallation must retain enforcement, not regress to the branch-only hook.
-		execFileSync(process.execPath, [installer], { cwd })
-		git('add', 'view.svelte')
-		const afterReinstall = spawnSync('git', ['commit', '-m', 'reject again'], {
-			cwd,
-			encoding: 'utf8',
-		})
-		assert.notEqual(afterReinstall.status, 0)
-		assert.match(afterReinstall.stderr, /localization fixture violation/)
-		// Deleting only the working copy must not skip a checker still in the index.
-		rmSync(join(cwd, 'scripts/localization-check.mjs'))
-		const missingChecker = spawnSync(
-			'git',
-			['commit', '-m', 'must not bypass missing checker'],
-			{ cwd, encoding: 'utf8' },
-		)
-		assert.notEqual(missingChecker.status, 0)
-		assert.match(
-			missingChecker.stderr,
-			/Localization checker is missing from the working tree/,
-		)
-		// A staged deletion must not disable enforcement on an already-guarded branch either.
-		git('add', '-u', 'scripts/localization-check.mjs')
-		const deletedChecker = spawnSync(
-			'git',
-			['commit', '-m', 'must not bypass deleted checker'],
-			{ cwd, encoding: 'utf8' },
-		)
-		assert.notEqual(deletedChecker.status, 0)
-		assert.match(
-			deletedChecker.stderr,
-			/Localization checker is missing from the working tree/,
-		)
-	}))
-
 test('installer migrates a stale generated checkout hook but preserves custom checkout code', () =>
 	repository((cwd, git) => {
 		const hooks = join(cwd, '.git/reader-hooks')
@@ -222,4 +159,37 @@ test('installed precommit runs the real checker against staged frontend contents
 		git('add', 'packages/web/src/routes/+page.svelte')
 		writeFileSync(view, '<p>Inline text</p>')
 		git('commit', '-m', 'localized staged frontend')
+		// Reinstallation must retain enforcement, not regress to the branch-only hook.
+		execFileSync(process.execPath, [installer], { cwd })
+		git('add', view)
+		const afterReinstall = spawnSync('git', ['commit', '-m', 'reject again'], {
+			cwd,
+			encoding: 'utf8',
+		})
+		assert.notEqual(afterReinstall.status, 0)
+		assert.match(afterReinstall.stderr, /inline-text/)
+		// Deleting only the working copy must not skip a checker still in the index.
+		rmSync(join(cwd, 'scripts/localization-check.mjs'))
+		const missingChecker = spawnSync(
+			'git',
+			['commit', '-m', 'must not bypass missing checker'],
+			{ cwd, encoding: 'utf8' },
+		)
+		assert.notEqual(missingChecker.status, 0)
+		assert.match(
+			missingChecker.stderr,
+			/Localization checker is missing from the working tree/,
+		)
+		// A staged deletion must not disable enforcement on an already-guarded branch either.
+		git('add', '-u', 'scripts/localization-check.mjs')
+		const deletedChecker = spawnSync(
+			'git',
+			['commit', '-m', 'must not bypass deleted checker'],
+			{ cwd, encoding: 'utf8' },
+		)
+		assert.notEqual(deletedChecker.status, 0)
+		assert.match(
+			deletedChecker.stderr,
+			/Localization checker is missing from the working tree/,
+		)
 	}))

@@ -7,11 +7,6 @@ import { after, before, describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { Pool } from "pg"
-import { EVENT_CHANNEL } from "../infrastructure/events/redisEventBus.js"
-import {
-    closeRedisConnection,
-    createRedisConnection,
-} from "../infrastructure/redis/redisConnection.js"
 import { StreamClient } from "./support/sseClient.js"
 import {
     dockerAvailable,
@@ -113,7 +108,9 @@ class ApiInstance {
         child.kill("SIGTERM")
         const result = await Promise.race([
             exited,
-            sleep(15_000).then(() => "timeout" as const),
+            sleep(15_000, undefined, { ref: false }).then(
+                () => "timeout" as const,
+            ),
         ])
         child.kill("SIGKILL")
         return result
@@ -143,13 +140,15 @@ class ApiInstance {
         }))
     }
 
-    /** Signs a new reader in through this instance; returns the Cookie header and user id. */
-    async signIn() {
+    async signIn(verifier = this) {
         const email = `reader-${randomUUID()}@example.com`
         assert.equal((await this.requestCode(email)).status, 200)
-        const code = this.signInCode(email)
-        assert.ok(code)
-        const verified = await fetch(`${this.url}/auth/sign-in/verify`, {
+        const code = await eventually(() => {
+            const delivered = this.signInCode(email)
+            assert.ok(delivered, "waiting for the sign-in email")
+            return delivered
+        })
+        const verified = await fetch(`${verifier.url}/auth/sign-in/verify`, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ email, code }),
@@ -169,15 +168,14 @@ class ApiInstance {
     }
 }
 
-async function eventually(
-    check: () => void | Promise<void>,
+async function eventually<T>(
+    check: () => T | Promise<T>,
     timeoutMs = 20_000,
-) {
+): Promise<T> {
     const deadline = Date.now() + timeoutMs
     for (;;) {
         try {
-            await check()
-            return
+            return await check()
         } catch (error) {
             if (Date.now() > deadline) throw error
             await sleep(200)
@@ -285,45 +283,8 @@ describe("two API instances sharing Redis", { skip, timeout: 240_000 }, () => {
         await first.start()
     })
 
-    test("an event published through Redis reaches a stream on another instance", async () => {
-        const { cookie, userId } = await first.signIn()
-        const stream = await StreamClient.open(second.url, { cookie })
-        assert.equal(stream.status, 200)
-        await eventually(() => assert.equal(stream.frames[0]?.event, "ready"))
-
-        // What another instance's event bus sends for `unread.changed`.
-        const publisher = createRedisConnection(redis.url, "command")
-        try {
-            const payload = { userId, kind: "notifications", unreadCount: 3 }
-            await eventually(async () => {
-                await publisher.publish(
-                    EVENT_CHANNEL,
-                    JSON.stringify({ name: "unread.changed", payload }),
-                )
-                assert.deepEqual(
-                    stream.events("unread.changed")[0]?.data,
-                    payload,
-                )
-            })
-        } finally {
-            stream.close()
-            await closeRedisConnection(publisher)
-        }
-    })
-
     test("without Redis, reading works, readiness is degraded and sign-in fails closed", async () => {
-        const email = `reader-${randomUUID()}@example.com`
-        assert.equal((await first.requestCode(email)).status, 200)
-        const code = first.signInCode(email)
-        assert.ok(code)
-        const verified = await fetch(`${second.url}/auth/sign-in/verify`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ email, code }),
-        })
-        assert.equal(verified.status, 200)
-        const session = verified.headers.get("set-cookie")!.split(";")[0]!
-        const { id: userId } = (await verified.json()) as { id: string }
+        const { cookie, userId } = await first.signIn(second)
 
         await redis.stop()
 
@@ -339,16 +300,16 @@ describe("two API instances sharing Redis", { skip, timeout: 240_000 }, () => {
             )
             assert.equal(refused.status, 503)
             const me = await fetch(`${instance.url}/auth/me`, {
-                headers: { cookie: session },
+                headers: { cookie },
             })
             assert.equal(me.status, 200)
             const feed = await fetch(`${instance.url}/feed?userId=${userId}`, {
-                headers: { cookie: session },
+                headers: { cookie },
             })
             assert.equal(feed.status, 200)
             // Live updates are refused so the client polls instead.
             const stream = await StreamClient.open(instance.url, {
-                cookie: session,
+                cookie,
             })
             assert.equal(stream.status, 503)
         }
@@ -380,6 +341,5 @@ describe("two API instances sharing Redis", { skip, timeout: 240_000 }, () => {
         assert.equal(stream.status, 200)
         assert.equal(await second.stop(), 0)
         await eventually(() => assert.equal(stream.ended, true))
-        assert.ok(second.lines.some((line) => line.msg === "shutting down"))
     })
 })

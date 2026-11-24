@@ -1,16 +1,11 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
-import cookie from "@fastify/cookie"
-import {
-    serializerCompiler,
-    validatorCompiler,
-    type ZodTypeProvider,
-} from "@fastify/type-provider-zod"
-import Fastify from "fastify"
+import { test, type TestContext } from "node:test"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { User } from "../domain/users/user.js"
+import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import type { SubscriptionNotifyView } from "./contracts/index.js"
 import { settingsRoutes } from "./settings.js"
 
 const now = new Date("2026-11-23T12:00:00.000Z")
@@ -19,9 +14,10 @@ const links = {
     zebra: "https://example.com/zebra.xml",
     apple: "https://example.com/apple.xml",
     mango: "https://example.com/mango.xml",
+    removed: "https://example.com/removed.xml",
 }
 
-async function start() {
+function start(t: TestContext) {
     const repositories = memoryRepositories({
         users: [user],
         sources: [
@@ -41,6 +37,11 @@ async function start() {
                 title: "Mango",
                 lastFetchAt: now,
             }),
+            new Source({
+                rssLink: links.removed,
+                title: "Removed",
+                lastFetchAt: now,
+            }),
         ],
         subscriptions: [
             new Subscription({
@@ -50,13 +51,16 @@ async function start() {
             }),
             new Subscription({ userId: "u1", rssLink: links.apple }),
             new Subscription({ userId: "u1", rssLink: links.mango }),
+            new Subscription({
+                userId: "u1",
+                rssLink: links.removed,
+                notify: true,
+                removedAt: now,
+            }),
         ],
     })
-    const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>()
-    app.setValidatorCompiler(validatorCompiler)
-    app.setSerializerCompiler(serializerCompiler)
-    await app.register(cookie)
-    await app.register(
+    return createRouteTestApp(
+        t,
         settingsRoutes({
             deps: {
                 settings: repositories.notificationSettings,
@@ -67,14 +71,12 @@ async function start() {
                 token === "valid" ? user.id : undefined,
         }),
     )
-    await app.ready()
-    return { app, repositories }
 }
 
 const signedIn = { cookie: "session=valid" }
 
-test("every settings route requires a session", async () => {
-    const { app } = await start()
+test("every settings route requires a session", async (t) => {
+    const app = await start(t)
     for (const [method, url, payload] of [
         ["GET", "/settings"],
         ["PUT", "/settings/timezone", { timezone: "UTC" }],
@@ -96,11 +98,10 @@ test("every settings route requires a session", async () => {
         })
         assert.equal(response.statusCode, 401, url)
     }
-    await app.close()
 })
 
-test("settings default until changed", async () => {
-    const { app } = await start()
+test("settings default until changed", async (t) => {
+    const app = await start(t)
     const response = await app.inject({
         method: "GET",
         url: "/settings",
@@ -119,11 +120,10 @@ test("settings default until changed", async () => {
             email: false,
         },
     })
-    await app.close()
 })
 
-test("the time zone is saved and unknown zones are rejected", async () => {
-    const { app } = await start()
+test("the time zone is saved and unknown zones are rejected", async (t) => {
+    const app = await start(t)
     const saved = await app.inject({
         method: "PUT",
         url: "/settings/timezone",
@@ -139,17 +139,23 @@ test("the time zone is saved and unknown zones are rejected", async () => {
     })
     assert.equal(rejected.statusCode, 400)
     assert.equal(rejected.json().error, "invalid-timezone")
+    const empty = await app.inject({
+        method: "PUT",
+        url: "/settings/timezone",
+        headers: signedIn,
+        payload: { timezone: "" },
+    })
+    assert.equal(empty.statusCode, 400)
     const reread = await app.inject({
         method: "GET",
         url: "/settings",
         headers: signedIn,
     })
     assert.equal(reread.json().settings.timezone, "Europe/Berlin")
-    await app.close()
 })
 
-test("Digest changes are partial and keep other fields", async () => {
-    const { app } = await start()
+test("Digest changes are partial and keep other fields", async (t) => {
+    const app = await start(t)
     await app.inject({
         method: "PATCH",
         url: "/settings/digest",
@@ -169,25 +175,33 @@ test("Digest changes are partial and keep other fields", async () => {
         time: "08:30",
         email: true,
     })
-    const invalid = await app.inject({
-        method: "PATCH",
-        url: "/settings/digest",
+    for (const payload of [
+        { time: "25:00" },
+        { weekday: 0 },
+        { frequency: "monthly" },
+        {},
+    ]) {
+        const invalid = await app.inject({
+            method: "PATCH",
+            url: "/settings/digest",
+            headers: signedIn,
+            payload,
+        })
+        assert.equal(invalid.statusCode, 400, JSON.stringify(payload))
+    }
+    const saved = await app.inject({
+        method: "GET",
+        url: "/settings",
         headers: signedIn,
-        payload: { time: "25:00" },
     })
-    assert.equal(invalid.statusCode, 400)
-    const empty = await app.inject({
-        method: "PATCH",
-        url: "/settings/digest",
-        headers: signedIn,
-        payload: {},
-    })
-    assert.equal(empty.statusCode, 400)
-    await app.close()
+    assert.deepEqual(
+        saved.json().settings.digest,
+        response.json().settings.digest,
+    )
 })
 
-test("turning global Email off and on changes no saved Email choice", async () => {
-    const { app } = await start()
+test("turning global Email off and on changes no saved Email choice", async (t) => {
+    const app = await start(t)
     await app.inject({
         method: "PATCH",
         url: "/settings/digest",
@@ -221,10 +235,8 @@ test("turning global Email off and on changes no saved Email choice", async () =
     })
     assert.equal(
         list
-            .json()
-            .subscriptions.find(
-                (s: { rssLink: string }) => s.rssLink === links.zebra,
-            ).email,
+            .json<{ subscriptions: SubscriptionNotifyView[] }>()
+            .subscriptions.find((s) => s.rssLink === links.zebra)?.email,
         true,
     )
     const settings = await app.inject({
@@ -233,11 +245,10 @@ test("turning global Email off and on changes no saved Email choice", async () =
         headers: signedIn,
     })
     assert.equal(settings.json().settings.digest.email, true)
-    await app.close()
 })
 
-test("Subscriptions list Notify-on first, then by title", async () => {
-    const { app } = await start()
+test("active Subscriptions list Notify-on first, then by title", async (t) => {
+    const app = await start(t)
     const response = await app.inject({
         method: "GET",
         url: "/settings/subscriptions",
@@ -245,42 +256,38 @@ test("Subscriptions list Notify-on first, then by title", async () => {
     })
     assert.deepEqual(
         response
-            .json()
-            .subscriptions.map((s: { feedTitle: string }) => s.feedTitle),
+            .json<{ subscriptions: SubscriptionNotifyView[] }>()
+            .subscriptions.map((s) => s.feedTitle),
         ["Zebra", "apple", "Mango"],
     )
-    await app.close()
 })
 
-test("turning Notify on preselects the global Email channel", async () => {
-    const { app } = await start()
-    const on = await app.inject({
-        method: "PATCH",
-        url: "/settings/subscriptions/notify",
-        headers: signedIn,
-        payload: { rssLink: links.apple, notify: true },
-    })
-    assert.equal(on.json().subscription.notify, true)
-    assert.equal(on.json().subscription.email, true)
-
-    await app.inject({
+test("turning Notify on uses the reader's saved global Email setting", async (t) => {
+    const app = await start(t)
+    const channels = await app.inject({
         method: "PUT",
         url: "/settings/channels",
         headers: signedIn,
         payload: { email: false },
     })
+    assert.equal(channels.statusCode, 200)
     const withoutEmail = await app.inject({
         method: "PATCH",
         url: "/settings/subscriptions/notify",
         headers: signedIn,
         payload: { rssLink: links.mango, notify: true },
     })
-    assert.equal(withoutEmail.json().subscription.email, false)
-    await app.close()
+    assert.equal(withoutEmail.statusCode, 200)
+    assert.deepEqual(withoutEmail.json().subscription, {
+        rssLink: links.mango,
+        feedTitle: "Mango",
+        notify: true,
+        email: false,
+    })
 })
 
-test("an explicit Email choice wins and a Subscription must be active", async () => {
-    const { app } = await start()
+test("an explicit Email choice wins and a Subscription must be active", async (t) => {
+    const app = await start(t)
     const explicit = await app.inject({
         method: "PATCH",
         url: "/settings/subscriptions/notify",
@@ -288,19 +295,25 @@ test("an explicit Email choice wins and a Subscription must be active", async ()
         payload: { rssLink: links.apple, notify: true, email: false },
     })
     assert.equal(explicit.json().subscription.email, false)
-    const stranger = await app.inject({
+    const inactive = await app.inject({
         method: "PATCH",
         url: "/settings/subscriptions/notify",
         headers: signedIn,
-        payload: { rssLink: "https://example.com/other.xml", notify: true },
+        payload: { rssLink: links.removed, notify: true },
     })
-    assert.equal(stranger.statusCode, 400)
-    assert.equal(stranger.json().error, "not-subscribed")
-    await app.close()
+    assert.equal(inactive.statusCode, 400)
+    assert.equal(inactive.json().error, "not-subscribed")
+    const noChange = await app.inject({
+        method: "PATCH",
+        url: "/settings/subscriptions/notify",
+        headers: signedIn,
+        payload: { rssLink: links.apple },
+    })
+    assert.equal(noChange.statusCode, 400)
 })
 
-test("disable-all turns Notify off, keeps Email choices and reports the count", async () => {
-    const { app, repositories } = await start()
+test("disable-all turns Notify off, keeps Email choices and reports the count", async (t) => {
+    const app = await start(t)
     await app.inject({
         method: "PATCH",
         url: "/settings/subscriptions/notify",
@@ -314,25 +327,26 @@ test("disable-all turns Notify off, keeps Email choices and reports the count", 
     })
     assert.equal(response.statusCode, 200)
     assert.equal(response.json().disabled, 2)
-    assert.equal(await repositories.subscriptions.countNotify("u1"), 0)
-    const apple = await repositories.subscriptions.find("u1", links.apple)
-    assert.equal(apple?.notifyEmail, true)
-    await app.close()
-})
-
-test("Notify survives unsubscribe and resubscribe", async () => {
-    const { app, repositories } = await start()
-    await repositories.subscriptions.delete("u1", links.zebra)
-    const hidden = await app.inject({
+    const list = await app.inject({
         method: "GET",
         url: "/settings/subscriptions",
         headers: signedIn,
     })
-    assert.equal(hidden.json().subscriptions.length, 2)
-    await repositories.subscriptions.create(
-        new Subscription({ userId: "u1", rssLink: links.zebra }),
+    assert.equal(list.statusCode, 200)
+    const { subscriptions } = list.json<{
+        subscriptions: SubscriptionNotifyView[]
+    }>()
+    assert.deepEqual(
+        Object.fromEntries(
+            subscriptions.map(({ rssLink, notify, email }) => [
+                rssLink,
+                { notify, email },
+            ]),
+        ),
+        {
+            [links.apple]: { notify: false, email: true },
+            [links.mango]: { notify: false, email: false },
+            [links.zebra]: { notify: false, email: false },
+        },
     )
-    const back = await repositories.subscriptions.find("u1", links.zebra)
-    assert.equal(back?.notify, true)
-    await app.close()
 })

@@ -109,10 +109,10 @@ async function addOtherSubscriber(world: ReturnType<typeof crawlWorld>) {
     )
 }
 
-test("each Post that starts unread for a Notify reader gets one new_post notification (3 is not a burst)", async () => {
+test("a crawl delivers individual Notifications to the Notify reader only", async () => {
     const world = crawlWorld()
     await addOtherSubscriber(world)
-    world.feed("p1", "p2", "p3")
+    world.feed("p1", "p2")
     await world.crawl()
 
     const notifications = await world.notifications()
@@ -120,7 +120,7 @@ test("each Post that starts unread for a Notify reader gets one new_post notific
         notifications
             .map((n) => n.target)
             .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
-        ["p1", "p2", "p3"].map((postId) => ({
+        ["p1", "p2"].map((postId) => ({
             type: "new_post",
             postId,
             rssLink: RSS_LINK,
@@ -128,12 +128,12 @@ test("each Post that starts unread for a Notify reader gets one new_post notific
     )
     assert.equal((await world.notifications(OTHER_USER)).length, 0)
     // Notify + Email: one delivery per notification, enqueued after commit.
-    assert.equal(world.enqueued.length, 3)
+    assert.equal(world.enqueued.length, 2)
 })
 
-test("more than 3 new Posts for one Source in one crawl become one burst (4 is a burst)", async () => {
+test("a crawl delivers one email for a burst of new Posts", async () => {
     const world = crawlWorld()
-    world.feed("p1", "p2", "p3", "p4")
+    world.feed("p1", "p2", "p3", "p4", "p5")
     await world.crawl()
 
     const notifications = await world.notifications()
@@ -141,7 +141,7 @@ test("more than 3 new Posts for one Source in one crawl become one burst (4 is a
     assert.deepEqual(notifications[0]!.target, {
         type: "new_posts_burst",
         rssLink: RSS_LINK,
-        postIds: ["p1", "p2", "p3", "p4"],
+        postIds: ["p1", "p2", "p3", "p4", "p5"],
     })
     assert.equal(world.enqueued.length, 1)
 })

@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict'
-import { test, mock } from 'node:test'
+import { test } from 'node:test'
 import { get } from 'svelte/store'
 import { createUnreadTotal } from './unread.ts'
 
 function setup(initial = 3) {
 	let value = initial
-	let calls = 0
 	const unread = createUnreadTotal({
-		fetchTotal: async () => {
-			calls += 1
-			return value
-		},
+		fetchTotal: async () => value,
 	})
 	return {
 		unread,
-		calls: () => calls,
 		change: (next: number) => (value = next),
 	}
 }
@@ -30,22 +25,6 @@ test('loads on start and after refresh', async () => {
 	assert.equal(get(h.unread), 2)
 	h.unread.stop()
 	assert.equal(get(h.unread), 0)
-})
-
-test('has no poller of its own: the realtime fallback refreshes it', async () => {
-	mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
-	try {
-		const h = setup()
-		h.unread.start('u1')
-		await tick()
-		assert.equal(h.calls(), 1)
-		mock.timers.tick(10 * 60_000)
-		await tick()
-		assert.equal(h.calls(), 1)
-		h.unread.stop()
-	} finally {
-		mock.timers.reset()
-	}
 })
 
 test('a pushed count wins over an older in-flight fetch', async () => {

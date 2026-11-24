@@ -25,20 +25,14 @@ import { PostgresPostRepository } from "../posts/postgresPostRepository.js"
 import { PostgresSubscriptionRepository } from "../subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../userPosts/postgresUserPostRepository.js"
 import { PostgresUserRepository } from "../users/postgresUserRepository.js"
+import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import type { Database } from "./database.js"
-import { DatabaseHandle } from "./databaseHandle.js"
+import type { DatabaseHandle } from "./databaseHandle.js"
 import { migrateWithLock } from "./migrateWithLock.js"
 import { migrationsFolder } from "./migrationsFolder.js"
 import * as schema from "./schema.js"
 
-if (
-    process.env.REQUIRE_DATABASE_TESTS === "1" &&
-    !process.env.TEST_DATABASE_URL
-) {
-    throw new Error("TEST_DATABASE_URL is required for PostgreSQL verification")
-}
-
-const skip = !process.env.TEST_DATABASE_URL
+const { skip, connect } = postgresTestDatabase()
 const at = new Date("2026-11-20T12:00:00.000Z")
 const day = 24 * 60 * 60 * 1000
 
@@ -53,54 +47,47 @@ async function withSeed(
         postIds: string[]
     }) => Promise<void>,
 ) {
-    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL })
-    try {
-        const db = drizzle(pool, { schema })
-        await migrateWithLock(pool)
-        const handle = new DatabaseHandle(db, pool)
-        const run = randomUUID()
-        const userId = `dn-user-${run}`
-        const otherId = `dn-other-${run}`
-        const rssLink = `https://example.com/${run}/feed.xml`
-        const users = new PostgresUserRepository(handle)
-        await users.save(
-            new User({
-                id: userId,
-                email: `${userId}@example.com`,
-                createdAt: at,
-            }),
-        )
-        await users.save(
-            new User({
-                id: otherId,
-                email: `${otherId}@example.com`,
-                createdAt: at,
-            }),
-        )
-        await db.insert(schema.sources).values({ rssLink, lastFetchAt: at })
-        const postIds = [0, 1, 2].map((index) => `${run}-post-${index}`)
-        await new PostgresPostRepository(handle).saveAll(
-            postIds.map(
-                (id) =>
-                    new Post({
-                        id,
-                        rssLink,
-                        title: `Title ${id}`,
-                        link: `https://example.com/${id}`,
-                        pubDate: at.toISOString(),
-                        content: "",
-                        contentSnippet: "",
-                        summary: "",
-                    }),
-            ),
-        )
-        await new PostgresSubscriptionRepository(handle).create(
-            new Subscription({ userId, rssLink, subscribedAt: at }),
-        )
-        await work({ db, handle, userId, otherId, rssLink, postIds })
-    } finally {
-        await pool.end()
-    }
+    const { db, handle } = await connect()
+    const run = randomUUID()
+    const userId = `dn-user-${run}`
+    const otherId = `dn-other-${run}`
+    const rssLink = `https://example.com/${run}/feed.xml`
+    const users = new PostgresUserRepository(handle)
+    await users.save(
+        new User({
+            id: userId,
+            email: `${userId}@example.com`,
+            createdAt: at,
+        }),
+    )
+    await users.save(
+        new User({
+            id: otherId,
+            email: `${otherId}@example.com`,
+            createdAt: at,
+        }),
+    )
+    await db.insert(schema.sources).values({ rssLink, lastFetchAt: at })
+    const postIds = [0, 1, 2].map((index) => `${run}-post-${index}`)
+    await new PostgresPostRepository(handle).saveAll(
+        postIds.map(
+            (id) =>
+                new Post({
+                    id,
+                    rssLink,
+                    title: `Title ${id}`,
+                    link: `https://example.com/${id}`,
+                    pubDate: at.toISOString(),
+                    content: "",
+                    contentSnippet: "",
+                    summary: "",
+                }),
+        ),
+    )
+    await new PostgresSubscriptionRepository(handle).create(
+        new Subscription({ userId, rssLink, subscribedAt: at }),
+    )
+    await work({ db, handle, userId, otherId, rssLink, postIds })
 }
 
 /** Resolves to the violated constraint name. */
