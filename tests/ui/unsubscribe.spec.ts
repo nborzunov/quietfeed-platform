@@ -97,7 +97,7 @@ test('review digest unsubscribe and invalid link states', async ({
 	await unsubscribeApi(page, { result: { ok: true, purpose: 'digest_email' } })
 	await page.goto('/unsubscribe?token=signed.token')
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'Stop digest emails?' }),
+		page.getByRole('heading', { level: 1, name: 'Stop Digest emails?' }),
 	).toBeVisible()
 	await capture(page, info.outputPath('unsubscribe-digest-confirm.png'))
 

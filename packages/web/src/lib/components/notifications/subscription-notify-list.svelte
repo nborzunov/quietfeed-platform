@@ -4,7 +4,7 @@
 	import type { SubscriptionNotify } from '#lib/api.ts'
 	import SourceArtwork from '#lib/components/source-artwork.svelte'
 	import { sourceTitle } from '#lib/reader/text.ts'
-	import EmailCheckbox from './email-checkbox.svelte'
+	import EmailToggle from './email-toggle.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	let {
@@ -75,15 +75,14 @@
 					>
 						<ToggleSwitch
 							checked={subscription.notify}
-							label={m.notify.notifyFor(title)}
-							hideLabel
-							disabled={false}
+							label={m.notify.notifyCaption}
+							accessibleLabel={m.notify.notifyFor(title)}
 							onChange={(notify) => onChange(subscription.rssLink, { notify })}
 						/>
-						<EmailCheckbox
+						<EmailToggle
 							checked={subscription.email}
-							label={m.notify.emailFor(title)}
-							caption={m.notify.emailOption}
+							label={m.notify.emailCaption}
+							accessibleLabel={m.notify.emailFor(title)}
 							masked={!emailEnabled}
 							showMaskNote={false}
 							onChange={(email) => onChange(subscription.rssLink, { email })}

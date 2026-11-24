@@ -4,7 +4,7 @@
 	import type { DigestFrequency, DigestSettings } from '#lib/api.ts'
 	import SettingsRow from '#lib/components/settings-row.svelte'
 	import { fieldClass } from '#lib/reader/styles.ts'
-	import EmailCheckbox from './email-checkbox.svelte'
+	import EmailToggle from './email-toggle.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	let {
@@ -86,24 +86,16 @@
 		/>
 	</SettingsRow>
 	<SettingsRow id="digest-channels" title={m.notify.deliverTo}>
-		<fieldset class="grid">
+		<fieldset class="grid gap-1 sm:min-w-56">
 			<legend class="sr-only">{m.notify.deliverTo}</legend>
-			<label
-				class="flex min-h-11 items-center gap-3 text-base font-semibold text-ink"
-			>
-				<input
-					type="checkbox"
-					class="size-5 rounded border-line text-accent"
-					checked
-					disabled
-				/>
-				<span>{m.notify.inAppAlways}</span>
-			</label>
-			<EmailCheckbox
+			<ToggleSwitch checked label={m.notify.inAppAlways} disabled />
+			<EmailToggle
 				checked={digest.email}
 				label={m.notify.emailOption}
-				masked={!emailEnabled || disabled}
-				showMaskNote={!emailEnabled}
+				accessibleLabel={m.notify.digestEmail}
+				masked={!emailEnabled}
+				{disabled}
+				emailSettingHref="#channels"
 				onChange={(email) => onChange({ email })}
 			/>
 		</fieldset>

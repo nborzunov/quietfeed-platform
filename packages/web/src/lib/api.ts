@@ -302,7 +302,7 @@ async function request<T>(
 	const body = (await response.json().catch(() => null)) as
 		(T & FailureBody) | null
 	if (response.ok && body) return body
-	if (response.ok) throw new ApiError(m.emptyResponse, response.status)
+	if (response.ok) throw new ApiError(m.requestFailed, response.status)
 	throw failure(body, response.status)
 }
 

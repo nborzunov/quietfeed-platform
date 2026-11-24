@@ -8,8 +8,10 @@
 		iconButtonClass,
 		quietButtonClass,
 		dangerButtonClass,
+		primaryButtonClass,
 	} from '#lib/reader/styles.ts'
-	import { goto } from '$app/navigation'
+	import { Dialog } from 'bits-ui'
+	import { beforeNavigate, goto } from '$app/navigation'
 	import { onDestroy, onMount, untrack } from 'svelte'
 	import { page } from '$app/state'
 	import { createAccountState, confirmsEmail } from '#lib/account/state.ts'
@@ -19,6 +21,8 @@
 	import NotificationsTab from '#lib/components/notifications/notifications-tab.svelte'
 	import TimezoneSelect from '#lib/components/notifications/timezone-select.svelte'
 	import SettingsRow from '#lib/components/settings-row.svelte'
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte'
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
 	import { DownloadSimpleIcon, TrashIcon } from 'phosphor-svelte'
 	import type { PageProps } from './$types'
 
@@ -51,6 +55,37 @@
 			? tab
 			: 'general'
 	})
+	let tab = $state(initialTab)
+
+	/** Tabs with a Save: leaving one with unsaved changes asks first. */
+	const saveScope = (value: string) =>
+		value === 'general' || value === 'notifications' ? value : undefined
+
+	function selectTab(next: string) {
+		if (next === tab) return
+		const scope = saveScope(tab)
+		if (scope) notifications.requestLeave(() => (tab = next), scope)
+		else tab = next
+	}
+
+	beforeNavigate((navigation) => {
+		if (!notifications.hasUnsaved()) return
+		const to = navigation.to?.url
+		// In-page anchors (such as the link to the Email setting) stay on the page.
+		if (
+			to &&
+			to.pathname === page.url.pathname &&
+			to.search === page.url.search
+		)
+			return
+		// Closing or reloading the tab: the browser shows its own prompt.
+		navigation.cancel()
+		if (navigation.type === 'leave' || !to) return
+		notifications.requestLeave(() => {
+			if (to.origin === location.origin) void goto(to)
+			else location.assign(to)
+		})
+	})
 </script>
 
 <svelte:head><title>{m.settings} {m.pageTitleSuffix}</title></svelte:head>
@@ -61,7 +96,12 @@
 		</a>
 		<h1 class="text-xl font-bold">{m.settings}</h1>
 	</header>
-	<Tabs.Root value={initialTab} class="mt-8">
+	<!-- Manual activation: closing the unsaved-changes dialog returns focus to a tab without switching to it. -->
+	<Tabs.Root
+		bind:value={() => tab, selectTab}
+		activationMode="manual"
+		class="mt-8"
+	>
 		<Tabs.List
 			aria-label={m.settings}
 			class="flex gap-1 overflow-x-auto border-b border-line pb-3 sm:gap-2"
@@ -86,21 +126,32 @@
 				</Tabs.Trigger>
 			{/if}
 		</Tabs.List>
-		<Tabs.Content value="general" class={groupClass}>
-			<SettingsRow id="language" controlId="language" title={m.language}>
-				<select id="language" class="{fieldClass} sm:w-52" value="en">
-					{#each languages as language (language.code)}<option
-							value={language.code}
-						>
-							{language.label}
-						</option>{/each}
-				</select>
-			</SettingsRow>
+		<Tabs.Content value="general" class="mt-6">
+			<div class={listClass}>
+				<SettingsRow id="language" controlId="language" title={m.language}>
+					<select id="language" class="{fieldClass} sm:w-52" value="en">
+						{#each languages as language (language.code)}<option
+								value={language.code}
+							>
+								{language.label}
+							</option>{/each}
+					</select>
+				</SettingsRow>
+				{#if data.account && $notifications.settings}
+					<TimezoneSelect
+						timezone={$notifications.settings.timezone}
+						disabled={false}
+						onChange={notifications.setTimezone}
+					/>
+				{/if}
+			</div>
 			{#if data.account && $notifications.settings}
-				<TimezoneSelect
-					timezone={$notifications.settings.timezone}
-					disabled={false}
-					onChange={notifications.setTimezone}
+				<SettingsSaveBar
+					dirty={$notifications.dirty.general}
+					status={$notifications.saveStatus.general}
+					message={$notifications.saveMessage.general}
+					onSave={() => notifications.save('general')}
+					onDiscard={() => notifications.discard('general')}
 				/>
 			{/if}
 		</Tabs.Content>
@@ -115,6 +166,8 @@
 					onTurnOffAllOpen={notifications.setDisableAllOpen}
 					onTurnOffAllConfirm={notifications.confirmDisableAll}
 					onRetry={notifications.load}
+					onSave={() => notifications.save('notifications')}
+					onDiscard={() => notifications.discard('notifications')}
 				/>
 			</Tabs.Content>
 		{/if}
@@ -221,6 +274,24 @@
 			/>
 		{/if}
 	</Tabs.Root>
+	<ConfirmDialog
+		open={$notifications.leaveOpen}
+		onOpenChange={(open) => {
+			if (!open) notifications.cancelLeave()
+		}}
+		title={m.saveBar.leaveTitle}
+		description={m.saveBar.leaveDescription}
+		onSubmit={notifications.confirmLeave}
+	>
+		<div class="mt-7 flex flex-wrap justify-end gap-2.5">
+			<Dialog.Close type="button" class={quietButtonClass}>
+				{m.saveBar.keepEditing}
+			</Dialog.Close>
+			<button type="submit" class={primaryButtonClass}>
+				{m.saveBar.discardChanges}
+			</button>
+		</div>
+	</ConfirmDialog>
 </main>
 
 <style>
