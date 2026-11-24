@@ -164,20 +164,21 @@ export class EmailDelivery {
      * lease is claimed again regardless of its attempts: its email may already
      * be accepted, and the idempotency key makes the re-send safe. The window is
      * measured from `createdAt`, which is never later than the first send, so it
-     * errs towards failing.
+     * errs towards failing. The window is checked before the (advisory) lease,
+     * so a delivery past it fails whatever this clock says about the claim.
      */
     next(now: Date, policy: DeliveryPolicy): DeliveryStep {
         if (this.done) return { kind: "done" }
-        if (
-            this.status === "sending" &&
-            now.getTime() - this.updatedAt.getTime() < policy.claimLeaseMs
-        )
-            return { kind: "held" }
         if (
             this.keyMayBeUsed &&
             now.getTime() - this.createdAt.getTime() >= IDEMPOTENCY_WINDOW_MS
         )
             return { kind: "fail", reason: IDEMPOTENCY_WINDOW_PASSED }
+        if (
+            this.status === "sending" &&
+            now.getTime() - this.updatedAt.getTime() < policy.claimLeaseMs
+        )
+            return { kind: "held" }
         if (this.status === "pending" && this.attempts >= policy.maxAttempts)
             return { kind: "fail", reason: usedUpReason(policy.maxAttempts) }
         return { kind: "claim" }
@@ -201,10 +202,10 @@ export class EmailDelivery {
         at: Date,
         error: string,
         policy: Pick<DeliveryPolicy, "maxAttempts">,
-        lastJobAttempt: boolean,
+        options: { lastJobAttempt: boolean },
     ): EmailDelivery {
         const attempts = this.attempts + 1
-        const last = lastJobAttempt || attempts >= policy.maxAttempts
+        const last = options.lastJobAttempt || attempts >= policy.maxAttempts
         return new EmailDelivery({
             ...this,
             status: last ? "failed" : "pending",

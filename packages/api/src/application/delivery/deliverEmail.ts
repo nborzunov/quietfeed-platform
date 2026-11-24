@@ -150,21 +150,16 @@ async function attemptDelivery(
     const found = await deps.emailDeliveries.findById(input.deliveryId)
     if (!found) return "missing"
     const step = found.next(deps.now(), deps.policy)
-    switch (step.kind) {
-        case "done":
-            return "already-done"
-        case "fail":
-            return settle(
-                found,
-                found.markFailed(deps.now(), step.reason),
-                "failed",
-            )
-        case "held": // Advisory; the store's claim below decides.
-        case "claim":
-            break
-    }
-    // The store checks the lease with its own clock, so a skewed clock here
-    // cannot take over a claim that is still held.
+    if (step.kind === "done") return "already-done"
+    if (step.kind === "fail")
+        return settle(
+            found,
+            found.markFailed(deps.now(), step.reason),
+            "failed",
+        )
+    // "claim" or "held": "held" is advisory (this clock). The store checks the
+    // lease with its own clock, so a skewed clock here cannot take over a claim
+    // that is still held, nor miss one whose lease ended.
     const delivery = await deps.emailDeliveries.claim(
         found,
         deps.policy.claimLeaseMs,
@@ -206,7 +201,10 @@ async function attemptDelivery(
                     deps.now(),
                     errorMessage(error),
                     deps.policy,
-                    input.attempt >= deps.policy.maxAttempts,
+                    {
+                        lastJobAttempt:
+                            input.attempt >= deps.policy.maxAttempts,
+                    },
                 ),
             )
             .catch(() => {

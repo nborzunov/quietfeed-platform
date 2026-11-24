@@ -135,7 +135,7 @@ test("a delivery that used up its attempts is failed even when its job is gone",
             world.now(),
             "provider unavailable",
             { maxAttempts: 100 },
-            false,
+            { lastJobAttempt: false },
         )
         await deliveries.transition(sending, row)
     }

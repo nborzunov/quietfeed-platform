@@ -270,7 +270,7 @@ test("a pending delivery that already used its attempts on the row fails on a fr
             world.now(),
             "provider unavailable",
             { maxAttempts: 10 },
-            false,
+            { lastJobAttempt: false },
         )
         await deliveries.transition(sending, row)
     }
@@ -386,4 +386,24 @@ test("a claim inside its lease survives another instance whose clock runs ahead"
         (await world.repositories.emailDeliveries.findById(id))?.status,
         "sending",
     )
+})
+
+test("a claim past the idempotency window fails even when this clock still sees it held", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    world.advance(IDEMPOTENCY_WINDOW_MS + 5 * 60_000)
+    await claimAndDie(world, id)
+    // By the store's clock the lease has run out; this instance runs 90 s behind.
+    world.advance(2 * POLICY.claimLeaseMs)
+    const behind = {
+        ...world.deliverDeps,
+        now: () => new Date(world.now().getTime() - 90_000),
+    }
+    assert.equal(
+        await deliverEmail(behind, { deliveryId: id, attempt: 1 }),
+        "failed",
+    )
+    assert.equal(world.sent.length, 0)
+    const stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.lastError, IDEMPOTENCY_WINDOW_PASSED)
 })
