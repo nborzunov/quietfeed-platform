@@ -6,7 +6,7 @@ import {
     PutBucketPolicyCommand,
     S3Client,
 } from "@aws-sdk/client-s3"
-import { dockerRunPublished } from "./redisContainer.js"
+import { dockerRunPublished } from "./dockerContainer.js"
 
 /* Disposable MinIO in Docker for the bucket integration test; skips without Docker. */
 

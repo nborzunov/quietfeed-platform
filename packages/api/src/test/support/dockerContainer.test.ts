@@ -7,7 +7,7 @@ import {
     dockerRunPublished,
     freePort,
     skipWithoutDocker,
-} from "./redisContainer.js"
+} from "./dockerContainer.js"
 
 test(
     "a container whose chosen port was taken meanwhile is started on another one",
