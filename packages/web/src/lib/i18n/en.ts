@@ -16,6 +16,8 @@ export const messages = {
 		turnOffAllDescription:
 			'Stop notifications about new Posts from every Subscription. Your Digest keeps coming.',
 		turnOffAllButton: 'Turn off all',
+		/** Why Turn off all is disabled while the tab has unsaved changes. */
+		turnOffAllUnsaved: 'Save or discard your changes first.',
 		turnOffAllTitle: (count: number) =>
 			`Turn off notifications for ${count} ${count === 1 ? 'Subscription' : 'Subscriptions'}?`,
 		turnOffAllConfirmDescription:
@@ -75,7 +77,10 @@ export const messages = {
 		saving: 'Saving…',
 		saved: 'Changes saved',
 		unsaved: 'You have unsaved changes',
-		failed: (detail: string) => `Some changes weren’t saved. ${detail}`,
+		/** Every write of the Save failed. */
+		failedAll: (detail: string) => `Your changes weren’t saved. ${detail}`,
+		/** Some writes of the Save failed; the rest are saved. */
+		failedSome: (detail: string) => `Some changes weren’t saved. ${detail}`,
 		discard: 'Discard',
 		leaveTitle: 'Discard unsaved changes?',
 		leaveDescription:
@@ -292,17 +297,25 @@ export const messages = {
 			`in about ${count} ${count === 1 ? 'minute' : 'minutes'}`,
 		waitHours: (count: number) =>
 			`in about ${count} ${count === 1 ? 'hour' : 'hours'}`,
-		/** Global banner when the API cannot be reached; it retries on its own when back online. */
+		/** Global banner while the account can't be read; the shell retries on its own (backoff, focus, back online). */
 		connectionOffline:
 			'You’re offline. Your reader will reconnect when you’re back online.',
 		connectionUnreachable:
 			'Media Crawler can’t be reached right now. Your reading list will be back soon.',
 		connectionUnavailable:
 			'Media Crawler is unavailable for a moment. Your reading list will be back soon.',
+		connectionRateLimited: (wait: string) =>
+			`Media Crawler is busy right now. Your reader tries again ${wait}.`,
+		connectionRefused:
+			'Your account couldn’t be loaded right now. Your reader keeps trying.',
 		/** The reader while the account can't be read yet: never the signed-out intro. */
 		readerWaitingTitle: 'Your reader is on its way',
 		readerWaitingDescription:
-			'Your Subscriptions open as soon as Media Crawler answers.',
+			'We keep trying, and your Subscriptions open as soon as Media Crawler answers.',
+		/** Settings while the account can't be read yet: never the signed-out tabs. */
+		settingsWaitingTitle: 'Your settings are on their way',
+		settingsWaitingDescription:
+			'We keep trying, and your settings open as soon as Media Crawler answers.',
 		/** The error route (`+error.svelte`). */
 		pageNotFoundTitle: 'Page not found',
 		pageNotFoundDescription:

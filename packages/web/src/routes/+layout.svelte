@@ -2,9 +2,11 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import favicon from '#lib/assets/favicon.svg'
 	import type { Attachment } from 'svelte/attachments'
+	import { untrack } from 'svelte'
 	import type { LayoutProps } from './$types'
 	import { goto, invalidateAll } from '$app/navigation'
-	import { onSessionExpired } from '#lib/api.ts'
+	import { onAccountChangedElsewhere, onSessionExpired } from '#lib/api.ts'
+	import { createReconnect } from '#lib/auth/reconnect.ts'
 	import ConnectionBanner from '#lib/components/connection-banner.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { sharedRealtime } from '#lib/realtime/state.ts'
@@ -13,23 +15,31 @@
 
 	let { data, children }: LayoutProps = $props()
 	let accountId = $derived(data.account?.id)
-	let reconnecting = $state(false)
-	async function reconnect() {
-		if (reconnecting) return
-		reconnecting = true
-		try {
-			await invalidateAll()
-		} finally {
-			reconnecting = false
+	/** Reading the account again: retried by itself while it fails. */
+	const reconnect = createReconnect({
+		reload: invalidateAll,
+		state: () => data,
+	})
+	/**
+	 * While the account can't be read, retry with backoff, and at once when the
+	 * window regains focus or the browser is back online.
+	 */
+	const retryWhileDown: Attachment = () => {
+		if (!data.connection) return
+		// Only the connection restarts the loop, not every reload of `data`.
+		untrack(reconnect.start)
+		const now = () => void reconnect.now()
+		window.addEventListener('online', now)
+		window.addEventListener('focus', now)
+		return () => {
+			reconnect.stop()
+			window.removeEventListener('online', now)
+			window.removeEventListener('focus', now)
 		}
 	}
-	/** While the API is not answering, try again as soon as the browser is back online. */
-	const retryWhenOnline: Attachment = () => {
-		if (!data.connection) return
-		const online = () => void reconnect()
-		window.addEventListener('online', online)
-		return () => window.removeEventListener('online', online)
-	}
+	/** Another tab signed in or out: read the account again so this one never shows the old one. */
+	const followOtherTabs: Attachment = () =>
+		onAccountChangedElsewhere(() => void invalidateAll())
 	/**
 	 * The signed-in app shell: holds the shared live stream open and runs the
 	 * Notification feed on it, both released on sign-out. Other live consumers
@@ -61,7 +71,8 @@
 
 <div
 	{@attach holdSession}
-	{@attach retryWhenOnline}
+	{@attach retryWhileDown}
+	{@attach followOtherTabs}
 	class="min-h-[100dvh] bg-canvas text-ink antialiased"
 >
 	<a
@@ -73,8 +84,9 @@
 	{#if data.connection}
 		<ConnectionBanner
 			connection={data.connection}
-			busy={reconnecting}
-			onRetry={reconnect}
+			retryAfterSeconds={data.retryAfterSeconds}
+			busy={$reconnect.busy}
+			onRetry={reconnect.now}
 		/>
 	{/if}
 	{@render children()}

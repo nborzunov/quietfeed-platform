@@ -299,3 +299,95 @@ test(
 		).toBeVisible()
 	},
 )
+
+test(
+	'the reader on its way tries again by itself until the account answers',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		const options = { down: true }
+		let reads = 0
+		await readerFixture(page)
+		await page.route('**/api/auth/me', (route) => {
+			reads++
+			return options.down ? route.fulfill(poolTimeout) : route.fallback()
+		})
+		await page.goto('/')
+		await expect(
+			page.getByRole('heading', {
+				level: 1,
+				name: 'Your reader is on its way',
+			}),
+		).toBeVisible()
+		await expect(
+			page.getByText(
+				'We keep trying, and your Subscriptions open as soon as Media Crawler answers.',
+			),
+		).toBeVisible()
+		await capture(page, info.outputPath('reader-on-its-way.png'))
+		// Two reads (one retry) per account load; the first automatic retry comes after 2s.
+		await expect.poll(() => reads, { timeout: 5000 }).toBeGreaterThan(2)
+		options.down = false
+		await expect(
+			page.getByRole('navigation', { name: 'Main navigation' }),
+		).toBeVisible({ timeout: 10000 })
+		await expect(page.locator('[data-connection]')).toHaveCount(0)
+	},
+)
+
+test(
+	'Settings during an outage waits calmly instead of showing the signed-out tabs',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		await readerFixture(page)
+		await page.route('**/api/auth/me', (route) => route.fulfill(poolTimeout))
+		await page.goto('/settings')
+		await expect(
+			page.getByRole('heading', {
+				level: 1,
+				name: 'Your settings are on their way',
+			}),
+		).toBeVisible()
+		await expect(page.locator('[data-connection="unavailable"]')).toBeVisible()
+		await expect(page.getByRole('tab')).toHaveCount(0)
+		await capture(page, info.outputPath('settings-outage.png'))
+	},
+)
+
+test('an account read answered 403 is signed out; 429 and 404 wait without the signed-out intro', async ({
+	page,
+}) => {
+	await readerFixture(page)
+	let answer = {
+		status: 403,
+		json: { error: 'forbidden', message: 'x' },
+		headers: {} as Record<string, string>,
+	}
+	await page.route('**/api/auth/me', (route) => route.fulfill(answer))
+	await page.goto('/')
+	await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+	await expect(page.locator('[data-connection]')).toHaveCount(0)
+
+	answer = {
+		status: 429,
+		json: { error: 'rate-limited', message: 'x' },
+		headers: { 'retry-after': '60' },
+	}
+	await page.goto('/')
+	await expect(
+		page.locator('[data-connection="rate-limited"]').getByRole('status'),
+	).toHaveText(
+		'Media Crawler is busy right now. Your reader tries again in about 1 minute.',
+	)
+	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
+
+	answer = {
+		status: 404,
+		json: { error: 'not-found', message: 'x' },
+		headers: {},
+	}
+	await page.goto('/')
+	await expect(page.locator('[data-connection="refused"]')).toBeVisible()
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Your reader is on its way' }),
+	).toBeVisible()
+})

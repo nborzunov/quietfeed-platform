@@ -59,3 +59,22 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
 			}
 		})
 	})
+
+test('every empty state sits in a positioned container, so its exit stays in place', async ({
+	page,
+}) => {
+	await readerFixture(page, { emptyPosts: true, emptyFeeds: true })
+	for (const path of ['/?source=later', '/?source=favorite', '/']) {
+		await page.goto(path)
+		const states = page.locator('.empty-state')
+		await expect(states.first()).toBeAttached()
+		const parents = await states.evaluateAll((elements) =>
+			elements.map((element) => {
+				const parent = element.parentElement
+				return parent ? getComputedStyle(parent).position : 'none'
+			}),
+		)
+		expect(parents.length).toBeGreaterThan(0)
+		for (const position of parents) expect(position).not.toBe('static')
+	}
+})

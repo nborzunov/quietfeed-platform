@@ -345,6 +345,12 @@ test('signing in goes straight from the code form to the reader, with no account
 	await expect(
 		page.getByRole('button', { name: 'Signing in…', exact: true }),
 	).toBeDisabled()
+	// The wait shows the busy indicator inside the button.
+	await expect(
+		page
+			.getByRole('button', { name: 'Signing in…', exact: true })
+			.locator('[data-spinner]'),
+	).toBeVisible()
 	await page.screenshot({ path: info.outputPath('signing-in.png') })
 	await expect(page).toHaveURL(/\/$/)
 	await expect(

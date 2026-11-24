@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { messages as m } from './i18n/en.ts'
+import { ERROR_CODES } from '../../../api/src/api/errorCodes.ts'
 import {
 	failureKind,
 	failureMessage,
@@ -15,6 +16,7 @@ import {
 	getFeedItems,
 	forgetAccount,
 	loadAccount,
+	onAccountChangedElsewhere,
 	onSessionExpired,
 	readAccount,
 	signOut,
@@ -136,6 +138,12 @@ const kinds: Array<[string, ApiFailure, FailureKind, string]> = [
 		{ status: 400, code: 'not-confirmed' },
 		'invalid',
 		m.errors.notConfirmed,
+	],
+	[
+		'401 without a code',
+		{ status: 401, code: '' },
+		'signed-out',
+		m.errors.sessionEnded,
 	],
 	[
 		'unknown 4xx',
@@ -396,4 +404,161 @@ test('anything else thrown reads as a server problem, never its own text', () =>
 		errorMessage(new Error('TypeError: x is undefined')),
 		m.errors.server,
 	)
+})
+
+test('every error code the API answers has its own client copy', () => {
+	const generic = new Set([
+		'signed-out',
+		'forbidden',
+		'not-found',
+		'invalid-request',
+		'rate-limited',
+		'unavailable',
+		'internal',
+	])
+	const catalog = new Set<string>()
+	const collect = (value: unknown) => {
+		if (typeof value === 'string') catalog.add(value)
+		else if (value && typeof value === 'object')
+			Object.values(value).forEach(collect)
+	}
+	collect(m.errors)
+	for (const code of ERROR_CODES) {
+		const failure = { status: 400, code }
+		const message = failureMessage(failure)
+		assert.ok(message.length > 0, code)
+		if (generic.has(code)) continue
+		assert.notEqual(
+			message,
+			failureMessage({ status: 400, code: 'something-new' }),
+			`${code} has specific copy in lib/api-failure.ts and en.ts`,
+		)
+		if (code !== 'too-soon') assert.ok(catalog.has(message), code)
+	}
+})
+
+test('a 401 without a code also ends the session', async () => {
+	let expired = 0
+	const off = onSessionExpired(() => expired++)
+	try {
+		await assert.rejects(
+			getFeedItems('u', 'x', async () => new Response('', { status: 401 })),
+			(error: ApiError) => error.kind === 'signed-out',
+		)
+		assert.equal(expired, 1)
+	} finally {
+		off()
+	}
+})
+
+test('an account read answered with a 4xx is read per its meaning, never as unavailable', async () => {
+	const once = (response: () => Promise<Response>) => sequence(response)
+	// Any 401 (with or without a code) and a 403: this session isn't accepted.
+	for (const answer of [
+		json(401, { error: 'signed-out' }),
+		async () => new Response('', { status: 401 }),
+		json(403, { error: 'forbidden' }),
+	]) {
+		const fetchImpl = once(answer)
+		assert.deepEqual(await readAccount(fetchImpl, noWait), {
+			account: null,
+			connection: null,
+		})
+		assert.equal(fetchImpl.calls(), 1, 'an answer is not retried')
+	}
+	// 429: the API asks to wait; the wait comes along.
+	const limited = once(async () =>
+		Response.json(
+			{ error: 'rate-limited' },
+			{ status: 429, headers: { 'retry-after': '20' } },
+		),
+	)
+	assert.deepEqual(await readAccount(limited, noWait), {
+		account: null,
+		connection: 'rate-limited',
+		retryAfterSeconds: 20,
+	})
+	assert.equal(limited.calls(), 1)
+	// 404 and other 4xx: the API answered but refused to say who you are.
+	for (const answer of [
+		json(404, { error: 'not-found' }),
+		json(400, { error: 'invalid-request' }),
+	])
+		assert.deepEqual(await readAccount(once(answer), noWait), {
+			account: null,
+			connection: 'refused',
+		})
+})
+
+test('the app shell keeps the confirmed account only through network faults and 5xx', async () => {
+	forgetAccount()
+	await loadAccount(json(200, me), noWait)
+	// 429 and other refusals don't confirm the account, so it isn't shown...
+	assert.deepEqual(
+		await loadAccount(
+			async () =>
+				Response.json(
+					{ error: 'rate-limited' },
+					{ status: 429, headers: { 'retry-after': '20' } },
+				),
+			noWait,
+		),
+		{ account: null, connection: 'rate-limited', retryAfterSeconds: 20 },
+	)
+	assert.deepEqual(
+		await loadAccount(json(404, { error: 'not-found' }), noWait),
+		{ account: null, connection: 'refused' },
+	)
+	// ...but they don't end the session either.
+	assert.deepEqual(await loadAccount(poolTimeout, noWait), {
+		account: me,
+		connection: null,
+	})
+	// A 403 or a 401 without a code ends it.
+	await loadAccount(json(403, { error: 'forbidden' }), noWait)
+	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
+	await loadAccount(json(200, me), noWait)
+	await loadAccount(async () => new Response('', { status: 401 }), noWait)
+	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
+	forgetAccount()
+})
+
+test('a different account replaces the confirmed one at once', async () => {
+	forgetAccount()
+	const other = { id: 'u2', email: 'other@local.test' }
+	await loadAccount(json(200, me), noWait)
+	assert.deepEqual(await loadAccount(json(200, other), noWait), {
+		account: other,
+		connection: null,
+	})
+	assert.deepEqual((await loadAccount(poolTimeout, noWait)).account, other)
+	forgetAccount()
+})
+
+test('signing in or out in another tab forgets the confirmed account here', async () => {
+	forgetAccount()
+	await loadAccount(json(200, me), noWait)
+	const otherTab = new BroadcastChannel('media-crawler-account')
+	let changed = 0
+	const off = onAccountChangedElsewhere(() => changed++)
+	try {
+		otherTab.postMessage('changed')
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		assert.equal(changed, 1)
+		// During an outage this tab no longer shows the old account.
+		assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
+
+		// And this tab tells the others when it signs in or out.
+		const heard: unknown[] = []
+		otherTab.onmessage = (event) => heard.push(event.data)
+		await verifySignInCode('a@b.c', '123456', json(200, me))
+		await signOut(json(200, { ok: true }))
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		assert.deepEqual(heard, ['changed', 'changed'])
+		assert.equal(changed, 1, 'a tab does not hear itself')
+	} finally {
+		off()
+		otherTab.close()
+		forgetAccount()
+	}
 })

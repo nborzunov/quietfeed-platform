@@ -6,7 +6,9 @@
 	/**
 	 * Hides an empty state in place: the leaving state leaves the layout at once
 	 * (so the content replacing it never jumps) and fades over it while its
-	 * illustration plays the staged exit (`data-leaving`, see layout.css).
+	 * illustration plays the staged exit (`data-leaving`, see layout.css). Its
+	 * parent is the containing block: layout.css positions any element holding an
+	 * EmptyState.
 	 */
 	function leave(node: HTMLElement): TransitionConfig {
 		if (prefersReducedMotion.current) return { duration: 0 }
@@ -53,13 +55,15 @@
 <!-- Enter: staged illustration then copy (layout.css `.empty-state`); exit: `leave`. -->
 <div class={['empty-state', frame]} out:leave>
 	<div
-		class="mx-auto grid w-full max-w-md justify-items-center gap-3 px-5 py-8 text-center"
+		class="empty-state-body mx-auto grid w-full max-w-md justify-items-center gap-3 px-5 py-8 text-center"
 	>
 		<EmptyIllustration variant={illustration} />
-		<h2 class="text-lg leading-tight font-bold text-ink">
+		<h2 class="empty-state-title text-lg leading-tight font-bold text-ink">
 			{title}
 		</h2>
-		<p class="max-w-sm text-base leading-relaxed text-muted">
+		<p
+			class="empty-state-description max-w-sm text-base leading-relaxed text-muted"
+		>
 			{description}
 		</p>
 		{#if children}{@render children()}{/if}

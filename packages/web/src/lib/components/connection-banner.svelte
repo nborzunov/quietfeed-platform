@@ -2,17 +2,31 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { ArrowClockwiseIcon, WifiSlashIcon } from 'phosphor-svelte'
 	import type { Connection } from '#lib/api.ts'
+	import { waitPhrase } from '#lib/api-failure.ts'
+	import { quietButtonClass } from '#lib/reader/styles.ts'
 
-	/** App-wide notice that the API is not answering; the shell owns retrying. */
+	/** App-wide notice that the account can't be read; the shell owns retrying. */
 	let {
 		connection,
+		retryAfterSeconds,
 		busy,
 		onRetry,
 	}: {
 		connection: Connection
+		/** How long the API asked to wait (`rate-limited`). */
+		retryAfterSeconds?: number
 		busy: boolean
 		onRetry: () => void
 	} = $props()
+
+	let notice = $derived.by(() => {
+		if (connection === 'offline') return m.errors.connectionOffline
+		if (connection === 'unavailable') return m.errors.connectionUnavailable
+		if (connection === 'rate-limited')
+			return m.errors.connectionRateLimited(waitPhrase(retryAfterSeconds))
+		if (connection === 'refused') return m.errors.connectionRefused
+		return m.errors.connectionUnreachable
+	})
 </script>
 
 <div
@@ -21,21 +35,15 @@
 >
 	<p class="flex min-w-0 flex-1 items-start gap-2 text-base" role="status">
 		<WifiSlashIcon size={20} class="mt-0.5 shrink-0" aria-hidden="true" />
-		<span>
-			{connection === 'offline'
-				? m.errors.connectionOffline
-				: connection === 'unavailable'
-					? m.errors.connectionUnavailable
-					: m.errors.connectionUnreachable}
-		</span>
+		<span>{notice}</span>
 	</p>
 	<button
 		type="button"
-		class="inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-sm font-bold text-accent transition-colors duration-(--duration-control) ease-control hover:bg-reader/60 disabled:pointer-events-none disabled:opacity-55"
+		class={quietButtonClass}
 		disabled={busy}
 		onclick={onRetry}
 	>
 		<ArrowClockwiseIcon size={16} aria-hidden="true" />
-		{busy ? m.retrying : m.retry}
+		<span>{busy ? m.retrying : m.retry}</span>
 	</button>
 </div>

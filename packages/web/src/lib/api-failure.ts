@@ -1,4 +1,6 @@
 import { messages as m } from '#lib/i18n/en.ts'
+// Import-free shared list of the API's codes (guarded by api/errors.test.ts).
+import type { ErrorCode } from '../../../api/src/api/errorCodes.ts'
 
 /**
  * How a failed API request reaches the reader. The API answers every failure
@@ -26,7 +28,7 @@ export type FailureKind =
 	| 'server'
 	/** 429. */
 	| 'rate-limited'
-	/** 401 `signed-out`: the session ended; the app returns to Sign in. */
+	/** 401 `signed-out`, or a 401 without a code: the session ended; the app returns to Sign in. */
 	| 'signed-out'
 	/** 403. */
 	| 'forbidden'
@@ -39,7 +41,8 @@ export function failureKind(failure: ApiFailure): FailureKind {
 	const { status, code } = failure
 	if (code === 'offline') return 'offline'
 	if (status === 0 || code === 'unreachable') return 'unreachable'
-	if (code === 'signed-out') return 'signed-out'
+	// A 401 with another code (a wrong sign-in code) is the form's own failure.
+	if (code === 'signed-out' || (status === 401 && !code)) return 'signed-out'
 	if (status === 429) return 'rate-limited'
 	if (status === 503) return 'unavailable'
 	if (status >= 500) return 'server'
@@ -57,8 +60,22 @@ export function waitPhrase(seconds: number | undefined): string {
 	return m.errors.waitHours(Math.ceil(seconds / 3600))
 }
 
-/** Copy for codes that say more than their status. */
-const byCode: Record<string, (failure: ApiFailure) => string> = {
+/** Copy for a code that says no more than its status. */
+const byStatus = (failure: ApiFailure) => byKind[failureKind(failure)](failure)
+
+/**
+ * Copy for every code the API answers. The type requires each shared code
+ * (`ErrorCode`), so a new server code doesn't compile until it has copy here.
+ */
+const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
+	// Session and request: the status says it all.
+	'signed-out': byStatus,
+	forbidden: byStatus,
+	'not-found': byStatus,
+	'invalid-request': byStatus,
+	'rate-limited': byStatus,
+	unavailable: byStatus,
+	internal: byStatus,
 	// Adding a Source
 	'invalid-link': () => m.errors.invalidLink,
 	'invalid-youtube-link': () => m.errors.invalidYouTubeLink,
@@ -103,11 +120,14 @@ const byKind: Record<FailureKind, (failure: ApiFailure) => string> = {
 	invalid: () => m.errors.invalidRequest,
 }
 
+function isErrorCode(code: string): code is ErrorCode {
+	return Object.hasOwn(byCode, code)
+}
+
 /** The reader-facing sentence for a failure: what happened and what to do. */
 export function failureMessage(failure: ApiFailure): string {
-	const specific = byCode[failure.code]
-	if (specific) return specific(failure)
-	return byKind[failureKind(failure)](failure)
+	if (isErrorCode(failure.code)) return byCode[failure.code](failure)
+	return byStatus(failure)
 }
 
 /** Copy for a Source's last failed refresh (`refresh.error` code from `GET /feed`). */
