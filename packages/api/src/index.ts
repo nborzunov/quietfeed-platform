@@ -277,7 +277,7 @@ await app.register(
             subscriptions: app.repositories.subscriptions,
             sources: app.repositories.sources,
         },
-        sessionUser: (token) => readSession(token, auth),
+        sessionUserId: async (token) => (await readSession(token, auth))?.id,
     }),
 )
 await app.register(
@@ -286,7 +286,7 @@ await app.register(
             ...app.repositories,
             archivedImages: app.images.archived,
         },
-        sessionUser: (token) => readSession(token, auth),
+        sessionUserId: async (token) => (await readSession(token, auth))?.id,
     }),
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))

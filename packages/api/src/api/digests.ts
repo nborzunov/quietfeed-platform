@@ -9,8 +9,11 @@ import {
 } from "../application/digests/readDigests.js"
 import { MissingDigest, type DigestSummary } from "../domain/digests/digest.js"
 import { InvalidPageCursor } from "../domain/pagination.js"
-import type { User } from "../domain/users/user.js"
-import { SESSION_COOKIE, SIGNED_OUT } from "./auth.js"
+import {
+    requireSignedIn,
+    signedInUserId,
+    type SessionUserId,
+} from "./session.js"
 import {
     getDigestContract,
     listDigestsContract,
@@ -25,13 +28,7 @@ const SOURCE_IMAGE_SIZE = 160
 
 export interface DigestRouteOptions {
     deps: DigestReadDeps
-    sessionUser: (token: string | undefined) => Promise<User | null>
-}
-
-declare module "fastify" {
-    interface FastifyRequest {
-        digestUser?: User
-    }
+    sessionUserId: SessionUserId
 }
 
 function summaryView(summary: DigestSummary): DigestSummaryView {
@@ -85,14 +82,7 @@ export function digestRoutes(
 ): FastifyPluginAsyncZod {
     const { deps } = options
     return async (app) => {
-        app.addHook("preHandler", async (request, reply) => {
-            reply.header("cache-control", "no-store")
-            const user = await options.sessionUser(
-                request.cookies[SESSION_COOKIE],
-            )
-            if (!user) return reply.code(401).send(SIGNED_OUT)
-            request.digestUser = user
-        })
+        app.addHook("preHandler", requireSignedIn(options.sessionUserId))
 
         app.route({
             ...listDigestsContract,
@@ -100,7 +90,7 @@ export function digestRoutes(
                 try {
                     const page = await listDigestHistory(
                         {
-                            userId: request.digestUser!.id,
+                            userId: signedInUserId(request),
                             page: {
                                 cursor: request.query.cursor,
                                 limit: request.query.limit,
@@ -129,7 +119,7 @@ export function digestRoutes(
                 try {
                     const detail = await readDigest(
                         {
-                            userId: request.digestUser!.id,
+                            userId: signedInUserId(request),
                             digestId: request.params.digestId,
                         },
                         deps,

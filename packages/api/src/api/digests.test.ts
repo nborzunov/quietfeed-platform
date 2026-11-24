@@ -111,7 +111,8 @@ async function start() {
     await app.register(
         digestRoutes({
             deps: repositories,
-            sessionUser: async (token) => (token === "valid" ? reader : null),
+            sessionUserId: async (token) =>
+                token === "valid" ? reader.id : undefined,
         }),
     )
     await app.ready()

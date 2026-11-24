@@ -15,8 +15,11 @@ import {
     type NotificationSettings,
 } from "../domain/notifications/notificationSettings.js"
 import { NotSubscribed } from "../domain/subscriptions/subscription.js"
-import type { User } from "../domain/users/user.js"
-import { SESSION_COOKIE, SIGNED_OUT } from "./auth.js"
+import {
+    requireSignedIn,
+    signedInUserId,
+    type SessionUserId,
+} from "./session.js"
 import {
     disableAllNotifyContract,
     getSettingsContract,
@@ -30,13 +33,7 @@ import {
 
 export interface SettingsRouteOptions {
     deps: SettingsDeps
-    sessionUser: (token: string | undefined) => Promise<User | null>
-}
-
-declare module "fastify" {
-    interface FastifyRequest {
-        settingsUser?: User
-    }
+    sessionUserId: SessionUserId
 }
 
 function view(settings: NotificationSettings): NotificationSettingsView {
@@ -58,14 +55,7 @@ export function settingsRoutes(
 ): FastifyPluginAsyncZod {
     const { deps } = options
     return async (app) => {
-        app.addHook("preHandler", async (request, reply) => {
-            reply.header("cache-control", "no-store")
-            const user = await options.sessionUser(
-                request.cookies[SESSION_COOKIE],
-            )
-            if (!user) return reply.code(401).send(SIGNED_OUT)
-            request.settingsUser = user
-        })
+        app.addHook("preHandler", requireSignedIn(options.sessionUserId))
 
         app.route({
             ...getSettingsContract,
@@ -73,7 +63,7 @@ export function settingsRoutes(
                 ok: true as const,
                 settings: view(
                     await getNotificationSettings(
-                        request.settingsUser!.id,
+                        signedInUserId(request),
                         deps,
                     ),
                 ),
@@ -86,7 +76,7 @@ export function settingsRoutes(
                 try {
                     const settings = await changeTimezone(
                         {
-                            userId: request.settingsUser!.id,
+                            userId: signedInUserId(request),
                             timezone: request.body.timezone,
                         },
                         deps,
@@ -110,7 +100,7 @@ export function settingsRoutes(
                 settings: view(
                     await changeChannels(
                         {
-                            userId: request.settingsUser!.id,
+                            userId: signedInUserId(request),
                             email: request.body.email,
                         },
                         deps,
@@ -125,7 +115,7 @@ export function settingsRoutes(
                 try {
                     const settings = await changeDigest(
                         {
-                            userId: request.settingsUser!.id,
+                            userId: signedInUserId(request),
                             // The contract has already limited weekday to 1-7.
                             change: request.body as DigestScheduleChange,
                         },
@@ -148,7 +138,7 @@ export function settingsRoutes(
             handler: async (request) => ({
                 ok: true as const,
                 subscriptions: await listSubscriptionNotify(
-                    request.settingsUser!.id,
+                    signedInUserId(request),
                     deps,
                 ),
             }),
@@ -159,7 +149,7 @@ export function settingsRoutes(
             handler: async (request, reply) => {
                 try {
                     const subscription = await changeSubscriptionNotify(
-                        { userId: request.settingsUser!.id, ...request.body },
+                        { userId: signedInUserId(request), ...request.body },
                         deps,
                     )
                     return { ok: true as const, subscription }
@@ -177,10 +167,7 @@ export function settingsRoutes(
             ...disableAllNotifyContract,
             handler: async (request) => ({
                 ok: true as const,
-                disabled: await disableAllNotify(
-                    request.settingsUser!.id,
-                    deps,
-                ),
+                disabled: await disableAllNotify(signedInUserId(request), deps),
             }),
         })
     }

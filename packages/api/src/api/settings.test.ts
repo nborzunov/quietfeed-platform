@@ -63,7 +63,8 @@ async function start() {
                 subscriptions: repositories.subscriptions,
                 sources: repositories.sources,
             },
-            sessionUser: async (token) => (token === "valid" ? user : null),
+            sessionUserId: async (token) =>
+                token === "valid" ? user.id : undefined,
         }),
     )
     await app.ready()

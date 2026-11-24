@@ -12,7 +12,11 @@ import {
 } from "../application/notifications/notificationFeed.js"
 import { MissingNotification } from "../domain/notifications/notification.js"
 import { InvalidPageCursor } from "../domain/pagination.js"
-import { SESSION_COOKIE, SIGNED_OUT } from "./auth.js"
+import {
+    requireSignedIn,
+    signedInUserId,
+    type SessionUserId,
+} from "./session.js"
 import {
     getUnreadNotificationCountContract,
     listNotificationsContract,
@@ -25,13 +29,7 @@ import {
 
 export interface NotificationRouteOptions {
     deps: NotificationFeedDeps
-    sessionUserId: (token: string | undefined) => Promise<string | undefined>
-}
-
-declare module "fastify" {
-    interface FastifyRequest {
-        notificationUserId?: string
-    }
+    sessionUserId: SessionUserId
 }
 
 /** Widths requested for Post thumbnails and Source artwork, as in the feed routes. */
@@ -98,14 +96,7 @@ export function notificationRoutes(
 ): FastifyPluginAsyncZod {
     const { deps } = options
     return async (app) => {
-        app.addHook("preHandler", async (request, reply) => {
-            reply.header("cache-control", "no-store")
-            const userId = await options.sessionUserId(
-                request.cookies[SESSION_COOKIE],
-            )
-            if (!userId) return reply.code(401).send(SIGNED_OUT)
-            request.notificationUserId = userId
-        })
+        app.addHook("preHandler", requireSignedIn(options.sessionUserId))
 
         app.route({
             ...listNotificationsContract,
@@ -113,7 +104,7 @@ export function notificationRoutes(
                 try {
                     const page = await listNotificationFeed(
                         deps,
-                        request.notificationUserId!,
+                        signedInUserId(request),
                         request.query,
                     )
                     return {
@@ -137,7 +128,7 @@ export function notificationRoutes(
                 ok: true as const,
                 unreadCount: await unreadNotificationCount(
                     deps,
-                    request.notificationUserId!,
+                    signedInUserId(request),
                 ),
             }),
         })
@@ -148,7 +139,7 @@ export function notificationRoutes(
                 ok: true as const,
                 marked: await markAllNotificationsRead(
                     deps,
-                    request.notificationUserId!,
+                    signedInUserId(request),
                 ),
                 unreadCount: 0 as const,
             }),
@@ -157,7 +148,7 @@ export function notificationRoutes(
         app.route({
             ...markPostNotificationReadContract,
             handler: async (request) => {
-                const userId = request.notificationUserId!
+                const userId = signedInUserId(request)
                 const marked = await markPostNotificationRead(
                     deps,
                     userId,
@@ -178,7 +169,7 @@ export function notificationRoutes(
                     const { notification, unreadCount } =
                         await markNotificationRead(
                             deps,
-                            request.notificationUserId!,
+                            signedInUserId(request),
                             request.params.notificationId,
                         )
                     return {
