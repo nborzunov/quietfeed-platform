@@ -16,26 +16,32 @@ type BurstPayload = { postIds: string[] }
 type DigestPayload = { postCount: number; titles: string[] }
 
 function toTarget(row: Row): NotificationTarget {
-    if (row.type === "new_post")
-        return { type: "new_post", postId: row.postId!, rssLink: row.rssLink! }
-    if (row.type === "new_posts_burst") {
-        const payload = row.payload as BurstPayload
-        return {
-            type: "new_posts_burst",
-            rssLink: row.rssLink!,
-            postIds: payload.postIds,
+    const type = row.type as NotificationType
+    switch (type) {
+        case "new_post":
+            return {
+                type: "new_post",
+                postId: row.postId!,
+                rssLink: row.rssLink!,
+            }
+        case "new_posts_burst":
+            return {
+                type: "new_posts_burst",
+                rssLink: row.rssLink!,
+                postIds: (row.payload as BurstPayload).postIds,
+            }
+        case "digest": {
+            const payload = row.payload as DigestPayload
+            return {
+                type: "digest",
+                digestId: row.digestId!,
+                postCount: payload.postCount,
+                titles: payload.titles,
+            }
         }
+        default:
+            throw new Error(`Unexpected notification type "${row.type}"`)
     }
-    if (row.type === "digest") {
-        const payload = row.payload as DigestPayload
-        return {
-            type: "digest",
-            digestId: row.digestId!,
-            postCount: payload.postCount,
-            titles: payload.titles,
-        }
-    }
-    throw new Error(`Unexpected notification type "${row.type}"`)
 }
 
 function toNotification(row: Row): Notification {
@@ -58,26 +64,29 @@ function toRow(notification: Notification): typeof notifications.$inferInsert {
         readAt: notification.readAt ?? null,
         createdAt: notification.createdAt,
     }
-    if (target.type === "new_post")
-        return {
-            ...base,
-            postId: target.postId,
-            rssLink: target.rssLink,
-            payload: {},
-        }
-    if (target.type === "new_posts_burst")
-        return {
-            ...base,
-            rssLink: target.rssLink,
-            payload: { postIds: target.postIds } satisfies BurstPayload,
-        }
-    return {
-        ...base,
-        digestId: target.digestId,
-        payload: {
-            postCount: target.postCount,
-            titles: target.titles,
-        } satisfies DigestPayload,
+    switch (target.type) {
+        case "new_post":
+            return {
+                ...base,
+                postId: target.postId,
+                rssLink: target.rssLink,
+                payload: {},
+            }
+        case "new_posts_burst":
+            return {
+                ...base,
+                rssLink: target.rssLink,
+                payload: { postIds: target.postIds } satisfies BurstPayload,
+            }
+        case "digest":
+            return {
+                ...base,
+                digestId: target.digestId,
+                payload: {
+                    postCount: target.postCount,
+                    titles: target.titles,
+                } satisfies DigestPayload,
+            }
     }
 }
 

@@ -133,8 +133,12 @@ export class Notification {
 }
 
 export function notificationDedupeKey(target: NotificationTarget): string {
-    if (target.type === "new_post") return `new_post:${target.postId}`
-    if (target.type === "digest") return `digest:${target.digestId}`
-    const first = [...target.postIds].sort()[0]
-    return `new_posts_burst:${first}`
+    switch (target.type) {
+        case "new_post":
+            return `new_post:${target.postId}`
+        case "digest":
+            return `digest:${target.digestId}`
+        case "new_posts_burst":
+            return `new_posts_burst:${[...target.postIds].sort()[0]}`
+    }
 }
