@@ -153,7 +153,7 @@ test('settings controls show a pointer, disabled ones not-allowed', async ({
 	await expectCursors(page, 'settings general')
 	await page.goto('/settings?tab=notifications')
 	await expect(
-		page.getByRole('heading', { level: 2, name: 'Channels' }),
+		page.getByRole('heading', { level: 2, name: 'Email', exact: true }),
 	).toBeVisible()
 	await expectCursors(page, 'settings notifications (email off)')
 	const found = await cursors(page)
@@ -161,8 +161,42 @@ test('settings controls show a pointer, disabled ones not-allowed', async ({
 		found.some((e) => e.disabled),
 		'the page should include a disabled control',
 	).toBe(true)
+	// Nothing changed yet: Save and Discard are disabled.
+	const saveBar = page.locator('[data-save-bar]:visible')
+	await expect(
+		saveBar.getByRole('button', { name: 'Save changes' }),
+	).toBeDisabled()
 	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
-	await expectCursors(page, 'settings digest on')
+	await expect(
+		saveBar.getByRole('button', { name: 'Save changes' }),
+	).toBeEnabled()
+	await expectCursors(page, 'settings digest on, unsaved')
+	await page.getByRole('tab', { name: 'General' }).click()
+	await expect(page.getByRole('dialog')).toBeVisible()
+	await expectCursors(page, 'leave dialog')
+	await page.getByRole('button', { name: 'Keep editing' }).click()
+	await expect(page.getByRole('dialog')).toHaveCount(0)
+	await page.getByRole('button', { name: 'Turn off all' }).click()
+	await expect(page.getByRole('dialog')).toBeVisible()
+	await expectCursors(page, 'turn off all dialog')
+})
+
+test('empty library controls show a pointer', async ({ page }) => {
+	await readerFixture(page, {
+		emptyFeeds: true,
+		emptyPosts: true,
+		noContent: false,
+	})
+	await page.goto('/')
+	await expect(
+		page.getByRole('heading', { name: 'No subscriptions yet', exact: true }),
+	).toBeVisible()
+	await expectCursors(page, 'empty library')
+	await page.goto('/?source=later')
+	await expect(
+		page.getByRole('heading', { name: 'Nothing saved for Later', exact: true }),
+	).toBeVisible()
+	await expectCursors(page, 'empty Later')
 })
 
 test('notifications panel and digest pages show a pointer', async ({
