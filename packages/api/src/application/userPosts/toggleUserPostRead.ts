@@ -7,6 +7,7 @@ import {
     markPostNotificationRead,
     type NotificationReadDeps,
 } from "../notifications/notificationFeed.js"
+import { announceUserPostChange } from "./userPostEvents.js"
 
 export interface ToggleUserPostReadInput {
     userId: string
@@ -39,6 +40,12 @@ export async function toggleUserPostRead(
             },
             input.userId,
             input.postId,
+        )
+    if (deps.events)
+        await announceUserPostChange(
+            { events: deps.events, userPosts: deps.userPosts },
+            toggled,
+            { readChanged: true },
         )
     return toggled
 }

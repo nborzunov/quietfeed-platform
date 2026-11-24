@@ -218,6 +218,21 @@ export const messages = {
 		openDigest: (title: string, date: string, posts: string) =>
 			`Open ${title}, ${date}, ${posts}`,
 	},
+	live: {
+		/** Bar above the open Source's Posts; the Posts are not inserted until shown. */
+		newPosts: (count: number) =>
+			count === 1 ? '1 new Post' : `${count} new Posts`,
+		show: 'Show',
+		showNewPosts: (count: number) =>
+			count === 1 ? 'Show 1 new Post' : `Show ${count} new Posts`,
+		refreshing: 'Refreshing…',
+		refreshingSource: 'Checking this Source for new Posts',
+		/** Mobile More button when Notifications are unread. */
+		more: (unread: number) =>
+			unread > 0 ? `More, ${unread} unread notifications` : 'More',
+		unreadNotifications: (unread: number) =>
+			unread === 1 ? '1 unread notification' : `${unread} unread notifications`,
+	},
 	pageTitleSuffix: '· Media Crawler',
 	signInDescription: 'We’ll email you a sign-in code. No password needed.',
 	enterTheSixDigitCodeSentTo: 'Enter the six-digit code sent to',

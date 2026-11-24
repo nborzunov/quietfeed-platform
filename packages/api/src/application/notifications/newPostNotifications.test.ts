@@ -307,9 +307,12 @@ test("opening a Post marks its new_post notification read and announces the new 
     )
     assert.equal(byPost.get("p1")?.read, true)
     assert.equal(byPost.get("p2")?.read, false)
-    assert.deepEqual(world.eventsNamed("unread.changed"), [
-        { userId: USER_ID, kind: "notifications", unreadCount: 1 },
-    ])
+    assert.deepEqual(
+        world
+            .eventsNamed("unread.changed")
+            .filter((e) => e.kind === "notifications"),
+        [{ userId: USER_ID, kind: "notifications", unreadCount: 1 }],
+    )
 
     // Marking it unread again leaves the notification read.
     await toggleUserPostRead(
@@ -333,7 +336,13 @@ test("opening one Post of a burst does not read the burst", async () => {
     const [burst] = await world.notifications()
     assert.equal(burst?.type, "new_posts_burst")
     assert.equal(burst?.read, false)
-    assert.equal(world.eventsNamed("unread.changed").length, 0)
+    // Only the Post unread counts change; the notification count does not.
+    assert.equal(
+        world
+            .eventsNamed("unread.changed")
+            .filter((e) => e.kind === "notifications").length,
+        0,
+    )
 })
 
 test("a reader without Email on the Subscription gets the in-app notification only", async () => {

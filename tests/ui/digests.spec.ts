@@ -147,12 +147,25 @@ async function noHorizontalOverflow(page: Page) {
 	).toBe(true)
 }
 
-test('the feed footer links to Digest history', async ({ page }, testInfo) => {
+test('the Notification feed footer links to Digest history, once', async ({
+	page,
+}, testInfo) => {
 	await digestFixture(page)
 	await page.goto('/')
-	const link = page
-		.getByRole('complementary', { name: 'Subscriptions' })
-		.getByRole('link', { name: 'Digest history' })
+	// The Subscriptions column no longer repeats the link.
+	await expect(
+		page
+			.getByRole('complementary', { name: 'Subscriptions' })
+			.getByRole('link', { name: 'Digest history' }),
+	).toHaveCount(0)
+	const mobile = (page.viewportSize()?.width ?? 0) < 768
+	if (mobile) await page.locator('[data-mobile-bell]').click()
+	else await page.locator('[data-feed-bell]').click()
+	const feed = mobile
+		? page.getByRole('main')
+		: page.getByRole('dialog', { name: 'Notifications' })
+	const link = feed.getByRole('link', { name: 'Digest history' })
+	await expect(link).toHaveCount(1)
 	await expect(link).toBeVisible()
 	await page.screenshot({ path: testInfo.outputPath('feed-footer.png') })
 	await link.click()

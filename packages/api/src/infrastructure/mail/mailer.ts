@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs"
+import path from "node:path"
 import type { AccountMailer } from "../../application/accounts/accountDeps.js"
 import type { Mailer } from "../../application/auth/authDeps.js"
 import type {
@@ -84,11 +86,52 @@ export function resendMailer(apiKey: string, from: string): AppMailer {
     }
 }
 
+/**
+ * Dev/test mail sink: logs like the console mailer and also writes each email as
+ * one JSON file (`to`, `subject`, `html`, `text`, `headers`) into `dir`, where the
+ * end-to-end suite reads it. Never used in production.
+ */
+export function fileMailSink(dir: string, log: MailLog): AppMailer {
+    const console = consoleMailer(log)
+    let sequence = 0
+    const write = (message: Record<string, unknown>) => {
+        mkdirSync(dir, { recursive: true })
+        sequence += 1
+        const name = `${Date.now()}-${process.pid}-${sequence}.json`
+        writeFileSync(
+            path.join(dir, name),
+            JSON.stringify({ ...message, at: new Date().toISOString() }),
+        )
+    }
+    return {
+        async sendSignInCode(email, code) {
+            await console.sendSignInCode(email, code)
+            write({ kind: "sign-in-code", to: email, code })
+        },
+        async sendAccountDeleted(email) {
+            await console.sendAccountDeleted(email)
+            write({ kind: "account-deleted", to: email })
+        },
+        async sendEmail(email) {
+            await console.sendEmail(email)
+            write({ kind: "email", ...email })
+        },
+    }
+}
+
 export function createMailer(
-    config: { NODE_ENV?: string; RESEND_API_KEY?: string; MAIL_FROM?: string },
+    config: {
+        NODE_ENV?: string
+        RESEND_API_KEY?: string
+        MAIL_FROM?: string
+        MAIL_SINK_DIR?: string
+    },
     log: MailLog,
 ): AppMailer {
-    if (config.NODE_ENV !== "production") return consoleMailer(log)
+    if (config.NODE_ENV !== "production") {
+        const sink = present(config.MAIL_SINK_DIR)
+        return sink ? fileMailSink(sink, log) : consoleMailer(log)
+    }
 
     const apiKey = present(config.RESEND_API_KEY)
     const from = present(config.MAIL_FROM)

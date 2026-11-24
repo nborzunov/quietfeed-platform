@@ -200,3 +200,46 @@ test('a failed history load can be retried', async () => {
 	assert.equal(get(history).status, 'ready')
 	assert.deepEqual(get(history).digests, [])
 })
+
+test('a Digest follows read, Favorite and Later changes from other tabs, and reloads on the polling fallback', async () => {
+	const handlers: Array<(payload: never) => void> = []
+	const refetchers: Array<() => unknown> = []
+	let loads = 0
+	const state = createDigestState({
+		digestId: 'd1',
+		userId: 'u1',
+		getDigest: async () => {
+			loads += 1
+			return detail()
+		},
+		realtime: {
+			on: (_name, handler) => {
+				handlers.push(handler as (payload: never) => void)
+				return () => {}
+			},
+			onRefetch: (handler) => {
+				refetchers.push(handler)
+				return () => {}
+			},
+		},
+	})
+	await state.load()
+	state.listen()
+	handlers[0]!({
+		userId: 'u1',
+		postId: 'b',
+		rssLink: 'feed',
+		read: true,
+		favoriteAt: '2026-11-24T10:00:00.000Z',
+		laterAt: null,
+	} as never)
+	const value = get(state).detail!
+	assert.equal(value.unreadCount, 1)
+	assert.equal(
+		value.groups[0]!.posts[1]!.favoriteAt,
+		'2026-11-24T10:00:00.000Z',
+	)
+	await refetchers[0]!()
+	assert.equal(loads, 2)
+	assert.equal(get(state).detail!.unreadCount, 2)
+})

@@ -24,6 +24,7 @@ import type {
     NewPostsDiscovery,
     NewPostsHook,
 } from "../notifications/newPostNotifications.js"
+import { publishRefreshState, type RefreshEvents } from "./refreshEvents.js"
 
 export class InvalidRssLink extends Error {
     constructor() {
@@ -42,6 +43,8 @@ export interface RefreshSourceDeps {
     images?: ImageArchiveRequests
     /** Notifies readers of Posts that started unread; absent means no notifications. */
     newPosts?: NewPostsHook
+    /** Publishes `source.refreshState` to subscribers; absent means no live status. */
+    events?: RefreshEvents
 }
 
 async function fetchAndStoreSource(
@@ -157,8 +160,16 @@ export async function refreshSource(
             return { posts: await deps.posts.listByLink(rssLink) }
         }
         const attempted = source.refresh.attempt(now, mode)
-        await deps.sources.save(
-            new Source({ ...source, refreshState: attempted.state }),
+        const attemptedSource = new Source({
+            ...source,
+            refreshState: attempted.state,
+        })
+        await deps.sources.save(attemptedSource)
+        await publishRefreshState(
+            deps.events,
+            rssLink,
+            "refreshing",
+            attemptedSource,
         )
         try {
             const before = new Set(
@@ -186,7 +197,7 @@ export async function refreshSource(
                     .filter((post) => !before.has(post.id))
                     .flatMap(postImageOrigins),
             ]
-            return { posts, imageOrigins, discovery }
+            return { posts, imageOrigins, discovery, attempted: true }
         } catch (error) {
             const policy = attempted
                 .failed(
@@ -201,13 +212,21 @@ export async function refreshSource(
             await deps.sources.save(
                 new Source({ ...source, refreshState: policy.state }),
             )
-            return { error }
+            return { error, attempted: true }
         }
     }
     const request = (async () => {
         const result = deps.sources.serializeRefresh
             ? await deps.sources.serializeRefresh(rssLink, work)
             : await deps.transaction(work)
+        if ("attempted" in result)
+            // After commit, so a reader that reloads sees the stored outcome.
+            await publishRefreshState(
+                deps.events,
+                rssLink,
+                "error" in result ? "failed" : "succeeded",
+                await deps.sources.findByLink(rssLink).catch(() => null),
+            )
         if ("error" in result) throw result.error
         // Outside the refresh lock; the request never rejects.
         const imageOrigins = "imageOrigins" in result ? result.imageOrigins : []

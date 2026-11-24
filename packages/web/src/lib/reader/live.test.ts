@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { get } from 'svelte/store'
+import type { FeedItem, TimelineFeed } from '../api.ts'
+import type { RealtimeEventName, RealtimeEvents } from '../realtime/events.ts'
+import {
+	applyLiveFeeds,
+	applyLiveItems,
+	createReaderLive,
+	isRefreshing,
+	pendingPostCount,
+} from './live.ts'
+
+const link = 'https://example.com/feed'
+
+function item(postId: string, patch: Partial<FeedItem> = {}): FeedItem {
+	return {
+		postId,
+		rssLink: link,
+		link: `https://example.com/${postId}`,
+		pubDate: '',
+		content: '',
+		contentSnippet: '',
+		read: false,
+		...patch,
+	}
+}
+
+function feed(patch: Partial<TimelineFeed> = {}): TimelineFeed {
+	return {
+		rssLink: link,
+		postCount: 2,
+		unreadCount: 2,
+		notify: false,
+		notifyEmail: false,
+		...patch,
+	}
+}
+
+function fakeRealtime() {
+	const handlers = new Map<string, Set<(payload: never) => void>>()
+	const refetchers = new Set<() => unknown>()
+	return {
+		on<N extends RealtimeEventName>(
+			name: N,
+			handler: (payload: RealtimeEvents[N]) => void,
+		) {
+			const set = handlers.get(name) ?? new Set()
+			handlers.set(name, set)
+			set.add(handler as (payload: never) => void)
+			return () => set.delete(handler as (payload: never) => void)
+		},
+		onRefetch(handler: () => unknown) {
+			refetchers.add(handler)
+			return () => refetchers.delete(handler)
+		},
+		emit<N extends RealtimeEventName>(name: N, payload: RealtimeEvents[N]) {
+			for (const handler of handlers.get(name) ?? []) handler(payload as never)
+		},
+		async refetch() {
+			for (const handler of refetchers) await handler()
+		},
+		listeners: () =>
+			[...handlers.values()].reduce((n, set) => n + set.size, 0) +
+			refetchers.size,
+	}
+}
+
+function setup(context = { source: link, items: [item('a'), item('b')] }) {
+	const realtime = fakeRealtime()
+	const totals: number[] = []
+	let server = {
+		feeds: [feed()],
+		items: context.items,
+	}
+	const live = createReaderLive({
+		context: () => ({ account: { id: 'u1' }, ...context }),
+		realtime,
+		unread: {
+			set: (n) => totals.push(n),
+			refresh: async () => {},
+		},
+		fetchTimeline: async () => server.feeds,
+		fetchItems: async () => server.items,
+		fetchCollection: async () => server.items,
+	})
+	return {
+		live,
+		realtime,
+		totals,
+		context,
+		setServer: (next: Partial<typeof server>) => {
+			server = { ...server, ...next }
+		},
+	}
+}
+
+test('unread.changed (posts) sets the Subscriptions badge and per-Source counts; notification counts are ignored', () => {
+	const h = setup()
+	h.live.start()
+	h.realtime.emit('unread.changed', {
+		userId: 'u1',
+		kind: 'notifications',
+		unreadCount: 9,
+	})
+	assert.deepEqual(h.totals, [])
+	h.realtime.emit('unread.changed', {
+		userId: 'u1',
+		kind: 'posts',
+		unreadTotal: 7,
+		sources: [{ rssLink: link, unreadCount: 5 }],
+	})
+	assert.deepEqual(h.totals, [7])
+	assert.equal(applyLiveFeeds([feed()], get(h.live))[0]!.unreadCount, 5)
+})
+
+test("source.refreshState shows anyone's refresh running, then the stored outcome", () => {
+	const h = setup()
+	h.live.start()
+	h.realtime.emit('source.refreshState', {
+		rssLink: link,
+		status: 'refreshing',
+		refresh: {},
+	})
+	assert.equal(isRefreshing(get(h.live), link), true)
+	h.realtime.emit('source.refreshState', {
+		rssLink: link,
+		status: 'failed',
+		refresh: { error: 'Provider unavailable (503)', manualAt: 5 },
+		lastFetchAt: '2026-11-24T10:00:00.000Z',
+	})
+	assert.equal(isRefreshing(get(h.live), link), false)
+	const [patched] = applyLiveFeeds([feed()], get(h.live))
+	assert.equal(patched!.refresh?.error, 'Provider unavailable (503)')
+	assert.equal(patched!.lastFetchAt, '2026-11-24T10:00:00.000Z')
+})
+
+test('posts.discovered counts new Posts for the open Source without inserting them; a reload that shows them clears the bar', () => {
+	const h = setup()
+	h.live.start()
+	h.realtime.emit('posts.discovered', {
+		userId: 'u1',
+		rssLink: link,
+		postIds: ['c', 'd'],
+	})
+	h.realtime.emit('posts.discovered', {
+		userId: 'u1',
+		rssLink: link,
+		postIds: ['d', 'a'],
+	})
+	assert.equal(pendingPostCount(get(h.live), link, h.context.items), 2)
+	assert.equal(pendingPostCount(get(h.live), 'other', h.context.items), 0)
+	// Showing them reloads the page; the reloaded list now has them.
+	h.context.items = [item('a'), item('b'), item('c'), item('d')]
+	h.live.loaded()
+	assert.equal(pendingPostCount(get(h.live), link, h.context.items), 0)
+})
+
+test('userPost.changed syncs read, Favorite and Later from other tabs', () => {
+	const h = setup()
+	h.live.start()
+	h.realtime.emit('userPost.changed', {
+		userId: 'u1',
+		postId: 'a',
+		rssLink: link,
+		read: true,
+		favoriteAt: '2026-11-24T10:00:00.000Z',
+		laterAt: null,
+	})
+	const [a, b] = applyLiveItems(
+		[item('a', { laterAt: 'x' }), item('b')],
+		get(h.live),
+	)
+	assert.equal(a!.read, true)
+	assert.equal(a!.favoriteAt, '2026-11-24T10:00:00.000Z')
+	assert.equal(a!.laterAt, undefined)
+	assert.equal(b!.read, false)
+})
+
+test('the polling fallback fills the same overlay from REST', async () => {
+	const h = setup()
+	h.live.start()
+	h.setServer({
+		feeds: [feed({ unreadCount: 3, refresh: { manualAt: 9 } })],
+		items: [item('new'), item('a', { read: true }), item('b')],
+	})
+	await h.realtime.refetch()
+	const live = get(h.live)
+	assert.equal(applyLiveFeeds([feed()], live)[0]!.unreadCount, 3)
+	assert.equal(applyLiveFeeds([feed()], live)[0]!.refresh?.manualAt, 9)
+	assert.equal(applyLiveItems(h.context.items, live)[0]!.read, true)
+	assert.equal(pendingPostCount(live, link, h.context.items), 1)
+})
+
+test('a reload drops the overlay but keeps running refreshes; stop releases every listener', () => {
+	const h = setup()
+	const stop = h.live.start()
+	h.realtime.emit('source.refreshState', {
+		rssLink: link,
+		status: 'refreshing',
+		refresh: {},
+	})
+	h.realtime.emit('userPost.changed', {
+		userId: 'u1',
+		postId: 'a',
+		rssLink: link,
+		read: true,
+		favoriteAt: null,
+		laterAt: null,
+	})
+	h.live.loaded()
+	assert.equal(isRefreshing(get(h.live), link), true)
+	assert.deepEqual(get(h.live).userPosts, {})
+	stop()
+	assert.equal(h.realtime.listeners(), 0)
+})

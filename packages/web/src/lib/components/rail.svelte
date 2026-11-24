@@ -9,6 +9,7 @@
 		HeartIcon,
 		ClockIcon,
 		BooksIcon,
+		BellIcon,
 		PlusIcon,
 		SignOutIcon,
 	} from 'phosphor-svelte'
@@ -19,6 +20,7 @@
 		email,
 		addOpen,
 		unread,
+		notificationUnread,
 		signingOut,
 		onAdd,
 		onSignOut,
@@ -27,6 +29,8 @@
 		email: string
 		addOpen: boolean
 		unread: number
+		/** Unread Notifications: the mobile More badge and its Notifications item. */
+		notificationUnread: number
 		signingOut: boolean
 		onAdd: () => void
 		onSignOut: () => void
@@ -132,13 +136,23 @@
 			</div>
 			<div class="flex min-w-0 flex-1 md:hidden">
 				<DropdownMenu.Root>
-					<DropdownMenu.Trigger class={iconButton} aria-label={m.more}>
+					<DropdownMenu.Trigger
+						class={iconButton}
+						aria-label={m.live.more(notificationUnread)}
+						data-mobile-more
+					>
 						<span
 							class="grid size-8 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent"
 							aria-hidden="true"
 						>
 							{initials(email)}
-						</span><span class={navLabel}>
+						</span>
+						<CountBadge
+							count={notificationUnread}
+							label={m.live.unreadNotifications(notificationUnread)}
+							tooltip={false}
+							class="absolute top-1 left-1/2 ml-1.5 ring-2 ring-reader"
+						/><span class={navLabel}>
 							{m.more}
 						</span>
 					</DropdownMenu.Trigger>
@@ -158,6 +172,23 @@
 								>
 									{email}
 								</DropdownMenu.GroupHeading>
+								<DropdownMenu.Item class={menuItemClass}>
+									{#snippet child({ props })}<a
+											{...props}
+											href="/notifications"
+											data-mobile-bell-menu
+										>
+											<BellIcon size={20} aria-hidden="true" /><span
+												class="flex-1"
+											>
+												{m.notifyFeed.title}
+											</span><CountBadge
+												count={notificationUnread}
+												label={m.live.unreadNotifications(notificationUnread)}
+												tooltip={false}
+											/>
+										</a>{/snippet}
+								</DropdownMenu.Item>
 								<DropdownMenu.Item class={menuItemClass} onSelect={onAdd}>
 									<PlusIcon size={20} aria-hidden="true" />{m.addASubscription}
 								</DropdownMenu.Item>
