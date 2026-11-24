@@ -1,3 +1,4 @@
+import { browserAccountSync } from '#lib/auth/account-sync.ts'
 import {
 	failureKind,
 	failureMessage,
@@ -17,7 +18,6 @@ export function apiUrl(path: string): string {
 }
 
 export type { FailureKind } from '#lib/api-failure.ts'
-import { browserAccountSync } from '#lib/auth/account-sync.ts'
 
 /**
  * A failed API request. `message` is catalog copy for the reader (see

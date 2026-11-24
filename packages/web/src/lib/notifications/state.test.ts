@@ -299,3 +299,90 @@ test('turn off all names the saved count and applies at once', async () => {
 	assert.equal(get(state).settings?.timezone, 'Asia/Tokyo')
 	assert.deepEqual(dirtyOf(state), { general: true, notifications: false })
 })
+
+/** A promise resolved from outside, to pause a request mid-flight. */
+function deferred<T>() {
+	let resolve!: (value: T) => void
+	const promise = new Promise<T>((done) => (resolve = done))
+	return { promise, resolve }
+}
+
+test('disposed mid-load (the account changed), it writes nothing', async () => {
+	const settings = deferred<NotificationSettings>()
+	const writes: string[] = []
+	const state = createNotificationSettingsState({
+		detectTimezone: () => 'Europe/Berlin',
+		getSettings: () => settings.promise,
+		listSubscriptions: async () => subs(),
+		updateTimezone: async (timezone) => {
+			writes.push(`timezone:${timezone}`)
+			return { ...base(), timezone }
+		},
+	})
+	const loading = state.load()
+	state.dispose()
+	settings.resolve(base())
+	await loading
+	assert.deepEqual(writes, [], 'the new account keeps its own time zone')
+})
+
+test('disposed mid-save (the account changed), the old drafts are not sent', async () => {
+	const timezone = deferred<NotificationSettings>()
+	const writes: string[] = []
+	let calls = 0
+	const state = createNotificationSettingsState({
+		detectTimezone: () => 'Europe/Berlin',
+		getSettings: async () => base(),
+		listSubscriptions: async () => subs(),
+		updateTimezone: (zone) => {
+			writes.push(`timezone:${zone}`)
+			// The silent save on load fails; the one before Save hangs.
+			if (calls++ === 0) return Promise.reject(new Error('down'))
+			return timezone.promise
+		},
+		updateChannels: async (channels) => {
+			writes.push(`channels:${channels.email}`)
+			return { ...base(), channels }
+		},
+		updateDigest: async (change) => {
+			writes.push(`digest:${JSON.stringify(change)}`)
+			return { ...base(), digest: { ...base().digest, ...change } }
+		},
+		updateSubscription: async (change) => {
+			writes.push(`notify:${change.rssLink}`)
+			return { ...subs()[0]!, ...change }
+		},
+	})
+	await state.load()
+	state.setEmailChannel(false)
+	state.setDigest({ enabled: true })
+	state.setNotify('b', { notify: true })
+	// No zone saved yet: Save first saves the browser's zone, then the drafts.
+	const saving = state.save('notifications')
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	state.dispose()
+	timezone.resolve({ ...base(), timezone: 'Europe/Berlin' })
+	await saving
+	assert.ok(
+		!writes.some((w) => /^(channels|digest|notify)/.test(w)),
+		writes.join(),
+	)
+})
+
+test('disposed before confirming Turn off all, it is not sent', async () => {
+	const writes: string[] = []
+	const state = createNotificationSettingsState({
+		detectTimezone: () => null,
+		getSettings: async () => ({ ...base(), timezone: 'UTC' }),
+		listSubscriptions: async () => subs(),
+		disableAll: async () => {
+			writes.push('disable-all')
+			return { disabled: 1 }
+		},
+	})
+	await state.load()
+	state.setDisableAllOpen(true)
+	state.dispose()
+	await state.confirmDisableAll()
+	assert.deepEqual(writes, [])
+})

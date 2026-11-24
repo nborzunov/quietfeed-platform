@@ -164,7 +164,8 @@ export function createNotificationSettingsState(
 	 * not an edit, so it never shows as unsaved.
 	 */
 	async function ensureTimezone() {
-		if (current.saved?.settings.timezone) return
+		// Disposed: the page moved on (maybe to another account); write nothing.
+		if (disposed || current.saved?.settings.timezone) return
 		const detected = deps.detectTimezone()
 		if (!detected) return
 		try {
@@ -209,6 +210,7 @@ export function createNotificationSettingsState(
 						deps.getSettings(),
 						deps.listSubscriptions(),
 					])
+					if (disposed) return
 					const values = { settings, subscriptions }
 					patch({ status: 'ready', message: '' })
 					apply({ saved: values, draft: values })
@@ -262,6 +264,8 @@ export function createNotificationSettingsState(
 				return
 			if (scope === 'notifications' && !current.saved.settings.timezone)
 				await ensureTimezone()
+			// Disposed while waiting: these drafts belong to an account that's gone.
+			if (disposed || !current.saved) return
 			const saved = current.saved
 			const changes = pendingChanges(saved, values, scope)
 			if (!hasPendingChanges(changes)) return
@@ -345,7 +349,7 @@ export function createNotificationSettingsState(
 			patch({ disableAllOpen: open })
 		},
 		async confirmDisableAll() {
-			if (current.disablingAll || current.disableAllBlocked) return
+			if (disposed || current.disablingAll || current.disableAllBlocked) return
 			patch({ disablingAll: true, message: '' })
 			try {
 				await deps.disableAll()

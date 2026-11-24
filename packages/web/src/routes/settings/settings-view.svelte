@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { ArrowLeftIcon } from 'phosphor-svelte'
-	import { Tabs } from 'bits-ui'
+	import { Dialog, Tabs } from 'bits-ui'
 	import { messages as m, languages } from '#lib/i18n/en.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
 	import {
@@ -11,7 +10,6 @@
 		primaryButtonClass,
 		settingsListClass as listClass,
 	} from '#lib/reader/styles.ts'
-	import { Dialog } from 'bits-ui'
 	import { beforeNavigate, goto } from '$app/navigation'
 	import { onDestroy, onMount, untrack } from 'svelte'
 	import { page } from '$app/state'
@@ -29,7 +27,7 @@
 		navigateForced,
 	} from '#lib/auth/forced-navigation.ts'
 	import type { Account } from '#lib/api.ts'
-	import { DownloadSimpleIcon, TrashIcon } from 'phosphor-svelte'
+	import { ArrowLeftIcon, DownloadSimpleIcon, TrashIcon } from 'phosphor-svelte'
 
 	const groupClass = `mt-6 ${listClass}`
 	const tabClass =
