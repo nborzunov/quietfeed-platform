@@ -17,7 +17,7 @@ const links = {
     removed: "https://example.com/removed.xml",
 }
 
-function start(t: TestContext) {
+function start(t: TestContext, sessionUser = user.id) {
     const repositories = memoryRepositories({
         users: [user],
         sources: [
@@ -68,7 +68,7 @@ function start(t: TestContext) {
                 sources: repositories.sources,
             },
             sessionUserId: async (token) =>
-                token === "valid" ? user.id : undefined,
+                token === "valid" ? sessionUser : undefined,
         }),
     )
 }
@@ -97,6 +97,25 @@ test("every settings route requires a session", async (t) => {
             headers: { cookie: "session=stale" },
         })
         assert.equal(response.statusCode, 401, url)
+    }
+})
+
+test("a session whose user row is gone gets signed-out, never made-up settings", async (t) => {
+    const app = await start(t, "erased")
+    for (const [method, url, payload] of [
+        ["GET", "/settings"],
+        ["PUT", "/settings/timezone", { timezone: "Europe/Berlin" }],
+        ["PUT", "/settings/channels", { email: false }],
+        ["PATCH", "/settings/digest", { enabled: true }],
+    ] as const) {
+        const response = await app.inject({
+            method,
+            url,
+            payload,
+            headers: signedIn,
+        })
+        assert.equal(response.statusCode, 401, url)
+        assert.equal(response.json().error, "signed-out", url)
     }
 })
 

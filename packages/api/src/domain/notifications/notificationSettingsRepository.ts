@@ -9,12 +9,12 @@ export type NotificationSettingsPatch = Partial<
     digest?: DigestScheduleChange
 }
 
-/** Stored on the user's row: a user always has settings (defaults until changed). */
+/** Stored on the user's row: every user has settings (defaults until changed); none means no user. */
 export interface NotificationSettingsRepository {
     /** Null only when the user does not exist. */
     find(userId: string): Promise<NotificationSettings | null>
     listByUserIds(userIds: string[]): Promise<NotificationSettings[]>
-    /** Updates only supplied fields. Returns null for an erased user. */
+    /** Updates only supplied fields. Returns null for an erased user (callers raise `MissingUser`). */
     patch(
         userId: string,
         patch: NotificationSettingsPatch,

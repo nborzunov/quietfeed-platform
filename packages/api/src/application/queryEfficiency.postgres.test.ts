@@ -421,7 +421,9 @@ test(
                 deps,
             ),
         ])
-        assert.equal(queries.length, 3)
+        // Each write reads the stored settings it is validated against, then
+        // updates only its own columns.
+        assert.equal(queries.length, 6)
         const final = await w.notificationSettings.find(w.userId)
         assert.equal(final?.timezone, "Europe/Ljubljana")
         assert.equal(final?.emailEnabled, false)

@@ -2,19 +2,23 @@ import {
     NotificationSettings,
     type DigestScheduleChange,
 } from "../../domain/notifications/notificationSettings.js"
+import type { NotificationSettingsPatch } from "../../domain/notifications/notificationSettingsRepository.js"
 import type { SourceKind } from "../../domain/sources/source.js"
 import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
+import { MissingUser } from "../../domain/users/user.js"
 import type { SettingsDeps } from "./settingsDeps.js"
 
-/** A user always has settings: defaults until something is saved. */
+/**
+ * The user's stored settings. Every user row carries settings (defaults until
+ * changed), so none means the account is gone: `MissingUser` (signed out).
+ */
 async function load(
     userId: string,
     deps: Pick<SettingsDeps, "settings">,
 ): Promise<NotificationSettings> {
-    return (
-        (await deps.settings.find(userId)) ??
-        NotificationSettings.defaults(userId)
-    )
+    const settings = await deps.settings.find(userId)
+    if (!settings) throw new MissingUser(userId)
+    return settings
 }
 
 export function getNotificationSettings(
@@ -24,46 +28,51 @@ export function getNotificationSettings(
     return load(userId, deps)
 }
 
+/**
+ * Validates a change against the stored settings, then writes only the changed
+ * fields. Throws `MissingUser` when the account is gone (also when it is erased
+ * between the read and the write).
+ */
+async function change(
+    userId: string,
+    deps: Pick<SettingsDeps, "settings">,
+    apply: (settings: NotificationSettings) => NotificationSettingsPatch,
+): Promise<NotificationSettings> {
+    const patch = apply(await load(userId, deps))
+    const saved = await deps.settings.patch(userId, patch)
+    if (!saved) throw new MissingUser(userId)
+    return saved
+}
+
 /** Throws `InvalidNotificationSettings` for an unknown time zone. */
-export async function changeTimezone(
+export function changeTimezone(
     input: { userId: string; timezone: string },
     deps: Pick<SettingsDeps, "settings">,
 ) {
-    const next = NotificationSettings.defaults(input.userId).changeTimezone(
-        input.timezone,
-    )
-    return (
-        (await deps.settings.patch(input.userId, {
-            timezone: next.timezone,
-        })) ?? next
-    )
+    return change(input.userId, deps, (settings) => ({
+        timezone: settings.changeTimezone(input.timezone).timezone,
+    }))
 }
 
-export async function changeChannels(
+export function changeChannels(
     input: { userId: string; email: boolean },
     deps: Pick<SettingsDeps, "settings">,
 ) {
-    const next = NotificationSettings.defaults(input.userId).changeChannels({
-        email: input.email,
-    })
-    return (
-        (await deps.settings.patch(input.userId, {
-            emailEnabled: next.emailEnabled,
-        })) ?? next
-    )
+    return change(input.userId, deps, (settings) => ({
+        emailEnabled: settings.changeChannels({ email: input.email })
+            .emailEnabled,
+    }))
 }
 
-export async function changeDigest(
+/** Throws `InvalidNotificationSettings` when the resulting schedule is invalid. */
+export function changeDigest(
     input: { userId: string; change: DigestScheduleChange },
     deps: Pick<SettingsDeps, "settings">,
 ) {
-    const next = NotificationSettings.defaults(input.userId).changeDigest(
-        input.change,
-    )
-    return (
-        (await deps.settings.patch(input.userId, { digest: input.change })) ??
-        next
-    )
+    return change(input.userId, deps, (settings) => {
+        settings.changeDigest(input.change)
+        return { digest: input.change }
+    })
 }
 
 export interface SubscriptionNotifyItem {
