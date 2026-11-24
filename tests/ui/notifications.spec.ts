@@ -1,19 +1,38 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { readerFixture, source } from './fixtures'
 
 const sourceUrl = `/?source=${encodeURIComponent(source)}`
 const other = 'https://worksinprogress.co/feed'
 
-test('General tab offers the time zone', async ({ page }, testInfo) => {
+const saveBar = (page: Page) => page.locator('[data-save-bar]:visible')
+const save = (page: Page) =>
+	saveBar(page).getByRole('button', { name: 'Save changes' })
+
+test('General tab saves the time zone only on Save', async ({
+	page,
+}, testInfo) => {
 	await readerFixture(page)
 	await page.goto('/settings')
 	const zone = page.getByLabel('Time zone', { exact: true })
 	await expect(zone).toHaveValue('Europe/Berlin')
+	await expect(save(page)).toBeDisabled()
 	await zone.selectOption('Asia/Tokyo')
-	await expect(zone).toHaveValue('Asia/Tokyo')
+	await expect(saveBar(page)).toContainText('You have unsaved changes')
 	await page.screenshot({
-		path: testInfo.outputPath('settings-general-tz.png'),
+		path: testInfo.outputPath('settings-general-dirty.png'),
+		fullPage: true,
 	})
+	const request = page.waitForRequest(
+		(r) => r.url().endsWith('/settings/timezone') && r.method() === 'PUT',
+	)
+	await save(page).click()
+	expect((await request).postDataJSON()).toEqual({ timezone: 'Asia/Tokyo' })
+	await expect(saveBar(page)).toContainText('Changes saved')
+	await expect(save(page)).toBeDisabled()
+	await page.reload()
+	await expect(page.getByLabel('Time zone', { exact: true })).toHaveValue(
+		'Asia/Tokyo',
+	)
 })
 
 test('email and in-app links open the Notifications tab', async ({ page }) => {
@@ -27,12 +46,12 @@ test('email and in-app links open the Notifications tab', async ({ page }) => {
 			page.getByRole('tab', { name: 'Notifications' }),
 		).toHaveAttribute('aria-selected', 'true')
 		await expect(
-			page.getByRole('heading', { level: 2, name: 'Channels' }),
+			page.getByRole('heading', { level: 2, name: 'Email', exact: true }),
 		).toBeVisible()
 	}
 })
 
-test('Notifications tab lists Channels, Digest and Subscriptions in order', async ({
+test('Notifications tab lists Email, Digest and Subscriptions, with Turn off all last', async ({
 	page,
 }, testInfo) => {
 	await readerFixture(page, { notifying: [source] })
@@ -40,14 +59,22 @@ test('Notifications tab lists Channels, Digest and Subscriptions in order', asyn
 	await expect(
 		page.getByRole('heading', {
 			level: 2,
-			name: /^(Channels|Digest|Subscriptions)$/,
+			name: /^(Email|Digest|Subscriptions|Turn off all Subscription notifications)$/,
 		}),
-	).toHaveText(['Channels', 'Digest', 'Subscriptions'])
+	).toHaveText([
+		'Email',
+		'Digest',
+		'Subscriptions',
+		'Turn off all Subscription notifications',
+	])
 	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
-	await expect(page.getByLabel('Frequency')).toHaveValue('daily')
-	await page.getByLabel('Frequency').selectOption('weekly')
+	await expect(page.getByLabel('How often')).toHaveValue('daily')
+	await page.getByLabel('How often').selectOption('weekly')
 	await expect(page.getByLabel('Day of the week')).toHaveValue('5')
 	await expect(page.getByLabel('Time', { exact: true })).toHaveValue('12:00')
+	const inApp = page.getByRole('switch', { name: 'In the app (always)' })
+	await expect(inApp).toBeDisabled()
+	await expect(inApp).toHaveAttribute('aria-checked', 'true')
 	await expect(
 		page.getByRole('link', { name: 'Digest history' }),
 	).toHaveAttribute('href', '/digests')
@@ -61,60 +88,156 @@ test('Notifications tab lists Channels, Digest and Subscriptions in order', asyn
 		fullPage: true,
 	})
 	await page.getByPlaceholder('Search Subscriptions by title').fill('practical')
-	await expect(page.getByRole('switch', { name: /^Notify for/ })).toHaveCount(1)
+	await expect(
+		page.getByRole('switch', { name: /^Notify me about new Posts from/ }),
+	).toHaveCount(1)
 })
 
-test('global Email off disables every Email input and keeps saved values', async ({
+test('Save sends every change, Discard puts them back, and a failed write stays unsaved', async ({
+	page,
+}, testInfo) => {
+	await readerFixture(page, { notifying: [source] })
+	await page.goto('/settings?tab=notifications')
+	const writes: string[] = []
+	page.on('request', (r) => {
+		if (r.method() !== 'GET' && r.url().includes('/api/settings'))
+			writes.push(`${r.method()} ${new URL(r.url()).pathname}`)
+	})
+	await expect(save(page)).toBeDisabled()
+	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await page
+		.getByRole('switch', { name: 'Email me about new Posts from Increment' })
+		.click()
+	await saveBar(page).getByRole('button', { name: 'Discard' }).click()
+	await expect(
+		page.getByRole('switch', { name: 'Send me a Digest' }),
+	).toHaveAttribute('aria-checked', 'false')
+	await expect(
+		page.getByRole('switch', {
+			name: 'Email me about new Posts from Increment',
+		}),
+	).toHaveAttribute('aria-checked', 'true')
+	await expect(save(page)).toBeDisabled()
+	expect(writes).toEqual([])
+
+	await page.route('**/api/settings/channels', (route) =>
+		route.fulfill({ status: 500, json: { message: 'Email is unavailable.' } }),
+	)
+	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
+	await save(page).click()
+	await expect(saveBar(page).getByRole('alert')).toHaveText(
+		'Some changes weren’t saved. Email is unavailable.',
+	)
+	await page.screenshot({
+		path: testInfo.outputPath('settings-save-failed.png'),
+	})
+	expect(writes.sort()).toEqual([
+		'PATCH /api/settings/digest',
+		'PUT /api/settings/channels',
+	])
+	await page.unroute('**/api/settings/channels')
+	writes.length = 0
+	await save(page).click()
+	await expect(saveBar(page)).toContainText('Changes saved')
+	expect(writes).toEqual(['PUT /api/settings/channels'])
+})
+
+test('leaving with unsaved changes asks first, by tab or by link', async ({
+	page,
+}, testInfo) => {
+	await readerFixture(page)
+	await page.goto('/settings?tab=notifications')
+	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await page.getByRole('tab', { name: 'General' }).click()
+	const dialog = page.getByRole('dialog')
+	await expect(dialog.getByRole('heading')).toHaveText(
+		'Discard unsaved changes?',
+	)
+	await page.screenshot({ path: testInfo.outputPath('settings-leave.png') })
+	await dialog.getByRole('button', { name: 'Keep editing' }).click()
+	await expect(dialog).toBeHidden()
+	await expect(
+		page.getByRole('tab', { name: 'Notifications' }),
+	).toHaveAttribute('aria-selected', 'true')
+	await expect(
+		page.getByRole('switch', { name: 'Send me a Digest' }),
+	).toHaveAttribute('aria-checked', 'true')
+
+	await page.getByRole('link', { name: 'Digest history' }).click()
+	await expect(dialog.getByRole('heading')).toHaveText(
+		'Discard unsaved changes?',
+	)
+	await dialog.getByRole('button', { name: 'Discard changes' }).click()
+	await expect(page).toHaveURL(/\/digests$/)
+})
+
+test('global Email off disables every Email toggle and keeps saved values', async ({
 	page,
 }, testInfo) => {
 	await readerFixture(page, { notifying: [source] })
 	await page.goto('/settings?tab=notifications')
 	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
-	await page.getByRole('checkbox', { name: 'Email', exact: true }).check()
-	const emails = page.getByRole('checkbox', { name: /^Email/ })
-	await page.getByRole('switch', { name: 'Email', exact: true }).click()
-	for (const box of await emails.all()) await expect(box).toBeDisabled()
+	await page.getByRole('switch', { name: 'Email me my Digest' }).click()
+	const emails = page.getByRole('switch', { name: /^Email me (about|my)/ })
+	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
+	for (const toggle of await emails.all()) await expect(toggle).toBeDisabled()
 	await expect(
-		page.getByRole('checkbox', { name: 'Email for Increment' }),
-	).toBeChecked()
+		page.getByRole('switch', {
+			name: 'Email me about new Posts from Increment',
+		}),
+	).toHaveAttribute('aria-checked', 'true')
 	await expect(
-		page.getByRole('link', { name: 'Turn it on in Channels' }).first(),
+		page.getByRole('link', { name: 'Resume emails' }).first(),
 	).toBeVisible()
 	await page.screenshot({
 		path: testInfo.outputPath('settings-notifications-masked.png'),
 		fullPage: true,
 	})
-	await page.getByRole('switch', { name: 'Email', exact: true }).click()
-	for (const box of await emails.all()) await expect(box).toBeEnabled()
+	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
+	for (const toggle of await emails.all()) await expect(toggle).toBeEnabled()
 	await expect(
-		page.getByRole('checkbox', { name: 'Email for Increment' }),
-	).toBeChecked()
+		page.getByRole('switch', {
+			name: 'Email me about new Posts from Increment',
+		}),
+	).toHaveAttribute('aria-checked', 'true')
 })
 
 test('turning Notify on preselects Email, and turn-off-all confirms the count', async ({
 	page,
 }, testInfo) => {
-	await readerFixture(page, { notifying: [source] })
+	await readerFixture(page, { notifying: [source, other] })
 	await page.goto('/settings?tab=notifications')
 	const works = 'Works in Progress'
-	await page.getByRole('switch', { name: `Notify for ${works}` }).click()
+	const practical = page
+		.getByRole('switch', { name: /^Notify me about new Posts from/ })
+		.last()
+	await practical.click()
+	await expect(practical).toHaveAttribute('aria-checked', 'true')
 	await expect(
-		page.getByRole('checkbox', { name: `Email for ${works}` }),
-	).toBeChecked()
+		page.getByRole('switch', { name: /^Email me about new Posts from/ }).last(),
+	).toHaveAttribute('aria-checked', 'true')
+	await expect(
+		page.getByRole('switch', {
+			name: `Notify me about new Posts from ${works}`,
+		}),
+	).toHaveAttribute('aria-checked', 'true')
+	// The count names saved Notify choices; Turn off all applies at once.
 	await page.getByRole('button', { name: 'Turn off all' }).click()
 	const dialog = page.getByRole('dialog')
 	await expect(dialog.getByRole('heading')).toHaveText(
-		'Turn off Notify for 2 Subscriptions?',
+		'Turn off notifications for 2 Subscriptions?',
 	)
 	await page.screenshot({ path: testInfo.outputPath('turn-off-all.png') })
 	await dialog.getByRole('button', { name: 'Turn off all' }).click()
 	await expect(dialog).toBeHidden()
-	await expect(
-		page.getByRole('switch', { name: /^Notify for/ }).first(),
-	).toHaveAttribute('aria-checked', 'false')
+	for (const toggle of await page
+		.getByRole('switch', { name: /^Notify me about new Posts from/ })
+		.all())
+		await expect(toggle).toHaveAttribute('aria-checked', 'false')
 })
 
-test('the Source header bell opens the Notify popover', async ({
+test('the Source header bell opens the Notify popover, which applies at once', async ({
 	page,
 }, testInfo) => {
 	await readerFixture(page)
@@ -123,15 +246,18 @@ test('the Source header bell opens the Notify popover', async ({
 		.getByRole('button', { name: 'Notifications off for Increment' })
 		.click()
 	const popover = page.getByRole('dialog')
-	await expect(popover.getByRole('checkbox', { name: 'In-app' })).toBeDisabled()
-	await expect(popover.getByRole('checkbox', { name: 'In-app' })).toBeChecked()
+	const inApp = popover.getByRole('switch', { name: 'In the app (always)' })
+	await expect(inApp).toBeDisabled()
+	await expect(inApp).toHaveAttribute('aria-checked', 'true')
 	await popover
 		.getByRole('switch', { name: 'Notify me about new Posts' })
 		.click()
 	await expect(
 		page.getByRole('button', { name: 'Notifications on for Increment' }),
 	).toBeVisible()
-	await expect(popover.getByRole('checkbox', { name: 'Email' })).toBeChecked()
+	await expect(
+		popover.getByRole('switch', { name: 'By email' }),
+	).toHaveAttribute('aria-checked', 'true')
 	await page.screenshot({ path: testInfo.outputPath('source-bell.png') })
 })
 
@@ -148,9 +274,9 @@ test('the Source row menu opens the popover and the list shows a filled bell', a
 		.click()
 	await page.getByRole('menuitem', { name: 'Notifications' }).click()
 	const popover = page.getByRole('dialog')
-	await expect(popover.getByRole('checkbox', { name: 'Email' })).toBeDisabled()
+	await expect(popover.getByRole('switch', { name: 'By email' })).toBeDisabled()
 	await expect(
-		popover.getByRole('link', { name: 'Turn it on in Channels' }),
+		popover.getByRole('link', { name: 'Resume emails' }),
 	).toBeVisible()
 	await page.screenshot({ path: testInfo.outputPath('row-menu-popover.png') })
 })

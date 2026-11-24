@@ -3,7 +3,11 @@ import { test } from 'node:test'
 import type { SubscriptionNotify } from '../api.ts'
 import {
 	applyNotifyChange,
+	discardChanges,
+	hasPendingChanges,
 	notifyCount,
+	pendingChanges,
+	type SettingsValues,
 	searchSubscriptions,
 	timezoneOptions,
 } from './rules.ts'
@@ -64,4 +68,69 @@ test('timezone options include UTC and the saved zone', () => {
 	const zones = timezoneOptions('Mars/Olympus')
 	assert.ok(zones.includes('UTC'))
 	assert.ok(zones.includes('Mars/Olympus'))
+})
+
+const values = (): SettingsValues => ({
+	settings: {
+		timezone: 'UTC',
+		channels: { email: true },
+		digest: {
+			enabled: false,
+			frequency: 'weekly',
+			weekday: 5,
+			time: '12:00',
+			email: false,
+		},
+	},
+	subscriptions: [sub({ rssLink: 'a' }), sub({ rssLink: 'b' })],
+})
+
+test('an untouched draft has no pending changes in either tab', () => {
+	for (const scope of ['general', 'notifications'] as const)
+		assert.equal(
+			hasPendingChanges(pendingChanges(values(), values(), scope)),
+			false,
+		)
+})
+
+test('pending changes are split by tab and list only what differs', () => {
+	const draft = values()
+	draft.settings.timezone = 'Asia/Tokyo'
+	draft.settings.channels = { email: false }
+	draft.settings.digest = { ...draft.settings.digest, enabled: true }
+	draft.subscriptions = [
+		sub({ rssLink: 'a', notify: true }),
+		sub({ rssLink: 'b' }),
+	]
+	assert.deepEqual(pendingChanges(values(), draft, 'general'), {
+		timezone: 'Asia/Tokyo',
+		subscriptions: [],
+	})
+	assert.deepEqual(pendingChanges(values(), draft, 'notifications'), {
+		channels: { email: false },
+		digest: { enabled: true },
+		subscriptions: [{ rssLink: 'a', notify: true, email: false }],
+	})
+})
+
+test('changing a value back to the saved one leaves nothing pending', () => {
+	const draft = values()
+	draft.settings.digest = { ...draft.settings.digest, time: '08:00' }
+	draft.settings.digest = { ...draft.settings.digest, time: '12:00' }
+	assert.equal(
+		hasPendingChanges(pendingChanges(values(), draft, 'notifications')),
+		false,
+	)
+})
+
+test('discarding one tab keeps the other tab’s draft', () => {
+	const draft = values()
+	draft.settings.timezone = 'Asia/Tokyo'
+	draft.settings.channels = { email: false }
+	const general = discardChanges(values(), draft, 'general')
+	assert.equal(general.settings.timezone, 'UTC')
+	assert.equal(general.settings.channels.email, false)
+	const notifications = discardChanges(values(), draft, 'notifications')
+	assert.equal(notifications.settings.timezone, 'Asia/Tokyo')
+	assert.equal(notifications.settings.channels.email, true)
 })

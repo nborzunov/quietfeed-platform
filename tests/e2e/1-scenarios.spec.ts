@@ -279,14 +279,16 @@ test('global Email off masks every Email input and stops emails, keeping in-app 
 	const rssLink = await subscribe(page, reader, stack.feeds.create('masked', 1))
 	await notify(page, rssLink)
 	await page.goto('/settings?tab=notifications')
-	await page.getByRole('switch', { name: 'Email', exact: true }).click()
-	const perSource = page.getByRole('checkbox', {
-		name: /^Email for Fixture masked/,
+	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
+	await page.getByRole('button', { name: 'Save changes' }).click()
+	await expect(page.getByText('Changes saved')).toBeVisible()
+	const perSource = page.getByRole('switch', {
+		name: /^Email me about new Posts from Fixture masked/,
 	})
 	await expect(perSource).toBeDisabled()
-	await expect(perSource).toBeChecked()
+	await expect(perSource).toHaveAttribute('aria-checked', 'true')
 	await expect(
-		page.getByRole('link', { name: 'Turn it on in Channels' }).first(),
+		page.getByRole('link', { name: 'Resume emails' }).first(),
 	).toBeVisible()
 	await shot(page, 'email-masked')
 
@@ -306,9 +308,11 @@ test('global Email off masks every Email input and stops emails, keeping in-app 
 	expect(await notificationRows(stack, reader)).toHaveLength(1)
 
 	// Turning Email back on restores the saved choice without touching anything else.
-	await page.getByRole('switch', { name: 'Email', exact: true }).click()
+	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
+	await page.getByRole('button', { name: 'Save changes' }).click()
+	await expect(page.getByText('Changes saved')).toBeVisible()
 	await expect(perSource).toBeEnabled()
-	await expect(perSource).toBeChecked()
+	await expect(perSource).toHaveAttribute('aria-checked', 'true')
 })
 
 test('turning off all Subscription notifications confirms with the count and stops new notifications', async ({
@@ -324,12 +328,14 @@ test('turning off all Subscription notifications confirms with the count and sto
 	await page.getByRole('button', { name: 'Turn off all' }).click()
 	const dialog = page.getByRole('dialog')
 	await expect(dialog.getByRole('heading')).toHaveText(
-		'Turn off Notify for 2 Subscriptions?',
+		'Turn off notifications for 2 Subscriptions?',
 	)
 	await dialog.getByRole('button', { name: 'Turn off all' }).click()
 	await expect(dialog).toBeHidden()
 	await expect(
-		page.getByRole('switch', { name: /^Notify for/ }).first(),
+		page
+			.getByRole('switch', { name: /^Notify me about new Posts from/ })
+			.first(),
 	).toHaveAttribute('aria-checked', 'false')
 
 	stack.feeds.add('all-a', 1)

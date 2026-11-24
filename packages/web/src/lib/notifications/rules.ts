@@ -1,4 +1,8 @@
-import type { NotificationSettings, SubscriptionNotify } from '../api.ts'
+import type {
+	DigestSettings,
+	NotificationSettings,
+	SubscriptionNotify,
+} from '../api.ts'
 // The one runtime import from the API, allowed because the file imports nothing
 // (see `realtime/events.ts`; enforced by `rules.shared.test.ts`).
 import {
@@ -63,4 +67,91 @@ export function timezoneOptions(current: string | null): string[] {
 	all.add('UTC')
 	if (current) all.add(current)
 	return [...all].sort((a, b) => a.localeCompare(b))
+}
+
+/**
+ * Settings tabs with an explicit Save: General holds the time zone; Notifications
+ * holds Email, the Digest and per-Subscription Notify.
+ */
+export type SettingsScope = 'general' | 'notifications'
+
+/** What the Settings page shows: the saved values or the unsaved draft. */
+export type SettingsValues = {
+	settings: NotificationSettings
+	subscriptions: SubscriptionNotify[]
+}
+
+/** The writes a Save sends; each maps to one existing endpoint. */
+export type PendingChanges = {
+	timezone?: string
+	channels?: Channels
+	digest?: Partial<DigestSettings>
+	/** Explicit choices, so the API's Notify-on preselection never applies twice. */
+	subscriptions: Array<{ rssLink: string; notify: boolean; email: boolean }>
+}
+
+/** The difference between the saved values and the draft, limited to one tab. */
+export function pendingChanges(
+	saved: SettingsValues,
+	draft: SettingsValues,
+	scope: SettingsScope,
+): PendingChanges {
+	const changes: PendingChanges = { subscriptions: [] }
+	if (scope === 'general') {
+		const timezone = draft.settings.timezone
+		if (timezone && timezone !== saved.settings.timezone)
+			changes.timezone = timezone
+		return changes
+	}
+	if (draft.settings.channels.email !== saved.settings.channels.email)
+		changes.channels = { email: draft.settings.channels.email }
+	const digest: Partial<DigestSettings> = {}
+	for (const key of Object.keys(draft.settings.digest) as Array<
+		keyof DigestSettings
+	>) {
+		if (draft.settings.digest[key] !== saved.settings.digest[key])
+			Object.assign(digest, { [key]: draft.settings.digest[key] })
+	}
+	if (Object.keys(digest).length > 0) changes.digest = digest
+	const before = new Map(saved.subscriptions.map((s) => [s.rssLink, s]))
+	for (const subscription of draft.subscriptions) {
+		const previous = before.get(subscription.rssLink)
+		if (
+			previous &&
+			(previous.notify !== subscription.notify ||
+				previous.email !== subscription.email)
+		)
+			changes.subscriptions.push({
+				rssLink: subscription.rssLink,
+				notify: subscription.notify,
+				email: subscription.email,
+			})
+	}
+	return changes
+}
+
+export function hasPendingChanges(changes: PendingChanges): boolean {
+	return (
+		changes.timezone !== undefined ||
+		changes.channels !== undefined ||
+		changes.digest !== undefined ||
+		changes.subscriptions.length > 0
+	)
+}
+
+/** The draft with one tab's values put back to the saved ones. */
+export function discardChanges(
+	saved: SettingsValues,
+	draft: SettingsValues,
+	scope: SettingsScope,
+): SettingsValues {
+	if (scope === 'general')
+		return {
+			...draft,
+			settings: { ...draft.settings, timezone: saved.settings.timezone },
+		}
+	return {
+		settings: { ...saved.settings, timezone: draft.settings.timezone },
+		subscriptions: saved.subscriptions,
+	}
 }

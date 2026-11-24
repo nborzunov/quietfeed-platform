@@ -10,6 +10,8 @@
 	import ChannelsSection from './channels-section.svelte'
 	import DigestSection from './digest-section.svelte'
 	import SubscriptionNotifyList from './subscription-notify-list.svelte'
+	import TurnOffAllRow from './turn-off-all-row.svelte'
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte'
 
 	let {
 		view,
@@ -20,6 +22,8 @@
 		onTurnOffAllOpen,
 		onTurnOffAllConfirm,
 		onRetry,
+		onSave,
+		onDiscard,
 	}: {
 		view: NotificationSettingsViewState
 		onEmailChannel: (email: boolean) => void
@@ -32,6 +36,8 @@
 		onTurnOffAllOpen: (open: boolean) => void
 		onTurnOffAllConfirm: () => void
 		onRetry: () => void
+		onSave: () => void
+		onDiscard: () => void
 	} = $props()
 
 	const listClass =
@@ -69,10 +75,8 @@
 			<div class={listClass}>
 				<ChannelsSection
 					email={settings.channels.email}
-					notifyCount={notifyCount(view.subscriptions)}
 					disabled={false}
 					onEmailChange={onEmailChannel}
-					onTurnOffAll={() => onTurnOffAllOpen(true)}
 				/>
 			</div>
 		</section>
@@ -99,7 +103,7 @@
 					{m.notify.emailOff}
 					<a
 						class="font-semibold text-ink underline underline-offset-4"
-						href="/settings?tab=notifications#channels"
+						href="#channels"
 					>
 						{m.notify.turnOnInChannels}
 					</a>
@@ -115,8 +119,22 @@
 					onChange={onNotify}
 				/>
 			</div>
+			<div class="mt-4 {listClass}">
+				<TurnOffAllRow
+					notifyCount={notifyCount(view.saved?.subscriptions ?? [])}
+					disabled={false}
+					onTurnOffAll={() => onTurnOffAllOpen(true)}
+				/>
+			</div>
 		</section>
 	</div>
+	<SettingsSaveBar
+		dirty={view.dirty.notifications}
+		status={view.saveStatus.notifications}
+		message={view.saveMessage.notifications}
+		{onSave}
+		{onDiscard}
+	/>
 	<ConfirmDialog
 		open={view.disableAllOpen}
 		onOpenChange={onTurnOffAllOpen}
