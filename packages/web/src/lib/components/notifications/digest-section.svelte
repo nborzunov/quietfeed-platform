@@ -10,13 +10,11 @@
 	let {
 		digest,
 		emailEnabled,
-		disabled,
 		onChange,
 	}: {
 		digest: DigestSettings
 		/** The global Email channel. */
 		emailEnabled: boolean
-		disabled: boolean
 		onChange: (change: Partial<DigestSettings>) => void
 	} = $props()
 </script>
@@ -30,7 +28,6 @@
 		checked={digest.enabled}
 		label={m.notify.digestToggle}
 		hideLabel
-		{disabled}
 		onChange={(enabled) => onChange({ enabled })}
 	/>
 </SettingsRow>
@@ -44,7 +41,6 @@
 			id="digest-frequency"
 			class="{fieldClass} sm:w-52"
 			value={digest.frequency}
-			{disabled}
 			onchange={(event) =>
 				onChange({ frequency: event.currentTarget.value as DigestFrequency })}
 		>
@@ -62,7 +58,6 @@
 				id="digest-weekday"
 				class="{fieldClass} sm:w-52"
 				value={String(digest.weekday)}
-				{disabled}
 				onchange={(event) =>
 					onChange({ weekday: Number(event.currentTarget.value) })}
 			>
@@ -78,7 +73,6 @@
 			type="time"
 			class="{fieldClass} sm:w-52"
 			value={digest.time}
-			{disabled}
 			onchange={(event) => {
 				const time = event.currentTarget.value
 				if (time) onChange({ time })
@@ -94,7 +88,6 @@
 				label={m.notify.emailOption}
 				accessibleLabel={m.notify.digestEmail}
 				masked={!emailEnabled}
-				{disabled}
 				emailSettingHref="#channels"
 				onChange={(email) => onChange({ email })}
 			/>

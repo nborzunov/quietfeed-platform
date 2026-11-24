@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
-import type { NotificationSettings, SubscriptionNotify } from '../api.ts'
+import {
+	ApiError,
+	type NotificationSettings,
+	type SubscriptionNotify,
+} from '../api.ts'
+import { messages as m } from '../i18n/en.ts'
 import { createNotificationSettingsState } from './state.ts'
 
 const base = (): NotificationSettings => ({
@@ -22,7 +27,12 @@ const subs = (): SubscriptionNotify[] => [
 
 function setup(
 	settings = base(),
-	fail: { channels?: boolean; subscription?: boolean } = {},
+	fail: {
+		channels?: boolean
+		digest?: boolean
+		subscription?: boolean
+		timezone?: boolean
+	} = {},
 ) {
 	const calls: string[] = []
 	let list = subs()
@@ -33,17 +43,19 @@ function setup(
 		listSubscriptions: async () => list,
 		updateTimezone: async (timezone) => {
 			calls.push(`timezone:${timezone}`)
+			if (fail.timezone) throw new ApiError(400, 'invalid-timezone')
 			stored = { ...stored, timezone }
 			return stored
 		},
 		updateChannels: async (channels) => {
 			calls.push(`channels:${channels.email}`)
-			if (fail.channels) throw new Error('nope')
+			if (fail.channels) throw new ApiError(503, 'unavailable')
 			stored = { ...stored, channels }
 			return stored
 		},
 		updateDigest: async (change) => {
 			calls.push(`digest:${JSON.stringify(change)}`)
+			if (fail.digest) throw new ApiError(400, 'invalid-digest-settings')
 			stored = { ...stored, digest: { ...stored.digest, ...change } }
 			return stored
 		},
@@ -70,6 +82,11 @@ function setup(
 	return { state, calls }
 }
 
+const dirtyOf = (state: ReturnType<typeof setup>['state']) => ({
+	general: get(state).save.general.dirty,
+	notifications: get(state).save.notifications.dirty,
+})
+
 async function loaded(settings = { ...base(), timezone: 'UTC' }) {
 	const setupResult = setup(settings)
 	await setupResult.state.load()
@@ -82,7 +99,7 @@ test('the browser time zone is saved silently on first visit', async () => {
 	await state.load()
 	assert.deepEqual(calls, ['timezone:Europe/Berlin'])
 	assert.equal(get(state).settings?.timezone, 'Europe/Berlin')
-	assert.equal(get(state).dirty.general, false)
+	assert.equal(get(state).save.general.dirty, false)
 })
 
 test('a saved time zone is not replaced by detection', async () => {
@@ -94,11 +111,11 @@ test('a saved time zone is not replaced by detection', async () => {
 test('edits change only the draft and mark their own tab unsaved', async () => {
 	const { state, calls } = await loaded()
 	state.setTimezone('Asia/Tokyo')
-	assert.deepEqual(get(state).dirty, { general: true, notifications: false })
+	assert.deepEqual(dirtyOf(state), { general: true, notifications: false })
 	state.setEmailChannel(false)
 	state.setDigest({ enabled: true })
 	state.setNotify('b', { notify: true })
-	assert.deepEqual(get(state).dirty, { general: true, notifications: true })
+	assert.deepEqual(dirtyOf(state), { general: true, notifications: true })
 	assert.equal(get(state).settings?.channels.email, false)
 	assert.equal(get(state).subscriptions[1]!.notify, true)
 	assert.deepEqual(calls, [])
@@ -109,7 +126,7 @@ test('changing a value back clears the unsaved state', async () => {
 	const { state } = await loaded()
 	state.setEmailChannel(false)
 	state.setEmailChannel(true)
-	assert.equal(get(state).dirty.notifications, false)
+	assert.equal(get(state).save.notifications.dirty, false)
 })
 
 test('turning Notify on preselects the drafted Email channel', async () => {
@@ -134,8 +151,8 @@ test('Save sends only the tab’s changes, then reports saved', async () => {
 		'digest:{"enabled":true,"time":"08:30"}',
 		'notify:{"rssLink":"b","notify":true,"email":false}',
 	])
-	assert.deepEqual(get(state).dirty, { general: true, notifications: false })
-	assert.equal(get(state).saveStatus.notifications, 'saved')
+	assert.deepEqual(dirtyOf(state), { general: true, notifications: false })
+	assert.equal(get(state).save.notifications.status, 'saved')
 	calls.length = 0
 	await state.save('general')
 	assert.deepEqual(calls, ['timezone:Asia/Tokyo'])
@@ -151,15 +168,15 @@ test('a partial failure keeps only the failed changes unsaved', async () => {
 	state.setEmailChannel(false)
 	state.setDigest({ enabled: true })
 	await state.save('notifications')
-	assert.equal(get(state).saveStatus.notifications, 'error')
-	assert.ok(get(state).saveMessage.notifications)
-	assert.equal(get(state).dirty.notifications, true)
+	assert.equal(get(state).save.notifications.status, 'partly-saved')
+	assert.equal(get(state).save.notifications.message, m.errors.unavailable)
+	assert.equal(get(state).save.notifications.dirty, true)
 	calls.length = 0
 	state.discard('notifications')
 	// The Digest was saved; only the failed Email change is put back.
 	assert.equal(get(state).settings?.digest.enabled, true)
 	assert.equal(get(state).settings?.channels.email, true)
-	assert.equal(get(state).dirty.notifications, false)
+	assert.equal(get(state).save.notifications.dirty, false)
 	assert.deepEqual(calls, [])
 })
 
@@ -172,8 +189,8 @@ test('a failed Subscription change stays in the draft for another try', async ()
 	state.setNotify('b', { notify: true })
 	await state.save('notifications')
 	assert.equal(get(state).subscriptions[1]!.notify, true)
-	assert.equal(get(state).dirty.notifications, true)
-	assert.equal(get(state).saveStatus.notifications, 'error')
+	assert.equal(get(state).save.notifications.dirty, true)
+	assert.equal(get(state).save.notifications.status, 'failed')
 })
 
 test('Discard puts one tab back to the saved values', async () => {
@@ -183,7 +200,7 @@ test('Discard puts one tab back to the saved values', async () => {
 	state.discard('notifications')
 	assert.equal(get(state).subscriptions[0]!.email, true)
 	assert.equal(get(state).settings?.timezone, 'Asia/Tokyo')
-	assert.deepEqual(get(state).dirty, { general: true, notifications: false })
+	assert.deepEqual(dirtyOf(state), { general: true, notifications: false })
 	assert.deepEqual(calls, [])
 })
 
@@ -198,37 +215,87 @@ test('leaving asks first only while changes are unsaved', async () => {
 	assert.equal(get(state).leaveOpen, true)
 	state.cancelLeave()
 	assert.equal(get(state).leaveOpen, false)
-	assert.equal(get(state).dirty.notifications, true)
+	assert.equal(get(state).save.notifications.dirty, true)
 	state.requestLeave(() => left++)
 	state.confirmLeave()
 	assert.equal(left, 2)
-	assert.equal(get(state).dirty.notifications, false)
+	assert.equal(get(state).save.notifications.dirty, false)
 	assert.equal(get(state).leaveOpen, false)
 })
 
-test('leaving one tab only asks about that tab', async () => {
+test('drafts belong to the page, not the tab: leaving the page discards every tab', async () => {
 	const { state } = await loaded()
 	let left = 0
 	state.setTimezone('Asia/Tokyo')
-	state.requestLeave(() => left++, 'notifications')
-	assert.equal(left, 1)
-	state.requestLeave(() => left++, 'general')
+	state.setDigest({ enabled: true })
+	state.requestLeave(() => left++)
 	assert.equal(get(state).leaveOpen, true)
 	state.confirmLeave()
-	assert.equal(left, 2)
+	assert.equal(left, 1)
 	assert.equal(get(state).settings?.timezone, 'UTC')
+	assert.equal(get(state).settings?.digest.enabled, false)
+	assert.equal(state.hasUnsaved(), false)
 })
 
-test('turn off all names the saved count, applies at once and keeps other edits', async () => {
-	const { state, calls } = await loaded()
-	state.setNotify('b', { notify: true })
+test('when every write fails the whole Save failed, with one reason for all of them', async () => {
+	const { state } = setup(
+		{ ...base(), timezone: 'UTC' },
+		{ channels: true, digest: true },
+	)
+	await state.load()
+	state.setEmailChannel(false)
 	state.setDigest({ enabled: true })
+	await state.save('notifications')
+	const { status, message } = get(state).save.notifications
+	assert.equal(status, 'failed')
+	// The most actionable reason leads, and every distinct reason is there.
+	assert.equal(
+		message,
+		`${m.errors.invalidDigestSettings} ${m.errors.unavailable}`,
+	)
+})
+
+test('the same reason for several failed writes is said once', async () => {
+	const { state } = setup(
+		{ ...base(), timezone: 'UTC' },
+		{ subscription: true },
+	)
+	await state.load()
+	state.setNotify('a', { notify: false })
+	state.setNotify('b', { notify: true })
+	await state.save('notifications')
+	assert.equal(get(state).save.notifications.status, 'failed')
+	assert.equal(get(state).save.notifications.message, m.errors.server)
+})
+
+test('turn off all is refused while the tab has unsaved changes, so no draft is dropped', async () => {
+	const { state, calls } = await loaded()
+	assert.equal(get(state).disableAllBlocked, false)
+	state.setNotify('b', { notify: true })
+	assert.equal(get(state).disableAllBlocked, true)
 	state.setDisableAllOpen(true)
+	assert.equal(get(state).disableAllOpen, false)
+	await state.confirmDisableAll()
+	assert.deepEqual(calls, [])
+	assert.equal(get(state).subscriptions[1]!.notify, true)
+	// Saving (or discarding) lifts the block.
+	await state.save('notifications')
+	assert.equal(get(state).disableAllBlocked, false)
+	assert.equal(get(state).disableAllCount, 2)
+})
+
+test('turn off all names the saved count and applies at once', async () => {
+	const { state, calls } = await loaded()
+	state.setTimezone('Asia/Tokyo')
 	assert.equal(get(state).disableAllCount, 1)
+	state.setDisableAllOpen(true)
+	assert.equal(get(state).disableAllOpen, true)
 	await state.confirmDisableAll()
 	assert.deepEqual(calls, ['disable-all'])
 	assert.ok(get(state).subscriptions.every((s) => !s.notify))
+	assert.equal(get(state).disableAllCount, 0)
 	assert.equal(get(state).disableAllOpen, false)
-	assert.equal(get(state).settings?.digest.enabled, true)
-	assert.equal(get(state).dirty.notifications, true)
+	// An unsaved edit on another tab is kept.
+	assert.equal(get(state).settings?.timezone, 'Asia/Tokyo')
+	assert.deepEqual(dirtyOf(state), { general: true, notifications: false })
 })

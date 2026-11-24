@@ -6,11 +6,9 @@
 
 	let {
 		timezone,
-		disabled,
 		onChange,
 	}: {
 		timezone: string | null
-		disabled: boolean
 		onChange: (timezone: string) => void
 	} = $props()
 	let zones = $derived(timezoneOptions(timezone))
@@ -26,7 +24,6 @@
 		id="timezone"
 		class="{fieldClass} sm:w-72"
 		value={timezone ?? 'UTC'}
-		{disabled}
 		aria-describedby="timezone-description"
 		onchange={(event) => onChange(event.currentTarget.value)}
 	>

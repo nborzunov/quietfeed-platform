@@ -146,7 +146,36 @@ test('Save sends every change, Discard puts them back, and a failed write stays 
 	expect(writes).toEqual(['PUT /api/settings/channels'])
 })
 
-test('leaving with unsaved changes asks first, by tab or by link', async ({
+test('when every write of a Save fails, the bar says so, with each reason once', async ({
+	page,
+}, testInfo) => {
+	await readerFixture(page)
+	await page.goto('/settings?tab=notifications')
+	await page.route('**/api/settings/channels', (route) =>
+		route.fulfill({
+			status: 503,
+			json: { error: 'unavailable', message: 'Email is unavailable.' },
+		}),
+	)
+	await page.route('**/api/settings/digest', (route) =>
+		route.fulfill({
+			status: 400,
+			json: { error: 'invalid-digest-settings', message: 'Bad time' },
+		}),
+	)
+	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
+	await save(page).click()
+	await expect(saveBar(page).getByRole('alert')).toHaveText(
+		'Your changes weren’t saved. Choose a day and time for your Digest. Media Crawler is unavailable for a moment. Try again shortly.',
+	)
+	await saveBar(page).scrollIntoViewIfNeeded()
+	await page.screenshot({
+		path: testInfo.outputPath('settings-save-failed-all.png'),
+	})
+})
+
+test('switching tabs keeps drafts without asking; leaving the page asks first', async ({
 	page,
 }, testInfo) => {
 	await readerFixture(page)
@@ -154,15 +183,24 @@ test('leaving with unsaved changes asks first, by tab or by link', async ({
 	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
 	await page.getByRole('tab', { name: 'General' }).click()
 	const dialog = page.getByRole('dialog')
+	await expect(page.getByRole('tab', { name: 'General' })).toHaveAttribute(
+		'aria-selected',
+		'true',
+	)
+	await expect(dialog).toHaveCount(0)
+	await page.getByRole('tab', { name: 'Notifications' }).click()
+	await expect(
+		page.getByRole('switch', { name: 'Send me a Digest' }),
+	).toHaveAttribute('aria-checked', 'true')
+	await expect(saveBar(page)).toContainText('You have unsaved changes')
+
+	await page.getByRole('link', { name: 'Back to subscriptions' }).click()
 	await expect(dialog.getByRole('heading')).toHaveText(
 		'Discard unsaved changes?',
 	)
 	await page.screenshot({ path: testInfo.outputPath('settings-leave.png') })
 	await dialog.getByRole('button', { name: 'Keep editing' }).click()
 	await expect(dialog).toBeHidden()
-	await expect(
-		page.getByRole('tab', { name: 'Notifications' }),
-	).toHaveAttribute('aria-selected', 'true')
 	await expect(
 		page.getByRole('switch', { name: 'Send me a Digest' }),
 	).toHaveAttribute('aria-checked', 'true')
@@ -225,11 +263,26 @@ test('turning Notify on preselects Email, and turn-off-all confirms the count', 
 			name: `Notify me about new Posts from ${works}`,
 		}),
 	).toHaveAttribute('aria-checked', 'true')
-	// The count names saved Notify choices; Turn off all applies at once.
-	await page.getByRole('button', { name: 'Turn off all' }).click()
+	// Turn off all applies at once, so it waits for unsaved changes.
+	const turnOffAll = page.getByRole('button', { name: 'Turn off all' })
+	await expect(turnOffAll).toBeDisabled()
+	await expect(turnOffAll).toHaveAccessibleDescription(
+		/Save or discard your changes first\.$/,
+	)
+	await turnOffAll.scrollIntoViewIfNeeded()
+	await page.screenshot({
+		path: testInfo.outputPath('turn-off-all-unsaved.png'),
+	})
+	await save(page).click()
+	await expect(saveBar(page)).toContainText('Changes saved')
+	await expect(
+		page.getByText('Save or discard your changes first.'),
+	).toHaveCount(0)
+	// The count names saved Notify choices.
+	await turnOffAll.click()
 	const dialog = page.getByRole('dialog')
 	await expect(dialog.getByRole('heading')).toHaveText(
-		'Turn off notifications for 2 Subscriptions?',
+		'Turn off notifications for 3 Subscriptions?',
 	)
 	await page.screenshot({ path: testInfo.outputPath('turn-off-all.png') })
 	await dialog.getByRole('button', { name: 'Turn off all' }).click()

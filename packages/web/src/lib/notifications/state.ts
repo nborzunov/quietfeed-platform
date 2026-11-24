@@ -24,9 +24,27 @@ type Effects = {
 }
 
 export type { SettingsScope }
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+/** `failed`: every write of the last Save failed; `partly-saved`: only some did. */
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed' | 'partly-saved'
 
-const scopes: SettingsScope[] = ['general', 'notifications']
+/** The Settings tabs that edit a draft and end with a Save. */
+export const settingsScopes: readonly SettingsScope[] = [
+	'general',
+	'notifications',
+]
+
+export function isSettingsScope(value: string): value is SettingsScope {
+	return (settingsScopes as readonly string[]).includes(value)
+}
+
+/** One tab's Save: unsaved changes, the last Save's outcome and why it failed. */
+export type ScopeSave = {
+	dirty: boolean
+	status: SaveStatus
+	message: string
+}
+
+const idleSave: ScopeSave = { dirty: false, status: 'idle', message: '' }
 
 export type NotificationSettingsViewState = {
 	status: 'loading' | 'ready' | 'error'
@@ -35,10 +53,8 @@ export type NotificationSettingsViewState = {
 	subscriptions: api.SubscriptionNotify[]
 	/** The values the API last confirmed. */
 	saved: SettingsValues | null
-	/** Per tab: the draft differs from the saved values. */
-	dirty: Record<SettingsScope, boolean>
-	saveStatus: Record<SettingsScope, SaveStatus>
-	saveMessage: Record<SettingsScope, string>
+	/** Per tab: unsaved changes (the draft differs from `saved`) and the last Save. */
+	save: Record<SettingsScope, ScopeSave>
 	query: string
 	/** Load and Turn off all failures. */
 	message: string
@@ -46,8 +62,21 @@ export type NotificationSettingsViewState = {
 	leaveOpen: boolean
 	disableAllOpen: boolean
 	disablingAll: boolean
-	/** Number of Subscriptions the confirmation names. */
+	/** Subscriptions whose saved Notify is on: what Turn off all would change. */
 	disableAllCount: number
+	/**
+	 * Turn off all waits while the Notifications tab has unsaved changes: it
+	 * applies at once, and must never silently drop a draft.
+	 */
+	disableAllBlocked: boolean
+}
+
+/** A Save's outcome from its failed writes (of `writes`). */
+function saveOutcome(failures: unknown[], writes: number): Partial<ScopeSave> {
+	if (failures.length === 0) return { status: 'saved', message: '' }
+	const message = api.failuresMessage(failures)
+	if (failures.length === writes) return { status: 'failed', message }
+	return { status: 'partly-saved', message }
 }
 
 /**
@@ -74,15 +103,14 @@ export function createNotificationSettingsState(
 		settings: null,
 		subscriptions: [],
 		saved: null,
-		dirty: { general: false, notifications: false },
-		saveStatus: { general: 'idle', notifications: 'idle' },
-		saveMessage: { general: '', notifications: '' },
+		save: { general: idleSave, notifications: idleSave },
 		query: '',
 		message: '',
 		leaveOpen: false,
 		disableAllOpen: false,
 		disablingAll: false,
 		disableAllCount: 0,
+		disableAllBlocked: false,
 	})
 	let current!: NotificationSettingsViewState
 	state.subscribe((value) => {
@@ -91,7 +119,7 @@ export function createNotificationSettingsState(
 	let disposed = false
 	let loading: Promise<void> | undefined
 	/** Runs after the user confirms leaving with unsaved changes. */
-	let leaving: { proceed: () => void; scopes: SettingsScope[] } | undefined
+	let leaving: (() => void) | undefined
 
 	const patch = (change: Partial<NotificationSettingsViewState>) => {
 		if (!disposed) state.update((s) => ({ ...s, ...change }))
@@ -107,23 +135,22 @@ export function createNotificationSettingsState(
 		const values = next.draft ?? draft()
 		const saved = next.saved ?? current.saved
 		if (!values || !saved) return
-		const dirty = {
-			general: hasPendingChanges(pendingChanges(saved, values, 'general')),
-			notifications: hasPendingChanges(
-				pendingChanges(saved, values, 'notifications'),
-			),
+		const save = { ...current.save }
+		for (const scope of settingsScopes) {
+			const dirty = hasPendingChanges(pendingChanges(saved, values, scope))
+			// An edit after a Save replaces its "saved" or failure feedback.
+			const settled = next.draft && save[scope].status !== 'saving'
+			save[scope] = settled
+				? { dirty, status: 'idle', message: '' }
+				: { ...save[scope], dirty }
 		}
-		const saveStatus = { ...current.saveStatus }
-		// An edit after a save replaces its "saved" or error feedback.
-		if (next.draft)
-			for (const scope of scopes)
-				if (saveStatus[scope] !== 'saving') saveStatus[scope] = 'idle'
 		patch({
 			settings: values.settings,
 			subscriptions: values.subscriptions,
 			saved,
-			dirty,
-			saveStatus,
+			save,
+			disableAllCount: notifyCount(saved.subscriptions),
+			disableAllBlocked: save.notifications.dirty,
 		})
 	}
 
@@ -159,6 +186,12 @@ export function createNotificationSettingsState(
 		} catch {
 			/* The user can still pick a zone; the Digest keeps running in UTC meanwhile. */
 		}
+	}
+
+	function setSave(scope: SettingsScope, change: Partial<ScopeSave>) {
+		patch({
+			save: { ...current.save, [scope]: { ...current.save[scope], ...change } },
+		})
 	}
 
 	function discard(scope: SettingsScope) {
@@ -225,17 +258,14 @@ export function createNotificationSettingsState(
 		 */
 		async save(scope: SettingsScope) {
 			const values = draft()
-			if (!values || !current.saved || current.saveStatus[scope] === 'saving')
+			if (!values || !current.saved || current.save[scope].status === 'saving')
 				return
 			if (scope === 'notifications' && !current.saved.settings.timezone)
 				await ensureTimezone()
 			const saved = current.saved
 			const changes = pendingChanges(saved, values, scope)
 			if (!hasPendingChanges(changes)) return
-			patch({
-				saveStatus: { ...current.saveStatus, [scope]: 'saving' },
-				saveMessage: { ...current.saveMessage, [scope]: '' },
-			})
+			setSave(scope, { status: 'saving', message: '' })
 			type Saved = (into: SettingsValues) => SettingsValues
 			const writes: Array<Promise<Saved>> = []
 			if (changes.timezone)
@@ -273,47 +303,37 @@ export function createNotificationSettingsState(
 			const results = await Promise.allSettled(writes)
 			if (disposed) return
 			let nextSaved = current.saved ?? saved
-			let failure: unknown
+			const failures: unknown[] = []
 			for (const result of results) {
 				if (result.status === 'fulfilled') nextSaved = result.value(nextSaved)
-				else failure ??= result.reason
+				else failures.push(result.reason)
 			}
 			apply({ saved: nextSaved })
-			patch({
-				saveStatus: {
-					...current.saveStatus,
-					[scope]: failure === undefined ? 'saved' : 'error',
-				},
-				saveMessage: {
-					...current.saveMessage,
-					[scope]: failure === undefined ? '' : api.errorMessage(failure),
-				},
-			})
+			setSave(scope, saveOutcome(failures, results.length))
 		},
 		discard,
-		/** Any tab has unsaved changes (for the browser's leave prompt). */
-		hasUnsaved: () => current.dirty.general || current.dirty.notifications,
+		/** Any tab has unsaved changes. */
+		hasUnsaved: () => settingsScopes.some((scope) => current.save[scope].dirty),
 		/**
-		 * Leaving the page (or one tab, when `scope` is given): proceeds at once when
-		 * nothing is unsaved, otherwise asks first.
+		 * Leaving the Settings page: proceeds at once when nothing is unsaved,
+		 * otherwise asks first. Switching tabs keeps every draft, so it never asks.
 		 */
-		requestLeave(proceed: () => void, scope?: SettingsScope) {
-			const affected = scope ? [scope] : scopes
-			if (!affected.some((s) => current.dirty[s])) {
+		requestLeave(proceed: () => void) {
+			if (!settingsScopes.some((scope) => current.save[scope].dirty)) {
 				proceed()
 				return
 			}
-			leaving = { proceed, scopes: affected }
+			leaving = proceed
 			patch({ leaveOpen: true })
 		},
-		/** Discards the unsaved changes and continues leaving. */
+		/** Discards every unsaved change and continues leaving. */
 		confirmLeave() {
-			const pending = leaving
+			const proceed = leaving
 			leaving = undefined
 			patch({ leaveOpen: false })
-			if (!pending) return
-			for (const scope of pending.scopes) discard(scope)
-			pending.proceed()
+			if (!proceed) return
+			for (const scope of settingsScopes) discard(scope)
+			proceed()
 		},
 		cancelLeave() {
 			leaving = undefined
@@ -321,13 +341,11 @@ export function createNotificationSettingsState(
 		},
 		setDisableAllOpen(open: boolean) {
 			if (current.disablingAll) return
-			patch({
-				disableAllOpen: open,
-				disableAllCount: notifyCount(current.saved?.subscriptions ?? []),
-			})
+			if (open && current.disableAllBlocked) return
+			patch({ disableAllOpen: open })
 		},
 		async confirmDisableAll() {
-			if (current.disablingAll) return
+			if (current.disablingAll || current.disableAllBlocked) return
 			patch({ disablingAll: true, message: '' })
 			try {
 				await deps.disableAll()

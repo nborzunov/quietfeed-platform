@@ -2,9 +2,14 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import LoadError from '#lib/components/load-error.svelte'
 	import type { NotificationSettingsViewState } from '#lib/notifications/state.ts'
-	import { notifyCount, searchSubscriptions } from '#lib/notifications/rules.ts'
+	import { searchSubscriptions } from '#lib/notifications/rules.ts'
 	import type { DigestSettings } from '#lib/api.ts'
-	import { quietButtonClass, dangerButtonClass } from '#lib/reader/styles.ts'
+	import {
+		quietButtonClass,
+		dangerButtonClass,
+		settingsListClass as listClass,
+	} from '#lib/reader/styles.ts'
+	import EmailMaskNote from './email-mask-note.svelte'
 	import { Dialog } from 'bits-ui'
 	import { TrashIcon } from 'phosphor-svelte'
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
@@ -41,8 +46,6 @@
 		onDiscard: () => void
 	} = $props()
 
-	const listClass =
-		'divide-y divide-line/70 rounded-2xl border border-line/70 bg-reader'
 	const headingClass = 'mb-3 text-base font-bold text-ink'
 
 	let settings = $derived(view.settings)
@@ -73,7 +76,6 @@
 			<div class={listClass}>
 				<ChannelsSection
 					email={settings.channels.email}
-					disabled={false}
 					onEmailChange={onEmailChannel}
 				/>
 			</div>
@@ -84,7 +86,6 @@
 				<DigestSection
 					digest={settings.digest}
 					emailEnabled={settings.channels.email}
-					disabled={false}
 					onChange={onDigest}
 				/>
 			</div>
@@ -97,15 +98,7 @@
 				{m.notify.subscriptionsDescription}
 			</p>
 			{#if !settings.channels.email && view.subscriptions.length > 0}
-				<p class="mb-3 text-sm text-muted">
-					{m.notify.emailOff}
-					<a
-						class="font-semibold text-ink underline underline-offset-4"
-						href="#channels"
-					>
-						{m.notify.turnOnInChannels}
-					</a>
-				</p>
+				<p class="mb-3"><EmailMaskNote href="#channels" /></p>
 			{/if}
 			<div class={listClass}>
 				<SubscriptionNotifyList
@@ -119,20 +112,14 @@
 			</div>
 			<div class="mt-4 {listClass}">
 				<TurnOffAllRow
-					notifyCount={notifyCount(view.saved?.subscriptions ?? [])}
-					disabled={false}
+					notifyCount={view.disableAllCount}
+					blocked={view.disableAllBlocked}
 					onTurnOffAll={() => onTurnOffAllOpen(true)}
 				/>
 			</div>
 		</section>
 	</div>
-	<SettingsSaveBar
-		dirty={view.dirty.notifications}
-		status={view.saveStatus.notifications}
-		message={view.saveMessage.notifications}
-		{onSave}
-		{onDiscard}
-	/>
+	<SettingsSaveBar save={view.save.notifications} {onSave} {onDiscard} />
 	<ConfirmDialog
 		open={view.disableAllOpen}
 		onOpenChange={onTurnOffAllOpen}

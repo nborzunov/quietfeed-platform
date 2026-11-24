@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { messages as m } from '#lib/i18n/en.ts'
+	import EmailMaskNote from './email-mask-note.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	/**
@@ -39,14 +39,6 @@
 		{onChange}
 	/>
 	{#if masked && showMaskNote}
-		<span class="text-sm text-muted">
-			{m.notify.emailOff}
-			<a
-				class="font-semibold text-ink underline underline-offset-4"
-				href={emailSettingHref}
-			>
-				{m.notify.turnOnInChannels}
-			</a>
-		</span>
+		<EmailMaskNote href={emailSettingHref} />
 	{/if}
 </span>

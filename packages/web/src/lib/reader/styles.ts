@@ -34,3 +34,7 @@ export const textButtonClass =
 /** Selected-state treatment of segmented Tabs triggers (Kind tabs, Digest All/Unread) on a sunken group. */
 export const segmentTabClass =
 	'text-muted transition-[background-color,color,box-shadow,transform] duration-(--duration-control) ease-control hover:text-ink active:scale-[0.99] data-[state=active]:bg-reader data-[state=active]:text-ink data-[state=active]:shadow-[0_8px_20px_-14px_rgba(24,24,27,0.32)]'
+
+/** A Settings list: rows on the reader surface with hairline dividers (DESIGN.md "Settings"). */
+export const settingsListClass =
+	'divide-y divide-line/70 rounded-2xl border border-line/70 bg-reader'

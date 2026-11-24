@@ -5,11 +5,9 @@
 
 	let {
 		email,
-		disabled,
 		onEmailChange,
 	}: {
 		email: boolean
-		disabled: boolean
 		onEmailChange: (email: boolean) => void
 	} = $props()
 </script>
@@ -23,7 +21,6 @@
 		checked={email}
 		label={m.notify.emailChannel}
 		hideLabel
-		{disabled}
 		onChange={onEmailChange}
 	/>
 </SettingsRow>

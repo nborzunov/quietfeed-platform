@@ -6,12 +6,13 @@
 
 	let {
 		notifyCount,
-		disabled,
+		blocked,
 		onTurnOffAll,
 	}: {
 		/** Subscriptions whose saved Notify is on. */
 		notifyCount: number
-		disabled: boolean
+		/** The tab has unsaved changes: save or discard them first. */
+		blocked: boolean
 		onTurnOffAll: () => void
 	} = $props()
 </script>
@@ -21,14 +22,23 @@
 	title={m.notify.turnOffAll}
 	description={m.notify.turnOffAllDescription}
 >
-	<button
-		type="button"
-		class="{dangerButtonClass} w-full sm:w-auto"
-		aria-describedby="turn-off-all-description"
-		disabled={disabled || notifyCount === 0}
-		onclick={onTurnOffAll}
-	>
-		<TrashIcon size={18} aria-hidden="true" />
-		<span>{m.notify.turnOffAllButton}</span>
-	</button>
+	<div class="grid gap-2 sm:justify-items-end">
+		<button
+			type="button"
+			class="{dangerButtonClass} w-full sm:w-auto"
+			aria-describedby={blocked
+				? 'turn-off-all-description turn-off-all-blocked'
+				: 'turn-off-all-description'}
+			disabled={blocked || notifyCount === 0}
+			onclick={onTurnOffAll}
+		>
+			<TrashIcon size={18} aria-hidden="true" />
+			<span>{m.notify.turnOffAllButton}</span>
+		</button>
+		{#if blocked}
+			<p id="turn-off-all-blocked" class="text-sm text-muted">
+				{m.notify.turnOffAllUnsaved}
+			</p>
+		{/if}
+	</div>
 </SettingsRow>

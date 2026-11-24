@@ -171,11 +171,13 @@ test('settings controls show a pointer, disabled ones not-allowed', async ({
 		saveBar.getByRole('button', { name: 'Save changes' }),
 	).toBeEnabled()
 	await expectCursors(page, 'settings digest on, unsaved')
-	await page.getByRole('tab', { name: 'General' }).click()
+	await page.getByRole('link', { name: 'Back to subscriptions' }).click()
 	await expect(page.getByRole('dialog')).toBeVisible()
 	await expectCursors(page, 'leave dialog')
 	await page.getByRole('button', { name: 'Keep editing' }).click()
 	await expect(page.getByRole('dialog')).toHaveCount(0)
+	// Turn off all waits for the unsaved change to be saved or discarded.
+	await saveBar.getByRole('button', { name: 'Discard' }).click()
 	await page.getByRole('button', { name: 'Turn off all' }).click()
 	await expect(page.getByRole('dialog')).toBeVisible()
 	await expectCursors(page, 'turn off all dialog')
