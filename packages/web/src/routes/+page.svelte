@@ -7,7 +7,6 @@
 		ArticleIcon,
 		ArrowRightIcon,
 		MicrophoneIcon,
-		PlusIcon,
 		VideoCameraIcon,
 	} from 'phosphor-svelte'
 	import { onDestroy } from 'svelte'
@@ -95,9 +94,6 @@
 		if (data.account && data.post && selectedPost)
 			void notificationFeed.openedPost(selectedPost.postId)
 	})
-	let emptyLibrary = $derived(
-		!data.error && data.feeds.length === 0 && !data.source,
-	)
 	let visibleItems = $derived(filterPosts(liveItems, $filters, data.source))
 	let visibleFeeds = $derived(filterSources(liveFeeds, $sourceFilters))
 	onDestroy(reader.dispose)
@@ -269,11 +265,7 @@
 				</p>
 			{/if}
 			<div
-				class={[
-					'grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]',
-					!emptyLibrary &&
-						'md:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)] 2xl:grid-cols-[23rem_minmax(0,1fr)]',
-				]}
+				class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)] 2xl:grid-cols-[23rem_minmax(0,1fr)]"
 			>
 				<aside
 					class={[
@@ -310,158 +302,146 @@
 						</SourceColumn>
 					</div>
 				</aside>
-				{#if !emptyLibrary}
-					<section
-						class={[
-							'h-full min-h-0 overflow-hidden bg-reader',
-							data.source || openingSource ? 'block' : 'hidden md:block',
-						]}
-						aria-label={m.posts}
-						aria-busy={openingSource}
-					>
-						{#if openingSource}
-							<p class="sr-only" role="status">{m.loadingPosts}</p>
-							<div class="px-4 py-4 md:px-6" aria-hidden="true">
-								{#each [0, 1, 2, 3, 4, 5] as index (index)}
-									<div
-										class="motion-rise grid gap-2 border-b border-line py-4"
-										style:--i={index}
-									>
-										<div class="h-3 w-16 rounded-full bg-sunken"></div>
-										<div class="h-4 w-4/5 rounded-full bg-hover"></div>
-										<div class="h-3 w-2/5 rounded-full bg-sunken"></div>
-									</div>
-								{/each}
-							</div>
-						{:else if data.source.length === 0}
-							<div class="grid h-full place-items-center overflow-y-auto">
-								<EmptyState
-									title={data.feeds.length
-										? m.chooseASourceToStartReading
-										: m.whatWouldYouLikeToCatchUpOn}
-									description={data.feeds.length
-										? m.chooseSourceDescription
-										: m.addASourceToBrowseItsPostsVideosOrEpisodes}
+				<section
+					class={[
+						'h-full min-h-0 overflow-hidden bg-reader',
+						data.source || openingSource ? 'block' : 'hidden md:block',
+					]}
+					aria-label={m.posts}
+					aria-busy={openingSource}
+				>
+					{#if openingSource}
+						<p class="sr-only" role="status">{m.loadingPosts}</p>
+						<div class="px-4 py-4 md:px-6" aria-hidden="true">
+							{#each [0, 1, 2, 3, 4, 5] as index (index)}
+								<div
+									class="motion-rise grid gap-2 border-b border-line py-4"
+									style:--i={index}
 								>
-									{#if data.feeds.length === 0}<button
-											type="button"
-											class={primaryButtonClass}
-											onclick={() => reader.setAddOpen(true)}
-										>
-											{m.addASubscription}<ButtonIcon>
-												<PlusIcon size={17} aria-hidden="true" />
-											</ButtonIcon>
-										</button>{/if}
-								</EmptyState>
-							</div>
-						{:else}
-							<div
-								class="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]"
-							>
-								<div class={['h-full min-h-0', data.post && 'hidden']}>
-									<PostList
-										onRetry={reader.retryPosts}
-										items={visibleItems}
-										totalCount={data.items.length}
-										podcastArtwork={$reader.artwork}
-										sourceName={openTitle}
-										sourceKind={selectedFeed?.kind}
-										sourceLink={data.source}
-										kind={data.kind}
-										selectedPostId={data.post}
-										error={data.itemsError}
-										busy={$reader.busy}
-										heading={data.post ? 'h2' : 'h1'}
-										showBack={true}
-										onCollection={reader.toggleCollection}
-										onToggle={reader.toggleRead}
-										notify={selectedFeed?.notify ?? false}
-										notifyEmail={selectedFeed?.notifyEmail ?? false}
-										emailEnabled={data.emailEnabled}
-										onNotify={(change) =>
-											reader.changeNotify(data.source, change)}
-										onUnsubscribe={() => reader.unsubscribe(data.source)}
-									>
-										{#snippet toolbar()}
-											<ReaderToolbar
-												value={$filters}
-												onChange={filters.set}
-												scope="posts"
-												view={data.source}
-												sources={Array.from(
-													new Map(
-														data.items.map((item) => [
-															item.rssLink,
-															{
-																value: item.rssLink,
-																label:
-																	item.sourceTitle ?? sourceHost(item.rssLink),
-															},
-														]),
-													).values(),
-												)}
-											/>
-										{/snippet}
-										{#snippet status()}
-											{#if selectedFeed}<RefreshStatus
-													feed={selectedFeed}
-													now={$reader.now}
-													busy={$reader.busy}
-													refreshing={isRefreshing($live, data.source)}
-													onRefresh={reader.refresh}
-												/><NewPostsBar
-													count={newPostCount}
-													busy={$reader.busy}
-													onShow={reader.retryPosts}
-												/>{/if}
-										{/snippet}
-									</PostList>
+									<div class="h-3 w-16 rounded-full bg-sunken"></div>
+									<div class="h-4 w-4/5 rounded-full bg-hover"></div>
+									<div class="h-3 w-2/5 rounded-full bg-sunken"></div>
 								</div>
-								{#if data.post}
-									<div class="h-full min-h-0">
-										{#if selectedPost}
-											<PostReader
-												post={selectedPost}
-												sourceName={selectedPost.sourceTitle ?? openTitle}
-												onSubscribe={() => {
-													reader.setAddOpen(true)
-													reader.setAddLink(selectedPost!.rssLink)
-												}}
-												sourceKind={selectedPost.kind ?? selectedFeed?.kind}
-												backHref={readerHref({
+							{/each}
+						</div>
+					{:else if data.source.length === 0}
+						<!-- An empty library offers Add in the Subscriptions column beside it. -->
+						<EmptyState
+							class="grid h-full place-items-center overflow-y-auto"
+							title={data.feeds.length
+								? m.chooseASourceToStartReading
+								: m.whatWouldYouLikeToCatchUpOn}
+							description={data.feeds.length
+								? m.chooseSourceDescription
+								: m.addASourceToBrowseItsPostsVideosOrEpisodes}
+						/>
+					{:else}
+						<div
+							class="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]"
+						>
+							<div class={['h-full min-h-0', data.post && 'hidden']}>
+								<PostList
+									onRetry={reader.retryPosts}
+									items={visibleItems}
+									totalCount={data.items.length}
+									podcastArtwork={$reader.artwork}
+									sourceName={openTitle}
+									sourceKind={selectedFeed?.kind}
+									sourceLink={data.source}
+									kind={data.kind}
+									selectedPostId={data.post}
+									error={data.itemsError}
+									busy={$reader.busy}
+									heading={data.post ? 'h2' : 'h1'}
+									showBack={true}
+									onCollection={reader.toggleCollection}
+									onToggle={reader.toggleRead}
+									notify={selectedFeed?.notify ?? false}
+									notifyEmail={selectedFeed?.notifyEmail ?? false}
+									emailEnabled={data.emailEnabled}
+									onNotify={(change) =>
+										reader.changeNotify(data.source, change)}
+									onUnsubscribe={() => reader.unsubscribe(data.source)}
+								>
+									{#snippet toolbar()}
+										<ReaderToolbar
+											value={$filters}
+											onChange={filters.set}
+											scope="posts"
+											view={data.source}
+											sources={Array.from(
+												new Map(
+													data.items.map((item) => [
+														item.rssLink,
+														{
+															value: item.rssLink,
+															label:
+																item.sourceTitle ?? sourceHost(item.rssLink),
+														},
+													]),
+												).values(),
+											)}
+										/>
+									{/snippet}
+									{#snippet status()}
+										{#if selectedFeed}<RefreshStatus
+												feed={selectedFeed}
+												now={$reader.now}
+												busy={$reader.busy}
+												refreshing={isRefreshing($live, data.source)}
+												onRefresh={reader.refresh}
+											/><NewPostsBar
+												count={newPostCount}
+												busy={$reader.busy}
+												onShow={reader.retryPosts}
+											/>{/if}
+									{/snippet}
+								</PostList>
+							</div>
+							{#if data.post}
+								<div class="h-full min-h-0">
+									{#if selectedPost}
+										<PostReader
+											post={selectedPost}
+											sourceName={selectedPost.sourceTitle ?? openTitle}
+											onSubscribe={() => {
+												reader.setAddOpen(true)
+												reader.setAddLink(selectedPost!.rssLink)
+											}}
+											sourceKind={selectedPost.kind ?? selectedFeed?.kind}
+											backHref={readerHref({
+												kind: data.kind,
+												source: data.source,
+											})}
+											busy={$reader.busy}
+											onCollection={(collection) =>
+												reader.toggleCollection(
+													selectedPost!.postId,
+													collection,
+												)}
+											onToggle={() => reader.toggleRead()}
+										/>
+									{:else}
+										<EmptyState
+											title={m.postUnavailable}
+											description={m.missingPostDescription}
+										>
+											<a
+												class={textButtonClass}
+												href={readerHref({
 													kind: data.kind,
 													source: data.source,
 												})}
-												busy={$reader.busy}
-												onCollection={(collection) =>
-													reader.toggleCollection(
-														selectedPost!.postId,
-														collection,
-													)}
-												onToggle={() => reader.toggleRead()}
-											/>
-										{:else}
-											<EmptyState
-												title={m.postUnavailable}
-												description={m.missingPostDescription}
 											>
-												<a
-													class={textButtonClass}
-													href={readerHref({
-														kind: data.kind,
-														source: data.source,
-													})}
-												>
-													{m.backToPosts}
-												</a>
-											</EmptyState>
-										{/if}
-									</div>
-								{/if}
-							</div>
-						{/if}
-					</section>
-				{/if}
+												{m.backToPosts}
+											</a>
+										</EmptyState>
+									{/if}
+								</div>
+							{/if}
+						</div>
+					{/if}
+				</section>
 			</div>
 		</main>
 	</div>

@@ -173,6 +173,21 @@
 				"name": "modal-close",
 				"value": "180ms cubic-bezier(0.4, 0, 1, 1)",
 				"purpose": "Panel closing; overlay closes in 150ms."
+			},
+			{
+				"name": "empty-state-enter",
+				"value": "520ms var(--ease-control); parts at 0/90/240/380ms; accent 560ms var(--ease-control) with a 1.05 scale keyframe at 70%",
+				"purpose": "Every EmptyState: the illustration builds in four staged parts (ground scale, surface rise, lines draw/wipe, accent pop), then title, description and action rise from 300ms. Disabled under reduced motion."
+			},
+			{
+				"name": "empty-state-exit",
+				"value": "220ms cubic-in; parts retreat 140-160ms cubic-bezier(0.4, 0, 1, 1) staggered accent, lines, surface",
+				"purpose": "EmptyState outro: leaves the layout at once and fades in place over the replacing content while the parts retreat in reverse. Duration 0 under reduced motion."
+			},
+			{
+				"name": "kind-in",
+				"value": "280ms var(--ease-control), 1.25rem toward the selected Kind tab",
+				"purpose": "Subscriptions Kind panel enters from the side of the newly selected tab. Disabled under reduced motion."
 			}
 		],
 		"breakpoints": [
@@ -286,7 +301,7 @@
 		{
 			"name": "Subscriptions empty view",
 			"kind": "empty-state",
-			"description": "EmptyState with the subscriptions media artwork. Posts use an open book; Favorites a heart collection; Later a clock; filtered results a magnifier. All artwork is in empty-illustration.svelte.",
+			"description": "EmptyState with the subscriptions media artwork. Posts use an open book; Favorites a heart collection; Later a clock; filtered results a magnifier. All artwork is in empty-illustration.svelte. Artwork is grouped into data-part ground/surface/lines/accent groups that EmptyState animates on enter and exit (DESIGN.md Empty states motion).",
 			"html": "<section class=\"ds-empty\"><svg\n\t\n\t\tviewBox=\"0 0 320 210\"\n\t\tfill=\"none\"\n\t\taria-hidden=\"true\"\n\t>\n\t\t<ellipse cx=\"160\" cy=\"181\" rx=\"112\" ry=\"13\" fill=\"var(--color-sunken)\" />\n\t\t<circle\n\t\t\tcx=\"158\"\n\t\t\tcy=\"104\"\n\t\t\tr=\"84\"\n\t\t\tfill=\"var(--color-accent-soft)\"\n\t\t\topacity=\".45\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"74\"\n\t\t\ty=\"34\"\n\t\t\twidth=\"172\"\n\t\t\theight=\"136\"\n\t\t\trx=\"19\"\n\t\t\tfill=\"var(--color-reader)\"\n\t\t\tstroke=\"var(--color-line)\"\n\t\t\tstroke-width=\"1.5\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"89\"\n\t\t\ty=\"49\"\n\t\t\twidth=\"142\"\n\t\t\theight=\"61\"\n\t\t\trx=\"12\"\n\t\t\tfill=\"var(--color-sunken)\"\n\t\t/>\n\t\t<circle cx=\"205\" cy=\"67\" r=\"8\" fill=\"var(--color-accent)\" opacity=\".78\" />\n\t\t<path\n\t\t\td=\"m89 101 35-34 27 25 20-18 30 36H89Z\"\n\t\t\tfill=\"var(--color-accent)\"\n\t\t\topacity=\".44\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"90\"\n\t\t\ty=\"123\"\n\t\t\twidth=\"91\"\n\t\t\theight=\"7\"\n\t\t\trx=\"3.5\"\n\t\t\tfill=\"var(--color-ink)\"\n\t\t\topacity=\".76\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"90\"\n\t\t\ty=\"139\"\n\t\t\twidth=\"119\"\n\t\t\theight=\"5\"\n\t\t\trx=\"2.5\"\n\t\t\tfill=\"var(--color-muted)\"\n\t\t\topacity=\".4\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"90\"\n\t\t\ty=\"151\"\n\t\t\twidth=\"78\"\n\t\t\theight=\"5\"\n\t\t\trx=\"2.5\"\n\t\t\tfill=\"var(--color-muted)\"\n\t\t\topacity=\".28\"\n\t\t/>\n\t\t<g transform=\"rotate(-7 57 98)\">\n\t\t\t<rect\n\t\t\t\tx=\"20\"\n\t\t\t\ty=\"69\"\n\t\t\t\twidth=\"72\"\n\t\t\t\theight=\"59\"\n\t\t\t\trx=\"14\"\n\t\t\t\tfill=\"var(--color-reader)\"\n\t\t\t\tstroke=\"var(--color-line)\"\n\t\t\t\tstroke-width=\"1.5\"\n\t\t\t/>\n\t\t\t<rect\n\t\t\t\tx=\"28\"\n\t\t\t\ty=\"77\"\n\t\t\t\twidth=\"56\"\n\t\t\t\theight=\"42\"\n\t\t\t\trx=\"9\"\n\t\t\t\tfill=\"var(--color-accent)\"\n\t\t\t\topacity=\".18\"\n\t\t\t/>\n\t\t\t<path d=\"m49 88 16 10-16 10V88Z\" fill=\"var(--color-accent)\" />\n\t\t</g>\n\t\t<g transform=\"rotate(6 267 76)\">\n\t\t\t<rect\n\t\t\t\tx=\"229\"\n\t\t\t\ty=\"49\"\n\t\t\t\twidth=\"72\"\n\t\t\t\theight=\"55\"\n\t\t\t\trx=\"14\"\n\t\t\t\tfill=\"var(--color-reader)\"\n\t\t\t\tstroke=\"var(--color-line)\"\n\t\t\t\tstroke-width=\"1.5\"\n\t\t\t/>\n\t\t\t<path\n\t\t\t\td=\"M241 77h3m5-8v16m6-12v8m6-14v20m6-13v6m6-10v14m6-7v2m6-12v10\"\n\t\t\t\tstroke=\"var(--color-accent)\"\n\t\t\t\tstroke-width=\"3\"\n\t\t\t\tstroke-linecap=\"round\"\n\t\t\t/>\n\t\t</g>\n\t\t<circle cx=\"251\" cy=\"148\" r=\"19\" fill=\"var(--color-ink)\" />\n\t\t<path d=\"m248 140 11 8-11 8v-16Z\" fill=\"var(--color-canvas)\" />\n\t</svg><h2>No subscriptions yet</h2><p>Add a Source to start reading.</p></section>",
 			"css": ".ds-empty{display:grid;justify-items:center;gap:.75rem;padding:2rem 1.25rem;text-align:center;font-family:var(--font-sans);color:var(--color-ink)}.ds-empty svg{width:11rem;max-width:100%;height:auto}.ds-empty h2{margin:0;font-size:1.125rem;font-weight:700;line-height:1.25}.ds-empty p{margin:0;font-size:1rem;line-height:1.65;color:var(--color-muted)}"
 		},

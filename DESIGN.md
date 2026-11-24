@@ -189,7 +189,7 @@ The signed-in reader fills 100dvh and keeps scrolling inside the active panels. 
 
 Post rows pair a 3.5rem artwork/fallback lane with flexible text and one options button. In mobile collection rows, Source gets its own line; publication dates remain intact. Preserve title/snippet priority and allow deliberate wrapping instead of horizontal overflow.
 
-Dialogs stay within the viewport. Add uses the smaller of 34rem and viewport width minus 1.5rem, with viewport-height scrolling. Confirmation dialogs (Unsubscribe, Delete account) use the smaller of 30rem and viewport width minus 1.5rem. A genuinely empty library shows one centered Subscriptions empty state across the available area, hides its unused filters/tabs/sorting, and omits the unselected Posts pane. Filtered-out Subscriptions retain their controls and split layout. A populated unselected library retains its Source-selection cue. Add remains available in the Source header and desktop rail/mobile More menu.
+Dialogs stay within the viewport. Add uses the smaller of 34rem and viewport width minus 1.5rem, with viewport-height scrolling. Confirmation dialogs (Unsubscribe, Delete account) use the smaller of 30rem and viewport width minus 1.5rem. The Subscriptions column keeps its fixed width in every view, including Subscriptions with an empty library: a genuinely empty library shows the Subscriptions empty state with Add in the column and hides its unused filters/tabs/sorting, while the desktop Posts pane explains what to do without repeating Add. Favorites and Later use the same split. Filtered-out Subscriptions retain their controls and split layout. A populated unselected library retains its Source-selection cue. Add remains available in the Source header and desktop rail/mobile More menu.
 
 ## Elevation & Depth
 
@@ -199,7 +199,9 @@ The sidecar records existing menu, tooltip, and dialog shadows exactly. Focus is
 
 Repeated control transitions use `--duration-control` (300ms) and `--ease-control` (`cubic-bezier(0.22, 1, 0.36, 1)`) from the CSS theme. Callers use `duration-(--duration-control)` and `ease-control`; modal opening reuses the easing while retaining its distinct duration.
 
-Motion is existing state feedback: row rise, loading sweep/breathe, and modal transitions. Reduced motion disables row/loading animations and minimizes modal/transition durations; loading/status meaning remains available as text. Do not add motion merely to decorate a new control.
+Motion is existing state feedback: row rise, loading sweep/breathe, modal transitions, the Kind list slide, and empty-state enter/exit. Reduced motion disables row/loading/Kind/empty-state animations and minimizes modal/transition durations; loading/status meaning remains available as text. Do not add motion merely to decorate a new control.
+
+**Kind switch.** Selecting a Kind tab slides the newly shown Subscriptions list in from the side of that tab (1.25rem, 280ms, `--ease-control`) while it fades in; the rows keep their rise. Direction comes from the tab order All, Posts, Video, Podcast (`.kind-panel`, `--kind-shift` in `source-column.svelte`).
 
 ## Shapes
 
@@ -272,6 +274,14 @@ Format dates through `reader/text.ts`. Keep refresh status secondary to the titl
 ### Empty views and navigation
 
 `EmptyState` owns the title, description and optional action snippet; `EmptyIllustration` owns the contextual artwork. Use the media composition for Subscriptions, the open book for Posts, the heart collection for Favorites, the clock for Later, the magnifier for filtered results, and the bell over a card (`notifications`) for an empty Notification feed. All share semantic palette tokens and the same compact illustration frame; pass context explicitly instead of deriving it from copy. Reuse it for an unselected library, empty Kind/subscription lists, search/filter results, empty Source/Favorites/Later lists, missing Posts, preview Sources without Posts, and Posts without written content. Illustrations are decorative; each state explains its cause and available recovery in text. Keep errors/retries distinct from empty results.
+
+**Empty-state motion.** Every illustrated empty state animates its appearance and its disappearance; there are no static empty states. `EmptyState` owns this, so any new empty state gets it by using `EmptyState` (never a bare `EmptyIllustration`):
+
+1. **Enter (multi-step).** The illustration builds in four staged parts, then the copy follows: `ground` (shadow and halo scale up, 0ms), `surface` (cards/book rise, 90ms), `lines` (strokes draw in through `pathLength="1"`; rect lines wipe from the left, 240ms), `accent` (the contextual icon pops with a slight overshoot, 380ms); title, description and action rise from 300ms. The whole sequence settles in under 1s.
+2. **Exit.** EmptyState's outro takes the state out of the layout at once, so the content replacing it never jumps, and fades it in place (220ms) while the parts retreat in reverse (accent, lines, surface).
+3. **Reduced motion.** No enter animation and a zero-duration exit.
+
+To add a variant, draw it in `empty-illustration.svelte` inside the same four `<g data-part="...">` groups (`ground`, `surface`, `lines`, `accent`; give stroked lines `pathLength="1"`); the CSS in `layout.css` ("Empty states") animates them. Place an EmptyState with its `class` prop (e.g. centring in a pane) rather than wrapping it in another element, so its outro owns the whole block that disappears.
 
 Reader links use stable compact `r_` references for URL-shaped Source/Post identifiers, resolved from fresh API data rather than browser-local storage. Collections and existing simple IDs retain their names; legacy full-URL links continue to load. Unknown or ambiguous compact references show an unavailable state rather than selecting another record.
 

@@ -590,10 +590,15 @@ test(
 		await expect(
 			subscriptions.getByRole('heading', { name: 'No subscriptions yet' }),
 		).toBeVisible()
-		await expect(page.getByRole('region', { name: 'Posts' })).toHaveCount(0)
 		await expect(
 			page.getByRole('heading', { name: 'No subscriptions yet', exact: true }),
 		).toHaveCount(1)
+		// The column beside the Posts pane offers Add; the pane does not repeat it.
+		await expect(
+			page
+				.getByRole('region', { name: 'Posts' })
+				.getByRole('button', { name: 'Add a subscription' }),
+		).toHaveCount(0)
 		await page.screenshot({ path: info.outputPath('empty-subscriptions.png') })
 		options.emptyFeeds = false
 		options.emptyPosts = false
@@ -905,3 +910,34 @@ test.describe('unread badge on Subscriptions', () => {
 		await expect(page.locator('[data-count-badge]')).toHaveCount(0)
 	})
 })
+
+for (const emptyFeeds of [false, true])
+	test(`the Subscriptions column keeps its fixed width in every view${
+		emptyFeeds ? ' of an empty library' : ''
+	}`, async ({ page, isMobile }, info) => {
+		test.skip(isMobile, 'Mobile shows one view at a time.')
+		await readerFixture(page, { emptyFeeds })
+		const column = page.getByRole('complementary', {
+			name: 'Subscriptions',
+			exact: true,
+		})
+		const widths: Record<string, number> = {}
+		for (const view of ['', 'favorite', 'later']) {
+			await page.goto(view ? `/?source=${view}` : '/')
+			await expect(
+				emptyFeeds
+					? column.getByRole('heading', { name: 'No subscriptions yet' })
+					: column.getByRole('link').first(),
+			).toBeVisible()
+			const name = view || 'subscriptions'
+			widths[name] = (await column.boundingBox())!.width
+			await page.screenshot({
+				path: info.outputPath(
+					`column-${name}${emptyFeeds ? '-empty' : ''}.png`,
+				),
+			})
+		}
+		expect(widths.subscriptions).toBe(widths.favorite)
+		expect(widths.subscriptions).toBe(widths.later)
+		expect(widths.subscriptions).toBeLessThan(page.viewportSize()!.width / 2)
+	})

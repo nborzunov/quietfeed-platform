@@ -130,31 +130,30 @@
 			</button>
 		</div>
 	{:else if items.length === 0}
-		<div class="min-h-0 flex-1 overflow-y-auto">
-			<EmptyState
-				illustration={totalCount > 0
-					? 'search'
-					: sourceLink === 'favorite'
-						? 'favorites'
-						: sourceLink === 'later'
-							? 'later'
-							: 'posts'}
-				title={totalCount > 0
-					? m.noMatchingPosts
-					: sourceLink === 'favorite'
-						? m.noFavoritesYet
-						: sourceLink === 'later'
-							? m.nothingSavedForLater
-							: m.noPostsYet}
-				description={totalCount > 0
-					? m.noPostsMatchThisViewTryClearingYourSearchOrFilters
-					: sourceLink === 'favorite'
-						? m.addAPostToFavoritesFromItsOptionsMenu
-						: sourceLink === 'later'
-							? m.saveAPostForLaterFromItsOptionsMenu
-							: m.thisSubscriptionHasNoPostsYet}
-			/>
-		</div>
+		<EmptyState
+			class="min-h-0 flex-1 overflow-y-auto"
+			illustration={totalCount > 0
+				? 'search'
+				: sourceLink === 'favorite'
+					? 'favorites'
+					: sourceLink === 'later'
+						? 'later'
+						: 'posts'}
+			title={totalCount > 0
+				? m.noMatchingPosts
+				: sourceLink === 'favorite'
+					? m.noFavoritesYet
+					: sourceLink === 'later'
+						? m.nothingSavedForLater
+						: m.noPostsYet}
+			description={totalCount > 0
+				? m.noPostsMatchThisViewTryClearingYourSearchOrFilters
+				: sourceLink === 'favorite'
+					? m.addAPostToFavoritesFromItsOptionsMenu
+					: sourceLink === 'later'
+						? m.saveAPostForLaterFromItsOptionsMenu
+						: m.thisSubscriptionHasNoPostsYet}
+		/>
 	{:else}
 		<ScrollArea.Root class="min-h-0 flex-1">
 			<ScrollArea.Viewport class="h-full w-full">
