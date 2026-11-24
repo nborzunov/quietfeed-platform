@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
-	import { goto, invalidateAll } from '$app/navigation'
+	import { goto } from '$app/navigation'
 	import { onDestroy } from 'svelte'
 	import { createSignInState } from '#lib/auth/state.ts'
 	import {
@@ -12,10 +12,10 @@
 
 	let { data }: PageProps = $props()
 	const signIn = createSignInState({
-		onSignedIn: async () => {
-			await invalidateAll()
-			await goto('/')
-		},
+		// One navigation reloads the account with the reader's data, so the form
+		// stays busy until Subscriptions render; reloading the account first would
+		// flash this page's signed-in summary while the reader loads.
+		onSignedIn: () => goto('/', { refreshAll: true }),
 	})
 	onDestroy(signIn.dispose)
 </script>

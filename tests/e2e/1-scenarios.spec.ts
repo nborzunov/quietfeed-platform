@@ -109,6 +109,87 @@ test('Notify → crawl → notification, email, live counts and a new-Posts bar 
 	expect(stack.emailsTo(reader.email)).toHaveLength(1)
 })
 
+test('Notify turns on from the Source bell, the row menu and Settings → Save without a page error', async ({
+	page,
+	stack,
+}) => {
+	const errors: string[] = []
+	page.on('pageerror', (error) => errors.push(error.message))
+	const reader = await signIn(page, stack)
+	const bellLink = await subscribe(
+		page,
+		reader,
+		stack.feeds.create('notify-bell', 1),
+	)
+	const rowLink = await subscribe(
+		page,
+		reader,
+		stack.feeds.create('notify-row', 1),
+	)
+	const settingsLink = await subscribe(
+		page,
+		reader,
+		stack.feeds.create('notify-settings', 1),
+	)
+	const notifyOn = async () =>
+		(
+			await api<{ feeds: { rssLink: string; notify: boolean }[] }>(
+				page,
+				'GET',
+				`/feed?userId=${reader.id}`,
+			)
+		).feeds
+			.filter((feed) => feed.notify)
+			.map((feed) => feed.rssLink)
+			.sort()
+
+	await page.goto(sourceUrl(bellLink))
+	await page
+		.getByRole('button', { name: 'Notifications off for Fixture notify-bell' })
+		.click()
+	await page
+		.getByRole('dialog')
+		.getByRole('switch', { name: 'Notify me about new Posts' })
+		.click()
+	await expect(
+		page.getByRole('button', {
+			name: 'Notifications on for Fixture notify-bell',
+		}),
+	).toBeVisible()
+	await page.keyboard.press('Escape')
+
+	await page.goto('/')
+	await page
+		.getByRole('button', {
+			name: 'Subscription actions for Fixture notify-row',
+		})
+		.click()
+	await page.getByRole('menuitem', { name: 'Notifications' }).click()
+	const rowSwitch = page
+		.getByRole('dialog')
+		.getByRole('switch', { name: 'Notify me about new Posts' })
+	await rowSwitch.click()
+	await expect(rowSwitch).toHaveAttribute('aria-checked', 'true')
+	await page.keyboard.press('Escape')
+
+	await page.goto('/settings')
+	await page.getByRole('tab', { name: 'Notifications' }).click()
+	await page
+		.getByRole('switch', {
+			name: 'Notify me about new Posts from Fixture notify-settings',
+		})
+		.click()
+	await page.getByRole('button', { name: 'Save changes' }).click()
+	await expect(page.getByText('Changes saved')).toBeVisible()
+
+	expect(await notifyOn()).toEqual([bellLink, rowLink, settingsLink].sort())
+	await page.goto('/')
+	await expect(
+		page.getByRole('navigation', { name: 'Main navigation' }),
+	).toBeVisible()
+	expect(errors).toEqual([])
+})
+
 test('a burst of more than three new Posts is one notification and one email; clicking opens the Source filtered to unread', async ({
 	page,
 	stack,

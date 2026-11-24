@@ -26,11 +26,17 @@ test('navigation order and keyboard post actions preserve independent marks', as
 }) => {
 	await page.goto(sourceUrl)
 	const navigation = page.getByRole('navigation', { name: 'Main navigation' })
-	await expect(navigation.getByRole('link')).toHaveText([
-		'Subscriptions',
-		'Favorites',
-		'Later',
-	])
+	// Accessible names, in order: the badge's number is visual only, so the
+	// Subscriptions name carries the unread count once.
+	const links = navigation.getByRole('link')
+	await expect(links).toHaveCount(3)
+	await expect(links.nth(0)).toHaveAccessibleName('Subscriptions, 4 unread')
+	await expect(links.nth(1)).toHaveAccessibleName('Favorites')
+	await expect(links.nth(2)).toHaveAccessibleName('Later')
+	await expect(links.nth(0).locator('[data-count-badge]')).toHaveAttribute(
+		'aria-hidden',
+		'true',
+	)
 	const region = page.getByRole('region', { name: 'Posts' })
 	const first = region.getByRole('button', {
 		name: 'Post options: The quiet craft of maintaining software',
@@ -290,6 +296,63 @@ test('sign-in email correction returns to email entry with no stale code', async
 	await expect(
 		page.getByRole('textbox', { name: 'Six-digit code' }),
 	).toHaveValue('')
+})
+
+test('signing in goes straight from the code form to the reader, with no account screen between', async ({
+	page,
+}, info) => {
+	let signedIn = false
+	await page.route('**/api/auth/me', (route) =>
+		signedIn ? route.fallback() : route.fulfill({ status: 401, json: {} }),
+	)
+	await page.route('**/api/auth/sign-in/verify', (route) => {
+		signedIn = true
+		return route.fulfill({ json: { ok: true } })
+	})
+	// A slow Subscriptions load widens the window in which an intermediate
+	// screen could render.
+	await page.route('**/api/feed?*', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 600))
+		await route.fallback()
+	})
+	await page.goto('/sign-in')
+	// Records every distinct heading and whether the signed-in account summary
+	// ever rendered, across the client-side navigation to the reader.
+	await page.evaluate(() => {
+		const seen = new Set<string>()
+		const record = () => {
+			for (const heading of document.querySelectorAll('h1'))
+				seen.add(heading.textContent?.trim() ?? '')
+			if (document.body.textContent?.includes('Signed in as'))
+				seen.add('account summary')
+		}
+		record()
+		new MutationObserver(record).observe(document.body, {
+			subtree: true,
+			childList: true,
+			characterData: true,
+		})
+		Object.assign(window, { seenScreens: seen })
+	})
+	await page
+		.getByRole('textbox', { name: 'Email address' })
+		.fill('reader@local.test')
+	await page.getByRole('button', { name: 'Send sign-in code' }).click()
+	await page.getByRole('textbox', { name: 'Six-digit code' }).fill('123456')
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+	// The form stays busy while the reader loads.
+	await expect(
+		page.getByRole('button', { name: 'Signing in…', exact: true }),
+	).toBeDisabled()
+	await page.screenshot({ path: info.outputPath('signing-in.png') })
+	await expect(page).toHaveURL(/\/$/)
+	await expect(
+		page.getByRole('navigation', { name: 'Main navigation' }),
+	).toBeVisible()
+	const seen = await page.evaluate(() => [
+		...(window as unknown as { seenScreens: Set<string> }).seenScreens,
+	])
+	expect(seen).not.toContain('account summary')
 })
 
 test(
