@@ -1,13 +1,17 @@
-import { eq } from "drizzle-orm"
+import { desc, eq, inArray, sql } from "drizzle-orm"
+import { batches } from "../db/batches.js"
 import type { DigestFrequency } from "../../domain/digests/digest.js"
 import {
     DigestSchedule,
     NotificationSettings,
     type IsoWeekday,
 } from "../../domain/notifications/notificationSettings.js"
-import type { NotificationSettingsRepository } from "../../domain/notifications/notificationSettingsRepository.js"
+import type {
+    NotificationSettingsPatch,
+    NotificationSettingsRepository,
+} from "../../domain/notifications/notificationSettingsRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { users } from "../db/schema.js"
+import { digests, users } from "../db/schema.js"
 
 const columns = {
     id: users.id,
@@ -54,6 +58,42 @@ export class PostgresNotificationSettingsRepository implements NotificationSetti
         return toSettings(row)
     }
 
+    async listByUserIds(userIds: string[]): Promise<NotificationSettings[]> {
+        const settings = []
+        for (const ids of batches(userIds)) {
+            const rows = await this.database.current
+                .select(columns)
+                .from(users)
+                .where(inArray(users.id, ids))
+            settings.push(...rows.map(toSettings))
+        }
+        return settings
+    }
+
+    async patch(
+        userId: string,
+        patch: NotificationSettingsPatch,
+    ): Promise<NotificationSettings | null> {
+        const values = {
+            timezone: patch.timezone,
+            emailEnabled: patch.emailEnabled,
+            digestEnabled: patch.digest?.enabled,
+            digestFrequency: patch.digest?.frequency,
+            digestWeekday: patch.digest?.weekday,
+            digestTime: patch.digest?.time,
+            digestEmail: patch.digest?.email,
+        }
+        if (Object.values(values).every((value) => value === undefined))
+            return this.find(userId)
+
+        const [row] = await this.database.current
+            .update(users)
+            .set(values)
+            .where(eq(users.id, userId))
+            .returning(columns)
+        return row ? toSettings(row) : null
+    }
+
     async save(settings: NotificationSettings): Promise<void> {
         await this.database.current
             .update(users)
@@ -69,11 +109,28 @@ export class PostgresNotificationSettingsRepository implements NotificationSetti
             .where(eq(users.id, settings.userId))
     }
 
-    async listDigestEnabled(): Promise<NotificationSettings[]> {
-        const rows = await this.database.current
-            .select(columns)
+    async listDigestCandidates() {
+        const db = this.database.current
+        const latest = db
+            .select({ periodEnd: digests.periodEnd })
+            .from(digests)
+            .where(eq(digests.userId, users.id))
+            .orderBy(desc(digests.periodStart))
+            .limit(1)
+            .as("latest_digest")
+        const rows = await db
+            .select({
+                ...columns,
+                latestPeriodEnd: sql<Date | null>`${latest.periodEnd}`.mapWith(
+                    (value: string): Date => new Date(value),
+                ),
+            })
             .from(users)
+            .leftJoinLateral(latest, sql`true`)
             .where(eq(users.digestEnabled, true))
-        return rows.map(toSettings)
+        return rows.map(({ latestPeriodEnd, ...row }) => ({
+            settings: toSettings(row),
+            latestPeriodEnd,
+        }))
     }
 }

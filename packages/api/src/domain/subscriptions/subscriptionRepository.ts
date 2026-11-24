@@ -1,4 +1,5 @@
-import type { NotifyPreference, Subscription } from "./subscription.js"
+import type { NotifyChange } from "./notifyChange.js"
+import type { Subscription } from "./subscription.js"
 
 export interface SubscriptionRepository {
     listByUser(userId: string): Promise<Subscription[]>
@@ -12,8 +13,9 @@ export interface SubscriptionRepository {
     saveNotify(
         userId: string,
         rssLink: string,
-        preference: NotifyPreference,
+        change: NotifyChange,
     ): Promise<Subscription>
+    disableSourceEmail(userId: string, rssLink: string): Promise<void>
     /** Number of active Subscriptions with Notify on. */
     countNotify(userId: string): Promise<number>
     /** Turns Notify off on every Subscription of the user (Email choices kept); returns how many changed. */

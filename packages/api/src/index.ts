@@ -1,4 +1,7 @@
-import { readSession } from "./application/auth/readSession.js"
+import {
+    readSession,
+    readSessionUserId,
+} from "./application/auth/readSession.js"
 import Fastify from "fastify"
 import cookie from "@fastify/cookie"
 import cors from "@fastify/cors"
@@ -227,6 +230,8 @@ const auth = {
     now: () => new Date(),
     transaction: app.transaction,
 }
+const sessionUserId = (token: string | undefined) =>
+    readSessionUserId(token, auth)
 await app.register(
     authRoutes({
         auth,
@@ -237,9 +242,7 @@ await app.register(
         }),
     }),
 )
-await app.register(
-    feedRoutes(deps, async (token) => (await readSession(token, auth))?.id),
-)
+await app.register(feedRoutes(deps, sessionUserId))
 await app.register(
     accountRoutes({
         deps: {
@@ -261,7 +264,7 @@ await app.register(
 await app.register(
     eventRoutes({
         hub: realtime,
-        sessionUserId: async (token) => (await readSession(token, auth))?.id,
+        sessionUserId,
     }),
 )
 await app.register(
@@ -276,7 +279,7 @@ await app.register(
 await app.register(
     notificationRoutes({
         deps,
-        sessionUserId: async (token) => (await readSession(token, auth))?.id,
+        sessionUserId,
     }),
 )
 await app.register(
@@ -286,7 +289,7 @@ await app.register(
             subscriptions: app.repositories.subscriptions,
             sources: app.repositories.sources,
         },
-        sessionUserId: async (token) => (await readSession(token, auth))?.id,
+        sessionUserId,
     }),
 )
 await app.register(
@@ -295,7 +298,7 @@ await app.register(
             ...app.repositories,
             archivedImages: app.images.archived,
         },
-        sessionUserId: async (token) => (await readSession(token, auth))?.id,
+        sessionUserId,
     }),
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))

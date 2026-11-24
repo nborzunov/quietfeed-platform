@@ -1,5 +1,5 @@
 import type { PageRequest, Page } from "../pagination.js"
-import type { Digest, DigestSummary } from "./digest.js"
+import type { Digest, DigestPreview, DigestSummary } from "./digest.js"
 
 export interface DigestRepository {
     /**
@@ -9,6 +9,7 @@ export interface DigestRepository {
     create(digest: Digest): Promise<boolean>
     /** The user's Digest with its ordered Posts, or null (also for another user's Digest). */
     findById(userId: string, digestId: string): Promise<Digest | null>
+    listPreviews(userId: string, digestIds: string[]): Promise<DigestPreview[]>
     /** The Digest with the latest period, used to start the next period where it ended. */
     findLatest(userId: string): Promise<DigestSummary | null>
     /** Newest period first. */

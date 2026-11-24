@@ -16,8 +16,8 @@ import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
 import { unsubscribeFromSource } from "../subscriptions/unsubscribeFromSource.js"
 import { toggleUserPostRead } from "../userPosts/toggleUserPostRead.js"
 import {
-    announceNotification,
-    recordNotification,
+    announceNotifications,
+    recordSourceNotifications,
 } from "./createNotification.js"
 import { newPostsHook } from "./newPostNotifications.js"
 
@@ -52,10 +52,12 @@ function crawlWorld(options: { notifyEmail?: boolean } = {}) {
         }),
     }
     const notify = {
-        record: (input: Parameters<typeof recordNotification>[1]) =>
-            recordNotification(world.notificationDeps, input),
-        announce: (record: Parameters<typeof announceNotification>[1]) =>
-            announceNotification(world.notificationDeps, record),
+        recordSourceNotifications: (
+            input: Parameters<typeof recordSourceNotifications>[1],
+        ) => recordSourceNotifications(world.notificationDeps, input),
+        announceNotifications: (
+            record: Parameters<typeof announceNotifications>[1],
+        ) => announceNotifications(world.notificationDeps, record),
     }
     const deps = {
         ...world.repositories,
@@ -104,6 +106,13 @@ function crawlWorld(options: { notifyEmail?: boolean } = {}) {
 }
 
 async function addOtherSubscriber(world: ReturnType<typeof crawlWorld>) {
+    await world.repositories.users.save(
+        new User({
+            id: OTHER_USER,
+            email: "grace@example.com",
+            createdAt: world.now(),
+        }),
+    )
     await world.repositories.subscriptions.create(
         new Subscription({ userId: OTHER_USER, rssLink: RSS_LINK }),
     )

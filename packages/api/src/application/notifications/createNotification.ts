@@ -15,6 +15,7 @@ import {
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
 import type { NotificationSettingsRepository } from "../../domain/notifications/notificationSettingsRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
+import type { Subscription } from "../../domain/subscriptions/subscription.js"
 import { MissingUser } from "../../domain/users/user.js"
 import type {
     DeliveryLog,
@@ -105,6 +106,83 @@ export async function recordNotification(
     return { notification, created, delivery }
 }
 
+export type SourceNotificationInput = {
+    subscription: Subscription
+    target: Exclude<NotificationTarget, { type: "digest" }>
+}
+
+/** Stores a crawl's Notifications and pending deliveries inside its transaction. */
+export async function recordSourceNotifications(
+    deps: NotificationDeps,
+    input: readonly SourceNotificationInput[],
+): Promise<NotificationRecord[]> {
+    if (input.length === 0) return []
+
+    const newId = deps.newId ?? randomUUID
+    const now = deps.now()
+    const records = await deps.notifications.createMany(
+        input.map(
+            ({ subscription, target }) =>
+                new Notification({
+                    id: newId(),
+                    userId: subscription.userId,
+                    target,
+                    createdAt: now,
+                }),
+        ),
+    )
+    const users = new Set<string>()
+    const duplicateIds: string[] = []
+    for (const { notification, created } of records) {
+        if (created) users.add(notification.userId)
+        else duplicateIds.push(notification.id)
+    }
+    const settings = new Map(
+        (await deps.notificationSettings.listByUserIds([...users])).map(
+            (row) => [row.userId, row],
+        ),
+    )
+    const pending: EmailDelivery[] = []
+    for (const [index, { notification, created }] of records.entries()) {
+        if (!created) continue
+        const preference = settings.get(notification.userId)
+        if (!preference) throw new MissingUser(notification.userId)
+        if (
+            !emailAllowed(
+                emailChoiceOf(notification),
+                preference,
+                input[index]!.subscription,
+            )
+        )
+            continue
+        pending.push(
+            new EmailDelivery({
+                id: newId(),
+                userId: notification.userId,
+                target: {
+                    kind: "notification",
+                    notificationId: notification.id,
+                },
+                createdAt: now,
+            }),
+        )
+    }
+
+    const deliveries = new Map<string, EmailDelivery>()
+    const inserted = await deps.emailDeliveries.enqueueMany(pending)
+    for (const delivery of [
+        ...inserted,
+        ...(await deps.emailDeliveries.listByNotificationIds(duplicateIds)),
+    ]) {
+        if (delivery.target.kind === "notification")
+            deliveries.set(delivery.target.notificationId, delivery)
+    }
+    return records.map((record) => ({
+        ...record,
+        delivery: deliveries.get(record.notification.id) ?? null,
+    }))
+}
+
 /**
  * After-commit effects: live events for a new notification and the email job.
  * Never throws; Redis being down only delays the email until the reconciler.
@@ -116,25 +194,58 @@ export async function announceNotification(
     >,
     record: NotificationRecord,
 ): Promise<void> {
-    const { notification } = record
-    if (record.created) {
-        // Live events are best effort; clients also poll.
-        await bestEffort(deps.log, "notification events failed", async () => {
-            await deps.events.publish("notification.created", {
+    await announceNotifications(deps, [record])
+}
+
+export async function announceNotifications(
+    deps: Pick<
+        NotificationDeps,
+        "notifications" | "events" | "emailQueue" | "log"
+    >,
+    records: readonly NotificationRecord[],
+): Promise<void> {
+    const readers = new Set<string>()
+    for (const { notification, created } of records) {
+        if (!created) continue
+        readers.add(notification.userId)
+        await bestEffort(deps.log, "notification events failed", () =>
+            deps.events.publish("notification.created", {
                 userId: notification.userId,
                 notificationId: notification.id,
                 type: notification.type,
                 createdAt: notification.createdAt.toISOString(),
-            })
-            await publishNotificationUnreadCount(deps, notification.userId)
-        })
-    }
-    const delivery = record.delivery
-    if (delivery && !delivery.done) {
-        // A pending delivery that misses its job is re-enqueued by the reconciler.
-        await bestEffort(deps.log, "email enqueue failed", () =>
-            deps.emailQueue.enqueue(delivery.id),
+            }),
         )
+    }
+    if (readers.size > 0) {
+        await bestEffort(
+            deps.log,
+            "notification unread count lookup failed",
+            async () => {
+                const counts = await deps.notifications.countUnreadByUsers([
+                    ...readers,
+                ])
+                for (const userId of readers)
+                    await bestEffort(
+                        deps.log,
+                        "notification unread event failed",
+                        () =>
+                            publishNotificationUnreadCount(
+                                deps,
+                                userId,
+                                counts.get(userId) ?? 0,
+                            ),
+                    )
+            },
+        )
+    }
+    for (const { delivery } of records) {
+        if (delivery && !delivery.done) {
+            // Durable pending rows let the reconciler recover missed jobs.
+            await bestEffort(deps.log, "email enqueue failed", () =>
+                deps.emailQueue.enqueue(delivery.id),
+            )
+        }
     }
 }
 

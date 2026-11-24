@@ -5,6 +5,7 @@ import {
     type EmailDeliveryTarget,
 } from "../../domain/notifications/emailDelivery.js"
 import type { EmailDeliveryRepository } from "../../domain/notifications/emailDeliveryRepository.js"
+import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { emailDeliveries } from "../db/schema.js"
 
@@ -37,6 +38,23 @@ function targetColumn(target: EmailDeliveryTarget) {
     return eq(emailDeliveries.digestId, target.digestId)
 }
 
+function toRow(delivery: EmailDelivery): typeof emailDeliveries.$inferInsert {
+    const { target } = delivery
+    return {
+        id: delivery.id,
+        userId: delivery.userId,
+        notificationId:
+            target.kind === "notification" ? target.notificationId : null,
+        digestId: target.kind === "digest" ? target.digestId : null,
+        status: delivery.status,
+        attempts: delivery.attempts,
+        lastError: delivery.lastError ?? null,
+        createdAt: delivery.createdAt,
+        updatedAt: delivery.updatedAt,
+        sentAt: delivery.sentAt ?? null,
+    }
+}
+
 export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
@@ -46,21 +64,7 @@ export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository 
         const target = delivery.target
         const inserted = await this.database.current
             .insert(emailDeliveries)
-            .values({
-                id: delivery.id,
-                userId: delivery.userId,
-                notificationId:
-                    target.kind === "notification"
-                        ? target.notificationId
-                        : null,
-                digestId: target.kind === "digest" ? target.digestId : null,
-                status: delivery.status,
-                attempts: delivery.attempts,
-                lastError: delivery.lastError ?? null,
-                createdAt: delivery.createdAt,
-                updatedAt: delivery.updatedAt,
-                sentAt: delivery.sentAt ?? null,
-            })
+            .values(toRow(delivery))
             .onConflictDoNothing()
             .returning()
         if (inserted[0])
@@ -69,6 +73,39 @@ export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository 
         if (!existing)
             throw new Error("Email delivery conflicted but none was found")
         return { delivery: existing, created: false }
+    }
+
+    async enqueueMany(
+        input: readonly EmailDelivery[],
+    ): Promise<EmailDelivery[]> {
+        const deliveries = []
+        for (const batch of batches(input)) {
+            const inserted = await this.database.current
+                .insert(emailDeliveries)
+                .values(batch.map(toRow))
+                .onConflictDoNothing()
+                .returning()
+            if (inserted.length !== batch.length)
+                throw new Error(
+                    "A new Notification already has an Email delivery",
+                )
+            deliveries.push(...inserted.map(toDelivery))
+        }
+        return deliveries
+    }
+
+    async listByNotificationIds(
+        notificationIds: string[],
+    ): Promise<EmailDelivery[]> {
+        const deliveries = []
+        for (const ids of batches(notificationIds)) {
+            const rows = await this.database.current
+                .select()
+                .from(emailDeliveries)
+                .where(inArray(emailDeliveries.notificationId, ids))
+            deliveries.push(...rows.map(toDelivery))
+        }
+        return deliveries
     }
 
     async findById(id: string): Promise<EmailDelivery | null> {

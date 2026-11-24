@@ -1,4 +1,14 @@
-import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm"
+import {
+    and,
+    desc,
+    eq,
+    getTableColumns,
+    inArray,
+    isNull,
+    lt,
+    or,
+    sql,
+} from "drizzle-orm"
 import {
     Notification,
     isNotificationType,
@@ -6,6 +16,7 @@ import {
 } from "../../domain/notifications/notification.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
+import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { decodePageCursor, encodePageCursor } from "../db/pageCursor.js"
 import { notifications } from "../db/schema.js"
@@ -95,28 +106,66 @@ export class PostgresNotificationRepository implements NotificationRepository {
     async create(
         notification: Notification,
     ): Promise<{ notification: Notification; created: boolean }> {
-        const inserted = await this.database.current
-            .insert(notifications)
-            .values(toRow(notification))
-            .onConflictDoNothing()
-            .returning()
-        if (inserted[0])
-            return { notification: toNotification(inserted[0]), created: true }
-        const existing = await this.database.current
-            .select()
-            .from(notifications)
-            .where(
-                and(
-                    eq(notifications.userId, notification.userId),
-                    eq(notifications.dedupeKey, notification.dedupeKey),
-                ),
+        const [record] = await this.createMany([notification])
+        return record!
+    }
+
+    async createMany(
+        input: readonly Notification[],
+    ): Promise<{ notification: Notification; created: boolean }[]> {
+        const db = this.database.current
+        const records = []
+        const key = (notification: Notification) =>
+            JSON.stringify([notification.userId, notification.dedupeKey])
+        for (const batch of batches(input)) {
+            const inserted = await db
+                .insert(notifications)
+                .values(batch.map(toRow))
+                .onConflictDoNothing()
+                .returning()
+            const stored = new Map(
+                inserted.map((row) => {
+                    const notification = toNotification(row)
+                    return [key(notification), { notification, created: true }]
+                }),
             )
-            .limit(1)
-        if (!existing[0])
-            throw new Error(
-                "Notification conflicted but no duplicate was found",
+            const duplicates = batch.filter(
+                (notification) => !stored.has(key(notification)),
             )
-        return { notification: toNotification(existing[0]), created: false }
+            if (duplicates.length > 0) {
+                const rows = await db
+                    .select()
+                    .from(notifications)
+                    .where(
+                        or(
+                            ...duplicates.map(({ userId, dedupeKey }) =>
+                                and(
+                                    eq(notifications.userId, userId),
+                                    eq(notifications.dedupeKey, dedupeKey),
+                                ),
+                            ),
+                        ),
+                    )
+                for (const row of rows) {
+                    const notification = toNotification(row)
+                    stored.set(key(notification), {
+                        notification,
+                        created: false,
+                    })
+                }
+            }
+            for (const notification of batch) {
+                const record = stored.get(key(notification))
+                if (!record)
+                    throw new Error(
+                        "Notification conflicted but no duplicate was found",
+                    )
+                records.push(record)
+                // Repeated keys in the same input report creation only once.
+                stored.set(key(notification), { ...record, created: false })
+            }
+        }
+        return records
     }
 
     async findById(
@@ -186,44 +235,90 @@ export class PostgresNotificationRepository implements NotificationRepository {
         return rows[0]?.count ?? 0
     }
 
+    async countUnreadByUsers(userIds: string[]): Promise<Map<string, number>> {
+        const counts = new Map<string, number>()
+        for (const ids of batches(userIds)) {
+            const rows = await this.database.current
+                .select({
+                    userId: notifications.userId,
+                    count: sql<number>`count(*)::int`,
+                })
+                .from(notifications)
+                .where(
+                    and(
+                        inArray(notifications.userId, ids),
+                        isNull(notifications.readAt),
+                    ),
+                )
+                .groupBy(notifications.userId)
+            for (const row of rows) counts.set(row.userId, row.count)
+        }
+        return counts
+    }
+
     async markRead(
         userId: string,
         notificationId: string,
         at: Date,
-    ): Promise<Notification | null> {
-        await this.database.current
-            .update(notifications)
-            .set({ readAt: at })
-            .where(
-                and(
-                    eq(notifications.userId, userId),
-                    eq(notifications.id, notificationId),
-                    isNull(notifications.readAt),
+    ): Promise<{ notification: Notification; changed: boolean } | null> {
+        const db = this.database.current
+        const owned = and(
+            eq(notifications.userId, userId),
+            eq(notifications.id, notificationId),
+        )
+        const columns = getTableColumns(notifications)
+        const marked = db.$with("marked").as(
+            db
+                .update(notifications)
+                .set({ readAt: at })
+                .where(and(owned, isNull(notifications.readAt)))
+                .returning({
+                    id: notifications.id,
+                    readAt: notifications.readAt,
+                }),
+        )
+        const [row] = await db
+            .with(marked)
+            .select({
+                ...columns,
+                readAt: sql`coalesce(${marked.readAt}, ${notifications.readAt})`.mapWith(
+                    notifications.readAt,
                 ),
-            )
-        return this.findById(userId, notificationId)
+                changed: sql<boolean>`${marked.id} is not null`,
+            })
+            .from(notifications)
+            .leftJoin(marked, eq(marked.id, notifications.id))
+            .where(owned)
+        if (!row) return null
+        if (row.changed || row.readAt)
+            return { notification: toNotification(row), changed: row.changed }
+
+        // A concurrent update can win after this statement took its snapshot.
+        const current = await this.findById(userId, notificationId)
+        return current ? { notification: current, changed: false } : null
     }
 
-    async listUnreadByPost(
+    async markPostRead(
         userId: string,
         postId: string,
-    ): Promise<Notification[]> {
-        // Uses the (user, post) index; only a `new_post` row has a post_id.
-        const rows = await this.database.current
-            .select()
-            .from(notifications)
+        at: Date,
+    ): Promise<number> {
+        const result = await this.database.current
+            .update(notifications)
+            .set({ readAt: at })
             .where(
                 and(
                     eq(notifications.userId, userId),
                     eq(notifications.postId, postId),
+                    sql`${notifications.type} = 'new_post'`,
                     isNull(notifications.readAt),
                 ),
             )
-        return rows.map(toNotification)
+        return result.rowCount ?? 0
     }
 
     async markAllRead(userId: string, at: Date): Promise<number> {
-        const rows = await this.database.current
+        const result = await this.database.current
             .update(notifications)
             .set({ readAt: at })
             .where(
@@ -232,7 +327,6 @@ export class PostgresNotificationRepository implements NotificationRepository {
                     isNull(notifications.readAt),
                 ),
             )
-            .returning({ id: notifications.id })
-        return rows.length
+        return result.rowCount ?? 0
     }
 }

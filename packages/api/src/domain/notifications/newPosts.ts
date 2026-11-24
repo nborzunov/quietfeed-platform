@@ -46,7 +46,7 @@ export function discoveredPosts(
 export function newPostTargets(
     discovered: DiscoveredPosts,
     subscription: Subscription | null,
-): NotificationTarget[] {
+): Exclude<NotificationTarget, { type: "digest" }>[] {
     if (!subscription?.notify || subscription.removedAt) return []
     if (subscription.userId !== discovered.userId) return []
     if (subscription.rssLink !== discovered.rssLink) return []

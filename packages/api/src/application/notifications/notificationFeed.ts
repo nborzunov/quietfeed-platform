@@ -1,4 +1,4 @@
-import type { Digest } from "../../domain/digests/digest.js"
+import type { DigestPreview } from "../../domain/digests/digest.js"
 import type { DigestRepository } from "../../domain/digests/digestRepository.js"
 import {
     MissingNotification,
@@ -32,7 +32,7 @@ export interface NotificationReadDeps {
 }
 
 export interface NotificationFeedDeps extends NotificationReadDeps {
-    digests: DigestRepository
+    digests: Pick<DigestRepository, "listPreviews">
     posts: PostRepository
     sources: SourceRepository
     /** Ready archives for images; absent means provider URLs. */
@@ -56,7 +56,7 @@ export type NotificationFeedEntry =
     | {
           notification: Notification
           type: "digest"
-          digest: Digest
+          digest: DigestPreview
           /** The snapshot the notification was created with. */
           postCount: number
           titles: string[]
@@ -101,11 +101,9 @@ export async function listNotificationFeed(
     const [posts, sources, digests] = await Promise.all([
         postIds.length > 0 ? deps.posts.listByIds(postIds) : [],
         rssLinks.size > 0 ? deps.sources.listByLinks([...rssLinks]) : [],
-        Promise.all(
-            digestIds.map((digestId) =>
-                deps.digests.findById(userId, digestId),
-            ),
-        ),
+        digestIds.length > 0
+            ? deps.digests.listPreviews(userId, digestIds)
+            : [],
     ])
     const archived = await withArchivedImages(
         deps.archivedImages ?? noArchivedImages,
@@ -115,9 +113,7 @@ export async function listNotificationFeed(
     const sourceByLink = new Map(
         archived.sources.map((source) => [source.rssLink, source]),
     )
-    const digestById = new Map(
-        digests.flatMap((digest) => (digest ? [[digest.id, digest]] : [])),
-    )
+    const digestById = new Map(digests.map((digest) => [digest.id, digest]))
     const feedSource = (rssLink: string): FeedSource => {
         const source = sourceByLink.get(rssLink)
         return {
@@ -182,22 +178,15 @@ export async function markNotificationRead(
     userId: string,
     notificationId: string,
 ): Promise<{ notification: Notification; unreadCount: number }> {
-    const current = await deps.notifications.findById(userId, notificationId)
-    if (!current) throw new MissingNotification(userId, notificationId)
-    if (current.read)
-        return {
-            notification: current,
-            unreadCount: await deps.notifications.countUnread(userId),
-        }
-    const notification = await deps.notifications.markRead(
+    const result = await deps.notifications.markRead(
         userId,
         notificationId,
         deps.now(),
     )
-    if (!notification) throw new MissingNotification(userId, notificationId)
+    if (!result) throw new MissingNotification(userId, notificationId)
     const unreadCount = await deps.notifications.countUnread(userId)
-    await publishUnread(deps, userId, unreadCount)
-    return { notification, unreadCount }
+    if (result.changed) await publishUnread(deps, userId, unreadCount)
+    return { notification: result.notification, unreadCount }
 }
 
 /** "Mark all read"; returns how many were unread. */
@@ -210,25 +199,39 @@ export async function markAllNotificationsRead(
     return marked
 }
 
-/**
- * The reader opened a Post: the notifications the domain says that reads
- * (`isReadByOpeningPost`: its `new_post`, never a burst) are marked read. Returns how many changed and the
- * unread count after, counted once.
- */
+/** Opening a Post reads its single-Post Notification and publishes any change. */
+export async function readNotificationForOpenedPost(
+    deps: NotificationReadDeps,
+    userId: string,
+    postId: string,
+): Promise<{ marked: number; unreadCount?: number }> {
+    const marked = await deps.notifications.markPostRead(
+        userId,
+        postId,
+        deps.now(),
+    )
+    if (marked === 0) return { marked }
+    const unreadCount = await deps.notifications.countUnread(userId)
+    await publishUnread(deps, userId, unreadCount)
+    return { marked, unreadCount }
+}
+
+/** The explicit HTTP action also returns the badge count if nothing changed. */
 export async function markPostNotificationRead(
     deps: NotificationReadDeps,
     userId: string,
     postId: string,
 ): Promise<{ marked: number; unreadCount: number }> {
-    const candidates = await deps.notifications.listUnreadByPost(userId, postId)
-    const opened = candidates.filter((notification) =>
-        notification.isReadByOpeningPost(postId),
+    const { marked, unreadCount } = await readNotificationForOpenedPost(
+        deps,
+        userId,
+        postId,
     )
-    for (const notification of opened)
-        await deps.notifications.markRead(userId, notification.id, deps.now())
-    const unreadCount = await deps.notifications.countUnread(userId)
-    if (opened.length > 0) await publishUnread(deps, userId, unreadCount)
-    return { marked: opened.length, unreadCount }
+    return {
+        marked,
+        unreadCount:
+            unreadCount ?? (await deps.notifications.countUnread(userId)),
+    }
 }
 
 function publishUnread(

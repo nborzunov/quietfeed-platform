@@ -8,6 +8,8 @@ export interface EmailDeliveryRepository {
     enqueue(
         delivery: EmailDelivery,
     ): Promise<{ delivery: EmailDelivery; created: boolean }>
+    enqueueMany(deliveries: readonly EmailDelivery[]): Promise<EmailDelivery[]>
+    listByNotificationIds(notificationIds: string[]): Promise<EmailDelivery[]>
     findById(id: string): Promise<EmailDelivery | null>
     findByTarget(target: EmailDeliveryTarget): Promise<EmailDelivery | null>
     /**

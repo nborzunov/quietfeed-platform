@@ -18,12 +18,11 @@ import { PostgresPostRepository } from "../../infrastructure/posts/postgresPostR
 import { PostgresSourceRepository } from "../../infrastructure/sources/postgresSourceRepository.js"
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postgresUserPostRepository.js"
-import { PostgresUserRepository } from "../../infrastructure/users/postgresUserRepository.js"
 import { refreshSource } from "../sources/refreshSource.js"
 import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
 import {
-    announceNotification,
-    recordNotification,
+    announceNotifications,
+    recordSourceNotifications,
     type NotificationDeps,
 } from "./createNotification.js"
 import { newPostsHook } from "./newPostNotifications.js"
@@ -121,10 +120,13 @@ test(
                     events,
                     newPosts: newPostsHook({
                         notify: {
-                            record: (input) =>
-                                recordNotification(notificationDeps, input),
-                            announce: (record) =>
-                                announceNotification(notificationDeps, record),
+                            recordSourceNotifications: (input) =>
+                                recordSourceNotifications(
+                                    notificationDeps,
+                                    input,
+                                ),
+                            announceNotifications: (record) =>
+                                announceNotifications(notificationDeps, record),
                         },
                         userPosts: repositories.userPosts,
                         events,
@@ -301,10 +303,13 @@ test(
                     },
                     newPosts: newPostsHook({
                         notify: {
-                            record: (input) =>
-                                recordNotification(notificationDeps, input),
-                            announce: (record) =>
-                                announceNotification(notificationDeps, record),
+                            recordSourceNotifications: (input) =>
+                                recordSourceNotifications(
+                                    notificationDeps,
+                                    input,
+                                ),
+                            announceNotifications: (record) =>
+                                announceNotifications(notificationDeps, record),
                         },
                         userPosts: crawlRepositories.userPosts,
                         events,
@@ -325,9 +330,7 @@ test(
                     subscriptions: new PostgresSubscriptionRepository(
                         subscribeHandle,
                     ),
-                    posts: new PostgresPostRepository(subscribeHandle),
                     userPosts: new PostgresUserPostRepository(subscribeHandle),
-                    users: new PostgresUserRepository(subscribeHandle),
                     transaction:
                         subscribeHandle.transaction.bind(subscribeHandle),
                     sourceLinks: { resolve: async (link) => link },

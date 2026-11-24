@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm"
 import {
     Digest,
     type DigestFrequency,
+    type DigestPreview,
     type DigestSummary,
 } from "../../domain/digests/digest.js"
 import type { DigestRepository } from "../../domain/digests/digestRepository.js"
@@ -84,6 +85,29 @@ export class PostgresDigestRepository implements DigestRepository {
             frequency: row.frequency as DigestFrequency,
             posts,
         })
+    }
+
+    async listPreviews(
+        userId: string,
+        digestIds: string[],
+    ): Promise<DigestPreview[]> {
+        if (digestIds.length === 0) return []
+
+        const rows = await this.database.current
+            .select({
+                id: digests.id,
+                frequency: digests.frequency,
+                periodStart: digests.periodStart,
+                periodEnd: digests.periodEnd,
+            })
+            .from(digests)
+            .where(
+                and(eq(digests.userId, userId), inArray(digests.id, digestIds)),
+            )
+        return rows.map((row) => ({
+            ...row,
+            frequency: row.frequency as DigestFrequency,
+        }))
     }
 
     async findLatest(userId: string): Promise<DigestSummary | null> {

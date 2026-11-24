@@ -21,11 +21,14 @@ export async function crawlSources(
     },
 ): Promise<void> {
     const now = options.now ?? new Date()
-    const sources = (await deps.sources.list()).sort((a, b) =>
-        a.rssLink.localeCompare(b.rssLink),
+    const sources = (await deps.sources.listForCrawl()).sort((a, b) =>
+        a.source.rssLink.localeCompare(b.source.rssLink),
     )
 
-    for (const [index, original] of sources.entries()) {
+    for (const [
+        index,
+        { source: original, hasActiveSubscribers },
+    ] of sources.entries()) {
         if (options.signal?.aborted) return
         const source = new Source({
             ...original,
@@ -33,8 +36,7 @@ export async function crawlSources(
         })
         await yieldEventLoop()
 
-        const subscribers = await deps.subscriptions.listByLink(source.rssLink)
-        if (subscribers.length === 0) continue
+        if (!hasActiveSubscribers) continue
         if (!source.refresh.canAttempt(now, "automatic")) continue
 
         try {

@@ -91,6 +91,12 @@ export class Digest {
     }
 }
 
+/** Metadata used by a Notification preview. Its snapshot supplies the Post count and titles. */
+export type DigestPreview = Pick<
+    Digest,
+    "id" | "frequency" | "periodStart" | "periodEnd"
+>
+
 /** A Digest without its Post list, for history pages. */
 export type DigestSummary = {
     id: string

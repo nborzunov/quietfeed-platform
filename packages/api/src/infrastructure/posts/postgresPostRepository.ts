@@ -11,7 +11,11 @@ import {
     or,
     sql,
 } from "drizzle-orm"
-import { newestFirst, Post } from "../../domain/posts/post.js"
+import {
+    newestFirst,
+    publicationsBySource,
+    Post,
+} from "../../domain/posts/post.js"
 import type {
     DiscoveryPeriod,
     PostRepository,
@@ -19,7 +23,7 @@ import type {
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { posts, subscriptions } from "../db/schema.js"
 
-function toPost(row: typeof posts.$inferSelect): Post {
+export function toPost(row: typeof posts.$inferSelect): Post {
     return new Post({
         id: row.id,
         rssLink: row.rssLink,
@@ -37,11 +41,8 @@ function toPost(row: typeof posts.$inferSelect): Post {
 export class PostgresPostRepository implements PostRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
-    async latestPublicationByLinks(
-        rssLinks: string[],
-    ): Promise<Map<string, string>> {
+    async publicationsByLinks(rssLinks: string[]) {
         if (rssLinks.length === 0) return new Map()
-        // Legacy publication values may be RFC dates or ISO strings; order through the domain parser.
         const rows = await this.database.current
             .select({
                 id: posts.id,
@@ -50,29 +51,7 @@ export class PostgresPostRepository implements PostRepository {
             })
             .from(posts)
             .where(inArray(posts.rssLink, rssLinks))
-        const latest = new Map<string, string>()
-        for (const row of newestFirst(rows))
-            if (!latest.has(row.rssLink)) latest.set(row.rssLink, row.pubDate)
-        return latest
-    }
-
-    async countByLinks(rssLinks: string[]): Promise<Map<string, number>> {
-        const counts = new Map<string, number>()
-        if (rssLinks.length === 0) return counts
-
-        const rows = await this.database.current
-            .select({
-                rssLink: posts.rssLink,
-                total: sql<number>`cast(count(*) as int)`,
-            })
-            .from(posts)
-            .where(inArray(posts.rssLink, rssLinks))
-            .groupBy(posts.rssLink)
-
-        for (const row of rows) {
-            counts.set(row.rssLink, Number(row.total))
-        }
-        return counts
+        return publicationsBySource(rows)
     }
 
     async listByLink(rssLink: string): Promise<Post[]> {
@@ -93,6 +72,15 @@ export class PostgresPostRepository implements PostRepository {
         return rows.map(toPost)
     }
 
+    async storedIds(rssLink: string, postIds: string[]): Promise<Set<string>> {
+        if (postIds.length === 0) return new Set()
+        const rows = await this.database.current
+            .select({ id: posts.id })
+            .from(posts)
+            .where(and(eq(posts.rssLink, rssLink), inArray(posts.id, postIds)))
+        return new Set(rows.map((row) => row.id))
+    }
+
     async listAfter(
         afterId: string | undefined,
         limit: number,
@@ -110,9 +98,13 @@ export class PostgresPostRepository implements PostRepository {
     async listDiscoveredWhileSubscribed(
         userId: string,
         period: DiscoveryPeriod,
-    ): Promise<Post[]> {
-        const rows = await this.database.current
-            .select({ post: posts })
+    ): Promise<Pick<Post, "id" | "rssLink" | "title">[]> {
+        return this.database.current
+            .select({
+                id: posts.id,
+                rssLink: posts.rssLink,
+                title: posts.title,
+            })
             .from(posts)
             .innerJoin(
                 subscriptions,
@@ -133,7 +125,6 @@ export class PostgresPostRepository implements PostRepository {
                 ),
             )
             .orderBy(desc(posts.discoveredAt), asc(posts.id))
-        return rows.map((row) => toPost(row.post))
     }
 
     async saveAll(input: Post[]): Promise<void> {

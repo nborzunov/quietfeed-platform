@@ -4,7 +4,7 @@ import {
 } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import {
-    markPostNotificationRead,
+    readNotificationForOpenedPost,
     type NotificationReadDeps,
 } from "../notifications/notificationFeed.js"
 import { announceUserPostChange } from "./userPostEvents.js"
@@ -20,11 +20,12 @@ export async function toggleUserPostRead(
         userPosts: UserPostRepository
     } & Partial<NotificationReadDeps>,
 ): Promise<UserPost> {
-    const userPost = await deps.userPosts.find(input.userId, input.postId)
-    if (!userPost) throw new MissingUserPost(input.userId, input.postId)
-
-    const toggled = userPost.toggleRead()
-    await deps.userPosts.update(toggled)
+    const toggled = await deps.userPosts.toggle(
+        input.userId,
+        input.postId,
+        "read",
+    )
+    if (!toggled) throw new MissingUserPost(input.userId, input.postId)
     // Reading a Post is how the reader records opening it.
     if (
         toggled.readState === "read" &&
@@ -32,7 +33,7 @@ export async function toggleUserPostRead(
         deps.events &&
         deps.now
     )
-        await markPostNotificationRead(
+        await readNotificationForOpenedPost(
             {
                 notifications: deps.notifications,
                 events: deps.events,

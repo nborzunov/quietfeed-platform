@@ -37,11 +37,13 @@ export class PostgresAccountDataStore implements AccountDataStore {
         const db = this.database.current
         const scope = await this.scope(user, async (links) => {
             const ordered = [...links].sort()
-            for (const rssLink of ordered)
-                await db.execute(
-                    sql`select pg_advisory_xact_lock(hashtextextended(${rssLink}, 0))`,
-                )
             if (ordered.length === 0) return
+            // Evaluate each lock in the same order as the sorted links.
+            await db.execute(sql`
+                select pg_advisory_xact_lock(hashtextextended(link, 0))
+                from unnest(${sql.param(ordered)}::text[]) with ordinality as batch(link, position)
+                order by position
+            `)
             await db
                 .select({ rssLink: sources.rssLink })
                 .from(sources)

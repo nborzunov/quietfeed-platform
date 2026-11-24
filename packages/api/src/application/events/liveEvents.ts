@@ -27,28 +27,44 @@ export async function bestEffort(
     }
 }
 
-/** `unread.changed` (kind posts): the user's unread total and one Source's count. */
+/** Publishes each reader's total and count for one Source from one batched read. */
 export async function publishPostUnreadCounts(
     deps: {
         events: LiveEvents
-        userPosts: Pick<
-            UserPostRepository,
-            "countUnreadTotal" | "countUnreadByLinks"
-        >
+        userPosts: Pick<UserPostRepository, "unreadByUsersForSource">
+        log?: LiveEventLog
     },
-    userId: string,
+    userIds: string[],
     rssLink: string,
 ): Promise<void> {
-    const [unreadTotal, bySource] = await Promise.all([
-        deps.userPosts.countUnreadTotal(userId),
-        deps.userPosts.countUnreadByLinks(userId, [rssLink]),
-    ])
-    await deps.events.publish("unread.changed", {
-        userId,
-        kind: "posts",
-        unreadTotal,
-        sources: [{ rssLink, unreadCount: bySource.get(rssLink) ?? 0 }],
-    })
+    await bestEffort(
+        deps.log,
+        "Post unread count lookup failed",
+        async () => {
+            const counts = await deps.userPosts.unreadByUsersForSource(
+                userIds,
+                rssLink,
+            )
+            for (const userId of userIds) {
+                const count = counts.get(userId)
+                await bestEffort(
+                    deps.log,
+                    "Post unread event failed",
+                    () =>
+                        deps.events.publish("unread.changed", {
+                            userId,
+                            kind: "posts",
+                            unreadTotal: count?.total ?? 0,
+                            sources: [
+                                { rssLink, unreadCount: count?.source ?? 0 },
+                            ],
+                        }),
+                    { userId, rssLink },
+                )
+            }
+        },
+        { rssLink },
+    )
 }
 
 /** `unread.changed` (kind notifications); counts unless the caller already knows. */

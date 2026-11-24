@@ -16,7 +16,7 @@ import type { Transaction } from "../transaction.js"
 export interface DigestGenerationDeps {
     notificationSettings: Pick<
         NotificationSettingsRepository,
-        "listDigestEnabled"
+        "listDigestCandidates"
     >
     digests: Pick<DigestRepository, "create" | "findLatest">
     posts: Pick<PostRepository, "listDiscoveredWhileSubscribed">
@@ -41,9 +41,13 @@ export interface DigestGenerationDeps {
 export async function generateDueDigest(
     deps: DigestGenerationDeps,
     settings: NotificationSettings,
+    latestPeriodEnd?: Date | null,
 ): Promise<Digest | null> {
     const now = deps.now()
-    const latest = await deps.digests.findLatest(settings.userId)
+    const latest =
+        latestPeriodEnd === undefined
+            ? await deps.digests.findLatest(settings.userId)
+            : latestPeriodEnd && { periodEnd: latestPeriodEnd }
     const period = duePeriod({ settings, latest, now })
     if (!period) return null
 
@@ -93,12 +97,13 @@ export async function generateDueDigest(
 export async function runDigestTick(
     deps: DigestGenerationDeps,
 ): Promise<{ created: number; failed: number }> {
-    const users = await deps.notificationSettings.listDigestEnabled()
+    const users = await deps.notificationSettings.listDigestCandidates()
     let created = 0
     let failed = 0
-    for (const settings of users) {
+    for (const { settings, latestPeriodEnd } of users) {
         try {
-            if (await generateDueDigest(deps, settings)) created++
+            if (await generateDueDigest(deps, settings, latestPeriodEnd))
+                created++
         } catch (error) {
             failed++
             deps.log.warn(

@@ -29,29 +29,41 @@ export async function changeTimezone(
     input: { userId: string; timezone: string },
     deps: Pick<SettingsDeps, "settings">,
 ) {
-    const next = (await load(input.userId, deps)).changeTimezone(input.timezone)
-    await deps.settings.save(next)
-    return next
+    const next = NotificationSettings.defaults(input.userId).changeTimezone(
+        input.timezone,
+    )
+    return (
+        (await deps.settings.patch(input.userId, {
+            timezone: next.timezone,
+        })) ?? next
+    )
 }
 
 export async function changeChannels(
     input: { userId: string; email: boolean },
     deps: Pick<SettingsDeps, "settings">,
 ) {
-    const next = (await load(input.userId, deps)).changeChannels({
+    const next = NotificationSettings.defaults(input.userId).changeChannels({
         email: input.email,
     })
-    await deps.settings.save(next)
-    return next
+    return (
+        (await deps.settings.patch(input.userId, {
+            emailEnabled: next.emailEnabled,
+        })) ?? next
+    )
 }
 
 export async function changeDigest(
     input: { userId: string; change: DigestScheduleChange },
     deps: Pick<SettingsDeps, "settings">,
 ) {
-    const next = (await load(input.userId, deps)).changeDigest(input.change)
-    await deps.settings.save(next)
-    return next
+    const next = NotificationSettings.defaults(input.userId).changeDigest(
+        input.change,
+    )
+    return (
+        (await deps.settings.patch(input.userId, { digest: input.change })) ??
+        next
+    )
 }
 
 export interface SubscriptionNotifyItem {
@@ -114,20 +126,25 @@ export async function changeSubscriptionNotify(
     },
     deps: SettingsDeps,
 ): Promise<SubscriptionNotifyItem> {
-    const subscription = await deps.subscriptions.find(
-        input.userId,
-        input.rssLink,
-    )
-    if (!subscription) throw new NotSubscribed()
-    const settings = await load(input.userId, deps)
-    const next = subscription.changeNotify(
-        { notify: input.notify, email: input.email },
-        settings.emailEnabled,
-    )
+    let email = input.email
+    if (input.notify === true && email === undefined) {
+        const subscription = await deps.subscriptions.find(
+            input.userId,
+            input.rssLink,
+        )
+        if (!subscription) throw new NotSubscribed()
+        if (!subscription.notify) {
+            const settings = await load(input.userId, deps)
+            email = subscription.changeNotify(
+                { notify: true },
+                settings.emailEnabled,
+            ).notifyEmail
+        }
+    }
     const saved = await deps.subscriptions.saveNotify(
         input.userId,
         input.rssLink,
-        next.notifyPreference,
+        { notify: input.notify, email },
     )
     return (await describe([saved], deps))[0]!
 }

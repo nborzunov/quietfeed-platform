@@ -6,7 +6,7 @@ import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
 import * as schema from "../../infrastructure/db/schema.js"
 
 /** One migrated pool per test file. Each test still seeds its own rows. */
-export function postgresTestDatabase() {
+export function postgresTestDatabase(logQuery?: (query: string) => void) {
     const connectionString = process.env.TEST_DATABASE_URL
     if (!connectionString && process.env.REQUIRE_DATABASE_TESTS === "1")
         throw new Error(
@@ -18,7 +18,7 @@ export function postgresTestDatabase() {
 
     async function prepare(pool: Pool) {
         await migrateWithLock(pool)
-        const db = drizzle(pool, { schema })
+        const db = drizzle(pool, { schema, logger: logQuery && { logQuery } })
         return { db, handle: new DatabaseHandle(db, pool) }
     }
 

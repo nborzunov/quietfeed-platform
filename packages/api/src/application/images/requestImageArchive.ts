@@ -25,17 +25,17 @@ export async function requestImageArchive(
     if (urls.length === 0) return []
 
     const existing = await deps.imageAssets.findByOriginUrls(urls)
-    const queued: string[] = []
-    for (const url of urls) {
-        const asset = existing.get(url)
-        if (asset?.status === "ready" || asset?.status === "failed") continue
-        if (!asset) {
-            await deps.imageAssets.register(
-                new ImageAsset({ originUrl: url, createdAt: deps.now() }),
-            )
-        }
-        queued.push(url)
-    }
+    const inserted = await deps.imageAssets.registerMany(
+        urls
+            .filter((url) => !existing.has(url))
+            .map(
+                (originUrl) =>
+                    new ImageAsset({ originUrl, createdAt: deps.now() }),
+            ),
+    )
+    const queued = urls.filter(
+        (url) => (existing.get(url) ?? inserted.get(url))?.status === "pending",
+    )
     if (queued.length > 0) await deps.queue.enqueue(queued)
     return queued
 }

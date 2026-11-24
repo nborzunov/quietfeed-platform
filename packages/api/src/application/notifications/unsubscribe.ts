@@ -28,7 +28,8 @@ export async function previewUnsubscribe(
     deps: UnsubscribeDeps,
     token: string,
 ): Promise<UnsubscribeOutcome> {
-    const target = await verifiedTarget(deps, token)
+    const target = deps.tokens.verify(token)
+    await verifiedSettings(deps, target.userId)
     return describe(deps, target)
 }
 
@@ -41,45 +42,29 @@ export async function applyUnsubscribe(
     deps: UnsubscribeDeps,
     token: string,
 ): Promise<UnsubscribeOutcome> {
-    const target = await verifiedTarget(deps, token)
+    const target = deps.tokens.verify(token)
     await deps.transaction(async () => {
+        const settings = await verifiedSettings(deps, target.userId)
         if (target.purpose === "digest_email") {
-            const settings = await deps.notificationSettings.find(target.userId)
-            if (!settings || !settings.digest.email) return
-            await deps.notificationSettings.save(
-                settings.changeDigest({ email: false }),
-            )
+            if (settings.digest.email)
+                await deps.notificationSettings.patch(target.userId, {
+                    digest: { email: false },
+                })
             return
         }
-        const subscription = await deps.subscriptions.find(
+        await deps.subscriptions.disableSourceEmail(
             target.userId,
             target.rssLink,
-        )
-        if (
-            !subscription ||
-            subscription.removedAt ||
-            !subscription.notifyEmail
-        )
-            return
-        const changed = subscription.changeNotify({ email: false }, false)
-        await deps.subscriptions.saveNotify(
-            target.userId,
-            target.rssLink,
-            changed.notifyPreference,
         )
     })
     return describe(deps, target)
 }
 
-async function verifiedTarget(
-    deps: UnsubscribeDeps,
-    token: string,
-): Promise<UnsubscribeTarget> {
-    const target = deps.tokens.verify(token)
+async function verifiedSettings(deps: UnsubscribeDeps, userId: string) {
+    const settings = await deps.notificationSettings.find(userId)
     // A link for an erased account is no longer valid.
-    if (!(await deps.notificationSettings.find(target.userId)))
-        throw new InvalidUnsubscribeToken()
-    return target
+    if (!settings) throw new InvalidUnsubscribeToken()
+    return settings
 }
 
 async function describe(

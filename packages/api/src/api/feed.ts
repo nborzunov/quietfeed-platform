@@ -540,17 +540,6 @@ export function feedRoutes(
                     if (rejectedLink(error) || error instanceof NotSubscribed) {
                         return reply.code(400).send({ message: error.message })
                     }
-                    if (error instanceof MissingSource) {
-                        request.log.error(
-                            {
-                                err: error,
-                                userId: error.userId,
-                                rssLink: error.rssLink,
-                            },
-                            "subscription has no source",
-                        )
-                        return reply.code(500).send({ message: error.message })
-                    }
                     throw error
                 }
             },

@@ -49,13 +49,11 @@ export async function getTimeline(
 ): Promise<TimelineItem[]> {
     const subscriptions = await deps.subscriptions.listByUser(input.userId)
     const rssLinks = subscriptions.map((subscription) => subscription.rssLink)
-    const [stored, postCounts, unreadCounts, latestPublications] =
-        await Promise.all([
-            deps.sources.listByLinks(rssLinks),
-            deps.posts.countByLinks(rssLinks),
-            deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
-            deps.posts.latestPublicationByLinks(rssLinks),
-        ])
+    const [stored, publications, unreadCounts] = await Promise.all([
+        deps.sources.listByLinks(rssLinks),
+        deps.posts.publicationsByLinks(rssLinks),
+        deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
+    ])
     const { sources } = await withArchivedImages(
         deps.archivedImages ?? noArchivedImages,
         { sources: stored },
@@ -70,7 +68,8 @@ export async function getTimeline(
 
         return {
             refresh: source.refresh.state,
-            latestPostAt: latestPublications.get(subscription.rssLink),
+            latestPostAt: publications.get(subscription.rssLink)?.latest
+                .pubDate,
             subscribedAt: subscription.subscribedAt.toISOString(),
             rssLink: subscription.rssLink,
             title: source.title,
@@ -80,7 +79,7 @@ export async function getTimeline(
                 ? { archivedImage: source.archivedImage }
                 : {}),
             lastFetchAt: source.lastFetchAt,
-            postCount: postCounts.get(subscription.rssLink) ?? 0,
+            postCount: publications.get(subscription.rssLink)?.count ?? 0,
             unreadCount: unreadCounts.get(subscription.rssLink) ?? 0,
             notify: subscription.notify,
             notifyEmail: subscription.notifyEmail,

@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm"
+import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm"
 import {
     InvalidSource,
     Source,
@@ -6,7 +6,7 @@ import {
 } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { sources } from "../db/schema.js"
+import { sources, subscriptions } from "../db/schema.js"
 
 function toKind(value: string | null): SourceKind | undefined {
     if (value === null) return undefined
@@ -15,7 +15,7 @@ function toKind(value: string | null): SourceKind | undefined {
     throw new InvalidSource("Kind is invalid")
 }
 
-function toSource(row: typeof sources.$inferSelect): Source {
+export function toSource(row: typeof sources.$inferSelect): Source {
     return new Source({
         refreshState: row.refreshState
             ? JSON.parse(row.refreshState)
@@ -38,19 +38,42 @@ export class PostgresSourceRepository implements SourceRepository {
         return this.database.withLock(rssLink, work)
     }
 
-    async lockForSubscribe(rssLink: string): Promise<void> {
+    async lockForSubscribe(rssLink: string): Promise<Source | null> {
         // The crawl transaction upserts this row first, so a share lock waits for
         // it to commit and blocks the next crawl's upsert until we commit.
-        await this.database.current
-            .select({ rssLink: sources.rssLink })
+        const [row] = await this.database.current
+            .select()
             .from(sources)
             .where(eq(sources.rssLink, rssLink))
             .for("share")
+        return row ? toSource(row) : null
     }
 
     async list(): Promise<Source[]> {
         const rows = await this.database.current.select().from(sources)
         return rows.map(toSource)
+    }
+
+    async listForCrawl(): Promise<
+        { source: Source; hasActiveSubscribers: boolean }[]
+    > {
+        const db = this.database.current
+        const active = db
+            .select({ one: sql`1` })
+            .from(subscriptions)
+            .where(
+                and(
+                    eq(subscriptions.rssLink, sources.rssLink),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+        const rows = await db
+            .select({ source: sources, hasActiveSubscribers: exists(active) })
+            .from(sources)
+        return rows.map(({ source, hasActiveSubscribers }) => ({
+            source: toSource(source),
+            hasActiveSubscribers: hasActiveSubscribers === true,
+        }))
     }
 
     async listByLinks(rssLinks: string[]): Promise<Source[]> {

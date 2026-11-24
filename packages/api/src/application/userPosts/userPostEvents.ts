@@ -9,10 +9,7 @@ import {
 
 export interface UserPostEventDeps {
     events: LiveEvents
-    userPosts: Pick<
-        UserPostRepository,
-        "countUnreadTotal" | "countUnreadByLinks"
-    >
+    userPosts: Pick<UserPostRepository, "unreadByUsersForSource">
     log?: LiveEventLog
 }
 
@@ -41,7 +38,7 @@ export async function announceUserPostChange(
             if (change.readChanged)
                 await publishPostUnreadCounts(
                     deps,
-                    userPost.userId,
+                    [userPost.userId],
                     userPost.rssLink,
                 )
         },

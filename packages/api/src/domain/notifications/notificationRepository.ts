@@ -10,6 +10,10 @@ export interface NotificationRepository {
     create(
         notification: Notification,
     ): Promise<{ notification: Notification; created: boolean }>
+    /** Same dedupe behavior as create, with one result per input in input order. */
+    createMany(
+        notifications: readonly Notification[],
+    ): Promise<{ notification: Notification; created: boolean }[]>
     findById(
         userId: string,
         notificationId: string,
@@ -17,18 +21,15 @@ export interface NotificationRepository {
     /** Newest first. */
     listByUser(userId: string, page: PageRequest): Promise<Page<Notification>>
     countUnread(userId: string): Promise<number>
-    /** Idempotent; returns null when the user has no such notification. */
+    countUnreadByUsers(userIds: string[]): Promise<Map<string, number>>
+    /** Idempotent; returns null when the user has no such Notification. */
     markRead(
         userId: string,
         notificationId: string,
         at: Date,
-    ): Promise<Notification | null>
-    /**
-     * Unread notifications for this one Post (its `new_post`: the only type that
-     * names a single Post). Which of them opening the Post reads is
-     * `Notification.isReadByOpeningPost`.
-     */
-    listUnreadByPost(userId: string, postId: string): Promise<Notification[]>
+    ): Promise<{ notification: Notification; changed: boolean } | null>
+    /** Opening a Post marks its unread single-Post Notification read. */
+    markPostRead(userId: string, postId: string, at: Date): Promise<number>
     /** Returns how many changed. */
     markAllRead(userId: string, at: Date): Promise<number>
 }

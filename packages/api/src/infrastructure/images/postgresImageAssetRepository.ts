@@ -6,6 +6,7 @@ import {
     type ImageVariant,
 } from "../../domain/images/imageAsset.js"
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
+import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { imageAssets } from "../db/schema.js"
 
@@ -25,6 +26,20 @@ function toAsset(row: typeof imageAssets.$inferSelect): ImageAsset {
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
     })
+}
+
+function toRow(asset: ImageAsset): typeof imageAssets.$inferInsert {
+    return {
+        originUrlHash: originUrlHash(asset.originUrl),
+        originUrl: asset.originUrl,
+        status: asset.status,
+        contentHash: asset.contentHash ?? null,
+        variants: asset.variants,
+        attempts: asset.attempts,
+        lastError: asset.lastError ?? null,
+        createdAt: asset.createdAt,
+        updatedAt: asset.updatedAt,
+    }
 }
 
 export class PostgresImageAssetRepository implements ImageAssetRepository {
@@ -64,17 +79,7 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
     ): Promise<{ asset: ImageAsset; created: boolean }> {
         const inserted = await this.database.current
             .insert(imageAssets)
-            .values({
-                originUrlHash: originUrlHash(asset.originUrl),
-                originUrl: asset.originUrl,
-                status: asset.status,
-                contentHash: asset.contentHash ?? null,
-                variants: asset.variants,
-                attempts: asset.attempts,
-                lastError: asset.lastError ?? null,
-                createdAt: asset.createdAt,
-                updatedAt: asset.updatedAt,
-            })
+            .values(toRow(asset))
             .onConflictDoNothing()
             .returning()
         if (inserted[0]) return { asset: toAsset(inserted[0]), created: true }
@@ -82,6 +87,33 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
         if (!existing)
             throw new Error("Image asset conflicted but none was found")
         return { asset: existing, created: false }
+    }
+
+    async registerMany(
+        input: readonly ImageAsset[],
+    ): Promise<Map<string, ImageAsset>> {
+        const result = new Map<string, ImageAsset>()
+        for (const batch of batches(input)) {
+            const inserted = await this.database.current
+                .insert(imageAssets)
+                .values(batch.map(toRow))
+                .onConflictDoNothing()
+                .returning()
+            for (const row of inserted) result.set(row.originUrl, toAsset(row))
+            const missing = batch.filter(
+                (asset) => !result.has(asset.originUrl),
+            )
+            const existing = await this.findByOriginUrls(
+                missing.map((asset) => asset.originUrl),
+            )
+            for (const asset of missing) {
+                const stored = existing.get(asset.originUrl)
+                if (!stored)
+                    throw new Error("Image asset conflicted but none was found")
+                result.set(asset.originUrl, stored)
+            }
+        }
+        return result
     }
 
     async save(asset: ImageAsset): Promise<void> {

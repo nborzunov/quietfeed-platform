@@ -8,6 +8,9 @@ export interface ImageAssetRepository {
     register(
         asset: ImageAsset,
     ): Promise<{ asset: ImageAsset; created: boolean }>
+    registerMany(
+        assets: readonly ImageAsset[],
+    ): Promise<Map<string, ImageAsset>>
     save(asset: ImageAsset): Promise<void>
     /** Oldest-updated first, for retries and backfill. */
     listByStatus(

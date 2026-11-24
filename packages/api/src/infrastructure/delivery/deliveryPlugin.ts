@@ -8,8 +8,11 @@ import type {
 import { reconcileDeliveries } from "../../application/delivery/reconcileDeliveries.js"
 import {
     announceNotification,
+    announceNotifications,
     createNotification,
     recordNotification,
+    recordSourceNotifications,
+    type SourceNotificationInput,
     type CreateNotificationInput,
     type NotificationDeps,
     type NotificationRecord,
@@ -31,6 +34,10 @@ export interface NotifyService {
     record(input: CreateNotificationInput): Promise<NotificationRecord>
     /** The after-commit effects of `record`: events and the email job. Never throws. */
     announce(record: NotificationRecord): Promise<void>
+    recordSourceNotifications(
+        input: readonly SourceNotificationInput[],
+    ): Promise<NotificationRecord[]>
+    announceNotifications(records: readonly NotificationRecord[]): Promise<void>
 }
 
 declare module "fastify" {
@@ -89,6 +96,10 @@ export function deliveryPlugin(
                 record: (input) => recordNotification(notificationDeps, input),
                 announce: (record) =>
                     announceNotification(notificationDeps, record),
+                recordSourceNotifications: (input) =>
+                    recordSourceNotifications(notificationDeps, input),
+                announceNotifications: (records) =>
+                    announceNotifications(notificationDeps, records),
             } satisfies NotifyService)
 
             const deliverDeps = {

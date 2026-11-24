@@ -13,22 +13,21 @@ import {
     type LiveEvents,
 } from "../events/liveEvents.js"
 import type {
-    CreateNotificationInput,
+    SourceNotificationInput,
     NotificationRecord,
 } from "./createNotification.js"
 
 /** `app.notify` as far as new Posts are concerned. */
 export interface NewPostNotifier {
-    record(input: CreateNotificationInput): Promise<NotificationRecord>
-    announce(record: NotificationRecord): Promise<void>
+    recordSourceNotifications(
+        input: readonly SourceNotificationInput[],
+    ): Promise<NotificationRecord[]>
+    announceNotifications(records: readonly NotificationRecord[]): Promise<void>
 }
 
 export interface NewPostNotificationDeps {
     notify: NewPostNotifier
-    userPosts: Pick<
-        UserPostRepository,
-        "countUnreadTotal" | "countUnreadByLinks"
-    >
+    userPosts: Pick<UserPostRepository, "unreadByUsersForSource">
     events: LiveEvents
     log: LiveEventLog
 }
@@ -60,20 +59,24 @@ export async function recordNewPostNotifications(
     subscribers: readonly Subscription[],
 ): Promise<NewPostsDiscovery> {
     const discovered = discoveredPosts(created)
-    const records: NotificationRecord[] = []
+    const subscriptionKey = (userId: string, rssLink: string) =>
+        JSON.stringify([userId, rssLink])
+    const byReader = new Map(
+        subscribers.map((subscription) => [
+            subscriptionKey(subscription.userId, subscription.rssLink),
+            subscription,
+        ]),
+    )
+    const input: SourceNotificationInput[] = []
     for (const group of discovered) {
-        const subscription =
-            subscribers.find(
-                (candidate) =>
-                    candidate.userId === group.userId &&
-                    candidate.rssLink === group.rssLink,
-            ) ?? null
-        for (const target of newPostTargets(group, subscription)) {
-            records.push(
-                await deps.notify.record({ userId: group.userId, target }),
-            )
-        }
+        const subscription = byReader.get(
+            subscriptionKey(group.userId, group.rssLink),
+        )
+        if (!subscription) continue
+        for (const target of newPostTargets(group, subscription))
+            input.push({ subscription, target })
     }
+    const records = await deps.notify.recordSourceNotifications(input)
     return { discovered, records }
 }
 
@@ -86,22 +89,26 @@ export async function announceNewPostNotifications(
     deps: NewPostNotificationDeps,
     discovery: NewPostsDiscovery,
 ): Promise<void> {
-    for (const group of discovery.discovered) {
+    const usersBySource = new Map<string, string[]>()
+    for (const { userId, rssLink, postIds } of discovery.discovered) {
         await bestEffort(
             deps.log,
-            "new post events failed",
-            async () => {
-                await deps.events.publish("posts.discovered", {
-                    userId: group.userId,
-                    rssLink: group.rssLink,
-                    postIds: group.postIds,
-                })
-                await publishPostUnreadCounts(deps, group.userId, group.rssLink)
-            },
-            { userId: group.userId, rssLink: group.rssLink },
+            "new Post event failed",
+            () =>
+                deps.events.publish("posts.discovered", {
+                    userId,
+                    rssLink,
+                    postIds,
+                }),
+            { userId, rssLink },
         )
+        const users = usersBySource.get(rssLink)
+        if (users) users.push(userId)
+        else usersBySource.set(rssLink, [userId])
     }
-    for (const record of discovery.records) await deps.notify.announce(record)
+    for (const [rssLink, userIds] of usersBySource)
+        await publishPostUnreadCounts(deps, userIds, rssLink)
+    await deps.notify.announceNotifications(discovery.records)
 }
 
 export function newPostsHook(deps: NewPostNotificationDeps): NewPostsHook {

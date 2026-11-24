@@ -48,19 +48,38 @@ export class Post {
     }
 }
 
-export function newestFirst<T extends { id: string; pubDate: string }>(
-    items: readonly T[],
-): T[] {
-    return [...items].sort((left, right) => {
-        const leftTime = Date.parse(left.pubDate)
-        const rightTime = Date.parse(right.pubDate)
-        const leftKnown = !Number.isNaN(leftTime)
-        const rightKnown = !Number.isNaN(rightTime)
-        if (leftKnown && rightKnown && leftTime !== rightTime)
-            return rightTime - leftTime
-        if (leftKnown !== rightKnown) return leftKnown ? -1 : 1
-        if (left.id < right.id) return -1
-        if (left.id > right.id) return 1
-        return 0
-    })
+type Publication = { id: string; pubDate: string }
+
+function comparePublication(left: Publication, right: Publication): number {
+    const leftTime = Date.parse(left.pubDate)
+    const rightTime = Date.parse(right.pubDate)
+    const leftKnown = !Number.isNaN(leftTime)
+    const rightKnown = !Number.isNaN(rightTime)
+    if (leftKnown && rightKnown && leftTime !== rightTime)
+        return rightTime - leftTime
+    if (leftKnown !== rightKnown) return leftKnown ? -1 : 1
+    if (left.id < right.id) return -1
+    if (left.id > right.id) return 1
+    return 0
+}
+
+export function newestFirst<T extends Publication>(items: readonly T[]): T[] {
+    return [...items].sort(comparePublication)
+}
+
+/** One pass over legacy RFC, ISO and undated Post publications. */
+export function publicationsBySource(
+    rows: Iterable<Publication & { rssLink: string }>,
+) {
+    const byLink = new Map<string, { count: number; latest: Publication }>()
+    for (const row of rows) {
+        const stats = byLink.get(row.rssLink)
+        if (!stats) {
+            byLink.set(row.rssLink, { count: 1, latest: row })
+            continue
+        }
+        stats.count++
+        if (comparePublication(row, stats.latest) < 0) stats.latest = row
+    }
+    return byLink
 }

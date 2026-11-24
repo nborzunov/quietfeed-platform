@@ -313,13 +313,13 @@ test("a failing user does not stop the tick for others", async () => {
     const broken = NotificationSettings.defaults("ghost").changeDigest({
         enabled: true,
     })
-    const listDigestEnabled = async () => [
-        broken,
-        ...(await w.repositories.notificationSettings.listDigestEnabled()),
+    const listDigestCandidates = async () => [
+        { settings: broken, latestPeriodEnd: null },
+        ...(await w.repositories.notificationSettings.listDigestCandidates()),
     ]
     const result = await runDigestTick({
         ...w.deps,
-        notificationSettings: { listDigestEnabled },
+        notificationSettings: { listDigestCandidates },
         posts: {
             async listDiscoveredWhileSubscribed(userId, period) {
                 if (userId === "ghost") throw new Error("database hiccup")

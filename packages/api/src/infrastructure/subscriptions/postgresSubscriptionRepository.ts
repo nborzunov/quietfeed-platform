@@ -1,13 +1,17 @@
+import type { NotifyChange } from "../../domain/subscriptions/notifyChange.js"
+import { MissingUser } from "../../domain/users/user.js"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import {
     AlreadySubscribed,
     NotSubscribed,
     Subscription,
-    type NotifyPreference,
 } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { isUniqueViolation } from "../db/postgresError.js"
+import {
+    isForeignKeyViolation,
+    isUniqueViolation,
+} from "../db/postgresError.js"
 import { subscriptions } from "../db/schema.js"
 
 function toSubscription(row: typeof subscriptions.$inferSelect): Subscription {
@@ -104,17 +108,21 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
                 })
         } catch (error) {
             if (isUniqueViolation(error)) throw new AlreadySubscribed()
+            if (
+                isForeignKeyViolation(
+                    error,
+                    "subscriptions_user_id_users_id_fk",
+                )
+            )
+                throw new MissingUser(subscription.userId)
             throw error
         }
     }
 
     async delete(userId: string, rssLink: string): Promise<Subscription> {
-        const existing = await this.find(userId, rssLink)
-        if (!existing) throw new NotSubscribed()
-        const removed = existing.remove()
         const rows = await this.database.current
             .update(subscriptions)
-            .set({ removedAt: removed.removedAt })
+            .set({ removedAt: new Date() })
             .where(
                 and(
                     eq(subscriptions.userId, userId),
@@ -131,11 +139,16 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
     async saveNotify(
         userId: string,
         rssLink: string,
-        preference: NotifyPreference,
+        change: NotifyChange,
     ): Promise<Subscription> {
+        if (change.notify === undefined && change.email === undefined) {
+            const existing = await this.find(userId, rssLink)
+            if (!existing) throw new NotSubscribed()
+            return existing
+        }
         const rows = await this.database.current
             .update(subscriptions)
-            .set({ notify: preference.notify, notifyEmail: preference.email })
+            .set({ notify: change.notify, notifyEmail: change.email })
             .where(
                 and(
                     eq(subscriptions.userId, userId),
@@ -147,6 +160,20 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
         const row = rows[0]
         if (!row) throw new NotSubscribed()
         return toSubscription(row)
+    }
+
+    async disableSourceEmail(userId: string, rssLink: string): Promise<void> {
+        await this.database.current
+            .update(subscriptions)
+            .set({ notifyEmail: false })
+            .where(
+                and(
+                    eq(subscriptions.userId, userId),
+                    eq(subscriptions.rssLink, rssLink),
+                    isNull(subscriptions.removedAt),
+                    eq(subscriptions.notifyEmail, true),
+                ),
+            )
     }
 
     async countNotify(userId: string): Promise<number> {

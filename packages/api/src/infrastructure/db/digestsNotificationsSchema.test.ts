@@ -520,40 +520,41 @@ test(
 
                 // Opening a Post looks up only what it can read: never the burst.
                 const readAt = new Date(+at + day)
-                const byFirstPost = await notifications.listUnreadByPost(
-                    userId,
-                    postIds[0]!,
-                )
-                assert.deepEqual(
-                    byFirstPost.map((n) => n.id),
-                    [`${userId}-n1`],
-                )
-                assert.deepEqual(
-                    await notifications.listUnreadByPost(userId, burstIds[3]!),
-                    [],
-                )
-                assert.deepEqual(
-                    (
-                        await notifications.listUnreadByPost(
-                            otherId,
-                            postIds[0]!,
-                        )
-                    ).map((notification) => notification.id),
-                    [`${otherId}-n1`],
-                )
-                for (const notification of byFirstPost)
-                    await notifications.markRead(
+                assert.equal(
+                    await notifications.markPostRead(
                         userId,
-                        notification.id,
+                        postIds[0]!,
                         readAt,
-                    )
+                    ),
+                    1,
+                )
+                assert.equal(
+                    await notifications.markPostRead(
+                        userId,
+                        postIds[0]!,
+                        readAt,
+                    ),
+                    0,
+                )
+                assert.equal(
+                    await notifications.markPostRead(
+                        userId,
+                        burstIds[3]!,
+                        readAt,
+                    ),
+                    0,
+                )
                 assert.equal(await notifications.countUnread(userId), 2)
                 const read = await notifications.markRead(
                     userId,
                     `${userId}-b1`,
                     readAt,
                 )
-                assert.equal(read?.readAt?.getTime(), readAt.getTime())
+                assert.equal(
+                    read?.notification.readAt?.getTime(),
+                    readAt.getTime(),
+                )
+                assert.equal(read?.changed, true)
                 assert.equal(
                     await notifications.markRead(
                         otherId,
@@ -919,8 +920,8 @@ test(
                 .changeChannels({ email: false })
             await settings.save(changed)
             assert.deepEqual(await settings.find(userId), changed)
-            const enabled = (await settings.listDigestEnabled()).map(
-                (row) => row.userId,
+            const enabled = (await settings.listDigestCandidates()).map(
+                (row) => row.settings.userId,
             )
             assert.ok(enabled.includes(userId))
             assert.ok(!enabled.includes(otherId))

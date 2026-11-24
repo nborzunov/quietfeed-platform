@@ -4,10 +4,12 @@ import type { Post } from "./post.js"
 export type DiscoveryPeriod = { start: Date; end: Date }
 
 export interface PostRepository {
-    latestPublicationByLinks(rssLinks: string[]): Promise<Map<string, string>>
-    countByLinks(rssLinks: string[]): Promise<Map<string, number>>
+    publicationsByLinks(
+        rssLinks: string[],
+    ): Promise<Map<string, { count: number; latest: { pubDate: string } }>>
     listByLink(rssLink: string): Promise<Post[]>
     listByIds(ids: string[]): Promise<Post[]>
+    storedIds(rssLink: string, postIds: string[]): Promise<Set<string>>
     /** Posts ordered by id after `afterId` (from the start when undefined), for batch sweeps. */
     listAfter(afterId: string | undefined, limit: number): Promise<Post[]>
     saveAll(posts: Post[]): Promise<void>
@@ -21,5 +23,5 @@ export interface PostRepository {
     listDiscoveredWhileSubscribed(
         userId: string,
         period: DiscoveryPeriod,
-    ): Promise<Post[]>
+    ): Promise<Pick<Post, "id" | "rssLink" | "title">[]>
 }

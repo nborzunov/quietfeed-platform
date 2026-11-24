@@ -20,10 +20,7 @@ import {
     sourceImageOrigins,
 } from "../../domain/images/imageOrigins.js"
 import type { Transaction } from "../transaction.js"
-import type {
-    NewPostsDiscovery,
-    NewPostsHook,
-} from "../notifications/newPostNotifications.js"
+import type { NewPostsHook } from "../notifications/newPostNotifications.js"
 import { publishRefreshState, type RefreshEvents } from "./refreshEvents.js"
 
 export class InvalidRssLink extends Error {
@@ -48,14 +45,14 @@ export interface RefreshSourceDeps {
 }
 
 async function fetchAndStoreSource(
-    rssLink: string,
+    attemptedSource: Source,
     deps: RefreshSourceDeps,
-): Promise<{ posts: Post[]; discovery?: NewPostsDiscovery }> {
-    const existing = await deps.sources.findByLink(rssLink)
+) {
+    const { rssLink } = attemptedSource
     let fetched
     try {
         fetched = await deps.feeds.fetch(rssLink, {
-            existingSourceImageUrl: existing?.imageUrl,
+            existingSourceImageUrl: attemptedSource.imageUrl,
         })
     } catch (error) {
         if (
@@ -82,28 +79,20 @@ async function fetchAndStoreSource(
             }),
     )
 
+    const storedSource = attemptedSource.recordFetch({
+        title: fetched.title,
+        kind: fetched.kind,
+        // Missing Source artwork clears the old value.
+        imageUrl: fetched.imageUrl ?? null,
+        fetchedAt: fetched.fetchedAt,
+    })
+    const before = await deps.posts.storedIds(
+        rssLink,
+        posts.map((post) => post.id),
+    )
+    const newPosts = posts.filter((post) => !before.has(post.id))
     const discovery = await deps.transaction(async () => {
-        if (existing) {
-            await deps.sources.save(
-                existing.recordFetch({
-                    title: fetched.title,
-                    kind: fetched.kind,
-                    // Replace legacy post-derived thumbnails; missing source artwork clears the old value.
-                    imageUrl: fetched.imageUrl ?? null,
-                    fetchedAt: fetched.fetchedAt,
-                }),
-            )
-        } else {
-            await deps.sources.save(
-                new Source({
-                    rssLink,
-                    title: fetched.title,
-                    kind: fetched.kind,
-                    imageUrl: fetched.imageUrl,
-                    lastFetchAt: fetched.fetchedAt,
-                }),
-            )
-        }
+        await deps.sources.save(storedSource)
         await deps.posts.saveAll(posts)
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
@@ -113,7 +102,7 @@ async function fetchAndStoreSource(
         return deps.newPosts?.record(created, subscribers)
     })
 
-    return { posts, discovery }
+    return { posts, newPosts, storedSource, discovery }
 }
 
 const running = new WeakMap<SourceRepository, Map<string, Promise<Post[]>>>()
@@ -172,32 +161,21 @@ export async function refreshSource(
             attemptedSource,
         )
         try {
-            const before = new Set(
-                (await deps.posts.listByLink(rssLink)).map((post) => post.id),
-            )
-            const { posts, discovery } = await fetchAndStoreSource(
-                rssLink,
-                deps,
-            )
-            const loaded = await deps.sources.findByLink(rssLink)
-            if (!loaded) throw new Error("Source was not stored")
+            const { posts, newPosts, storedSource, discovery } =
+                await fetchAndStoreSource(attemptedSource, deps)
             const policy = attempted
-                .succeeded(
-                    now,
-                    posts.some((post) => !before.has(post.id)),
-                    mode,
-                )
+                .succeeded(now, newPosts.length > 0, mode)
                 .completed(performance.timeOrigin + performance.now())
-            await deps.sources.save(
-                new Source({ ...loaded, refreshState: policy.state }),
-            )
+            const finalSource = new Source({
+                ...storedSource,
+                refreshState: policy.state,
+            })
+            await deps.sources.save(finalSource)
             const imageOrigins = [
-                ...sourceImageOrigins(loaded),
-                ...posts
-                    .filter((post) => !before.has(post.id))
-                    .flatMap(postImageOrigins),
+                ...sourceImageOrigins(finalSource),
+                ...newPosts.flatMap(postImageOrigins),
             ]
-            return { posts, imageOrigins, discovery, attempted: true }
+            return { posts, imageOrigins, discovery, finalSource }
         } catch (error) {
             const policy = attempted
                 .failed(
@@ -209,23 +187,25 @@ export async function refreshSource(
                     error instanceof SourceUnavailable && error.removed,
                 )
                 .completed(performance.timeOrigin + performance.now())
-            await deps.sources.save(
-                new Source({ ...source, refreshState: policy.state }),
-            )
-            return { error, attempted: true }
+            const finalSource = new Source({
+                ...source,
+                refreshState: policy.state,
+            })
+            await deps.sources.save(finalSource)
+            return { error, finalSource }
         }
     }
     const request = (async () => {
         const result = deps.sources.serializeRefresh
             ? await deps.sources.serializeRefresh(rssLink, work)
             : await deps.transaction(work)
-        if ("attempted" in result)
+        if (result.finalSource)
             // After commit, so a reader that reloads sees the stored outcome.
             await publishRefreshState(
                 deps.events,
                 rssLink,
                 "error" in result ? "failed" : "succeeded",
-                await deps.sources.findByLink(rssLink).catch(() => null),
+                result.finalSource,
             )
         if ("error" in result) throw result.error
         // Outside the refresh lock; the request never rejects.
