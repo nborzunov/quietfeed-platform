@@ -95,36 +95,25 @@ export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository 
         return toDelivery(row)
     }
 
-    async save(delivery: EmailDelivery): Promise<void> {
-        await this.database.current
+    async transition(from: EmailDelivery, to: EmailDelivery): Promise<boolean> {
+        const rows = await this.database.current
             .update(emailDeliveries)
             .set({
-                status: delivery.status,
-                attempts: delivery.attempts,
-                lastError: delivery.lastError ?? null,
-                updatedAt: delivery.updatedAt,
-                sentAt: delivery.sentAt ?? null,
-            })
-            .where(eq(emailDeliveries.id, delivery.id))
-    }
-
-    async claim(sending: EmailDelivery): Promise<boolean> {
-        const claimed = await this.database.current
-            .update(emailDeliveries)
-            .set({
-                status: sending.status,
-                attempts: sending.attempts,
-                lastError: sending.lastError ?? null,
-                updatedAt: sending.updatedAt,
+                status: to.status,
+                attempts: to.attempts,
+                lastError: to.lastError ?? null,
+                updatedAt: to.updatedAt,
+                sentAt: to.sentAt ?? null,
             })
             .where(
                 and(
-                    eq(emailDeliveries.id, sending.id),
-                    eq(emailDeliveries.status, "pending"),
+                    eq(emailDeliveries.id, from.id),
+                    eq(emailDeliveries.status, from.status),
+                    eq(emailDeliveries.attempts, from.attempts),
                 ),
             )
             .returning({ id: emailDeliveries.id })
-        return claimed.length > 0
+        return rows.length > 0
     }
 
     async listStuck(input: {

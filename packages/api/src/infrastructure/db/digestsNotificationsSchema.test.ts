@@ -695,10 +695,26 @@ test(
                     .sort(),
                 [`${userId}-e1`, `${userId}-e3`],
             )
-            const sent = (await deliveries.findById(`${userId}-e1`))!
-                .markSending(new Date(+at + 5))
-                .markSent(new Date(+at + 10))
-            await deliveries.save(sent)
+            const first = (await deliveries.findById(`${userId}-e1`))!
+            const firstSending = first.markSending(new Date(+at + 5))
+            assert.equal(await deliveries.transition(first, firstSending), true)
+            const sent = firstSending.markSent(new Date(+at + 10))
+            assert.equal(await deliveries.transition(firstSending, sent), true)
+            // A writer holding a stale view can never overwrite `sent`.
+            assert.equal(
+                await deliveries.transition(
+                    firstSending,
+                    firstSending.markFailed(new Date(+at + 11), "late"),
+                ),
+                false,
+            )
+            assert.equal(
+                await deliveries.transition(
+                    first,
+                    first.markFailed(new Date(+at + 11), "late"),
+                ),
+                false,
+            )
             assert.deepEqual(
                 await deliveries.findByTarget({
                     kind: "notification",
@@ -707,19 +723,17 @@ test(
                 sent,
             )
 
-            // Claiming a delivery for sending succeeds once, even when racing.
-            const sending = (await deliveries.findById(
-                `${userId}-e3`,
-            ))!.markSending(new Date(+at + 20))
+            // Claiming a delivery succeeds once, even when racing.
+            const pending = (await deliveries.findById(`${userId}-e3`))!
+            const sending = pending.markSending(new Date(+at + 20))
             const claims = await Promise.all([
-                deliveries.claim(sending),
-                deliveries.claim(sending),
+                deliveries.transition(pending, sending),
+                deliveries.transition(pending, sending),
             ])
             assert.deepEqual(claims.sort(), [false, true])
             const claimed = await deliveries.findById(`${userId}-e3`)
             assert.equal(claimed?.status, "sending")
             assert.equal(claimed?.attempts, 1)
-            assert.equal(await deliveries.claim(sent), false)
             const stale = await deliveries.listStuck({
                 olderThan: new Date(+at + 1000),
                 limit: 1_000_000,

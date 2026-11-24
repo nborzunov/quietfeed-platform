@@ -20,17 +20,14 @@ export class InvalidEmailDelivery extends Error {
     }
 }
 
-/** Why a delivery left mid-send is never retried. */
-export const SEND_OUTCOME_UNKNOWN =
-    "Send outcome unknown: an earlier attempt may have sent this email"
-
 /**
- * The durable record that a notification or Digest should be emailed at most once.
- * `pending` deliveries are (re)enqueued by the reconciler. `sending` is the claim
- * taken right before handing the email to the provider: a delivery found still
- * `sending` may have been sent, so it is failed rather than sent again. `skipped`
- * records that the channels did not allow email at send time; `failed` is the
- * dead-letter state.
+ * The durable record that a notification or Digest should be emailed exactly once.
+ * `pending` deliveries are (re)enqueued by the reconciler. `sending` is the claim a
+ * run takes before working on it: only one run holds it, and a delivery found
+ * still `sending` (its run died, or saving `sent` failed) is claimed again and
+ * re-sent with the same provider idempotency key. `skipped` records that the
+ * channels did not allow email at send time; `failed` is the dead-letter state.
+ * `attempts` counts claims and is the delivery's own retry budget.
  */
 export class EmailDelivery {
     readonly id: string
@@ -83,17 +80,18 @@ export class EmailDelivery {
         return this.status !== "pending" && this.status !== "sending"
     }
 
-    /** An earlier attempt claimed it and never recorded the result. */
-    get sendOutcomeUnknown(): boolean {
-        return this.status === "sending"
+    /** Whether it has had `maxAttempts` claims and must not be tried again. */
+    usedUp(maxAttempts: number): boolean {
+        return this.attempts >= maxAttempts
     }
 
-    /** The claim taken right before sending; counts the attempt. */
+    /**
+     * Claims it for one attempt and counts the attempt. A delivery still
+     * `sending` from a run that never recorded its result is claimed again.
+     */
     markSending(at: Date): EmailDelivery {
-        if (this.status !== "pending")
-            throw new InvalidEmailDelivery(
-                "Only a pending delivery can be sent",
-            )
+        if (this.done)
+            throw new InvalidEmailDelivery("A finished delivery is not sent")
         return new EmailDelivery({
             ...this,
             status: "sending",

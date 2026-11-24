@@ -10,12 +10,12 @@ export interface EmailDeliveryRepository {
     ): Promise<{ delivery: EmailDelivery; created: boolean }>
     findById(id: string): Promise<EmailDelivery | null>
     findByTarget(target: EmailDeliveryTarget): Promise<EmailDelivery | null>
-    save(delivery: EmailDelivery): Promise<void>
     /**
-     * Stores a `sending` delivery only if the stored one is still pending.
-     * Returns false when another run already claimed or finished it.
+     * Compare-and-set: stores `to` only while the stored delivery still has
+     * `from`'s status and attempts. Returns false when another run (a worker or
+     * the reconciler) changed it first, so no writer overwrites another's result.
      */
-    claim(sending: EmailDelivery): Promise<boolean>
+    transition(from: EmailDelivery, to: EmailDelivery): Promise<boolean>
     /**
      * Pending and sending deliveries not updated since `olderThan`, oldest
      * first, for the reconciler.

@@ -16,6 +16,7 @@ import {
 } from "../../application/notifications/createNotification.js"
 import { unsubscribeTokens } from "../../application/notifications/unsubscribeTokens.js"
 import { emailLinkBuilder } from "../mail/emailLinks.js"
+import { DEFAULT_ATTEMPTS } from "../queue/jobs.js"
 import { renderEmailLayout } from "../mail/templates/layout.js"
 import {
     bullmqEmailDeliveryQueue,
@@ -135,7 +136,10 @@ export function deliveryPlugin(
                         log,
                         now,
                     },
-                    { stuckAfterMs: options.stuckAfterMs },
+                    {
+                        stuckAfterMs: options.stuckAfterMs,
+                        maxAttempts: DEFAULT_ATTEMPTS,
+                    },
                 ),
             )
             app.jobs.schedule({

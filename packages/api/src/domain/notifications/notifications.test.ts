@@ -204,15 +204,15 @@ test("email deliveries move from pending to a final state", () => {
     assert.equal(delivery.status, "pending")
     const sending = delivery.markSending(at)
     assert.deepEqual(
-        [
-            sending.status,
-            sending.attempts,
-            sending.done,
-            sending.sendOutcomeUnknown,
-        ],
+        [sending.status, sending.attempts, sending.done, sending.usedUp(1)],
         ["sending", 1, false, true],
     )
-    assert.throws(() => sending.markSending(at), InvalidEmailDelivery)
+    // A claim left behind by a dead run is claimed again.
+    assert.equal(sending.markSending(at).attempts, 2)
+    assert.throws(
+        () => sending.markSent(at).markSending(at),
+        InvalidEmailDelivery,
+    )
     const tried = sending.markRetrying(at, "timeout")
     assert.deepEqual(
         [tried.status, tried.attempts, tried.done, tried.lastError],

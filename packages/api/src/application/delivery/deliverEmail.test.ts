@@ -209,27 +209,83 @@ test("any failure on the last attempt dead-letters the delivery, not only a send
     assert.equal(world.sent.length, 0)
 })
 
-test("an email sent but not recorded is never sent again (at most once)", async () => {
+test("an email sent but not recorded is re-sent through the same idempotency key", async () => {
     const world = deliveryWorld()
     const id = await pendingNewPost(world)
     const deliveries = world.deliverDeps.emailDeliveries
     world.deliverDeps.emailDeliveries = {
         ...deliveries,
-        async save(delivery) {
-            if (delivery.status === "sent")
-                throw new Error("database unavailable")
-            return deliveries.save(delivery)
+        async transition(from, to) {
+            if (to.status === "sent") throw new Error("database unavailable")
+            return deliveries.transition(from, to)
         },
     }
     await assert.rejects(run(world, id, 1), /database unavailable/)
-    assert.equal(world.sent.length, 1)
+    assert.equal(
+        (await deliveries.findById(id))?.status,
+        "sending",
+        "the result is unknown, so the claim stays",
+    )
 
     world.deliverDeps.emailDeliveries = deliveries
-    assert.equal(await run(world, id, 2), "failed")
-    assert.equal(world.sent.length, 1, "the retry does not send again")
+    assert.equal(await run(world, id, 2), "sent")
+    // The provider drops the second request by its idempotency key: one email.
+    assert.deepEqual(
+        world.sent.map((email) => email.idempotencyKey),
+        [`email-delivery/${id}`, `email-delivery/${id}`],
+    )
     const stored = await deliveries.findById(id)
+    assert.equal(stored?.status, "sent")
+    assert.equal(stored?.attempts, 2)
+})
+
+test("a delivery whose attempts are used up fails without sending, even on a fresh job", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    world.mailer.failures = 3
+    for (const attempt of [1, 2, 3])
+        await assert.rejects(run(world, id, attempt))
+    // A new job (say the reconciler re-added it) starts again at attempt 1.
+    const stored = await world.repositories.emailDeliveries.findById(id)
     assert.equal(stored?.status, "failed")
-    assert.match(stored?.lastError ?? "", /outcome unknown/i)
+    assert.equal(await run(world, id, 1), "already-done")
+    assert.equal(world.sent.length, 0)
+})
+
+test("a pending delivery that already used its attempts on the row fails on a fresh job", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    const deliveries = world.repositories.emailDeliveries
+    let row = (await deliveries.findById(id))!
+    for (let i = 0; i < 3; i++) {
+        const sending = row.markSending(world.now())
+        await deliveries.transition(row, sending)
+        row = sending.markRetrying(world.now(), "provider unavailable")
+        await deliveries.transition(sending, row)
+    }
+    assert.equal(await run(world, id, 1), "failed")
+    assert.equal(world.sent.length, 0)
+    assert.equal((await deliveries.findById(id))?.status, "failed")
+})
+
+test("a worker never overwrites a status another run set while it was sending", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    const deliveries = world.repositories.emailDeliveries
+    const send = world.deliverDeps.mailer.sendEmail
+    world.deliverDeps.mailer = {
+        async sendEmail(email) {
+            await send(email)
+            // Meanwhile another run (or the reconciler) finished the delivery.
+            const current = (await deliveries.findById(id))!
+            await deliveries.transition(
+                current,
+                current.markFailed(world.now(), "failed elsewhere"),
+            )
+        },
+    }
+    assert.equal(await run(world, id, 1), "already-done")
+    assert.equal((await deliveries.findById(id))?.status, "failed")
 })
 
 test("two runs of one delivery at the same time send one email", async () => {

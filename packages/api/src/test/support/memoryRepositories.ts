@@ -509,12 +509,14 @@ export function memoryRepositories(seed: Seed = {}) {
                 ) ?? null
             )
         },
-        async save(delivery) {
-            deliveryRows.set(delivery.id, delivery)
-        },
-        async claim(sending) {
-            if (deliveryRows.get(sending.id)?.status !== "pending") return false
-            deliveryRows.set(sending.id, sending)
+        async transition(from, to) {
+            const stored = deliveryRows.get(from.id)
+            if (
+                stored?.status !== from.status ||
+                stored.attempts !== from.attempts
+            )
+                return false
+            deliveryRows.set(to.id, to)
             return true
         },
         async listStuck({ olderThan, limit }) {

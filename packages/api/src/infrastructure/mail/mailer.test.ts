@@ -160,3 +160,40 @@ test("MAIL_SINK_DIR writes each email as JSON outside production and is ignored 
         rmSync(dir, { recursive: true, force: true })
     }
 })
+
+test("a Resend send that hangs is aborted well before a delivery counts as stuck", async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+                reject(init.signal!.reason),
+            )
+        })
+    try {
+        const mailer = createMailer(
+            {
+                ...resendConfig,
+                NODE_ENV: "production",
+                DELIVERY_STUCK_AFTER_MS: 1_000,
+            },
+            { info: () => {} },
+        )
+        const started = Date.now()
+        await assert.rejects(
+            mailer.sendEmail({
+                to: "a@example.com",
+                subject: "s",
+                html: "",
+                text: "",
+                headers: {},
+                idempotencyKey: "k",
+            }),
+        )
+        assert.ok(
+            Date.now() - started < 1_000,
+            "aborted before the stuck threshold",
+        )
+    } finally {
+        globalThis.fetch = original
+    }
+})

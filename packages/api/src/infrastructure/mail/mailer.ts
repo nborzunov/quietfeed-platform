@@ -32,8 +32,14 @@ export function consoleMailer(log: MailLog): AppMailer {
 }
 
 export const RESEND_EMAILS_URL = "https://api.resend.com/emails"
+/** Longest wait for Resend; kept below the delivery stuck threshold (see createMailer). */
+export const RESEND_TIMEOUT_MS = 30_000
 
-export function resendMailer(apiKey: string, from: string): AppMailer {
+export function resendMailer(
+    apiKey: string,
+    from: string,
+    timeoutMs = RESEND_TIMEOUT_MS,
+): AppMailer {
     async function post(
         body: Record<string, unknown>,
         idempotencyKey?: string,
@@ -48,6 +54,8 @@ export function resendMailer(apiKey: string, from: string): AppMailer {
                     : {}),
             },
             body: JSON.stringify({ from, ...body }),
+            // A send is over before the reconciler treats its delivery as stuck.
+            signal: AbortSignal.timeout(timeoutMs),
         })
         if (!response.ok) {
             throw new Error(`Could not send the email (${response.status}).`)
@@ -125,6 +133,8 @@ export function createMailer(
         RESEND_API_KEY?: string
         MAIL_FROM?: string
         MAIL_SINK_DIR?: string
+        /** The send timeout stays under half of it. */
+        DELIVERY_STUCK_AFTER_MS?: number
     },
     log: MailLog,
 ): AppMailer {
@@ -135,7 +145,11 @@ export function createMailer(
 
     const apiKey = present(config.RESEND_API_KEY)
     const from = present(config.MAIL_FROM)
-    if (apiKey && from) return resendMailer(apiKey, from)
+    const timeoutMs = Math.min(
+        RESEND_TIMEOUT_MS,
+        Math.floor((config.DELIVERY_STUCK_AFTER_MS ?? Infinity) / 2),
+    )
+    if (apiKey && from) return resendMailer(apiKey, from, timeoutMs)
     if (apiKey || from) {
         throw new Error("RESEND_API_KEY and MAIL_FROM must both be set")
     }
