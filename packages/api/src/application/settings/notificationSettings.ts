@@ -1,16 +1,10 @@
 import {
     NotificationSettings,
-    isTimeZone,
     type DigestScheduleChange,
 } from "../../domain/notifications/notificationSettings.js"
+import type { SourceKind } from "../../domain/sources/source.js"
 import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
 import type { SettingsDeps } from "./settingsDeps.js"
-
-export class InvalidTimezone extends Error {
-    constructor() {
-        super("Choose a valid time zone")
-    }
-}
 
 /** A user always has settings: defaults until something is saved. */
 async function load(
@@ -30,11 +24,11 @@ export function getNotificationSettings(
     return load(userId, deps)
 }
 
+/** Throws `InvalidNotificationSettings` for an unknown time zone. */
 export async function changeTimezone(
     input: { userId: string; timezone: string },
     deps: Pick<SettingsDeps, "settings">,
 ) {
-    if (!isTimeZone(input.timezone)) throw new InvalidTimezone()
     const next = (await load(input.userId, deps)).changeTimezone(input.timezone)
     await deps.settings.save(next)
     return next
@@ -63,7 +57,7 @@ export async function changeDigest(
 export interface SubscriptionNotifyItem {
     rssLink: string
     feedTitle?: string
-    kind?: "video" | "podcast" | "posts"
+    kind?: SourceKind
     imageUrl?: string
     notify: boolean
     email: boolean

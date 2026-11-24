@@ -6,7 +6,6 @@ import {
     changeTimezone,
     disableAllNotify,
     getNotificationSettings,
-    InvalidTimezone,
     listSubscriptionNotify,
 } from "../application/settings/notificationSettings.js"
 import type { SettingsDeps } from "../application/settings/settingsDeps.js"
@@ -94,7 +93,8 @@ export function settingsRoutes(
                     )
                     return { ok: true as const, settings: view(settings) }
                 } catch (error) {
-                    if (!(error instanceof InvalidTimezone)) throw error
+                    if (!(error instanceof InvalidNotificationSettings))
+                        throw error
                     return reply.code(400).send({
                         error: "invalid-timezone",
                         message: error.message,
