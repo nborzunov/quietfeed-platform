@@ -53,7 +53,14 @@ export type NotificationFeedEntry =
           source: FeedSource
           postCount: number
       }
-    | { notification: Notification; type: "digest"; digest: Digest }
+    | {
+          notification: Notification
+          type: "digest"
+          digest: Digest
+          /** The snapshot the notification was created with. */
+          postCount: number
+          titles: string[]
+      }
 
 /** The Source as a feed item shows it; the Source row may be gone after erasure. */
 export type FeedSource = {
@@ -78,9 +85,18 @@ export async function listNotificationFeed(
     const rssLinks = new Set<string>()
     const digestIds: string[] = []
     for (const { target } of items) {
-        if (target.type === "new_post") postIds.push(target.postId)
-        if (target.type !== "digest") rssLinks.add(target.rssLink)
-        if (target.type === "digest") digestIds.push(target.digestId)
+        switch (target.type) {
+            case "new_post":
+                postIds.push(target.postId)
+                rssLinks.add(target.rssLink)
+                break
+            case "new_posts_burst":
+                rssLinks.add(target.rssLink)
+                break
+            case "digest":
+                digestIds.push(target.digestId)
+                break
+        }
     }
     const [posts, sources, digests] = await Promise.all([
         postIds.length > 0 ? deps.posts.listByIds(postIds) : [],
@@ -116,29 +132,39 @@ export async function listNotificationFeed(
     const entries: NotificationFeedEntry[] = []
     for (const notification of items) {
         const target = notification.target
-        if (target.type === "new_post") {
-            const post = postById.get(target.postId)
-            if (!post) continue
-            entries.push({
-                notification,
-                type: "new_post",
-                post,
-                source: feedSource(target.rssLink),
-            })
-            continue
+        switch (target.type) {
+            case "new_post": {
+                const post = postById.get(target.postId)
+                if (post)
+                    entries.push({
+                        notification,
+                        type: "new_post",
+                        post,
+                        source: feedSource(target.rssLink),
+                    })
+                break
+            }
+            case "new_posts_burst":
+                entries.push({
+                    notification,
+                    type: "new_posts_burst",
+                    source: feedSource(target.rssLink),
+                    postCount: target.postIds.length,
+                })
+                break
+            case "digest": {
+                const digest = digestById.get(target.digestId)
+                if (digest)
+                    entries.push({
+                        notification,
+                        type: "digest",
+                        digest,
+                        postCount: target.postCount,
+                        titles: target.titles,
+                    })
+                break
+            }
         }
-        if (target.type === "new_posts_burst") {
-            entries.push({
-                notification,
-                type: "new_posts_burst",
-                source: feedSource(target.rssLink),
-                postCount: target.postIds.length,
-            })
-            continue
-        }
-        const digest = digestById.get(target.digestId)
-        if (!digest) continue
-        entries.push({ notification, type: "digest", digest })
     }
     return { items: entries, nextCursor }
 }

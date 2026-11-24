@@ -52,41 +52,39 @@ function item(entry: NotificationFeedEntry): NotificationItem {
         createdAt: notification.createdAt.toISOString(),
         readAt: notification.readAt?.toISOString() ?? null,
     }
-    if (entry.type === "new_post")
-        return {
-            ...base,
-            type: "new_post",
-            post: {
-                postId: entry.post.id,
-                title: entry.post.title,
-                link: entry.post.link,
-                imageUrl: ownImageUrl(entry.post, POST_IMAGE_SIZE),
-            },
-            source: sourceRef(entry.source),
-        }
-    if (entry.type === "new_posts_burst")
-        return {
-            ...base,
-            type: "new_posts_burst",
-            source: sourceRef(entry.source),
-            postCount: entry.postCount,
-        }
-    const target = notification.target
-    return {
-        ...base,
-        type: "digest",
-        digest: {
-            digestId: entry.digest.id,
-            frequency: entry.digest.frequency,
-            periodStart: entry.digest.periodStart.toISOString(),
-            periodEnd: entry.digest.periodEnd.toISOString(),
-            // The notification keeps the snapshot it was created with.
-            postCount:
-                target.type === "digest"
-                    ? target.postCount
-                    : entry.digest.postCount,
-            titles: target.type === "digest" ? target.titles : [],
-        },
+    switch (entry.type) {
+        case "new_post":
+            return {
+                ...base,
+                type: "new_post",
+                post: {
+                    postId: entry.post.id,
+                    title: entry.post.title,
+                    link: entry.post.link,
+                    imageUrl: ownImageUrl(entry.post, POST_IMAGE_SIZE),
+                },
+                source: sourceRef(entry.source),
+            }
+        case "new_posts_burst":
+            return {
+                ...base,
+                type: "new_posts_burst",
+                source: sourceRef(entry.source),
+                postCount: entry.postCount,
+            }
+        case "digest":
+            return {
+                ...base,
+                type: "digest",
+                digest: {
+                    digestId: entry.digest.id,
+                    frequency: entry.digest.frequency,
+                    periodStart: entry.digest.periodStart.toISOString(),
+                    periodEnd: entry.digest.periodEnd.toISOString(),
+                    postCount: entry.postCount,
+                    titles: entry.titles,
+                },
+            }
     }
 }
 

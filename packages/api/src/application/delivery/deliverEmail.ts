@@ -241,20 +241,13 @@ async function resolve(
         target.notificationId,
     )
     if (!notification) return null
-    const choice = emailChoiceOf(notification)
-    const t = notification.target
-    if (t.type === "new_post")
-        return {
-            kind: "new_post",
-            subject: { notification, target: t },
-            choice,
-        }
-    if (t.type === "new_posts_burst")
-        return {
-            kind: "new_posts_burst",
-            subject: { notification, target: t },
-            choice,
-        }
+    const subject = notification.target
     // A Digest is emailed through its own delivery target, not its notification.
-    return null
+    if (subject.type === "digest") return null
+    // The other notification types are email kinds of the same name.
+    return {
+        kind: subject.type,
+        subject: { notification, target: subject },
+        choice: emailChoiceOf(notification),
+    } as Resolved
 }
