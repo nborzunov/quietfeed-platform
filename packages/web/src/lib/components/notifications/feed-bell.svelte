@@ -32,7 +32,7 @@
 		<BellIcon size={24} weight={open ? 'fill' : 'regular'} aria-hidden="true" />
 		<CountBadge
 			count={$notificationFeed.unreadCount}
-			label={m.unreadPosts($notificationFeed.unreadCount)}
+			label={m.live.unreadNotifications($notificationFeed.unreadCount)}
 			tooltip={false}
 			class="absolute top-0.5 right-0.5 ring-2 ring-reader"
 		/>

@@ -36,7 +36,7 @@ export const newPostsBurstNotification = z.object({
     postCount: z.number().int().min(4),
 })
 
-/** Digest ready: summary plus the first 3 titles; "+N more" is `postCount - titles.length`. Opens the Digest page. */
+/** Digest ready: its Post count plus the first 3 titles; "+N more" is `postCount - titles.length`. Opens the Digest page. */
 export const digestNotification = z.object({
     ...notificationBase,
     type: z.literal("digest"),

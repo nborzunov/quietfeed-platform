@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import type { SubscriptionNotify } from '../api.ts'
 import {
 	applyNotifyChange,
-	emailInputDisabled,
 	notifyCount,
 	searchSubscriptions,
 	timezoneOptions,
@@ -17,11 +16,6 @@ const sub = (over: Partial<SubscriptionNotify> = {}): SubscriptionNotify => ({
 	notify: false,
 	email: false,
 	...over,
-})
-
-test('every Email input is disabled exactly while global Email is off', () => {
-	assert.equal(emailInputDisabled(off), true)
-	assert.equal(emailInputDisabled(on), false)
 })
 
 test('turning Notify on preselects the enabled global channels', () => {

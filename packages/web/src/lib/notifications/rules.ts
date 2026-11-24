@@ -3,29 +3,20 @@ import type { NotificationSettings, SubscriptionNotify } from '../api.ts'
 /** The global channels as the settings expose them; in-app is always on. */
 export type Channels = NotificationSettings['channels']
 
-/**
- * While global Email is off, every Email input is disabled. The saved choice stays
- * visible and is applied again when Email is re-enabled.
- */
-export function emailInputDisabled(channels: Channels): boolean {
-	return !channels.email
-}
-
-/** Turning Notify on preselects the global channels that are currently enabled. */
-export function preselectedEmail(channels: Channels): boolean {
-	return channels.email
-}
-
 export type NotifyChange = { notify?: boolean; email?: boolean }
 
-/** Mirrors the API rule so a Notify change can be shown before the response arrives. */
+/**
+ * Mirrors the API rule (`Subscription.changeNotify`) so a Notify change shows
+ * before the response arrives; the response then replaces it. Turning Notify on
+ * preselects Email when the global Email channel is on.
+ */
 export function applyNotifyChange<
 	T extends Pick<SubscriptionNotify, 'notify' | 'email'>,
 >(subscription: T, change: NotifyChange, channels: Channels): T {
 	const notify = change.notify ?? subscription.notify
 	let email = change.email ?? subscription.email
 	if (change.email === undefined && notify && !subscription.notify)
-		email = preselectedEmail(channels)
+		email = channels.email
 	return { ...subscription, notify, email }
 }
 

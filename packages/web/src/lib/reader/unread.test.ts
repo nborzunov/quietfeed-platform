@@ -6,18 +6,14 @@ import { createUnreadTotal } from './unread.ts'
 function setup(initial = 3) {
 	let value = initial
 	let calls = 0
-	const target = new EventTarget()
 	const unread = createUnreadTotal({
 		fetchTotal: async () => {
 			calls += 1
 			return value
 		},
-		target,
-		pollMs: 60_000,
 	})
 	return {
 		unread,
-		target,
 		calls: () => calls,
 		change: (next: number) => (value = next),
 	}
@@ -36,24 +32,17 @@ test('loads on start and after refresh', async () => {
 	assert.equal(get(h.unread), 0)
 })
 
-test('polls every minute and refetches on focus', async () => {
-	mock.timers.enable({ apis: ['setInterval'] })
+test('has no poller of its own: the realtime fallback refreshes it', async () => {
+	mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
 	try {
 		const h = setup()
 		h.unread.start('u1')
 		await tick()
 		assert.equal(h.calls(), 1)
-		mock.timers.tick(60_000)
+		mock.timers.tick(10 * 60_000)
 		await tick()
-		assert.equal(h.calls(), 2)
-		h.target.dispatchEvent(new Event('focus'))
-		await tick()
-		assert.equal(h.calls(), 3)
+		assert.equal(h.calls(), 1)
 		h.unread.stop()
-		h.target.dispatchEvent(new Event('focus'))
-		mock.timers.tick(120_000)
-		await tick()
-		assert.equal(h.calls(), 3)
 	} finally {
 		mock.timers.reset()
 	}
@@ -63,7 +52,6 @@ test('a pushed count wins over an older in-flight fetch', async () => {
 	let release!: (n: number) => void
 	const unread = createUnreadTotal({
 		fetchTotal: () => new Promise<number>((r) => (release = r)),
-		target: new EventTarget(),
 	})
 	unread.start('u1')
 	unread.set(7)
@@ -80,7 +68,6 @@ test('a failed fetch keeps the last count', async () => {
 			if (fail) throw new Error('down')
 			return 4
 		},
-		target: new EventTarget(),
 	})
 	unread.start('u1')
 	await tick()

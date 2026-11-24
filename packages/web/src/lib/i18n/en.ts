@@ -24,7 +24,7 @@ export const messages = {
 		digest: 'Digest',
 		digestToggle: 'Send me a Digest',
 		digestDescription:
-			'One summary of the new Posts from your Subscriptions, on your schedule.',
+			'One list of the new Posts from your Subscriptions, on your schedule.',
 		frequency: 'Frequency',
 		daily: 'Daily',
 		weekly: 'Weekly',
