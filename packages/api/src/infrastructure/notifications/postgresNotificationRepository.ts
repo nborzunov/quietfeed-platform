@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm"
 import {
     Notification,
+    isNotificationType,
     type NotificationTarget,
-    type NotificationType,
 } from "../../domain/notifications/notification.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
@@ -16,8 +16,9 @@ type BurstPayload = { postIds: string[] }
 type DigestPayload = { postCount: number; titles: string[] }
 
 function toTarget(row: Row): NotificationTarget {
-    const type = row.type as NotificationType
-    switch (type) {
+    if (!isNotificationType(row.type))
+        throw new Error(`Unexpected notification type "${row.type}"`)
+    switch (row.type) {
         case "new_post":
             return {
                 type: "new_post",
@@ -39,8 +40,6 @@ function toTarget(row: Row): NotificationTarget {
                 titles: payload.titles,
             }
         }
-        default:
-            throw new Error(`Unexpected notification type "${row.type}"`)
     }
 }
 
@@ -208,9 +207,7 @@ export class PostgresNotificationRepository implements NotificationRepository {
     async listUnreadByPost(
         userId: string,
         postId: string,
-        types: readonly NotificationType[],
     ): Promise<Notification[]> {
-        if (types.length === 0) return []
         // Uses the (user, post) index; only a `new_post` row has a post_id.
         const rows = await this.database.current
             .select()
@@ -219,7 +216,6 @@ export class PostgresNotificationRepository implements NotificationRepository {
                 and(
                     eq(notifications.userId, userId),
                     eq(notifications.postId, postId),
-                    inArray(notifications.type, [...types]),
                     isNull(notifications.readAt),
                 ),
             )

@@ -1,5 +1,9 @@
 export type NotificationType = "digest" | "new_post" | "new_posts_burst"
 
+export function isNotificationType(value: string): value is NotificationType {
+    return (NOTIFICATION_TYPES as readonly string[]).includes(value)
+}
+
 export const NOTIFICATION_TYPES: readonly NotificationType[] = [
     "digest",
     "new_post",
@@ -11,12 +15,6 @@ export const BURST_THRESHOLD = 3
 
 /** Number of Post titles a Digest notification shows before "+N more". */
 export const DIGEST_PREVIEW_TITLES = 3
-
-/**
- * The notification types opening a Post reads: its own `new_post`. A burst is
- * read only by clicking it, even when the opened Post was part of it.
- */
-export const READ_BY_OPENING_POST: readonly NotificationType[] = ["new_post"]
 
 export function isBurst(newPostCount: number): boolean {
     return newPostCount > BURST_THRESHOLD
@@ -124,11 +122,7 @@ export class Notification {
 
     /** Opening a Post reads its `new_post` notification; bursts are read only by clicking them. */
     isReadByOpeningPost(postId: string): boolean {
-        return (
-            READ_BY_OPENING_POST.includes(this.type) &&
-            this.target.type === "new_post" &&
-            this.target.postId === postId
-        )
+        return this.target.type === "new_post" && this.target.postId === postId
     }
 }
 

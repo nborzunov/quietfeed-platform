@@ -11,10 +11,7 @@ import { Pool } from "pg"
 import { Digest } from "../../domain/digests/digest.js"
 import { ImageAsset } from "../../domain/images/imageAsset.js"
 import { EmailDelivery } from "../../domain/notifications/emailDelivery.js"
-import {
-    Notification,
-    READ_BY_OPENING_POST,
-} from "../../domain/notifications/notification.js"
+import { Notification } from "../../domain/notifications/notification.js"
 import { Post } from "../../domain/posts/post.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
@@ -539,18 +536,13 @@ test(
                 const byFirstPost = await notifications.listUnreadByPost(
                     userId,
                     postIds[0]!,
-                    READ_BY_OPENING_POST,
                 )
                 assert.deepEqual(
                     byFirstPost.map((n) => n.id),
                     [`${userId}-n1`],
                 )
                 assert.deepEqual(
-                    await notifications.listUnreadByPost(
-                        userId,
-                        burstIds[3]!,
-                        READ_BY_OPENING_POST,
-                    ),
+                    await notifications.listUnreadByPost(userId, burstIds[3]!),
                     [],
                 )
                 assert.deepEqual(
@@ -558,7 +550,6 @@ test(
                         await notifications.listUnreadByPost(
                             otherId,
                             postIds[0]!,
-                            READ_BY_OPENING_POST,
                         )
                     ).map((notification) => notification.id),
                     [`${otherId}-n1`],

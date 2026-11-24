@@ -2,7 +2,6 @@ import type { Digest } from "../../domain/digests/digest.js"
 import type { DigestRepository } from "../../domain/digests/digestRepository.js"
 import {
     MissingNotification,
-    READ_BY_OPENING_POST,
     type Notification,
 } from "../../domain/notifications/notification.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
@@ -213,8 +212,7 @@ export async function markAllNotificationsRead(
 
 /**
  * The reader opened a Post: the notifications the domain says that reads
- * (`READ_BY_OPENING_POST`, checked per item by `isReadByOpeningPost`: its
- * `new_post`, never a burst) are marked read. Returns how many changed and the
+ * (`isReadByOpeningPost`: its `new_post`, never a burst) are marked read. Returns how many changed and the
  * unread count after, counted once.
  */
 export async function markPostNotificationRead(
@@ -222,11 +220,7 @@ export async function markPostNotificationRead(
     userId: string,
     postId: string,
 ): Promise<{ marked: number; unreadCount: number }> {
-    const candidates = await deps.notifications.listUnreadByPost(
-        userId,
-        postId,
-        READ_BY_OPENING_POST,
-    )
+    const candidates = await deps.notifications.listUnreadByPost(userId, postId)
     const opened = candidates.filter((notification) =>
         notification.isReadByOpeningPost(postId),
     )

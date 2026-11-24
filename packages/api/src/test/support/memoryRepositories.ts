@@ -424,11 +424,10 @@ export function memoryRepositories(seed: Seed = {}) {
             notificationRows.set(id, read)
             return read
         },
-        async listUnreadByPost(userId, postId, types) {
+        async listUnreadByPost(userId, postId) {
             return newestNotifications(userId).filter(
                 (row) =>
                     !row.read &&
-                    types.includes(row.type) &&
                     row.target.type === "new_post" &&
                     row.target.postId === postId,
             )
