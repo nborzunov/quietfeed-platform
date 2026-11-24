@@ -36,6 +36,8 @@ import {
 import { MissingUserPost } from "../domain/userPosts/userPost.js"
 import { InvalidEmail, MissingUser } from "../domain/users/user.js"
 import { RATE_LIMIT_UNAVAILABLE } from "../infrastructure/redis/rateLimitStore.js"
+import { readdirSync, readFileSync } from "node:fs"
+import { ERROR_CODES } from "./errorCodes.js"
 import { domainFailures, registerErrorHandling } from "./errors.js"
 
 type LogLine = { level: number; msg: string; reqId?: string; err?: unknown }
@@ -291,4 +293,48 @@ test("unknown routes answer 404 not-found", async (t) => {
     const response = await app.inject({ method: "GET", url: "/nothing-here" })
     assert.equal(response.statusCode, 404)
     assert.equal(response.json().error, "not-found")
+})
+
+/** Every `.ts` file under `src`, except tests. */
+function sourceFiles(directory: URL): URL[] {
+    return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+        const url = new URL(
+            entry.name + (entry.isDirectory() ? "/" : ""),
+            directory,
+        )
+        if (entry.isDirectory()) return sourceFiles(url)
+        return entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")
+            ? [url]
+            : []
+    })
+}
+
+test("every error code the API answers is in the shared list the web client maps", () => {
+    const answered = new Set<string>()
+    for (const file of sourceFiles(new URL("../", import.meta.url))) {
+        const source = readFileSync(file, "utf8")
+        for (const match of source.matchAll(/\berror: "([a-z-]+)"/g))
+            answered.add(match[1]!)
+    }
+    assert.ok(answered.size > 20, "the scan finds the API's codes")
+    const shared = new Set<string>(ERROR_CODES)
+    assert.deepEqual(
+        [...answered].filter((code) => !shared.has(code)),
+        [],
+        "add new codes to api/errorCodes.ts",
+    )
+    assert.deepEqual(
+        [...shared].filter((code) => !answered.has(code)),
+        [],
+        "remove codes the API no longer answers",
+    )
+})
+
+test("the shared error-code file imports nothing, so the web bundle never pulls in API code", () => {
+    const source = readFileSync(
+        new URL("./errorCodes.ts", import.meta.url),
+        "utf8",
+    )
+    assert.doesNotMatch(source, /^\s*import\b/m)
+    assert.doesNotMatch(source, /^\s*export\b[^\n]*\bfrom\s/m)
 })

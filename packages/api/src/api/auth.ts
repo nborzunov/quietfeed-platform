@@ -8,7 +8,13 @@ import { requestSignInCode } from "../application/auth/requestSignInCode.js"
 import { revokeSession } from "../application/auth/revokeSession.js"
 import { verifySignInCode } from "../application/auth/verifySignInCode.js"
 import { failure } from "./contracts/common.js"
-import { SIGNED_OUT } from "./errors.js"
+import {
+    CODE_TOO_SOON,
+    INVALID_CODE,
+    INVALID_EMAIL,
+    MAIL_FAILED,
+    SIGNED_OUT,
+} from "./errors.js"
 
 export const SESSION_COOKIE = "session"
 
@@ -61,27 +67,15 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                     options.auth,
                 )
                 if (!("error" in result)) return { ok: true as const }
-                if (result.error === "invalid-email") {
-                    return reply.code(400).send({
-                        error: result.error,
-                        message: "Enter a valid email",
-                    })
-                }
-                if (result.error === "too-soon") {
+                if (result.error === "invalid-email")
+                    return reply.code(400).send(INVALID_EMAIL)
+                if (result.error === "too-soon")
                     return reply
                         .header("retry-after", String(result.retryAfterSeconds))
                         .code(429)
-                        .send({
-                            error: result.error,
-                            message:
-                                "A code was just sent. Wait a minute before asking for another.",
-                        })
-                }
+                        .send(CODE_TOO_SOON)
                 request.log.error({ err: result.cause }, "sign-in email failed")
-                return reply.code(502).send({
-                    error: result.error,
-                    message: "The sign-in email couldn't be sent.",
-                })
+                return reply.code(502).send(MAIL_FAILED)
             },
         )
 
@@ -110,18 +104,9 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                     request.body,
                     options.auth,
                 )
-                if ("error" in result) {
-                    if (result.error === "invalid-email") {
-                        return reply.code(400).send({
-                            error: result.error,
-                            message: "Enter a valid email",
-                        })
-                    }
-                    return reply.code(401).send({
-                        error: result.error,
-                        message: "That code didn't work.",
-                    })
-                }
+                if ("error" in result && result.error === "invalid-email")
+                    return reply.code(400).send(INVALID_EMAIL)
+                if ("error" in result) return reply.code(401).send(INVALID_CODE)
                 reply.setCookie(SESSION_COOKIE, result.token, {
                     ...cookieOptions(options.secureCookie),
                     maxAge: SESSION_MAX_AGE_SECONDS,

@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from "fastify"
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { InvalidRssLink } from "../application/sources/refreshSource.js"
 import { ErasureNotConfirmed } from "../domain/accounts/account.js"
 import { MissingDigest } from "../domain/digests/digest.js"
@@ -25,7 +25,7 @@ import { InvalidEmail, MissingUser } from "../domain/users/user.js"
 import { isDatabaseUnavailable } from "../infrastructure/db/postgresError.js"
 import { RATE_LIMIT_UNAVAILABLE } from "../infrastructure/redis/rateLimitStore.js"
 import { isRedisUnavailable } from "../infrastructure/redis/redisConnection.js"
-import type { Failure } from "./contracts/common.js"
+import type { CodedFailure } from "./errorCodes.js"
 
 /*
  * One place decides how a failure leaves the API: an HTTP status plus the
@@ -38,44 +38,65 @@ import type { Failure } from "./contracts/common.js"
 export const SIGNED_OUT = {
     error: "signed-out",
     message: "Your session has ended. Sign in again.",
-} as const satisfies Failure
+} as const satisfies CodedFailure
 
 export const FORBIDDEN = {
     error: "forbidden",
     message: "This belongs to another account.",
-} as const satisfies Failure
+} as const satisfies CodedFailure
 
 export const NOT_FOUND = {
     error: "not-found",
     message: "Nothing is here.",
-} as const satisfies Failure
+} as const satisfies CodedFailure
 
 export const INVALID_REQUEST = {
     error: "invalid-request",
     message: "This request isn't valid.",
-} as const satisfies Failure
+} as const satisfies CodedFailure
 
 export const RATE_LIMITED = {
     error: "rate-limited",
     message: "Too many requests. Wait a moment and try again.",
-} as const satisfies Failure
+} as const satisfies CodedFailure
 
 export const UNAVAILABLE = {
     error: "unavailable",
     message: "This is unavailable for a moment. Try again shortly.",
-} as const satisfies Failure
+} as const satisfies CodedFailure
 
 export const INTERNAL = {
     error: "internal",
     message: "Something went wrong on our side. Try again shortly.",
-} as const satisfies Failure
+} as const satisfies CodedFailure
+
+export const INVALID_EMAIL = {
+    error: "invalid-email",
+    message: "Enter a valid email.",
+} as const satisfies CodedFailure
+
+// Sign-in outcomes that are not domain errors (`requestSignInCode`, `verifySignInCode`).
+export const INVALID_CODE = {
+    error: "invalid-code",
+    message: "That code didn't work.",
+} as const satisfies CodedFailure
+
+export const CODE_TOO_SOON = {
+    error: "too-soon",
+    message: "A code was just sent. Wait a minute before asking for another.",
+} as const satisfies CodedFailure
+
+export const MAIL_FAILED = {
+    error: "mail-failed",
+    message: "The sign-in email couldn't be sent.",
+} as const satisfies CodedFailure
 
 /** Seconds a client should wait after a 503 before trying again. */
 export const UNAVAILABLE_RETRY_AFTER_SECONDS = 30
 
 type ErrorClass = abstract new (...args: never[]) => Error
 
-export type DomainFailure = { status: number; body: Failure }
+export type DomainFailure = { status: number; body: CodedFailure }
 
 /**
  * Every domain error a reader can trigger, with its status and code. Errors not
@@ -83,7 +104,7 @@ export type DomainFailure = { status: number; body: Failure }
  * answer 500.
  */
 export const domainFailures: ReadonlyArray<
-    readonly [ErrorClass, number, Failure]
+    readonly [ErrorClass, number, CodedFailure]
 > = [
     // Adding a Source
     [
@@ -204,11 +225,7 @@ export const domainFailures: ReadonlyArray<
             message: "This unsubscribe link isn't valid.",
         },
     ],
-    [
-        InvalidEmail,
-        400,
-        { error: "invalid-email", message: "Enter a valid email." },
-    ],
+    [InvalidEmail, 400, INVALID_EMAIL],
     [InvalidSubscription, 400, INVALID_REQUEST],
     // A session whose account no longer exists.
     [MissingUser, 401, SIGNED_OUT],
@@ -257,6 +274,19 @@ function isValidationError(error: unknown): boolean {
     )
 }
 
+/** A dependency is down for a moment: 503 with how long to wait. */
+function sendUnavailable(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    error: unknown,
+) {
+    logFailure(request, error, 503)
+    return reply
+        .code(503)
+        .header("retry-after", String(UNAVAILABLE_RETRY_AFTER_SECONDS))
+        .send(UNAVAILABLE)
+}
+
 function logFailure(request: FastifyRequest, error: unknown, status: number) {
     request.log.error(
         { err: error, reqId: request.id, statusCode: status },
@@ -279,13 +309,8 @@ export function registerErrorHandling(app: FastifyInstance) {
         if (mapped) return reply.code(mapped.status).send(mapped.body)
 
         // A shared rate limit that cannot be checked refuses the request.
-        if (hasCode(error, RATE_LIMIT_UNAVAILABLE)) {
-            logFailure(request, error, 503)
-            return reply
-                .code(503)
-                .header("retry-after", String(UNAVAILABLE_RETRY_AFTER_SECONDS))
-                .send(UNAVAILABLE)
-        }
+        if (hasCode(error, RATE_LIMIT_UNAVAILABLE))
+            return sendUnavailable(request, reply, error)
 
         if (isValidationError(error))
             return reply.code(400).send(INVALID_REQUEST)
@@ -298,13 +323,8 @@ export function registerErrorHandling(app: FastifyInstance) {
             return reply.code(status).send(INVALID_REQUEST)
 
         reply.header("x-request-id", request.id)
-        if (isDatabaseUnavailable(error) || isRedisUnavailable(error)) {
-            logFailure(request, error, 503)
-            return reply
-                .code(503)
-                .header("retry-after", String(UNAVAILABLE_RETRY_AFTER_SECONDS))
-                .send(UNAVAILABLE)
-        }
+        if (isDatabaseUnavailable(error) || isRedisUnavailable(error))
+            return sendUnavailable(request, reply, error)
         logFailure(request, error, 500)
         return reply.code(500).send(INTERNAL)
     })

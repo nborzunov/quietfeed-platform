@@ -3,7 +3,9 @@ import { test, type TestContext } from "node:test"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import type { FastifyInstance, LightMyRequestResponse } from "fastify"
 import type { AuthDeps } from "../application/auth/authDeps.js"
+import { InvalidEmail } from "../domain/users/user.js"
 import { authRoutes } from "./auth.js"
+import { domainFailure } from "./errors.js"
 import { memoryAuthRepositories } from "../test/support/memoryRepositories.js"
 
 const SECRET = "test-session-secret-at-least-32-chars"
@@ -106,6 +108,18 @@ test("a malformed email is rejected", async (t) => {
     const response = await requestCode(app, "not-an-email")
     assert.equal(response.statusCode, 400)
     assert.equal(sent.length, 0)
+})
+
+test("an invalid email answers the same failure as everywhere else", async (t) => {
+    const { app } = await start(t)
+    const expected = domainFailure(new InvalidEmail())
+    for (const response of [
+        await requestCode(app, "not-an-email"),
+        await verifyCode(app, "not-an-email", "123456"),
+    ]) {
+        assert.equal(response.statusCode, expected?.status)
+        assert.deepEqual(response.json(), expected?.body)
+    }
 })
 
 test("a six-digit sign-in code is emailed to the normalized address and hidden from the response", async (t) => {

@@ -20,7 +20,7 @@ Account export and erasure (ADR 0002) both run from one user data inventory, `sr
 
 ## Errors
 
-`src/api/errors.ts` decides how every failure leaves the API. `registerErrorHandling(app)` (root instance in `index.ts`, and `createRouteTestApp`) answers with the `failure` body `{error, message}`: `error` is a stable code clients branch on, `message` a short English fallback the web client does not show.
+`src/api/errors.ts` decides how every failure leaves the API. `registerErrorHandling(app)` (root instance in `index.ts`, and `createRouteTestApp`) answers with the `failure` body `{error, message}`: `error` is a stable code clients branch on, `message` a short English fallback the web client does not show. Every code is listed in `src/api/errorCodes.ts`, an import-free file the web client also imports (`lib/api-failure.ts` must map each one); `errors.test.ts` fails when a route answers a code missing from that list.
 
 - Domain errors propagate from routes; `domainFailures` maps each one a reader can cause to a status and code (`invalid-link`, `not-a-feed`, `source-unavailable`, `already-subscribed`, `not-subscribed`, `post-not-found`, `digest-not-found`, `invalid-cursor`, …). A new user-facing domain error needs a row there and in `errors.test.ts`.
 - Schema validation and malformed bodies answer 400 `invalid-request`, an exceeded rate limit 429 `rate-limited` (with `retry-after`), unknown routes 404 `not-found`, a missing session 401 `signed-out`, another account's data 403 `forbidden`.
