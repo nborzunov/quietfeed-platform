@@ -1,3 +1,5 @@
+import { themeOf } from './theme-rule.ts'
+
 const storageKey = 'theme'
 export type ThemePreference = 'system' | 'light' | 'dark'
 
@@ -34,15 +36,14 @@ class ThemeController {
 	}
 
 	private apply() {
-		this.dark =
-			this.preference === 'dark' ||
-			(this.preference === 'system' && !!this.media?.matches)
+		const { dark, colorScheme } = themeOf(
+			this.preference,
+			!!this.media?.matches,
+		)
+		this.dark = dark
 		document
 			.querySelector('meta[name="color-scheme"]')
-			?.setAttribute(
-				'content',
-				this.preference === 'system' ? 'light dark' : this.preference,
-			)
+			?.setAttribute('content', colorScheme)
 		document.documentElement.classList.toggle('dark', this.dark)
 	}
 }

@@ -13,9 +13,9 @@
 			var explicit = stored === 'dark' || stored === 'light'
 			if (explicit)
 				document.querySelector('meta[name="color-scheme"]').content = stored
-			var dark = explicit
-				? stored === 'dark'
-				: matchMedia('(prefers-color-scheme: dark)').matches
+			// Same rule as themeOf (lib/reader/theme-rule.ts); theme-rule.test.ts checks it.
+			var dark = stored === 'dark'
+			if (!explicit) dark = matchMedia('(prefers-color-scheme: dark)').matches
 			document.documentElement.classList.toggle('dark', dark)
 		</script>
 		%sveltekit.head%

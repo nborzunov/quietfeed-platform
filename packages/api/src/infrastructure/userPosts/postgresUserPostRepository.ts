@@ -43,11 +43,11 @@ const sameSubscription = and(
     eq(subscriptions.rssLink, userPosts.rssLink),
 )
 
-/** Joins a UserPost to its owner's active (not removed) Subscription. */
-const activeSubscription = and(
-    sameSubscription,
-    isNull(subscriptions.removedAt),
-)
+/** The Subscription is active: not removed. */
+const isActiveSubscription = isNull(subscriptions.removedAt)
+
+/** Joins a UserPost to its owner's active Subscription. */
+const activeSubscription = and(sameSubscription, isActiveSubscription)
 
 export class PostgresUserPostRepository implements UserPostRepository {
     constructor(private readonly database: DatabaseHandle) {}
@@ -68,7 +68,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 and(
                     eq(subscriptions.userId, userId),
                     eq(subscriptions.rssLink, rssLink),
-                    isNull(subscriptions.removedAt),
+                    isActiveSubscription,
                 ),
             )
         if (rows.length === 0) return { subscribed: false }

@@ -5,7 +5,7 @@ import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { Source } from "../../domain/sources/source.js"
 import {
     refreshSource,
-    refreshSourceWithState,
+    refreshPostsAndSource,
     InvalidRssLink,
 } from "./refreshSource.js"
 const link = "https://example.com/feed"
@@ -67,7 +67,7 @@ test("concurrent automatic and manual requests fetch once", async () => {
         },
     }
     const first = refreshSource(link, { ...store, feeds }, "automatic", now)
-    const second = refreshSourceWithState(
+    const second = refreshPostsAndSource(
         link,
         { ...store, feeds },
         "manual",
@@ -76,7 +76,7 @@ test("concurrent automatic and manual requests fetch once", async () => {
     finish()
     const [, overlap] = await Promise.all([first, second])
     assert.deepEqual(overlap.source, await store.sources.findByLink(link))
-    const skipped = await refreshSourceWithState(
+    const skipped = await refreshPostsAndSource(
         link,
         { ...store, feeds },
         "manual",

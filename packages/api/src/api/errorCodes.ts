@@ -1,8 +1,10 @@
 /*
  * Every `error` code the API answers a failure with. Clients branch on these
- * codes, so this list is shared with the web client
- * (`packages/web/src/lib/api-failure.ts` maps each one to reader copy). Keep this
- * file free of imports: the web bundle includes it.
+ * codes, so this list is shared with the web client: `lib/api-failure.ts`
+ * imports the `ErrorCode` type (its copy map must cover every code), and
+ * `api-failure.test.ts` imports `ERROR_CODES` at runtime to check each code
+ * has its own copy. Keep this file free of imports so a runtime import never
+ * pulls API code into the web.
  */
 
 export const ERROR_CODES = [

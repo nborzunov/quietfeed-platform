@@ -4,10 +4,12 @@
  * details over REST.
  *
  * Importing from `packages/api/src`: type-only (`import type`), as here, which
- * disappears at build time. The one runtime exception is
- * `api/src/domain/subscriptions/notifyChange.ts` (used by
- * `notifications/rules.ts`), which must import nothing so the web bundle never
- * pulls in API code; `notifications/rules.shared.test.ts` enforces that.
+ * disappears at build time. Runtime imports are allowed only from files that
+ * import nothing, so the web bundle never pulls in API code:
+ * `api/src/domain/subscriptions/notifyChange.ts` (in `notifications/rules.ts`)
+ * and `api/src/api/errorCodes.ts` (its `ERROR_CODES`, in `api-failure.test.ts`;
+ * `api-failure.ts` imports only its type). `notifications/rules.shared.test.ts`
+ * checks that both stay import-free.
  */
 import type {
 	EventPayloadName,

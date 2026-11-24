@@ -87,6 +87,16 @@ function item(entry: NotificationFeedEntry): NotificationItem {
 }
 
 /** The in-app notification feed for the signed-in user (session cookie). */
+/** The unread count comes with the first page only. */
+async function firstPageUnreadCount(
+    deps: Parameters<typeof unreadNotificationCount>[0],
+    userId: string,
+    cursor: string | undefined,
+): Promise<number | undefined> {
+    if (cursor !== undefined) return undefined
+    return unreadNotificationCount(deps, userId)
+}
+
 export function notificationRoutes(
     options: NotificationRouteOptions,
 ): FastifyPluginAsyncZod {
@@ -101,9 +111,7 @@ export function notificationRoutes(
                 const userId = signedInUserId(request)
                 const [page, unreadCount] = await Promise.all([
                     listNotificationFeed(deps, userId, request.query),
-                    request.query.cursor === undefined
-                        ? unreadNotificationCount(deps, userId)
-                        : undefined,
+                    firstPageUnreadCount(deps, userId, request.query.cursor),
                 ])
                 return {
                     ok: true as const,

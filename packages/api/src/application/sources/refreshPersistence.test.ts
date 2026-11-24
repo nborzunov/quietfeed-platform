@@ -10,7 +10,7 @@ import { PostgresPostRepository } from "../../infrastructure/posts/postgresPostR
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postgresUserPostRepository.js"
 import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
-import { refreshSource, refreshSourceWithState } from "./refreshSource.js"
+import { refreshSource, refreshPostsAndSource } from "./refreshSource.js"
 import { Source } from "../../domain/sources/source.js"
 
 if (
@@ -71,7 +71,7 @@ test(
                 (await second.sources.findByLink(link))?.refresh.state.manualAt,
                 +now,
             )
-            const overlapping = refreshSourceWithState(
+            const overlapping = refreshPostsAndSource(
                 link,
                 { ...second, feeds },
                 "manual",
@@ -82,7 +82,7 @@ test(
             assert.equal(overlap.source?.lastFetchAt.getTime(), +now)
             assert.equal(overlap.source?.refresh.state.manualAt, +now)
             assert.equal(calls, 1)
-            const skipped = await refreshSourceWithState(
+            const skipped = await refreshPostsAndSource(
                 link,
                 { ...repositories(), feeds },
                 "manual",

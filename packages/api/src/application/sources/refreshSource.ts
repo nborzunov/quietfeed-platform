@@ -111,16 +111,22 @@ const running = new WeakMap<
     SourceRepository,
     Map<string, Promise<RefreshResult>>
 >()
+/** Refreshes a Source and returns its Posts. */
 export async function refreshSource(
     rssLink: string,
     deps: RefreshSourceDeps,
     mode: RefreshMode = "preview",
     now = new Date(),
 ): Promise<Post[]> {
-    return (await refreshSourceWithState(rssLink, deps, mode, now)).posts
+    return (await refreshPostsAndSource(rssLink, deps, mode, now)).posts
 }
 
-export async function refreshSourceWithState(
+/**
+ * Refreshes a Source and returns its Posts plus the Source state the refresh
+ * read or stored (refresh time, cooldown), so callers need not read it again.
+ * Overlapping refreshes of one Source share a single run.
+ */
+export async function refreshPostsAndSource(
     rssLink: string,
     deps: RefreshSourceDeps,
     mode: RefreshMode,
