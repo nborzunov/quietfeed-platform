@@ -5,7 +5,7 @@
 	import SourceArtwork from '#lib/components/source-artwork.svelte'
 	import { sourceTitle } from '#lib/reader/text.ts'
 	import EmailCheckbox from './email-checkbox.svelte'
-	import ToggleSwitch from './toggle-switch.svelte'
+	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	let {
 		subscriptions,

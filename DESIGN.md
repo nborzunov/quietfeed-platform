@@ -255,7 +255,9 @@ Kind tabs are All, Posts, Video, Podcast, using Bits UI Tabs. Each has a KindIco
 
 ### Reader toolbar, switches, and menus
 
-`reader-toolbar.svelte` owns search/filter/sort presentation; state modules own preference behavior. Sort menus use radio semantics. One sort menu offers explicit complete orders: Newest/Oldest posts, Title A–Z/Z–A, Most/Fewest unread, Newest/Oldest subscriptions, Recently/First favorited, and Newest/Oldest added where relevant. The selected label shows the full order. There is no separate direction toggle. Existing saved sort + reverse preferences migrate to equivalent explicit choices, preserving per-user/view order and reversed tie-breakers. Filters use labeled switches with checked state, an accent track when enabled, and an active-filter count. The visible sort label and filter state must remain understandable without opening the popup.
+`reader-toolbar.svelte` owns search/filter/sort presentation; state modules own preference behavior. Sort menus use radio semantics. One sort menu offers explicit complete orders: Newest/Oldest posts, Title A–Z/Z–A, Most/Fewest unread, Newest/Oldest subscriptions, Recently/First favorited, and Newest/Oldest added where relevant. The selected label shows the full order. There is no separate direction toggle. Existing saved sort + reverse preferences migrate to equivalent explicit choices, preserving per-user/view order and reversed tie-breakers. Filters use labeled switches with checked state, an accent track when enabled, and an active-filter count.
+
+**Switch.** `ToggleSwitch` (`components/toggle-switch.svelte`) is the one on/off control: `role="switch"`, label left and a 2.5rem × 1.5rem track right (accent when on, line when off, reader-colored thumb), minimum height 2.75rem, control radius focus ring, 55% opacity when disabled. `size="sm"` (small label) is for dense popovers (reader filters); settings use the default base label. `hideLabel` keeps the label as the accessible name only (per-row switches in a labelled list). Do not hand-build another switch. The visible sort label and filter state must remain understandable without opening the popup.
 
 Menus use the shared surface radius, line border, existing elevation, and viewport-constrained width. Items have minimum height 2.75rem; highlighted items use hover fill and disabled items dim. Post rows expose one options menu. Read, Favorite, and Later actions share that menu's treatment; small saved-state indicators may remain visible. Use the same icon language in Post details.
 
@@ -291,6 +293,8 @@ Reader links use stable compact `r_` references for URL-shaped Source/Post ident
 2. Uses red. Buttons that perform or open a dangerous action use `dangerButtonClass` (`button-danger`). A menu item that opens one uses `text-danger`. The trash icon accompanies delete and unsubscribe verbs.
 
 Toggles that the same control undoes in one click (read, Favorite, Later), Sign out and navigation are not dangerous and never use danger styling. When adding an action, decide whether it is dangerous and record the decision in the issue.
+
+**Recorded decisions (Digests and notifications, #16).** "Stop emails" on the email unsubscribe page (`routes/unsubscribe`) is **not** dangerous: despite the email-standard word "unsubscribe", it does not remove a Subscription; it unchecks one saved Email choice (a Source's Email, or Digest Email) that one checkbox in Settings → Notifications turns back on. It keeps its confirmation screen and uses the primary button, never `ConfirmDialog` or red. **Turn off all** in Settings → Notifications **is** dangerous: it removes Notify from every Subscription at once and can only be restored one Subscription at a time, so it uses `ConfirmDialog` and `dangerButtonClass`.
 
 ### Dialogs and feedback
 

@@ -5,7 +5,7 @@
 	import SettingsRow from '#lib/components/settings-row.svelte'
 	import { fieldClass } from '#lib/reader/styles.ts'
 	import EmailCheckbox from './email-checkbox.svelte'
-	import ToggleSwitch from './toggle-switch.svelte'
+	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	let {
 		digest,

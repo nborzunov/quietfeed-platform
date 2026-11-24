@@ -3,7 +3,7 @@
 	import { TrashIcon } from 'phosphor-svelte'
 	import SettingsRow from '#lib/components/settings-row.svelte'
 	import { dangerButtonClass } from '#lib/reader/styles.ts'
-	import ToggleSwitch from './toggle-switch.svelte'
+	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	let {
 		email,

@@ -8,6 +8,7 @@
 		SlidersHorizontalIcon,
 		XIcon,
 	} from 'phosphor-svelte'
+	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 	import { sortOptions, type Filters } from '#lib/reader/filters.ts'
 	import {
 		iconButtonClass,
@@ -100,49 +101,19 @@
 						</div>
 						<div class="grid gap-4">
 							{#if scope === 'sources'}
-								<button
-									type="button"
-									role="switch"
-									aria-checked={value.unread}
-									onclick={() => onChange({ unread: !value.unread })}
-									class="flex min-h-11 items-center justify-between gap-4 text-sm font-semibold text-ink"
-								>
-									{m.unreadOnly}
-									<span
-										class="flex h-6 w-10 items-center rounded-full p-0.5 transition-colors {value.unread
-											? 'bg-accent'
-											: 'bg-line'}"
-										aria-hidden="true"
-									>
-										<span
-											class="size-5 rounded-full bg-reader shadow-sm transition-transform {value.unread
-												? 'translate-x-4'
-												: ''}"
-										></span>
-									</span>
-								</button>
+								<ToggleSwitch
+									checked={value.unread}
+									label={m.unreadOnly}
+									size="sm"
+									onChange={(unread) => onChange({ unread })}
+								/>
 							{:else if !collection}
-								<button
-									type="button"
-									role="switch"
-									aria-checked={value.favorites}
-									onclick={() => onChange({ favorites: !value.favorites })}
-									class="flex min-h-11 items-center justify-between gap-4 text-sm font-semibold text-ink"
-								>
-									{m.favoritesOnly}
-									<span
-										class="flex h-6 w-10 items-center rounded-full p-0.5 transition-colors {value.favorites
-											? 'bg-accent'
-											: 'bg-line'}"
-										aria-hidden="true"
-									>
-										<span
-											class="size-5 rounded-full bg-reader shadow-sm transition-transform {value.favorites
-												? 'translate-x-4'
-												: ''}"
-										></span>
-									</span>
-								</button>
+								<ToggleSwitch
+									checked={value.favorites}
+									label={m.favoritesOnly}
+									size="sm"
+									onChange={(favorites) => onChange({ favorites })}
+								/>
 							{:else}
 								<label class="grid gap-2 text-xs font-semibold text-muted">
 									{m.source}<select

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import EmailCheckbox from './email-checkbox.svelte'
-	import ToggleSwitch from './toggle-switch.svelte'
+	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	/** Notify choices for one Subscription: Notify, in-app (always on) and Email. */
 	let {

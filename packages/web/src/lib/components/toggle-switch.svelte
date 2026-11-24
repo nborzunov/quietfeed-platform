@@ -1,10 +1,14 @@
 <script lang="ts">
-	/** A labelled on/off switch; the label is the visible text or an accessible name. */
+	/**
+	 * The shared labelled on/off switch (settings, reader filters); the label is
+	 * the visible text or an accessible name. See "Switch" in DESIGN.md.
+	 */
 	let {
 		checked,
 		label,
 		disabled = false,
 		hideLabel = false,
+		size = 'base',
 		onChange,
 	}: {
 		checked: boolean
@@ -12,6 +16,8 @@
 		disabled?: boolean
 		/** Keep the label as the accessible name only. */
 		hideLabel?: boolean
+		/** `sm` for dense popovers such as the reader filters. */
+		size?: 'base' | 'sm'
 		onChange: (checked: boolean) => void
 	} = $props()
 </script>
@@ -23,7 +29,10 @@
 	aria-label={hideLabel ? label : undefined}
 	{disabled}
 	onclick={() => onChange(!checked)}
-	class="flex min-h-11 items-center justify-between gap-4 rounded-xl text-base font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-55"
+	class={[
+		'flex min-h-11 items-center justify-between gap-4 rounded-xl font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-55',
+		size === 'sm' ? 'text-sm' : 'text-base',
+	]}
 >
 	{#if !hideLabel}<span>{label}</span>{/if}
 	<span
