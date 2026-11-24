@@ -8,12 +8,18 @@ export type CollectionPost = FeedPost & {
     subscribed: boolean
 }
 
+/**
+ * A Source's Posts for a reader, or that the reader has no active Subscription
+ * to it (missing or removed, even when it has retained UserPosts).
+ */
+export type SubscriptionPosts =
+    { subscribed: true; posts: FeedPost[] } | { subscribed: false }
+
 export interface UserPostRepository {
-    /** Null for missing or inactive Subscription, including when it has retained UserPosts. */
     listInActiveSubscription(
         userId: string,
         rssLink: string,
-    ): Promise<FeedPost[] | null>
+    ): Promise<SubscriptionPosts>
     listCollection(
         userId: string,
         collection: "favorite" | "later",

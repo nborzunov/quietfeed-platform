@@ -320,13 +320,15 @@ export function memoryRepositories(
         },
         async listInActiveSubscription(userId, rssLink) {
             const subscription = subscriptionRows.get(userKey(userId, rssLink))
-            if (!subscription || subscription.removedAt) return null
-            return [...userPostRows.values()].flatMap((userPost) => {
+            if (!subscription || subscription.removedAt)
+                return { subscribed: false }
+            const posts = [...userPostRows.values()].flatMap((userPost) => {
                 if (userPost.userId !== userId || userPost.rssLink !== rssLink)
                     return []
                 const post = postRows.get(userPost.postId)
                 return post ? [{ userPost, post }] : []
             })
+            return { subscribed: true, posts }
         },
         async listCollection(userId, collection) {
             return [...userPostRows.values()].flatMap((userPost) => {

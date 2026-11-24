@@ -13,6 +13,7 @@ import {
     type NotificationTarget,
 } from "../../domain/notifications/notification.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
+import type { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
 import type { NotificationSettingsRepository } from "../../domain/notifications/notificationSettingsRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { Subscription } from "../../domain/subscriptions/subscription.js"
@@ -92,18 +93,36 @@ export async function recordNotification(
         choice.channel === "source"
             ? await deps.subscriptions.find(input.userId, choice.rssLink)
             : null
-    if (!emailAllowed(choice, settings, subscription))
-        return { notification, created, delivery: null }
-
-    const { delivery } = await deps.emailDeliveries.enqueue(
-        new EmailDelivery({
-            id: newId(),
-            userId: input.userId,
-            target: deliveryTarget,
-            createdAt: now,
-        }),
+    const pending = pendingDelivery(
+        { newId, now },
+        notification,
+        settings,
+        subscription,
     )
+    if (!pending) return { notification, created, delivery: null }
+
+    const { delivery } = await deps.emailDeliveries.enqueue(pending)
     return { notification, created, delivery }
+}
+
+/**
+ * The email delivery a newly created notification needs, or null when the
+ * user's channels and Email choices don't allow email.
+ */
+function pendingDelivery(
+    created: { newId: () => string; now: Date },
+    notification: Notification,
+    settings: NotificationSettings,
+    subscription: Subscription | null,
+): EmailDelivery | null {
+    if (!emailAllowed(emailChoiceOf(notification), settings, subscription))
+        return null
+    return new EmailDelivery({
+        id: created.newId(),
+        userId: notification.userId,
+        target: emailDeliveryTargetOf(notification),
+        createdAt: created.now,
+    })
 }
 
 export type SourceNotificationInput = {
@@ -147,25 +166,13 @@ export async function recordSourceNotifications(
         if (!created) continue
         const preference = settings.get(notification.userId)
         if (!preference) throw new MissingUser(notification.userId)
-        if (
-            !emailAllowed(
-                emailChoiceOf(notification),
-                preference,
-                input[index]!.subscription,
-            )
+        const delivery = pendingDelivery(
+            { newId, now },
+            notification,
+            preference,
+            input[index]!.subscription,
         )
-            continue
-        pending.push(
-            new EmailDelivery({
-                id: newId(),
-                userId: notification.userId,
-                target: {
-                    kind: "notification",
-                    notificationId: notification.id,
-                },
-                createdAt: now,
-            }),
-        )
+        if (delivery) pending.push(delivery)
     }
 
     const deliveries = new Map<string, EmailDelivery>()

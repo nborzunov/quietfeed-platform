@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import type {
     CollectionPost,
-    FeedPost,
+    SubscriptionPosts,
     UserPostRepository,
 } from "../../domain/userPosts/userPostRepository.js"
 import { batches } from "../db/batches.js"
@@ -27,13 +27,25 @@ function toUserPost(row: typeof userPosts.$inferSelect): UserPost {
     })
 }
 
+/** A UserPost's row and its owner's Subscription to the same Source. */
+const sameSubscription = and(
+    eq(subscriptions.userId, userPosts.userId),
+    eq(subscriptions.rssLink, userPosts.rssLink),
+)
+
+/** Joins a UserPost to its owner's active (not removed) Subscription. */
+const activeSubscription = and(
+    sameSubscription,
+    isNull(subscriptions.removedAt),
+)
+
 export class PostgresUserPostRepository implements UserPostRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
     async listInActiveSubscription(
         userId: string,
         rssLink: string,
-    ): Promise<FeedPost[] | null> {
+    ): Promise<SubscriptionPosts> {
         const rows = await this.database.current
             .select({
                 // Drizzle uses the first column to detect a missing left-joined row.
@@ -48,13 +60,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 post: posts,
             })
             .from(subscriptions)
-            .leftJoin(
-                userPosts,
-                and(
-                    eq(userPosts.userId, subscriptions.userId),
-                    eq(userPosts.rssLink, subscriptions.rssLink),
-                ),
-            )
+            .leftJoin(userPosts, sameSubscription)
             .leftJoin(posts, eq(posts.id, userPosts.postId))
             .where(
                 and(
@@ -63,12 +69,13 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     isNull(subscriptions.removedAt),
                 ),
             )
-        if (rows.length === 0) return null
-        return rows.flatMap(({ userPost, post }) =>
+        if (rows.length === 0) return { subscribed: false }
+        const found = rows.flatMap(({ userPost, post }) =>
             userPost && post
                 ? [{ userPost: toUserPost(userPost), post: toPost(post) }]
                 : [],
         )
+        return { subscribed: true, posts: found }
     }
 
     async listCollection(
@@ -87,14 +94,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
             .from(userPosts)
             .innerJoin(posts, eq(posts.id, userPosts.postId))
             .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
-            .leftJoin(
-                subscriptions,
-                and(
-                    eq(subscriptions.userId, userPosts.userId),
-                    eq(subscriptions.rssLink, userPosts.rssLink),
-                    isNull(subscriptions.removedAt),
-                ),
-            )
+            .leftJoin(subscriptions, activeSubscription)
             .where(and(eq(userPosts.userId, userId), isNotNull(column)))
         return rows.map(({ userPost, post, source, subscribed }) => ({
             userPost: toUserPost(userPost),
@@ -160,14 +160,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     source: sql<number>`(count(*) filter (where ${userPosts.rssLink} = ${rssLink}))::int`,
                 })
                 .from(userPosts)
-                .leftJoin(
-                    subscriptions,
-                    and(
-                        eq(subscriptions.userId, userPosts.userId),
-                        eq(subscriptions.rssLink, userPosts.rssLink),
-                        isNull(subscriptions.removedAt),
-                    ),
-                )
+                .leftJoin(subscriptions, activeSubscription)
                 .where(
                     and(
                         inArray(userPosts.userId, ids),
@@ -185,14 +178,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
         const rows = await this.database.current
             .select({ count: sql<number>`cast(count(*) as int)` })
             .from(userPosts)
-            .innerJoin(
-                subscriptions,
-                and(
-                    eq(subscriptions.userId, userPosts.userId),
-                    eq(subscriptions.rssLink, userPosts.rssLink),
-                    isNull(subscriptions.removedAt),
-                ),
-            )
+            .innerJoin(subscriptions, activeSubscription)
             .where(
                 and(
                     eq(userPosts.userId, userId),

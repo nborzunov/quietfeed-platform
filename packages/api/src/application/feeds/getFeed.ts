@@ -39,14 +39,14 @@ export async function getFeed(
     },
 ): Promise<FeedItem[]> {
     const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
-    const rows = await deps.userPosts.listInActiveSubscription(
+    const found = await deps.userPosts.listInActiveSubscription(
         input.userId,
         rssLink,
     )
-    if (!rows) throw new NotSubscribed()
+    if (!found.subscribed) throw new NotSubscribed()
 
     const ordered = newestFirst(
-        rows.map(({ userPost, post }) => ({
+        found.posts.map(({ userPost, post }) => ({
             id: userPost.postId,
             pubDate: post.pubDate,
             rssLink: userPost.rssLink,
