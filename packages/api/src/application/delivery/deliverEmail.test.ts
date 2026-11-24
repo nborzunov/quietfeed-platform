@@ -407,3 +407,29 @@ test("a claim past the idempotency window fails even when this clock still sees 
     const stored = await world.repositories.emailDeliveries.findById(id)
     assert.equal(stored?.lastError, IDEMPOTENCY_WINDOW_PASSED)
 })
+
+test("past the window, a run never fails a delivery another run is sending under a live lease", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    // Never handed to the mailer: it may be sent at any age.
+    world.advance(IDEMPOTENCY_WINDOW_MS + 60_000)
+    const send = world.deliverDeps.mailer.sendEmail
+    let secondRun: string | undefined
+    world.deliverDeps.mailer = {
+        async sendEmail(email) {
+            // Instance B runs while A holds the claim and is sending.
+            secondRun = await deliverEmail(world.deliverDeps, {
+                deliveryId: id,
+                attempt: 1,
+            })
+            await send(email)
+        },
+    }
+    assert.equal(await run(world, id, 1), "sent")
+    assert.equal(secondRun, "in-progress")
+    assert.equal(world.sent.length, 1)
+    assert.equal(
+        (await world.repositories.emailDeliveries.findById(id))?.status,
+        "sent",
+    )
+})

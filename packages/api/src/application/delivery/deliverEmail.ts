@@ -1,6 +1,7 @@
-import type {
-    DeliveryPolicy,
-    EmailDelivery,
+import {
+    IDEMPOTENCY_WINDOW_PASSED,
+    type DeliveryPolicy,
+    type EmailDelivery,
 } from "../../domain/notifications/emailDelivery.js"
 import {
     emailAllowed,
@@ -168,6 +169,13 @@ async function attemptDelivery(
         const current = await deps.emailDeliveries.findById(found.id)
         return current?.status === "sending" ? "in-progress" : "already-done"
     }
+    // Only now, holding the claim: past the window a re-send could arrive twice.
+    if (found.pastIdempotencyWindow(deps.now()))
+        return settle(
+            delivery,
+            delivery.markFailed(deps.now(), IDEMPOTENCY_WINDOW_PASSED),
+            "failed",
+        )
 
     try {
         const prepared = await prepare(deps, delivery)

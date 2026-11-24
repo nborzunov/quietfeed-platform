@@ -5,7 +5,6 @@ import {
     deliveryPolicy,
     EmailDelivery,
     IDEMPOTENCY_WINDOW_MS,
-    IDEMPOTENCY_WINDOW_PASSED,
     InvalidEmailDelivery,
     usedUpReason,
 } from "./emailDelivery.js"
@@ -232,10 +231,19 @@ test("email deliveries move from pending to a final state", () => {
     // Held for its lease; then a dead run's claim is taken over.
     assert.deepEqual(sending.next(later(59_999), policy), { kind: "held" })
     assert.deepEqual(sending.next(later(60_000), policy), { kind: "claim" })
-    assert.deepEqual(sending.next(later(IDEMPOTENCY_WINDOW_MS), policy), {
-        kind: "fail",
-        reason: IDEMPOTENCY_WINDOW_PASSED,
-    })
+    // Past the window a used key forbids a re-send; a never-sent one does not.
+    assert.equal(
+        sending.pastIdempotencyWindow(later(IDEMPOTENCY_WINDOW_MS)),
+        true,
+    )
+    assert.equal(
+        sending.pastIdempotencyWindow(later(IDEMPOTENCY_WINDOW_MS - 1)),
+        false,
+    )
+    assert.equal(
+        delivery.pastIdempotencyWindow(later(IDEMPOTENCY_WINDOW_MS)),
+        false,
+    )
     assert.throws(
         () => sending.markSent(at).markSending(at),
         InvalidEmailDelivery,

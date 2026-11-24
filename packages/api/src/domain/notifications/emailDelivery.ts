@@ -160,27 +160,34 @@ export class EmailDelivery {
     }
 
     /**
-     * The next step for a run or the reconciler. A `sending` delivery outside its
-     * lease is claimed again regardless of its attempts: its email may already
-     * be accepted, and the idempotency key makes the re-send safe. The window is
-     * measured from `createdAt`, which is never later than the first send, so it
-     * errs towards failing. The window is checked before the (advisory) lease,
-     * so a delivery past it fails whatever this clock says about the claim.
+     * Whether re-sending could deliver it twice: its key may have been used and
+     * the provider's idempotency window has passed. Measured from `createdAt`,
+     * never later than the first send, so it errs towards failing. Act on it
+     * only after the store's `claim` succeeded: a run holding a live claim may
+     * be sending right now.
      */
-    next(now: Date, policy: DeliveryPolicy): DeliveryStep {
-        if (this.done) return { kind: "done" }
-        if (
+    pastIdempotencyWindow(now: Date): boolean {
+        return (
             this.keyMayBeUsed &&
             now.getTime() - this.createdAt.getTime() >= IDEMPOTENCY_WINDOW_MS
         )
-            return { kind: "fail", reason: IDEMPOTENCY_WINDOW_PASSED }
+    }
+
+    /**
+     * The next step for a run or the reconciler. A `sending` delivery outside its
+     * lease is claimed again regardless of its attempts: its email may already
+     * be accepted, and the idempotency key makes the re-send safe (see
+     * `pastIdempotencyWindow` for when it is failed instead).
+     */
+    next(now: Date, policy: DeliveryPolicy): DeliveryStep {
+        if (this.done) return { kind: "done" }
+        if (this.status === "pending" && this.attempts >= policy.maxAttempts)
+            return { kind: "fail", reason: usedUpReason(policy.maxAttempts) }
         if (
             this.status === "sending" &&
             now.getTime() - this.updatedAt.getTime() < policy.claimLeaseMs
         )
             return { kind: "held" }
-        if (this.status === "pending" && this.attempts >= policy.maxAttempts)
-            return { kind: "fail", reason: usedUpReason(policy.maxAttempts) }
         return { kind: "claim" }
     }
 
