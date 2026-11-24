@@ -2,6 +2,12 @@
  * Live event types, taken from the API's event payloads so a payload change
  * fails `pnpm check` here. Payloads carry ids and counts; consumers refetch
  * details over REST.
+ *
+ * Importing from `packages/api/src`: type-only (`import type`), as here, which
+ * disappears at build time. The one runtime exception is
+ * `api/src/domain/subscriptions/notifyChange.ts` (used by
+ * `notifications/rules.ts`), which must import nothing so the web bundle never
+ * pulls in API code; `notifications/rules.shared.test.ts` enforces that.
  */
 import type {
 	EventPayloadName,

@@ -1,4 +1,6 @@
 import type { NotificationSettings, SubscriptionNotify } from '../api.ts'
+// The one runtime import from the API, allowed because the file imports nothing
+// (see `realtime/events.ts`; enforced by `rules.shared.test.ts`).
 import {
 	applyNotifyChange as applyNotifyRule,
 	type NotifyChange,
