@@ -41,11 +41,37 @@ export type DeliveryStep =
     | { kind: "fail"; reason: string }
     | { kind: "claim" }
 
+/** The longest one provider request may take. */
+export const MAX_SEND_TIMEOUT_MS = 30_000
+
 export type DeliveryPolicy = {
-    /** Failed attempts before the delivery is failed. */
-    maxAttempts: number
+    /** Failed attempts before the delivery is failed (also the job's attempts). */
+    readonly maxAttempts: number
+    /** How long one provider request may take before it is aborted. */
+    readonly sendTimeoutMs: number
     /** How long a claim is held: longer than one attempt can take. */
-    claimLeaseMs: number
+    readonly claimLeaseMs: number
+}
+
+/**
+ * Sizes the timing rules together. One provider request ends within half the
+ * reconciler's stuck threshold (at most `MAX_SEND_TIMEOUT_MS`), and a claim is
+ * held for twice that (rendering plus the send), so an attempt is always over
+ * before its claim can be taken over or its delivery counts as stuck.
+ */
+export function deliveryPolicy(input: {
+    maxAttempts: number
+    stuckAfterMs: number
+}): DeliveryPolicy {
+    const sendTimeoutMs = Math.min(
+        MAX_SEND_TIMEOUT_MS,
+        Math.floor(input.stuckAfterMs / 2),
+    )
+    return {
+        maxAttempts: input.maxAttempts,
+        sendTimeoutMs,
+        claimLeaseMs: 2 * sendTimeoutMs,
+    }
 }
 
 /**
@@ -122,6 +148,15 @@ export class EmailDelivery {
     }
 
     /**
+     * A `sending` delivery is never dead-lettered: its email may already be
+     * accepted, and only the idempotent re-send (or the key window) ends it.
+     * A failed job for it is replaced instead.
+     */
+    get survivesDeadLetter(): boolean {
+        return this.status === "sending"
+    }
+
+    /**
      * The next step for a run or the reconciler. A `sending` delivery outside its
      * lease is claimed again regardless of its attempts: its email may already
      * be accepted, and the idempotency key makes the re-send safe. The window is
@@ -145,7 +180,10 @@ export class EmailDelivery {
         return { kind: "claim" }
     }
 
-    /** The claim: held until `at` plus the lease. Does not count an attempt. */
+    /**
+     * The claim: held until `at` plus the lease. Does not count an attempt.
+     * Stores stamp `at` with their own clock (`EmailDeliveryRepository.claim`).
+     */
     markSending(at: Date): EmailDelivery {
         if (this.done)
             throw new InvalidEmailDelivery("A finished delivery is not sent")

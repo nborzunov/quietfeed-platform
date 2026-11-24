@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
+    deliveryPolicy,
     IDEMPOTENCY_WINDOW_MS,
     IDEMPOTENCY_WINDOW_PASSED,
 } from "../../domain/notifications/emailDelivery.js"
@@ -17,6 +18,10 @@ import {
 } from "./reconcileDeliveries.js"
 
 const MAX_ATTEMPTS = 5
+const RECONCILE_POLICY = deliveryPolicy({
+    maxAttempts: MAX_ATTEMPTS,
+    stuckAfterMs: STUCK_DELIVERY_AFTER_MS,
+})
 
 async function stuckDelivery(world: ReturnType<typeof deliveryWorld>) {
     const record = await createNotification(world.notificationDeps, {
@@ -38,8 +43,7 @@ const sweep = (
             emailQueue: world.queue,
             log: world.log,
             now: world.now,
-            maxAttempts: MAX_ATTEMPTS,
-            claimLeaseMs: CLAIM_LEASE_MS,
+            policy: RECONCILE_POLICY,
         },
         options,
     )
@@ -50,10 +54,7 @@ async function claimAndDie(
 ) {
     const deliveries = world.repositories.emailDeliveries
     const row = (await deliveries.findById(id))!
-    assert.equal(
-        await deliveries.transition(row, row.markSending(world.now())),
-        true,
-    )
+    assert.ok(await deliveries.claim(row, CLAIM_LEASE_MS))
 }
 
 test("a pending delivery that lost its job is re-added", async () => {
@@ -172,8 +173,7 @@ test("the sweep never overwrites a delivery that was sent after it looked", asyn
         emailQueue: world.queue,
         log: world.log,
         now: world.now,
-        maxAttempts: MAX_ATTEMPTS,
-        claimLeaseMs: CLAIM_LEASE_MS,
+        policy: RECONCILE_POLICY,
     })
     assert.equal((await deliveries.findById(id))?.status, "sent")
 })

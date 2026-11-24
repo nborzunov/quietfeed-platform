@@ -54,7 +54,6 @@ async function send(
     const outcome = await deliverEmail(deps, {
         deliveryId: record.delivery.id,
         attempt: 1,
-        maxAttempts: 3,
     })
     return { outcome, email: world.sent[0], world }
 }

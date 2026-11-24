@@ -8,6 +8,7 @@ import type {
 import type { NotificationDeps } from "../../application/notifications/createNotification.js"
 import { unsubscribeTokens } from "../../application/notifications/unsubscribeTokens.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
+import { deliveryPolicy } from "../../domain/notifications/emailDelivery.js"
 import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
 import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
@@ -20,8 +21,13 @@ import { memoryRepositories } from "./memoryRepositories.js"
 export const TEST_SECRET = "test-secret-that-is-at-least-32-characters"
 export const RSS_LINK = "https://example.com/feed.xml"
 export const USER_ID = "u1"
+/** The delivery timing rules for tests: 3 attempts, a 60 s claim lease. */
+export const POLICY = deliveryPolicy({
+    maxAttempts: 3,
+    stuckAfterMs: 2 * 60 * 1000,
+})
 /** How long a claim is held before another run may take it over. */
-export const CLAIM_LEASE_MS = 60_000
+export const CLAIM_LEASE_MS = POLICY.claimLeaseMs
 
 /**
  * One user subscribed to one Source with Notify + Email on, wired to in-memory
@@ -42,31 +48,34 @@ export function deliveryWorld(
     const settings = NotificationSettings.defaults(USER_ID)
         .changeChannels({ email: options.emailEnabled ?? true })
         .changeDigest({ enabled: true, email: options.digestEmail ?? true })
-    const repositories = memoryRepositories({
-        users: [
-            new User({
-                id: USER_ID,
-                email: "reader@example.com",
-                createdAt: clock,
-            }),
-        ],
-        notificationSettings: [settings],
-        sources: [
-            new Source({
-                rssLink: RSS_LINK,
-                title: "Example Feed",
-                lastFetchAt: clock,
-            }),
-        ],
-        subscriptions: [
-            new Subscription({
-                userId: USER_ID,
-                rssLink: RSS_LINK,
-                notify: true,
-                notifyEmail: options.notifyEmail ?? true,
-            }),
-        ],
-    })
+    const repositories = memoryRepositories(
+        {
+            users: [
+                new User({
+                    id: USER_ID,
+                    email: "reader@example.com",
+                    createdAt: clock,
+                }),
+            ],
+            notificationSettings: [settings],
+            sources: [
+                new Source({
+                    rssLink: RSS_LINK,
+                    title: "Example Feed",
+                    lastFetchAt: clock,
+                }),
+            ],
+            subscriptions: [
+                new Subscription({
+                    userId: USER_ID,
+                    rssLink: RSS_LINK,
+                    notify: true,
+                    notifyEmail: options.notifyEmail ?? true,
+                }),
+            ],
+        },
+        now,
+    )
 
     const sent: OutgoingEmail[] = []
     const mailer = {
@@ -161,7 +170,7 @@ export function deliveryWorld(
             sign: tokens.sign,
             now,
         }),
-        claimLeaseMs: CLAIM_LEASE_MS,
+        policy: POLICY,
         now,
     }
     return {

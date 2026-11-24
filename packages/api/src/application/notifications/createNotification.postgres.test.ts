@@ -14,6 +14,7 @@ import { PostgresNotificationRepository } from "../../infrastructure/notificatio
 import { PostgresNotificationSettingsRepository } from "../../infrastructure/notifications/postgresNotificationSettingsRepository.js"
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { reconcileDeliveries } from "../delivery/reconcileDeliveries.js"
+import { POLICY } from "../../test/support/deliveryFixtures.js"
 import {
     createNotification,
     type NotificationDeps,
@@ -115,8 +116,7 @@ test(
             await reconcileDeliveries(
                 {
                     ...deps,
-                    maxAttempts: 5,
-                    claimLeaseMs: 60_000,
+                    policy: POLICY,
                     emailQueue: {
                         async enqueue(id) {
                             swept.push(id)

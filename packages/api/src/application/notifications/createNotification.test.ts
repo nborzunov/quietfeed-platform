@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
     deliveryWorld,
+    POLICY,
     RSS_LINK,
     USER_ID,
 } from "../../test/support/deliveryFixtures.js"
@@ -109,8 +110,7 @@ test("Redis being down after commit loses nothing: the reconciler sends the emai
     world.advance(5 * 60 * 1000)
     const sweep = await reconcileDeliveries({
         ...world.notificationDeps,
-        maxAttempts: 5,
-        claimLeaseMs: 60_000,
+        policy: POLICY,
     })
     assert.equal(sweep.requeued, 1)
     assert.deepEqual(world.enqueued, [
@@ -126,7 +126,6 @@ test("Redis being down after commit loses nothing: the reconciler sends the emai
         await deliverEmail(world.deliverDeps, {
             deliveryId,
             attempt: 1,
-            maxAttempts: 5,
         })
     assert.equal(world.sent.length, 1)
     world.advance(5 * 60 * 1000)
@@ -134,8 +133,7 @@ test("Redis being down after commit loses nothing: the reconciler sends the emai
         (
             await reconcileDeliveries({
                 ...world.notificationDeps,
-                maxAttempts: 5,
-                claimLeaseMs: 60_000,
+                policy: POLICY,
             })
         ).requeued,
         0,

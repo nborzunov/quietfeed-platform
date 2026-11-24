@@ -1,4 +1,7 @@
-import type { EmailDelivery } from "../../domain/notifications/emailDelivery.js"
+import type {
+    DeliveryPolicy,
+    EmailDelivery,
+} from "../../domain/notifications/emailDelivery.js"
 import {
     emailAllowed,
     emailChoiceOf,
@@ -43,17 +46,15 @@ export interface DeliverEmailDeps {
     templates: EmailTemplates
     layout: EmailLayout
     links: EmailLinkBuilder
-    /** How long a claim is held; longer than one attempt (render plus send timeout). */
-    claimLeaseMs: number
+    /** Attempts, send timeout and claim lease (`deliveryPolicy`). */
+    policy: DeliveryPolicy
     now: () => Date
 }
 
 export interface DeliverEmailInput {
     deliveryId: string
-    /** This run's attempt number, starting at 1. */
+    /** This run's attempt number, starting at 1, of `policy.maxAttempts`. */
     attempt: number
-    /** The job's attempts, which are also the delivery's retry budget. */
-    maxAttempts: number
 }
 
 export type DeliverEmailOutcome =
@@ -104,7 +105,7 @@ export async function deliverEmail(
     try {
         return await attemptDelivery(deps, input)
     } catch (error) {
-        if (input.attempt >= input.maxAttempts)
+        if (input.attempt >= deps.policy.maxAttempts)
             await deadLetter(deps, input.deliveryId, error)
         throw error
     }
@@ -112,8 +113,7 @@ export async function deliverEmail(
 
 /**
  * The job's last attempt failed before it could claim the delivery (a store
- * read failed). A pending delivery is failed; a `sending` one stays for its
- * idempotent re-send.
+ * read failed): the delivery is failed, unless it `survivesDeadLetter`.
  */
 async function deadLetter(
     deps: DeliverEmailDeps,
@@ -122,7 +122,7 @@ async function deadLetter(
 ): Promise<void> {
     try {
         const delivery = await deps.emailDeliveries.findById(deliveryId)
-        if (delivery?.status === "pending")
+        if (delivery && !delivery.done && !delivery.survivesDeadLetter)
             await deps.emailDeliveries.transition(
                 delivery,
                 delivery.markFailed(deps.now(), errorMessage(error)),
@@ -149,10 +149,7 @@ async function attemptDelivery(
 
     const found = await deps.emailDeliveries.findById(input.deliveryId)
     if (!found) return "missing"
-    const step = found.next(deps.now(), {
-        maxAttempts: input.maxAttempts,
-        claimLeaseMs: deps.claimLeaseMs,
-    })
+    const step = found.next(deps.now(), deps.policy)
     switch (step.kind) {
         case "done":
             return "already-done"
@@ -167,9 +164,16 @@ async function attemptDelivery(
         case "claim":
             break
     }
-    const delivery = found.markSending(deps.now())
-    if (!(await deps.emailDeliveries.transition(found, delivery)))
-        return "already-done"
+    // The store checks the lease with its own clock, so a skewed clock here
+    // cannot take over a claim that is still held.
+    const delivery = await deps.emailDeliveries.claim(
+        found,
+        deps.policy.claimLeaseMs,
+    )
+    if (!delivery) {
+        const current = await deps.emailDeliveries.findById(found.id)
+        return current?.status === "sending" ? "in-progress" : "already-done"
+    }
 
     try {
         const prepared = await prepare(deps, delivery)
@@ -200,8 +204,8 @@ async function attemptDelivery(
             .transition(
                 delivery,
                 delivery.attemptFailed(deps.now(), errorMessage(error), {
-                    maxAttempts: input.maxAttempts,
-                    lastJobAttempt: input.attempt >= input.maxAttempts,
+                    maxAttempts: deps.policy.maxAttempts,
+                    lastJobAttempt: input.attempt >= deps.policy.maxAttempts,
                 }),
             )
             .catch(() => {

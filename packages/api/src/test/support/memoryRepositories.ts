@@ -68,7 +68,14 @@ const userKey = (userId: string, id: string) => `${userId}\0${id}`
 /** Complete, stateful adapters; scenarios need not know which queries an implementation uses.
  * Transactions model sequential rollback, not Postgres concurrency or isolation.
  */
-export function memoryRepositories(seed: Seed = {}) {
+/**
+ * `clock` is the store's own clock (PostgreSQL's `now()`), used where a
+ * repository stamps time itself, such as claiming an email delivery.
+ */
+export function memoryRepositories(
+    seed: Seed = {},
+    clock: () => Date = () => new Date(),
+) {
     let sourceRows = new Map(
         (seed.sources ?? []).map((source) => [source.rssLink, source]),
     )
@@ -517,6 +524,22 @@ export function memoryRepositories(seed: Seed = {}) {
                 return false
             deliveryRows.set(to.id, to)
             return true
+        },
+        async claim(from, leaseMs) {
+            const stored = deliveryRows.get(from.id)
+            const now = clock()
+            if (
+                !stored ||
+                stored.status !== from.status ||
+                stored.attempts !== from.attempts ||
+                stored.updatedAt.getTime() !== from.updatedAt.getTime() ||
+                (stored.status === "sending" &&
+                    now.getTime() - stored.updatedAt.getTime() < leaseMs)
+            )
+                return null
+            const claimed = stored.markSending(now)
+            deliveryRows.set(claimed.id, claimed)
+            return claimed
         },
         async listStuck({ olderThan, limit }) {
             return [...deliveryRows.values()]

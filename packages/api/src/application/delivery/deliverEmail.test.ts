@@ -26,7 +26,7 @@ const run = (
     world: ReturnType<typeof deliveryWorld>,
     deliveryId: string,
     attempt = 1,
-) => deliverEmail(world.deliverDeps, { deliveryId, attempt, maxAttempts: 3 })
+) => deliverEmail(world.deliverDeps, { deliveryId, attempt })
 
 test("a delivery is sent once in the shared layout with List-Unsubscribe headers", async () => {
     const world = deliveryWorld()
@@ -302,7 +302,7 @@ test("two runs of one delivery at the same time send one email", async () => {
     const world = deliveryWorld()
     const id = await pendingNewPost(world)
     const outcomes = await Promise.all([run(world, id), run(world, id)])
-    assert.deepEqual(outcomes.sort(), ["already-done", "sent"])
+    assert.deepEqual(outcomes.sort(), ["in-progress", "sent"])
     assert.equal(world.sent.length, 1)
 })
 
@@ -313,10 +313,7 @@ async function claimAndDie(
 ) {
     const deliveries = world.repositories.emailDeliveries
     const row = (await deliveries.findById(id))!
-    assert.equal(
-        await deliveries.transition(row, row.markSending(world.now())),
-        true,
-    )
+    assert.ok(await deliveries.claim(row, CLAIM_LEASE_MS))
 }
 
 test("a crash on the last attempt does not lose the email: it is re-sent through the key", async () => {
@@ -366,4 +363,25 @@ test("a delivery never handed to the provider may still be sent after the window
     const id = await pendingNewPost(world)
     world.advance(IDEMPOTENCY_WINDOW_MS)
     assert.equal(await run(world, id, 1), "sent")
+})
+
+test("a claim inside its lease survives another instance whose clock runs ahead", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    await claimAndDie(world, id)
+    world.advance(1_000)
+    // Another instance's clock is ten minutes fast: by its own clock the lease ran out.
+    const skewed = {
+        ...world.deliverDeps,
+        now: () => new Date(world.now().getTime() + 10 * 60_000),
+    }
+    assert.equal(
+        await deliverEmail(skewed, { deliveryId: id, attempt: 1 }),
+        "in-progress",
+    )
+    assert.equal(world.sent.length, 0)
+    assert.equal(
+        (await world.repositories.emailDeliveries.findById(id))?.status,
+        "sending",
+    )
 })

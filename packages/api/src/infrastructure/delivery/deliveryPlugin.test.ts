@@ -17,7 +17,9 @@ import {
     startRedisContainer,
     type RedisContainer,
 } from "../../test/support/redisContainer.js"
+import { deliveryPolicy } from "../../domain/notifications/emailDelivery.js"
 import { JobRuntime } from "../queue/jobRuntime.js"
+import { DEFAULT_ATTEMPTS } from "../queue/jobs.js"
 import {
     closeRedisConnection,
     createRedisConnection,
@@ -115,6 +117,10 @@ describe("email delivery on BullMQ", { skip: skipWithoutDocker() }, () => {
                 sessionSecret: TEST_SECRET,
                 reconcileEveryMs: options.reconcileEveryMs ?? 60 * 60 * 1000,
                 stuckAfterMs: 0,
+                policy: deliveryPolicy({
+                    maxAttempts: DEFAULT_ATTEMPTS,
+                    stuckAfterMs: 2 * 60 * 1000,
+                }),
             }),
         )
         await app.ready()

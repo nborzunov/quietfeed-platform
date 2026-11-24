@@ -18,6 +18,15 @@ export interface EmailDeliveryRepository {
      */
     transition(from: EmailDelivery, to: EmailDelivery): Promise<boolean>
     /**
+     * Claims `from` for one run (`markSending`), with the store's clock: it
+     * succeeds only while the stored delivery still equals `from` and is pending,
+     * or `sending` with a claim older than `leaseMs` by the store's clock, and
+     * stamps the claim time with that clock. So instances whose clocks disagree
+     * can never take over a claim inside its lease. Returns the claimed delivery,
+     * or null.
+     */
+    claim(from: EmailDelivery, leaseMs: number): Promise<EmailDelivery | null>
+    /**
      * Pending and sending deliveries not updated since `olderThan`, oldest
      * first, for the reconciler.
      */

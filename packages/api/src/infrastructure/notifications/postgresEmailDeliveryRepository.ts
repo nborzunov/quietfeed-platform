@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt } from "drizzle-orm"
+import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm"
 import {
     EmailDelivery,
     type EmailDeliveryStatus,
@@ -115,6 +115,33 @@ export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository 
             )
             .returning({ id: emailDeliveries.id })
         return rows.length > 0
+    }
+
+    async claim(
+        from: EmailDelivery,
+        leaseMs: number,
+    ): Promise<EmailDelivery | null> {
+        const rows = await this.database.current
+            .update(emailDeliveries)
+            .set({
+                status: "sending",
+                // Milliseconds, so the next compare-and-set matches the Date it reads.
+                updatedAt: sql`date_trunc('milliseconds', now())`,
+            })
+            .where(
+                and(
+                    eq(emailDeliveries.id, from.id),
+                    eq(emailDeliveries.status, from.status),
+                    eq(emailDeliveries.attempts, from.attempts),
+                    eq(emailDeliveries.updatedAt, from.updatedAt),
+                    or(
+                        eq(emailDeliveries.status, "pending"),
+                        sql`${emailDeliveries.updatedAt} <= now() - (${leaseMs} * interval '1 millisecond')`,
+                    ),
+                ),
+            )
+            .returning()
+        return rows[0] ? toDelivery(rows[0]) : null
     }
 
     async listStuck(input: {

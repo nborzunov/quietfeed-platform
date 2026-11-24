@@ -1,4 +1,7 @@
-import type { EmailDelivery } from "../../domain/notifications/emailDelivery.js"
+import type {
+    DeliveryPolicy,
+    EmailDelivery,
+} from "../../domain/notifications/emailDelivery.js"
 import type { EmailDeliveryRepository } from "../../domain/notifications/emailDeliveryRepository.js"
 import type { DeliveryLog, EmailDeliveryQueue } from "./deliveryDeps.js"
 
@@ -12,10 +15,8 @@ export interface ReconcileDeliveriesDeps {
     emailQueue: EmailDeliveryQueue
     log: DeliveryLog
     now: () => Date
-    /** The job attempts (`DEFAULT_ATTEMPTS`), also each delivery's retry budget. */
-    maxAttempts: number
-    /** How long a claim is held (see `DeliverEmailDeps.claimLeaseMs`). */
-    claimLeaseMs: number
+    /** The same policy the workers use (`deliveryPolicy`). */
+    policy: DeliveryPolicy
 }
 
 /**
@@ -61,19 +62,15 @@ export async function reconcileDeliveries(
             failed++
     }
     for (const delivery of stuck) {
-        const step = delivery.next(now, {
-            maxAttempts: deps.maxAttempts,
-            claimLeaseMs: deps.claimLeaseMs,
-        })
+        const step = delivery.next(now, deps.policy)
         if (step.kind === "done" || step.kind === "held") continue
         if (step.kind === "fail") {
             await fail(delivery, step.reason)
             continue
         }
-        const sending = delivery.status === "sending"
         const outcome = await deps.emailQueue.enqueue(delivery.id, {
             replaceFinished: true,
-            replaceFailed: sending,
+            replaceFailed: delivery.survivesDeadLetter,
         })
         if (outcome === "dead-lettered") {
             await fail(delivery, "Email job dead-lettered")

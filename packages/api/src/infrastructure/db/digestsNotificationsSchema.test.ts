@@ -728,6 +728,7 @@ test(
             const claimed = await deliveries.findById(`${userId}-e3`)
             assert.equal(claimed?.status, "sending")
             assert.equal(claimed?.attempts, 0)
+
             const stale = await deliveries.listStuck({
                 olderThan: new Date(+at + 1000),
                 limit: 1_000_000,
@@ -737,6 +738,26 @@ test(
                     .filter((delivery) => delivery.userId === userId)
                     .map((delivery) => [delivery.id, delivery.status]),
                 [[`${userId}-e3`, "sending"]],
+            )
+
+            // Leases run on the database clock. This claim was stamped days
+            // ago by the caller's clock, so it is taken over.
+            const staleClaim = (await deliveries.findById(`${userId}-e3`))!
+            const takenOver = await deliveries.claim(staleClaim, 60_000)
+            assert.equal(takenOver?.status, "sending")
+            assert.equal(
+                await deliveries.claim(staleClaim, 0),
+                null,
+                "stale view",
+            )
+            // The new claim, stamped with the database clock, is held for its lease.
+            assert.equal(await deliveries.claim(takenOver!, 60_000), null)
+            const again = await deliveries.claim(takenOver!, 0)
+            assert.ok(again)
+            assert.equal(
+                await deliveries.transition(again, again.markSent(new Date())),
+                true,
+                "the claim time read back matches the stored one",
             )
         })
     },

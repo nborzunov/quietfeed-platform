@@ -6,6 +6,7 @@ import type {
     EmailSender,
     OutgoingEmail,
 } from "../../application/delivery/deliveryDeps.js"
+import { MAX_SEND_TIMEOUT_MS } from "../../domain/notifications/emailDelivery.js"
 
 export type AppMailer = Mailer & AccountMailer & EmailSender
 
@@ -32,8 +33,6 @@ export function consoleMailer(log: MailLog): AppMailer {
 }
 
 export const RESEND_EMAILS_URL = "https://api.resend.com/emails"
-/** Default longest wait for one Resend request; the API wiring sets the real one. */
-export const RESEND_TIMEOUT_MS = 30_000
 
 /**
  * Resend's answer to an idempotency key reused with a different body: 409 with
@@ -52,7 +51,7 @@ async function isAcceptedEarlier(response: Response): Promise<boolean> {
 export function resendMailer(
     apiKey: string,
     from: string,
-    timeoutMs = RESEND_TIMEOUT_MS,
+    timeoutMs = MAX_SEND_TIMEOUT_MS,
 ): AppMailer {
     async function post(
         body: Record<string, unknown>,
@@ -162,7 +161,7 @@ export function createMailer(
         return resendMailer(
             apiKey,
             from,
-            options.sendTimeoutMs ?? RESEND_TIMEOUT_MS,
+            options.sendTimeoutMs ?? MAX_SEND_TIMEOUT_MS,
         )
     if (apiKey || from) {
         throw new Error("RESEND_API_KEY and MAIL_FROM must both be set")

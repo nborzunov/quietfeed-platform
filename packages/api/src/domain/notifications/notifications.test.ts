@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Subscription } from "../subscriptions/subscription.js"
 import {
+    deliveryPolicy,
     EmailDelivery,
     IDEMPOTENCY_WINDOW_MS,
     IDEMPOTENCY_WINDOW_PASSED,
@@ -208,7 +209,19 @@ test("email deliveries move from pending to a final state", () => {
         createdAt: at,
     })
     assert.equal(delivery.status, "pending")
-    const policy = { maxAttempts: 2, claimLeaseMs: 60_000 }
+    const policy = deliveryPolicy({ maxAttempts: 2, stuckAfterMs: 120_000 })
+    assert.deepEqual(policy, {
+        maxAttempts: 2,
+        sendTimeoutMs: 30_000,
+        claimLeaseMs: 60_000,
+    })
+    // A short stuck threshold shrinks the send timeout and lease with it.
+    assert.equal(
+        deliveryPolicy({ maxAttempts: 2, stuckAfterMs: 3_000 }).claimLeaseMs,
+        3_000,
+    )
+    assert.equal(delivery.survivesDeadLetter, false)
+    assert.equal(delivery.markSending(at).survivesDeadLetter, true)
     const later = (ms: number) => new Date(at.getTime() + ms)
     assert.deepEqual(delivery.next(at, policy), { kind: "claim" })
     const sending = delivery.markSending(at)
