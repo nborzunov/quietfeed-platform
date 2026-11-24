@@ -99,6 +99,10 @@ const examples = [
         { ok: true, marked: 3, unreadCount: 0 },
     ],
     [
+        contracts.markPostNotificationReadContract,
+        { ok: true, marked: 1, unreadCount: 2 },
+    ],
+    [
         contracts.listDigestsContract,
         { ok: true, digests: [digest], nextCursor: "c" },
     ],
@@ -178,6 +182,7 @@ test("contracts register in Fastify and serialize their example responses", asyn
             ["GET", "/notifications/unread-count"],
             ["POST", "/notifications/n1/read"],
             ["POST", "/notifications/read-all"],
+            ["POST", "/notifications/read-by-post", { postId: "p1" }],
             ["GET", "/digests"],
             ["GET", "/digests/d1"],
             ["GET", "/feed/unread-total?userId=u"],
