@@ -95,16 +95,23 @@ export interface EmailSender {
     sendEmail(email: OutgoingEmail): Promise<void>
 }
 
+/**
+ * `queued`: the job is (or already was) waiting, delayed or running.
+ * `dead-lettered`: the delivery's job used up its attempts; it is not re-added.
+ */
+export type EnqueueOutcome = "queued" | "dead-lettered"
+
 /** Puts an email delivery on the job queue; duplicate adds collapse into one job. */
 export interface EmailDeliveryQueue {
     /**
-     * `replaceFinished` re-adds a job whose earlier run already finished (the reconciler
+     * `replaceFinished` re-adds a job whose earlier run completed (the reconciler
      * uses it for deliveries still pending in PostgreSQL, the source of truth).
+     * A dead-lettered job is never replaced.
      */
     enqueue(
         deliveryId: string,
         options?: { replaceFinished?: boolean },
-    ): Promise<void>
+    ): Promise<EnqueueOutcome>
 }
 
 export interface DeliveryLog {

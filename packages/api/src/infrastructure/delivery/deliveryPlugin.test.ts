@@ -206,4 +206,34 @@ describe("email delivery on BullMQ", { skip: skipWithoutDocker() }, () => {
         assert.equal(emailDeliveryJobId("d1"), "email.deliver|d1")
         await jobs.close()
     })
+    test("the sweep never re-adds a dead-lettered job", async () => {
+        const prefix = `t-${randomUUID()}`
+        const jobs = runtime(prefix)
+        let runs = 0
+        jobs.handle<{ deliveryId: string }>("email.deliver", async () => {
+            runs++
+            throw new Error("always fails")
+        })
+        jobs.start()
+        const queue = bullmqEmailDeliveryQueue(jobs)
+
+        await jobs.enqueue(
+            "email.deliver",
+            { deliveryId: "d1" },
+            { jobId: emailDeliveryJobId("d1"), attempts: 1 },
+        )
+        await eventually(async () => {
+            const job = await jobs
+                .queue("email")
+                .getJob(emailDeliveryJobId("d1"))
+            assert.equal(await job?.getState(), "failed")
+        })
+        assert.equal(
+            await queue.enqueue("d1", { replaceFinished: true }),
+            "dead-lettered",
+        )
+        await sleep(300)
+        assert.equal(runs, 1)
+        await jobs.close()
+    })
 })

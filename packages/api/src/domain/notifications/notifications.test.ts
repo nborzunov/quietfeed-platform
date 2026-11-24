@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Subscription } from "../subscriptions/subscription.js"
-import { EmailDelivery } from "./emailDelivery.js"
+import { EmailDelivery, InvalidEmailDelivery } from "./emailDelivery.js"
 import {
     BURST_THRESHOLD,
     InvalidNotification,
@@ -202,10 +202,21 @@ test("email deliveries move from pending to a final state", () => {
         createdAt: at,
     })
     assert.equal(delivery.status, "pending")
-    const tried = delivery.recordAttempt(at).markRetrying(at, "timeout")
+    const sending = delivery.markSending(at)
     assert.deepEqual(
-        [tried.attempts, tried.done, tried.lastError],
-        [1, false, "timeout"],
+        [
+            sending.status,
+            sending.attempts,
+            sending.done,
+            sending.sendOutcomeUnknown,
+        ],
+        ["sending", 1, false, true],
+    )
+    assert.throws(() => sending.markSending(at), InvalidEmailDelivery)
+    const tried = sending.markRetrying(at, "timeout")
+    assert.deepEqual(
+        [tried.status, tried.attempts, tried.done, tried.lastError],
+        ["pending", 1, false, "timeout"],
     )
     assert.equal(tried.markSent(at).status, "sent")
     assert.equal(tried.markSent(at).lastError, undefined)

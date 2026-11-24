@@ -1,4 +1,7 @@
-import type { EmailDelivery } from "../../domain/notifications/emailDelivery.js"
+import {
+    SEND_OUTCOME_UNKNOWN,
+    type EmailDelivery,
+} from "../../domain/notifications/emailDelivery.js"
 import {
     emailAllowed,
     emailChoiceOf,
@@ -55,12 +58,15 @@ export interface DeliverEmailInput {
 export type DeliverEmailOutcome =
     /** No such delivery (for example the account was erased). */
     | "missing"
-    /** An earlier run already finished it. */
+    /** An earlier or concurrent run already finished or claimed it. */
     | "already-done"
     | "sent"
     /** The channels or the subject no longer call for an email. */
     | "skipped"
-    /** No template for this kind; recorded as failed without retrying. */
+    /**
+     * Recorded as failed without retrying: no template for this kind, or an
+     * earlier attempt was cut off mid-send (it may have been sent).
+     */
     | "failed"
 
 type Resolved<K extends EmailKind = EmailKind> = {
@@ -73,16 +79,55 @@ type Resolved<K extends EmailKind = EmailKind> = {
  * Sends one email delivery at most once. The global Email mask and the item's
  * own Email choice are checked now, at send time; neither is ever changed here.
  *
- * A send failure is recorded and rethrown so the queue retries with backoff; the
- * last attempt marks the delivery failed (the dead-letter state).
+ * Right before sending, the delivery is claimed (`sending`). A run that finds it
+ * still `sending` cannot know whether the email went out, so it fails the
+ * delivery instead of sending again. A provider refusal returns it to pending and
+ * rethrows so the queue retries with backoff. Any error on the last attempt marks
+ * the delivery failed (the dead-letter state).
  */
 export async function deliverEmail(
+    deps: DeliverEmailDeps,
+    input: DeliverEmailInput,
+): Promise<DeliverEmailOutcome> {
+    try {
+        return await attemptDelivery(deps, input)
+    } catch (error) {
+        if (input.attempt >= input.maxAttempts)
+            await deadLetter(deps, input.deliveryId, error)
+        throw error
+    }
+}
+
+async function deadLetter(
+    deps: DeliverEmailDeps,
+    deliveryId: string,
+    error: unknown,
+): Promise<void> {
+    try {
+        const delivery = await deps.emailDeliveries.findById(deliveryId)
+        if (delivery && !delivery.done)
+            await deps.emailDeliveries.save(
+                delivery.markFailed(deps.now(), errorMessage(error)),
+            )
+    } catch {
+        // The store is unreachable; the reconciler fails the delivery once it
+        // sees the dead-lettered job.
+    }
+}
+
+async function attemptDelivery(
     deps: DeliverEmailDeps,
     input: DeliverEmailInput,
 ): Promise<DeliverEmailOutcome> {
     const delivery = await deps.emailDeliveries.findById(input.deliveryId)
     if (!delivery) return "missing"
     if (delivery.done) return "already-done"
+    if (delivery.sendOutcomeUnknown) {
+        await deps.emailDeliveries.save(
+            delivery.markFailed(deps.now(), SEND_OUTCOME_UNKNOWN),
+        )
+        return "failed"
+    }
 
     const skip = async () => {
         await deps.emailDeliveries.save(delivery.markSkipped(deps.now()))
@@ -136,26 +181,25 @@ export async function deliverEmail(
         timezone: settings.effectiveTimezone,
     }
 
-    const attempted = delivery.recordAttempt(deps.now())
+    const body = await template.render({
+        kind: resolved.kind,
+        subject: resolved.subject,
+        recipient,
+        links,
+        now: deps.now(),
+    })
+    if (!body) return skip()
+    const { html, text } = deps.layout(body, {
+        manageNotificationsUrl: links.manageNotificationsUrl,
+        unsubscribe: {
+            purpose: unsubscribeTarget.purpose,
+            url: links.unsubscribeUrl,
+        },
+    })
+
+    const sending = delivery.markSending(deps.now())
+    if (!(await deps.emailDeliveries.claim(sending))) return "already-done"
     try {
-        const body = await template.render({
-            kind: resolved.kind,
-            subject: resolved.subject,
-            recipient,
-            links,
-            now: deps.now(),
-        })
-        if (!body) {
-            await deps.emailDeliveries.save(attempted.markSkipped(deps.now()))
-            return "skipped"
-        }
-        const { html, text } = deps.layout(body, {
-            manageNotificationsUrl: links.manageNotificationsUrl,
-            unsubscribe: {
-                purpose: unsubscribeTarget.purpose,
-                url: links.unsubscribeUrl,
-            },
-        })
         await deps.mailer.sendEmail({
             to: user.email,
             subject: body.subject,
@@ -168,16 +212,17 @@ export async function deliverEmail(
             idempotencyKey: `email-delivery/${delivery.id}`,
         })
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
         await deps.emailDeliveries.save(
-            input.attempt >= input.maxAttempts
-                ? attempted.markFailed(deps.now(), message)
-                : attempted.markRetrying(deps.now(), message),
+            sending.markRetrying(deps.now(), errorMessage(error)),
         )
         throw error
     }
-    await deps.emailDeliveries.save(attempted.markSent(deps.now()))
+    await deps.emailDeliveries.save(sending.markSent(deps.now()))
     return "sent"
+}
+
+function errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error)
 }
 
 async function resolve(

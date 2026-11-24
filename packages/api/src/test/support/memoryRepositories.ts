@@ -509,11 +509,17 @@ export function memoryRepositories(seed: Seed = {}) {
         async save(delivery) {
             deliveryRows.set(delivery.id, delivery)
         },
+        async claim(sending) {
+            if (deliveryRows.get(sending.id)?.status !== "pending") return false
+            deliveryRows.set(sending.id, sending)
+            return true
+        },
         async listStuck({ olderThan, limit }) {
             return [...deliveryRows.values()]
                 .filter(
                     (row) =>
-                        row.status === "pending" &&
+                        (row.status === "pending" ||
+                            row.status === "sending") &&
                         row.updatedAt.getTime() < olderThan.getTime(),
                 )
                 .sort(

@@ -671,7 +671,7 @@ test(
                 [`${userId}-e1`, `${userId}-e3`],
             )
             const sent = (await deliveries.findById(`${userId}-e1`))!
-                .recordAttempt(new Date(+at + 5))
+                .markSending(new Date(+at + 5))
                 .markSent(new Date(+at + 10))
             await deliveries.save(sent)
             assert.deepEqual(
@@ -680,6 +680,30 @@ test(
                     notificationId: `${userId}-n`,
                 }),
                 sent,
+            )
+
+            // Claiming a delivery for sending succeeds once, even when racing.
+            const sending = (await deliveries.findById(
+                `${userId}-e3`,
+            ))!.markSending(new Date(+at + 20))
+            const claims = await Promise.all([
+                deliveries.claim(sending),
+                deliveries.claim(sending),
+            ])
+            assert.deepEqual(claims.sort(), [false, true])
+            const claimed = await deliveries.findById(`${userId}-e3`)
+            assert.equal(claimed?.status, "sending")
+            assert.equal(claimed?.attempts, 1)
+            assert.equal(await deliveries.claim(sent), false)
+            const stale = await deliveries.listStuck({
+                olderThan: new Date(+at + 1000),
+                limit: 1_000_000,
+            })
+            assert.deepEqual(
+                stale
+                    .filter((delivery) => delivery.userId === userId)
+                    .map((delivery) => [delivery.id, delivery.status]),
+                [[`${userId}-e3`, "sending"]],
             )
         })
     },

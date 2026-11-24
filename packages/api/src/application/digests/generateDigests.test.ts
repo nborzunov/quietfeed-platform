@@ -87,6 +87,7 @@ function world(
         emailQueue: {
             async enqueue(deliveryId) {
                 enqueued.push(deliveryId)
+                return "queued" as const
             },
         },
         log,

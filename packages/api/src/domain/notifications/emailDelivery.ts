@@ -1,7 +1,9 @@
-export type EmailDeliveryStatus = "pending" | "sent" | "skipped" | "failed"
+export type EmailDeliveryStatus =
+    "pending" | "sending" | "sent" | "skipped" | "failed"
 
 export const EMAIL_DELIVERY_STATUSES: readonly EmailDeliveryStatus[] = [
     "pending",
+    "sending",
     "sent",
     "skipped",
     "failed",
@@ -18,10 +20,17 @@ export class InvalidEmailDelivery extends Error {
     }
 }
 
+/** Why a delivery left mid-send is never retried. */
+export const SEND_OUTCOME_UNKNOWN =
+    "Send outcome unknown: an earlier attempt may have sent this email"
+
 /**
- * The durable record that a notification or Digest should be emailed once.
- * `pending` deliveries are (re)enqueued by the reconciler; `skipped` records that
- * the channels did not allow email at send time; `failed` is the dead-letter state.
+ * The durable record that a notification or Digest should be emailed at most once.
+ * `pending` deliveries are (re)enqueued by the reconciler. `sending` is the claim
+ * taken right before handing the email to the provider: a delivery found still
+ * `sending` may have been sent, so it is failed rather than sent again. `skipped`
+ * records that the channels did not allow email at send time; `failed` is the
+ * dead-letter state.
  */
 export class EmailDelivery {
     readonly id: string
@@ -69,13 +78,25 @@ export class EmailDelivery {
         this.sentAt = input.sentAt
     }
 
+    /** Sent, skipped or failed: nothing more will happen. */
     get done(): boolean {
-        return this.status !== "pending"
+        return this.status !== "pending" && this.status !== "sending"
     }
 
-    recordAttempt(at: Date): EmailDelivery {
+    /** An earlier attempt claimed it and never recorded the result. */
+    get sendOutcomeUnknown(): boolean {
+        return this.status === "sending"
+    }
+
+    /** The claim taken right before sending; counts the attempt. */
+    markSending(at: Date): EmailDelivery {
+        if (this.status !== "pending")
+            throw new InvalidEmailDelivery(
+                "Only a pending delivery can be sent",
+            )
         return new EmailDelivery({
             ...this,
+            status: "sending",
             attempts: this.attempts + 1,
             updatedAt: at,
         })
@@ -96,8 +117,14 @@ export class EmailDelivery {
         return new EmailDelivery({ ...this, status: "skipped", updatedAt: at })
     }
 
+    /** The provider refused the email, so it was not sent; try again later. */
     markRetrying(at: Date, error: string): EmailDelivery {
-        return new EmailDelivery({ ...this, updatedAt: at, lastError: error })
+        return new EmailDelivery({
+            ...this,
+            status: "pending",
+            updatedAt: at,
+            lastError: error,
+        })
     }
 
     markFailed(at: Date, error: string): EmailDelivery {

@@ -377,7 +377,7 @@ export const emailDeliveries = pgTable(
         ),
         check(
             "email_deliveries_status_check",
-            sql`${table.status} in ('pending', 'sent', 'skipped', 'failed')`,
+            sql`${table.status} in ('pending', 'sending', 'sent', 'skipped', 'failed')`,
         ),
         check(
             "email_deliveries_target_check",

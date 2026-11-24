@@ -81,14 +81,21 @@ export function deliveryWorld(
     const enqueued: { deliveryId: string; replaceFinished: boolean }[] = []
     const queue = {
         down: false as boolean,
+        /** Deliveries whose job sits in the failed (dead-letter) set. */
+        deadLettered: new Set<string>(),
         async enqueue(deliveryId, options = {}) {
             if (queue.down) throw new Error("Redis is down")
+            if (queue.deadLettered.has(deliveryId)) return "dead-lettered"
             enqueued.push({
                 deliveryId,
                 replaceFinished: options.replaceFinished ?? false,
             })
+            return "queued"
         },
-    } satisfies EmailDeliveryQueue & { down: boolean }
+    } satisfies EmailDeliveryQueue & {
+        down: boolean
+        deadLettered: Set<string>
+    }
 
     const logs: { message: string; details: object }[] = []
     const log: DeliveryLog = {

@@ -1,4 +1,4 @@
-import { and, asc, eq, lt } from "drizzle-orm"
+import { and, asc, eq, inArray, lt } from "drizzle-orm"
 import {
     EmailDelivery,
     type EmailDeliveryStatus,
@@ -108,6 +108,25 @@ export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository 
             .where(eq(emailDeliveries.id, delivery.id))
     }
 
+    async claim(sending: EmailDelivery): Promise<boolean> {
+        const claimed = await this.database.current
+            .update(emailDeliveries)
+            .set({
+                status: sending.status,
+                attempts: sending.attempts,
+                lastError: sending.lastError ?? null,
+                updatedAt: sending.updatedAt,
+            })
+            .where(
+                and(
+                    eq(emailDeliveries.id, sending.id),
+                    eq(emailDeliveries.status, "pending"),
+                ),
+            )
+            .returning({ id: emailDeliveries.id })
+        return claimed.length > 0
+    }
+
     async listStuck(input: {
         olderThan: Date
         limit: number
@@ -117,7 +136,7 @@ export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository 
             .from(emailDeliveries)
             .where(
                 and(
-                    eq(emailDeliveries.status, "pending"),
+                    inArray(emailDeliveries.status, ["pending", "sending"]),
                     lt(emailDeliveries.updatedAt, input.olderThan),
                 ),
             )

@@ -1,3 +1,4 @@
+import { SEND_OUTCOME_UNKNOWN } from "../../domain/notifications/emailDelivery.js"
 import type { EmailDeliveryRepository } from "../../domain/notifications/emailDeliveryRepository.js"
 import type { DeliveryLog, EmailDeliveryQueue } from "./deliveryDeps.js"
 
@@ -20,6 +21,10 @@ export interface ReconcileDeliveriesDeps {
  * re-add of a job that is still queued, delayed or running, so sweeping twice or
  * from two instances sends nothing twice.
  *
+ * A delivery is never resurrected once its job is dead-lettered: it is marked
+ * failed instead. A delivery left `sending` may already have been sent, so it is
+ * failed too (at most once, see the README).
+ *
  * Deliveries are created in the same transaction as their notification or Digest,
  * so a missing delivery row cannot occur; a missing job is the case to repair.
  */
@@ -34,13 +39,34 @@ export async function reconcileDeliveries(
         ),
         limit: options.limit ?? RECONCILE_BATCH,
     })
+    let requeued = 0
+    let failed = 0
     for (const delivery of stuck) {
-        await deps.emailQueue.enqueue(delivery.id, { replaceFinished: true })
+        if (delivery.sendOutcomeUnknown) {
+            await deps.emailDeliveries.save(
+                delivery.markFailed(deps.now(), SEND_OUTCOME_UNKNOWN),
+            )
+            failed++
+            continue
+        }
+        const outcome = await deps.emailQueue.enqueue(delivery.id, {
+            replaceFinished: true,
+        })
+        if (outcome === "dead-lettered") {
+            await deps.emailDeliveries.save(
+                delivery.markFailed(deps.now(), "Email job dead-lettered"),
+            )
+            failed++
+            continue
+        }
+        requeued++
     }
-    if (stuck.length > 0)
-        deps.log.info(
-            { requeued: stuck.length },
-            "re-enqueued pending email deliveries",
+    if (requeued > 0)
+        deps.log.info({ requeued }, "re-enqueued pending email deliveries")
+    if (failed > 0)
+        deps.log.warn(
+            { failed },
+            "failed email deliveries that cannot be retried",
         )
-    return { requeued: stuck.length }
+    return { requeued }
 }

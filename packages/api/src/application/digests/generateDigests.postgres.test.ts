@@ -132,6 +132,7 @@ test(
                     emailQueue: {
                         async enqueue(deliveryId) {
                             enqueued.push(deliveryId)
+                            return "queued" as const
                         },
                     },
                     log: { info() {}, warn() {} },

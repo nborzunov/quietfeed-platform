@@ -81,6 +81,7 @@ test(
                     emailQueue: {
                         async enqueue(deliveryId) {
                             enqueued.push(deliveryId)
+                            return "queued" as const
                         },
                     },
                     log: { info() {}, warn() {} },
@@ -117,6 +118,7 @@ test(
                     emailQueue: {
                         async enqueue(id) {
                             swept.push(id)
+                            return "queued" as const
                         },
                     },
                     now: () => new Date(now.getTime() + 10 * 60 * 1000),

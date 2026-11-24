@@ -186,3 +186,56 @@ test("an unknown delivery id is ignored", async () => {
     const world = deliveryWorld()
     assert.equal(await run(world, "nope"), "missing")
 })
+
+test("any failure on the last attempt dead-letters the delivery, not only a send failure", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    const notifications = world.deliverDeps.notifications
+    world.deliverDeps.notifications = {
+        ...notifications,
+        async findById() {
+            throw new Error("database unavailable")
+        },
+    }
+
+    await assert.rejects(run(world, id, 1), /database unavailable/)
+    let stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.status, "pending", "an early attempt stays retryable")
+
+    await assert.rejects(run(world, id, 3), /database unavailable/)
+    stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.status, "failed")
+    assert.equal(stored?.lastError, "database unavailable")
+    assert.equal(world.sent.length, 0)
+})
+
+test("an email sent but not recorded is never sent again (at most once)", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    const deliveries = world.deliverDeps.emailDeliveries
+    world.deliverDeps.emailDeliveries = {
+        ...deliveries,
+        async save(delivery) {
+            if (delivery.status === "sent")
+                throw new Error("database unavailable")
+            return deliveries.save(delivery)
+        },
+    }
+    await assert.rejects(run(world, id, 1), /database unavailable/)
+    assert.equal(world.sent.length, 1)
+
+    world.deliverDeps.emailDeliveries = deliveries
+    assert.equal(await run(world, id, 2), "failed")
+    assert.equal(world.sent.length, 1, "the retry does not send again")
+    const stored = await deliveries.findById(id)
+    assert.equal(stored?.status, "failed")
+    assert.match(stored?.lastError ?? "", /outcome unknown/i)
+})
+
+test("two runs of one delivery at the same time send one email", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    const outcomes = await Promise.all([run(world, id), run(world, id)])
+    assert.deepEqual(outcomes.sort(), ["already-done", "sent"])
+    assert.equal(world.sent.length, 1)
+})

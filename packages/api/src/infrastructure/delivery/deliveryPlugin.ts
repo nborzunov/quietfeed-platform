@@ -117,7 +117,7 @@ export function deliveryPlugin(
                     if (outcome === "failed")
                         log.error(
                             { deliveryId: job.data.deliveryId, jobId: job.id },
-                            "email delivery failed without a template",
+                            "email delivery failed without retrying",
                         )
                     return { outcome }
                 },

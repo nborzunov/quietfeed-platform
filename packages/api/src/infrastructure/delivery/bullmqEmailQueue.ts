@@ -16,11 +16,12 @@ export function bullmqEmailDeliveryQueue(jobs: JobRuntime): EmailDeliveryQueue {
             if (options.replaceFinished) {
                 // A finished job keeps its ID until BullMQ removes it, which would
                 // drop the re-add of a delivery that PostgreSQL still lists as pending.
+                // A failed job used up its attempts: it stays dead-lettered.
                 const existing = await jobs.queue("email").getJob(jobId)
                 if (existing) {
                     const state = await existing.getState()
-                    if (state === "completed" || state === "failed")
-                        await existing.remove()
+                    if (state === "failed") return "dead-lettered"
+                    if (state === "completed") await existing.remove()
                 }
             }
             await jobs.enqueue<EmailDeliveryJobData>(
@@ -28,6 +29,7 @@ export function bullmqEmailDeliveryQueue(jobs: JobRuntime): EmailDeliveryQueue {
                 { deliveryId },
                 { jobId },
             )
+            return "queued"
         },
     }
 }
