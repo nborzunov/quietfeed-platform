@@ -25,10 +25,10 @@ test('daily Digests show their day, weekly ones their range', () => {
 	const range = digestDate(weekly, now)
 	assert.equal(
 		range,
-		new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).formatRange(
-			new Date(weekly.periodStart),
-			new Date(weekly.periodEnd),
-		),
+		new Intl.DateTimeFormat(locale, {
+			day: 'numeric',
+			month: 'long',
+		}).formatRange(new Date(weekly.periodStart), new Date(weekly.periodEnd)),
 	)
 	assert.match(range, /^13\s*[–-]\s*20\s+November$/u)
 	assert.equal(range.match(/November/g)?.length, 1)
