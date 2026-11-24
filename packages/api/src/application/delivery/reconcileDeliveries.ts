@@ -1,7 +1,6 @@
-import {
-    IDEMPOTENCY_WINDOW_PASSED,
-    type DeliveryPolicy,
-    type EmailDelivery,
+import type {
+    DeliveryPolicy,
+    EmailDelivery,
 } from "../../domain/notifications/emailDelivery.js"
 import type { EmailDeliveryRepository } from "../../domain/notifications/emailDeliveryRepository.js"
 import type { DeliveryLog, EmailDeliveryQueue } from "./deliveryDeps.js"
@@ -28,10 +27,11 @@ export interface ReconcileDeliveriesDeps {
  * still queued, delayed or running, so sweeping twice or from two instances
  * starts nothing twice; a `sending` delivery is re-sent with its idempotency key.
  *
- * The delivery decides (`EmailDelivery.next`): a held claim is left alone; one
- * past the provider's idempotency window is failed once the sweep takes its
- * claim; a pending one that used up its attempts is failed (the row is the source of truth, since a dead-lettered
- * job may already be evicted from BullMQ). A pending delivery whose job is still
+ * The delivery decides (`EmailDelivery.next`, `afterClaim`): a held claim is
+ * left alone; one past the provider's idempotency window is failed once the
+ * sweep takes its claim; a pending one that used up its attempts is failed (the
+ * row is the source of truth, since a dead-lettered job may already be evicted
+ * from BullMQ). A pending delivery whose job is still
  * dead-lettered is failed too, but a `sending` one replaces its failed job:
  * BullMQ fails a job that stalled too often, and its email is still
  * recoverable. Every write is a compare-and-set, so a delivery a worker finished
@@ -72,13 +72,16 @@ export async function reconcileDeliveries(
             continue
         }
         if (delivery.pastIdempotencyWindow(now)) {
-            // Fail it only by taking the claim (the store's clock decides), so a
-            // run sending under a live lease is never overwritten.
-            const claimed = await deps.emailDeliveries.claim(
-                delivery,
-                deps.policy.claimLeaseMs,
+            // Past the window it is failed, never re-sent; `afterClaim` fails it
+            // only once the store granted the claim.
+            const claim = delivery.afterClaim(
+                await deps.emailDeliveries.claim(
+                    delivery,
+                    deps.policy.claimLeaseMs,
+                ),
+                now,
             )
-            if (claimed) await fail(claimed, IDEMPOTENCY_WINDOW_PASSED)
+            if (claim.kind === "fail") await fail(claim.delivery, claim.reason)
             continue
         }
         const outcome = await deps.emailQueue.enqueue(delivery.id, {

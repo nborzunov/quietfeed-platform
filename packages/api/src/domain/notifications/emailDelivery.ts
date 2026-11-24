@@ -47,6 +47,14 @@ export type DeliveryStep =
 /** The longest one provider request may take. */
 export const MAX_SEND_TIMEOUT_MS = 30_000
 
+/** What a run may do once it asked the store to claim a delivery. */
+export type ClaimResult =
+    /** The store refused: another run holds the claim or changed it first. */
+    | { kind: "refused" }
+    /** Claimed, but sending could deliver it twice: fail the claimed delivery. */
+    | { kind: "fail"; delivery: EmailDelivery; reason: string }
+    | { kind: "send"; delivery: EmailDelivery }
+
 export type DeliveryPolicy = {
     /** Failed attempts before the delivery is failed (also the job's attempts). */
     readonly maxAttempts: number
@@ -171,6 +179,22 @@ export class EmailDelivery {
             this.keyMayBeUsed &&
             now.getTime() - this.createdAt.getTime() >= IDEMPOTENCY_WINDOW_MS
         )
+    }
+
+    /**
+     * Decides after the store's `claim` of this (pre-claim) delivery returned
+     * `claimed`. The idempotency window is acted on only here, holding the
+     * claim, so a run sending under a live lease is never failed by another.
+     */
+    afterClaim(claimed: EmailDelivery | null, now: Date): ClaimResult {
+        if (!claimed) return { kind: "refused" }
+        if (this.pastIdempotencyWindow(now))
+            return {
+                kind: "fail",
+                delivery: claimed,
+                reason: IDEMPOTENCY_WINDOW_PASSED,
+            }
+        return { kind: "send", delivery: claimed }
     }
 
     /**

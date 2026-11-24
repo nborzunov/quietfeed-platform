@@ -1,7 +1,6 @@
-import {
-    IDEMPOTENCY_WINDOW_PASSED,
-    type DeliveryPolicy,
-    type EmailDelivery,
+import type {
+    DeliveryPolicy,
+    EmailDelivery,
 } from "../../domain/notifications/emailDelivery.js"
 import {
     emailAllowed,
@@ -161,21 +160,21 @@ async function attemptDelivery(
     // "claim" or "held": "held" is advisory (this clock). The store checks the
     // lease with its own clock, so a skewed clock here cannot take over a claim
     // that is still held, nor miss one whose lease ended.
-    const delivery = await deps.emailDeliveries.claim(
-        found,
-        deps.policy.claimLeaseMs,
+    const claim = found.afterClaim(
+        await deps.emailDeliveries.claim(found, deps.policy.claimLeaseMs),
+        deps.now(),
     )
-    if (!delivery) {
+    if (claim.kind === "refused") {
         const current = await deps.emailDeliveries.findById(found.id)
         return current?.status === "sending" ? "in-progress" : "already-done"
     }
-    // Only now, holding the claim: past the window a re-send could arrive twice.
-    if (found.pastIdempotencyWindow(deps.now()))
+    if (claim.kind === "fail")
         return settle(
-            delivery,
-            delivery.markFailed(deps.now(), IDEMPOTENCY_WINDOW_PASSED),
+            claim.delivery,
+            claim.delivery.markFailed(deps.now(), claim.reason),
             "failed",
         )
+    const delivery = claim.delivery
 
     try {
         const prepared = await prepare(deps, delivery)
