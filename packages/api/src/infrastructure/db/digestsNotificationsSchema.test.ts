@@ -736,7 +736,7 @@ test(
             assert.deepEqual(claims.sort(), [false, true])
             const claimed = await deliveries.findById(`${userId}-e3`)
             assert.equal(claimed?.status, "sending")
-            assert.equal(claimed?.attempts, 1)
+            assert.equal(claimed?.attempts, 0)
             const stale = await deliveries.listStuck({
                 olderThan: new Date(+at + 1000),
                 limit: 1_000_000,

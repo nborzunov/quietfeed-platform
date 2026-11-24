@@ -512,7 +512,8 @@ export function memoryRepositories(seed: Seed = {}) {
             const stored = deliveryRows.get(from.id)
             if (
                 stored?.status !== from.status ||
-                stored.attempts !== from.attempts
+                stored.attempts !== from.attempts ||
+                stored.updatedAt.getTime() !== from.updatedAt.getTime()
             )
                 return false
             deliveryRows.set(to.id, to)

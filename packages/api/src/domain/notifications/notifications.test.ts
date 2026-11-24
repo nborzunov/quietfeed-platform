@@ -1,7 +1,13 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Subscription } from "../subscriptions/subscription.js"
-import { EmailDelivery, InvalidEmailDelivery } from "./emailDelivery.js"
+import {
+    EmailDelivery,
+    IDEMPOTENCY_WINDOW_MS,
+    IDEMPOTENCY_WINDOW_PASSED,
+    InvalidEmailDelivery,
+    usedUpReason,
+} from "./emailDelivery.js"
 import {
     BURST_THRESHOLD,
     InvalidNotification,
@@ -202,21 +208,49 @@ test("email deliveries move from pending to a final state", () => {
         createdAt: at,
     })
     assert.equal(delivery.status, "pending")
+    const policy = { maxAttempts: 2, claimLeaseMs: 60_000 }
+    const later = (ms: number) => new Date(at.getTime() + ms)
+    assert.deepEqual(delivery.next(at, policy), { kind: "claim" })
     const sending = delivery.markSending(at)
     assert.deepEqual(
-        [sending.status, sending.attempts, sending.done, sending.usedUp(1)],
-        ["sending", 1, false, true],
+        [sending.status, sending.attempts, sending.done],
+        ["sending", 0, false],
     )
-    // A claim left behind by a dead run is claimed again.
-    assert.equal(sending.markSending(at).attempts, 2)
+    // Held for its lease; then a dead run's claim is taken over.
+    assert.deepEqual(sending.next(later(59_999), policy), { kind: "held" })
+    assert.deepEqual(sending.next(later(60_000), policy), { kind: "claim" })
+    assert.deepEqual(sending.next(later(IDEMPOTENCY_WINDOW_MS), policy), {
+        kind: "fail",
+        reason: IDEMPOTENCY_WINDOW_PASSED,
+    })
     assert.throws(
         () => sending.markSent(at).markSending(at),
         InvalidEmailDelivery,
     )
-    const tried = sending.markRetrying(at, "timeout")
+    const tried = sending.attemptFailed(at, "timeout", {
+        maxAttempts: 2,
+        lastJobAttempt: false,
+    })
     assert.deepEqual(
         [tried.status, tried.attempts, tried.done, tried.lastError],
         ["pending", 1, false, "timeout"],
+    )
+    const usedUp = tried.markSending(at).attemptFailed(at, "timeout", {
+        maxAttempts: 2,
+        lastJobAttempt: false,
+    })
+    assert.equal(usedUp.status, "failed")
+    assert.equal(
+        sending.attemptFailed(at, "x", { maxAttempts: 9, lastJobAttempt: true })
+            .status,
+        "failed",
+    )
+    assert.deepEqual(
+        new EmailDelivery({ ...tried, attempts: 2 }).next(
+            later(60_000),
+            policy,
+        ),
+        { kind: "fail", reason: usedUpReason(2) },
     )
     assert.equal(tried.markSent(at).status, "sent")
     assert.equal(tried.markSent(at).lastError, undefined)

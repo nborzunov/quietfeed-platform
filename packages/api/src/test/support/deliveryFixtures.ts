@@ -20,6 +20,8 @@ import { memoryRepositories } from "./memoryRepositories.js"
 export const TEST_SECRET = "test-secret-that-is-at-least-32-characters"
 export const RSS_LINK = "https://example.com/feed.xml"
 export const USER_ID = "u1"
+/** How long a claim is held before another run may take it over. */
+export const CLAIM_LEASE_MS = 60_000
 
 /**
  * One user subscribed to one Source with Notify + Email on, wired to in-memory
@@ -78,17 +80,23 @@ export function deliveryWorld(
         },
     }
 
-    const enqueued: { deliveryId: string; replaceFinished: boolean }[] = []
+    const enqueued: {
+        deliveryId: string
+        replaceFinished: boolean
+        replaceFailed: boolean
+    }[] = []
     const queue = {
         down: false as boolean,
         /** Deliveries whose job sits in the failed (dead-letter) set. */
         deadLettered: new Set<string>(),
         async enqueue(deliveryId, options = {}) {
             if (queue.down) throw new Error("Redis is down")
-            if (queue.deadLettered.has(deliveryId)) return "dead-lettered"
+            if (queue.deadLettered.has(deliveryId) && !options.replaceFailed)
+                return "dead-lettered"
             enqueued.push({
                 deliveryId,
                 replaceFinished: options.replaceFinished ?? false,
+                replaceFailed: options.replaceFailed ?? false,
             })
             return "queued"
         },
@@ -153,6 +161,7 @@ export function deliveryWorld(
             sign: tokens.sign,
             now,
         }),
+        claimLeaseMs: CLAIM_LEASE_MS,
         now,
     }
     return {

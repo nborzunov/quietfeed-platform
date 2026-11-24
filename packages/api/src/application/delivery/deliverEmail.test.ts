@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
+    IDEMPOTENCY_WINDOW_PASSED,
+    IDEMPOTENCY_WINDOW_MS,
+} from "../../domain/notifications/emailDelivery.js"
+import {
+    CLAIM_LEASE_MS,
     deliveryWorld,
     RSS_LINK,
     USER_ID,
@@ -69,7 +74,7 @@ test("a delivery is sent once in the shared layout with List-Unsubscribe headers
 
     const stored = await world.repositories.emailDeliveries.findById(id)
     assert.equal(stored?.status, "sent")
-    assert.equal(stored?.attempts, 1)
+    assert.equal(stored?.attempts, 0, "no attempt failed")
 })
 
 test("global Email off at send time: nothing is sent and no saved choice changes", async () => {
@@ -228,6 +233,7 @@ test("an email sent but not recorded is re-sent through the same idempotency key
     )
 
     world.deliverDeps.emailDeliveries = deliveries
+    world.advance(CLAIM_LEASE_MS)
     assert.equal(await run(world, id, 2), "sent")
     // The provider drops the second request by its idempotency key: one email.
     assert.deepEqual(
@@ -236,7 +242,7 @@ test("an email sent but not recorded is re-sent through the same idempotency key
     )
     const stored = await deliveries.findById(id)
     assert.equal(stored?.status, "sent")
-    assert.equal(stored?.attempts, 2)
+    assert.equal(stored?.attempts, 0, "neither attempt failed")
 })
 
 test("a delivery whose attempts are used up fails without sending, even on a fresh job", async () => {
@@ -260,9 +266,13 @@ test("a pending delivery that already used its attempts on the row fails on a fr
     for (let i = 0; i < 3; i++) {
         const sending = row.markSending(world.now())
         await deliveries.transition(row, sending)
-        row = sending.markRetrying(world.now(), "provider unavailable")
+        row = sending.attemptFailed(world.now(), "provider unavailable", {
+            maxAttempts: 10,
+            lastJobAttempt: false,
+        })
         await deliveries.transition(sending, row)
     }
+    assert.equal(row.status, "pending")
     assert.equal(await run(world, id, 1), "failed")
     assert.equal(world.sent.length, 0)
     assert.equal((await deliveries.findById(id))?.status, "failed")
@@ -294,4 +304,66 @@ test("two runs of one delivery at the same time send one email", async () => {
     const outcomes = await Promise.all([run(world, id), run(world, id)])
     assert.deepEqual(outcomes.sort(), ["already-done", "sent"])
     assert.equal(world.sent.length, 1)
+})
+
+/** Claims the delivery as a run that then dies would. */
+async function claimAndDie(
+    world: ReturnType<typeof deliveryWorld>,
+    id: string,
+) {
+    const deliveries = world.repositories.emailDeliveries
+    const row = (await deliveries.findById(id))!
+    assert.equal(
+        await deliveries.transition(row, row.markSending(world.now())),
+        true,
+    )
+}
+
+test("a crash on the last attempt does not lose the email: it is re-sent through the key", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    world.mailer.failures = 2
+    await assert.rejects(run(world, id, 1))
+    await assert.rejects(run(world, id, 2))
+    await claimAndDie(world, id)
+    world.advance(CLAIM_LEASE_MS)
+
+    // A fresh job (the sweep re-added it) re-sends regardless of the budget.
+    assert.equal(await run(world, id, 1), "sent")
+    assert.equal(world.sent.length, 1)
+    assert.equal(world.sent[0]!.idempotencyKey, `email-delivery/${id}`)
+})
+
+test("a delivery another run claimed within its lease is left to that run", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    await claimAndDie(world, id)
+    world.advance(CLAIM_LEASE_MS - 1)
+
+    assert.equal(await run(world, id, 1), "in-progress")
+    assert.equal(world.sent.length, 0)
+    assert.equal(
+        (await world.repositories.emailDeliveries.findById(id))?.status,
+        "sending",
+    )
+})
+
+test("a claim older than the provider's idempotency window is failed, not re-sent", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    await claimAndDie(world, id)
+    world.advance(IDEMPOTENCY_WINDOW_MS)
+
+    assert.equal(await run(world, id, 1), "failed")
+    assert.equal(world.sent.length, 0)
+    const stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.status, "failed")
+    assert.equal(stored?.lastError, IDEMPOTENCY_WINDOW_PASSED)
+})
+
+test("a delivery never handed to the provider may still be sent after the window", async () => {
+    const world = deliveryWorld()
+    const id = await pendingNewPost(world)
+    world.advance(IDEMPOTENCY_WINDOW_MS)
+    assert.equal(await run(world, id, 1), "sent")
 })

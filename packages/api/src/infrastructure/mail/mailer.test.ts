@@ -161,7 +161,29 @@ test("MAIL_SINK_DIR writes each email as JSON outside production and is ignored 
     }
 })
 
-test("a Resend send that hangs is aborted well before a delivery counts as stuck", async () => {
+const notification = {
+    to: "a@example.com",
+    subject: "s",
+    html: "",
+    text: "",
+    headers: {},
+    idempotencyKey: "email-delivery/d1",
+}
+
+async function withResponse(
+    response: () => Response,
+    work: () => Promise<void>,
+) {
+    const original = globalThis.fetch
+    globalThis.fetch = async () => response()
+    try {
+        await work()
+    } finally {
+        globalThis.fetch = original
+    }
+}
+
+test("a Resend send that hangs is aborted after the timeout given at wiring", async () => {
     const original = globalThis.fetch
     globalThis.fetch = (_input, init) =>
         new Promise<Response>((_resolve, reject) => {
@@ -171,29 +193,58 @@ test("a Resend send that hangs is aborted well before a delivery counts as stuck
         })
     try {
         const mailer = createMailer(
-            {
-                ...resendConfig,
-                NODE_ENV: "production",
-                DELIVERY_STUCK_AFTER_MS: 1_000,
-            },
+            { ...resendConfig, NODE_ENV: "production" },
             { info: () => {} },
+            { sendTimeoutMs: 200 },
         )
         const started = Date.now()
-        await assert.rejects(
-            mailer.sendEmail({
-                to: "a@example.com",
-                subject: "s",
-                html: "",
-                text: "",
-                headers: {},
-                idempotencyKey: "k",
-            }),
-        )
-        assert.ok(
-            Date.now() - started < 1_000,
-            "aborted before the stuck threshold",
-        )
+        await assert.rejects(mailer.sendEmail(notification))
+        assert.ok(Date.now() - started < 1_000, "aborted after about 200 ms")
     } finally {
         globalThis.fetch = original
     }
+})
+
+test("a reused idempotency key with a changed body means Resend already accepted the email", async () => {
+    // Resend: 409 `invalid_idempotent_request` (https://resend.com/docs/api-reference/errors).
+    await withResponse(
+        () =>
+            Response.json(
+                {
+                    statusCode: 409,
+                    name: "invalid_idempotent_request",
+                    message:
+                        "Same idempotency key used with a different request payload.",
+                },
+                { status: 409 },
+            ),
+        async () => {
+            const mailer = createMailer(
+                { ...resendConfig, NODE_ENV: "production" },
+                { info: () => {} },
+            )
+            await mailer.sendEmail(notification)
+        },
+    )
+})
+
+test("a concurrent request with the same key is still a retryable failure", async () => {
+    await withResponse(
+        () =>
+            Response.json(
+                {
+                    statusCode: 409,
+                    name: "concurrent_idempotent_requests",
+                    message: "Another request with this key is in progress.",
+                },
+                { status: 409 },
+            ),
+        async () => {
+            const mailer = createMailer(
+                { ...resendConfig, NODE_ENV: "production" },
+                { info: () => {} },
+            )
+            await assert.rejects(mailer.sendEmail(notification), /409/)
+        },
+    )
 })

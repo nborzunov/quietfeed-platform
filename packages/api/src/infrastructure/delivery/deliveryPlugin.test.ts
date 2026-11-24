@@ -234,6 +234,16 @@ describe("email delivery on BullMQ", { skip: skipWithoutDocker() }, () => {
         )
         await sleep(300)
         assert.equal(runs, 1)
+
+        // A `sending` delivery whose job BullMQ failed (it stalled) replaces it.
+        assert.equal(
+            await queue.enqueue("d1", {
+                replaceFinished: true,
+                replaceFailed: true,
+            }),
+            "queued",
+        )
+        await eventually(() => assert.equal(runs, 2))
         await jobs.close()
     })
 })

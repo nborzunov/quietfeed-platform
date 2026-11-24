@@ -32,8 +32,22 @@ export function consoleMailer(log: MailLog): AppMailer {
 }
 
 export const RESEND_EMAILS_URL = "https://api.resend.com/emails"
-/** Longest wait for Resend; kept below the delivery stuck threshold (see createMailer). */
+/** Default longest wait for one Resend request; the API wiring sets the real one. */
 export const RESEND_TIMEOUT_MS = 30_000
+
+/**
+ * Resend's answer to an idempotency key reused with a different body: 409 with
+ * `name: "invalid_idempotent_request"` (https://resend.com/docs/api-reference/errors).
+ * Our bodies change between attempts (signed unsubscribe links carry their issue
+ * time), so for a delivery's key this means an earlier attempt was accepted.
+ */
+async function isAcceptedEarlier(response: Response): Promise<boolean> {
+    if (response.status !== 409) return false
+    const body = (await response.json().catch(() => null)) as {
+        name?: unknown
+    } | null
+    return body?.name === "invalid_idempotent_request"
+}
 
 export function resendMailer(
     apiKey: string,
@@ -57,9 +71,9 @@ export function resendMailer(
             // A send is over before the reconciler treats its delivery as stuck.
             signal: AbortSignal.timeout(timeoutMs),
         })
-        if (!response.ok) {
-            throw new Error(`Could not send the email (${response.status}).`)
-        }
+        if (response.ok) return
+        if (idempotencyKey && (await isAcceptedEarlier(response))) return
+        throw new Error(`Could not send the email (${response.status}).`)
     }
     function send(email: string, subject: string, text: string) {
         return post({ to: [email], subject, text })
@@ -133,10 +147,9 @@ export function createMailer(
         RESEND_API_KEY?: string
         MAIL_FROM?: string
         MAIL_SINK_DIR?: string
-        /** The send timeout stays under half of it. */
-        DELIVERY_STUCK_AFTER_MS?: number
     },
     log: MailLog,
+    options: { sendTimeoutMs?: number } = {},
 ): AppMailer {
     if (config.NODE_ENV !== "production") {
         const sink = present(config.MAIL_SINK_DIR)
@@ -145,11 +158,12 @@ export function createMailer(
 
     const apiKey = present(config.RESEND_API_KEY)
     const from = present(config.MAIL_FROM)
-    const timeoutMs = Math.min(
-        RESEND_TIMEOUT_MS,
-        Math.floor((config.DELIVERY_STUCK_AFTER_MS ?? Infinity) / 2),
-    )
-    if (apiKey && from) return resendMailer(apiKey, from, timeoutMs)
+    if (apiKey && from)
+        return resendMailer(
+            apiKey,
+            from,
+            options.sendTimeoutMs ?? RESEND_TIMEOUT_MS,
+        )
     if (apiKey || from) {
         throw new Error("RESEND_API_KEY and MAIL_FROM must both be set")
     }

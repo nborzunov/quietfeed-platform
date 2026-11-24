@@ -110,6 +110,7 @@ export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository 
                     eq(emailDeliveries.id, from.id),
                     eq(emailDeliveries.status, from.status),
                     eq(emailDeliveries.attempts, from.attempts),
+                    eq(emailDeliveries.updatedAt, from.updatedAt),
                 ),
             )
             .returning({ id: emailDeliveries.id })

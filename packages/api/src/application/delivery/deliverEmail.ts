@@ -43,6 +43,8 @@ export interface DeliverEmailDeps {
     templates: EmailTemplates
     layout: EmailLayout
     links: EmailLinkBuilder
+    /** How long a claim is held; longer than one attempt (render plus send timeout). */
+    claimLeaseMs: number
     now: () => Date
 }
 
@@ -50,19 +52,29 @@ export interface DeliverEmailInput {
     deliveryId: string
     /** This run's attempt number, starting at 1. */
     attempt: number
+    /** The job's attempts, which are also the delivery's retry budget. */
     maxAttempts: number
 }
 
 export type DeliverEmailOutcome =
     /** No such delivery (for example the account was erased). */
     | "missing"
-    /** Another run already finished it, holds the claim, or changed it first. */
+    /** Another run already finished it or changed it first. */
     | "already-done"
+    /** Another run holds the claim; the reconciler returns once its lease ends. */
+    | "in-progress"
     | "sent"
     /** The channels or the subject no longer call for an email. */
     | "skipped"
-    /** Recorded as failed: no template for this kind, or its attempts are used up. */
+    /** Recorded as failed: no template, attempts used up, or the key window passed. */
     | "failed"
+
+/** What an attempt would send. */
+type Prepared =
+    | { kind: "email"; email: OutgoingEmail }
+    /** The channels or the subject no longer call for an email. */
+    | { kind: "skip" }
+    | { kind: "no-template"; emailKind: EmailKind }
 
 type Resolved<K extends EmailKind = EmailKind> = {
     kind: K
@@ -71,18 +83,19 @@ type Resolved<K extends EmailKind = EmailKind> = {
 }
 
 /**
- * Gets one email delivery emailed exactly once (given a mailer that honours the
- * idempotency key; see the README). The global Email mask and the item's own
- * Email choice are checked now, at send time; neither is ever changed here.
+ * Gets one email delivery emailed exactly once, given a mailer that honours the
+ * idempotency key (Resend; see the README for mailers without one). The global
+ * Email mask and the item's own Email choice are checked now, at send time;
+ * neither is ever changed here.
  *
- * A run first claims the delivery (`sending`, counting the attempt), so two runs
- * never work on it at once. A delivery still `sending` from a run that died, or
- * whose `sent` could not be saved, is claimed again and re-sent with the same
- * idempotency key, which the provider drops as a duplicate. An error before the
- * email reaches the provider returns it to pending and rethrows so the queue
- * retries with backoff. The row's attempts are the retry budget: an error on the
- * job's or the row's last attempt marks it failed (the dead-letter state). Every
- * write is a compare-and-set, so no run overwrites another's result.
+ * The delivery decides what may happen (`EmailDelivery.next`). A run claims it
+ * (`sending`) for a lease; another run or sweep leaves a held claim alone. A
+ * claim whose lease ran out (its run died, or saving `sent` failed) is taken
+ * over and the email re-sent with the same key, which the provider drops as a
+ * duplicate within its idempotency window. Any error before `sent` is recorded
+ * counts a failed attempt and rethrows so the queue retries with backoff; the
+ * last attempt fails the delivery. Every write is a compare-and-set, so no run
+ * overwrites another's result.
  */
 export async function deliverEmail(
     deps: DeliverEmailDeps,
@@ -97,6 +110,11 @@ export async function deliverEmail(
     }
 }
 
+/**
+ * The job's last attempt failed before it could claim the delivery (a store
+ * read failed). A pending delivery is failed; a `sending` one stays for its
+ * idempotent re-send.
+ */
 async function deadLetter(
     deps: DeliverEmailDeps,
     deliveryId: string,
@@ -104,7 +122,7 @@ async function deadLetter(
 ): Promise<void> {
     try {
         const delivery = await deps.emailDeliveries.findById(deliveryId)
-        if (delivery && !delivery.done)
+        if (delivery?.status === "pending")
             await deps.emailDeliveries.transition(
                 delivery,
                 delivery.markFailed(deps.now(), errorMessage(error)),
@@ -119,83 +137,96 @@ async function attemptDelivery(
     deps: DeliverEmailDeps,
     input: DeliverEmailInput,
 ): Promise<DeliverEmailOutcome> {
+    /** Applies one transition; "already-done" when another run changed it first. */
+    const settle = async (
+        from: EmailDelivery,
+        to: EmailDelivery,
+        outcome: DeliverEmailOutcome,
+    ): Promise<DeliverEmailOutcome> =>
+        (await deps.emailDeliveries.transition(from, to))
+            ? outcome
+            : "already-done"
+
     const found = await deps.emailDeliveries.findById(input.deliveryId)
     if (!found) return "missing"
-    if (found.done) return "already-done"
-    if (found.usedUp(input.maxAttempts)) {
-        const failed = await deps.emailDeliveries.transition(
-            found,
-            found.markFailed(
-                deps.now(),
-                `Used up its ${input.maxAttempts} attempts`,
-            ),
-        )
-        return failed ? "failed" : "already-done"
+    const step = found.next(deps.now(), {
+        maxAttempts: input.maxAttempts,
+        claimLeaseMs: deps.claimLeaseMs,
+    })
+    switch (step.kind) {
+        case "done":
+            return "already-done"
+        case "held":
+            return "in-progress"
+        case "fail":
+            return settle(
+                found,
+                found.markFailed(deps.now(), step.reason),
+                "failed",
+            )
+        case "claim":
+            break
     }
     const delivery = found.markSending(deps.now())
     if (!(await deps.emailDeliveries.transition(found, delivery)))
         return "already-done"
 
     try {
-        const email = await prepare(deps, delivery)
-        if (email === "skip") {
-            const skipped = await deps.emailDeliveries.transition(
-                delivery,
-                delivery.markSkipped(deps.now()),
-            )
-            return skipped ? "skipped" : "already-done"
+        const prepared = await prepare(deps, delivery)
+        switch (prepared.kind) {
+            case "skip":
+                return settle(
+                    delivery,
+                    delivery.markSkipped(deps.now()),
+                    "skipped",
+                )
+            case "no-template":
+                return settle(
+                    delivery,
+                    delivery.markFailed(
+                        deps.now(),
+                        `No email template for ${prepared.emailKind}`,
+                    ),
+                    "failed",
+                )
+            case "email":
+                await deps.mailer.sendEmail(prepared.email)
         }
-        if ("missingTemplate" in email) {
-            const failed = await deps.emailDeliveries.transition(
-                delivery,
-                delivery.markFailed(
-                    deps.now(),
-                    `No email template for ${email.missingTemplate}`,
-                ),
-            )
-            return failed ? "failed" : "already-done"
-        }
-        await deps.mailer.sendEmail(email)
     } catch (error) {
-        // Not sent: retry later, or dead-letter on the last attempt.
-        const last =
-            input.attempt >= input.maxAttempts ||
-            delivery.usedUp(input.maxAttempts)
-        const message = errorMessage(error)
+        // Count the failed attempt. The provider may still have accepted the
+        // email (a timeout after it was received); the idempotency key makes a
+        // retry safe in that case too.
         await deps.emailDeliveries
             .transition(
                 delivery,
-                last
-                    ? delivery.markFailed(deps.now(), message)
-                    : delivery.markRetrying(deps.now(), message),
+                delivery.attemptFailed(deps.now(), errorMessage(error), {
+                    maxAttempts: input.maxAttempts,
+                    lastJobAttempt: input.attempt >= input.maxAttempts,
+                }),
             )
             .catch(() => {
-                // Left `sending`: the next run claims it again.
+                // Left `sending`: claimed again once its lease ends.
             })
         throw error
     }
-    // If this throws the delivery stays `sending` and the retry re-sends it with
-    // the same idempotency key.
-    const recorded = await deps.emailDeliveries.transition(
-        delivery,
-        delivery.markSent(deps.now()),
-    )
-    return recorded ? "sent" : "already-done"
+    // If this throws the delivery stays `sending`; once the lease ends it is
+    // claimed again and re-sent with the same idempotency key.
+    return settle(delivery, delivery.markSent(deps.now()), "sent")
 }
 
 /** The email to send, or why there is none. */
 async function prepare(
     deps: DeliverEmailDeps,
     delivery: EmailDelivery,
-): Promise<OutgoingEmail | "skip" | { missingTemplate: EmailKind }> {
+): Promise<Prepared> {
     const [user, settings] = await Promise.all([
         deps.users.findById(delivery.userId),
         deps.notificationSettings.find(delivery.userId),
     ])
-    if (!user || !settings) return "skip"
+    if (!user || !settings) return { kind: "skip" }
 
     const resolved = await resolve(deps, delivery)
-    if (!resolved) return "skip"
+    if (!resolved) return { kind: "skip" }
 
     const subscription =
         resolved.choice.channel === "source"
@@ -204,11 +235,12 @@ async function prepare(
                   resolved.choice.rssLink,
               )
             : null
-    if (!emailAllowed(resolved.choice, settings, subscription)) return "skip"
+    if (!emailAllowed(resolved.choice, settings, subscription))
+        return { kind: "skip" }
 
     const template = deps.templates[resolved.kind] as
         { render(input: unknown): Promise<EmailBody | null> } | undefined
-    if (!template) return { missingTemplate: resolved.kind }
+    if (!template) return { kind: "no-template", emailKind: resolved.kind }
 
     const unsubscribeTarget = unsubscribeTargetOf(
         delivery.userId,
@@ -233,7 +265,7 @@ async function prepare(
         links,
         now: deps.now(),
     })
-    if (!body) return "skip"
+    if (!body) return { kind: "skip" }
     const { html, text } = deps.layout(body, {
         manageNotificationsUrl: links.manageNotificationsUrl,
         unsubscribe: {
@@ -241,7 +273,7 @@ async function prepare(
             url: links.unsubscribeUrl,
         },
     })
-    return {
+    const email: OutgoingEmail = {
         to: user.email,
         subject: body.subject,
         html,
@@ -252,6 +284,7 @@ async function prepare(
         },
         idempotencyKey: `email-delivery/${delivery.id}`,
     }
+    return { kind: "email", email }
 }
 
 function errorMessage(error: unknown): string {

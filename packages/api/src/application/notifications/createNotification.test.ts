@@ -38,7 +38,11 @@ test("creating a notification stores it with its delivery, then announces and en
         unreadCount: 1,
     })
     assert.deepEqual(world.enqueued, [
-        { deliveryId: record.delivery.id, replaceFinished: false },
+        {
+            deliveryId: record.delivery.id,
+            replaceFinished: false,
+            replaceFailed: false,
+        },
     ])
 })
 
@@ -103,10 +107,18 @@ test("Redis being down after commit loses nothing: the reconciler sends the emai
 
     world.queue.down = false
     world.advance(5 * 60 * 1000)
-    const sweep = await reconcileDeliveries({ ...world.notificationDeps })
+    const sweep = await reconcileDeliveries({
+        ...world.notificationDeps,
+        maxAttempts: 5,
+        claimLeaseMs: 60_000,
+    })
     assert.equal(sweep.requeued, 1)
     assert.deepEqual(world.enqueued, [
-        { deliveryId: record.delivery!.id, replaceFinished: true },
+        {
+            deliveryId: record.delivery!.id,
+            replaceFinished: true,
+            replaceFailed: false,
+        },
     ])
 
     // The queue runs the job; a second sweep finds nothing pending.
@@ -119,7 +131,13 @@ test("Redis being down after commit loses nothing: the reconciler sends the emai
     assert.equal(world.sent.length, 1)
     world.advance(5 * 60 * 1000)
     assert.equal(
-        (await reconcileDeliveries({ ...world.notificationDeps })).requeued,
+        (
+            await reconcileDeliveries({
+                ...world.notificationDeps,
+                maxAttempts: 5,
+                claimLeaseMs: 60_000,
+            })
+        ).requeued,
         0,
     )
 })

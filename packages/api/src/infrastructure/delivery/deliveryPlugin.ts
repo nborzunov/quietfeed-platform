@@ -43,6 +43,8 @@ export const RECONCILE_SCHEDULE_ID = "delivery.reconcile"
 export const RECONCILE_EVERY_MS = 3 * 60 * 1000
 /** Emails one instance sends at once. */
 export const EMAIL_CONCURRENCY = 5
+/** Twice the default 30 s send timeout. */
+export const DEFAULT_CLAIM_LEASE_MS = 60_000
 
 export interface DeliveryPluginOptions {
     mailer: EmailSender
@@ -54,6 +56,11 @@ export interface DeliveryPluginOptions {
     reconcileEveryMs?: number
     /** How long a delivery stays pending before the sweep re-enqueues it. */
     stuckAfterMs?: number
+    /**
+     * How long a claimed (`sending`) delivery is left to its run: longer than one
+     * attempt, that is rendering plus the mailer's send timeout.
+     */
+    claimLeaseMs?: number
 }
 
 /**
@@ -89,6 +96,7 @@ export function deliveryPlugin(
                     announceNotification(notificationDeps, record),
             } satisfies NotifyService)
 
+            const claimLeaseMs = options.claimLeaseMs ?? DEFAULT_CLAIM_LEASE_MS
             const deliverDeps = {
                 emailDeliveries: repositories.emailDeliveries,
                 notifications: repositories.notifications,
@@ -104,6 +112,7 @@ export function deliveryPlugin(
                     sign: tokens.sign,
                     now,
                 }),
+                claimLeaseMs,
                 now,
             }
             app.jobs.configureQueue("email", { concurrency: EMAIL_CONCURRENCY })
@@ -135,11 +144,10 @@ export function deliveryPlugin(
                         emailQueue,
                         log,
                         now,
-                    },
-                    {
-                        stuckAfterMs: options.stuckAfterMs,
                         maxAttempts: DEFAULT_ATTEMPTS,
+                        claimLeaseMs,
                     },
+                    { stuckAfterMs: options.stuckAfterMs },
                 ),
             )
             app.jobs.schedule({

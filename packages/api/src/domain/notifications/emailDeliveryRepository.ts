@@ -12,7 +12,8 @@ export interface EmailDeliveryRepository {
     findByTarget(target: EmailDeliveryTarget): Promise<EmailDelivery | null>
     /**
      * Compare-and-set: stores `to` only while the stored delivery still has
-     * `from`'s status and attempts. Returns false when another run (a worker or
+     * `from`'s status, attempts and `updatedAt` (every claim moves `updatedAt`,
+     * so two runs taking over the same expired claim cannot both win). Returns false when another run (a worker or
      * the reconciler) changed it first, so no writer overwrites another's result.
      */
     transition(from: EmailDelivery, to: EmailDelivery): Promise<boolean>

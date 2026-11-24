@@ -21,13 +21,45 @@ export class InvalidEmailDelivery extends Error {
 }
 
 /**
- * The durable record that a notification or Digest should be emailed exactly once.
- * `pending` deliveries are (re)enqueued by the reconciler. `sending` is the claim a
- * run takes before working on it: only one run holds it, and a delivery found
- * still `sending` (its run died, or saving `sent` failed) is claimed again and
- * re-sent with the same provider idempotency key. `skipped` records that the
- * channels did not allow email at send time; `failed` is the dead-letter state.
- * `attempts` counts claims and is the delivery's own retry budget.
+ * How long the provider remembers an idempotency key, with a margin: Resend
+ * keeps keys for 24 hours (https://resend.com/docs/dashboard/emails/idempotency-keys).
+ */
+export const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1000
+
+export const IDEMPOTENCY_WINDOW_PASSED =
+    "Not re-sent: the provider's idempotency window has passed, so a re-send could deliver it twice"
+
+export function usedUpReason(maxAttempts: number): string {
+    return `Used up its ${maxAttempts} attempts`
+}
+
+/** What a run, or the reconciler, may do with a delivery now. */
+export type DeliveryStep =
+    | { kind: "done" }
+    /** Another run claimed it less than a lease ago. */
+    | { kind: "held" }
+    | { kind: "fail"; reason: string }
+    | { kind: "claim" }
+
+export type DeliveryPolicy = {
+    /** Failed attempts before the delivery is failed. */
+    maxAttempts: number
+    /** How long a claim is held: longer than one attempt can take. */
+    claimLeaseMs: number
+}
+
+/**
+ * The durable record that a notification or Digest should be emailed exactly
+ * once, given a provider that honours the idempotency key `email-delivery/<id>`.
+ *
+ * `pending` deliveries are (re)enqueued by the reconciler. `sending` is a claim a
+ * run takes before working on it and holds for `claimLeaseMs` (its `updatedAt`
+ * is the claim time). A `sending` delivery whose lease ran out (its run died, or
+ * saving `sent` failed) is claimed again and re-sent with the same key, whatever
+ * its attempt count, until the provider's idempotency window has passed; then
+ * it is failed rather than risk a second email. `attempts` counts failed
+ * attempts, the delivery's retry budget. `skipped` records that the channels did
+ * not allow email at send time; `failed` is the dead-letter state.
  */
 export class EmailDelivery {
     readonly id: string
@@ -80,23 +112,63 @@ export class EmailDelivery {
         return this.status !== "pending" && this.status !== "sending"
     }
 
-    /** Whether it has had `maxAttempts` claims and must not be tried again. */
-    usedUp(maxAttempts: number): boolean {
-        return this.attempts >= maxAttempts
+    /**
+     * Whether the provider may already have seen its idempotency key: it was
+     * claimed for a send, or an attempt failed (a timed-out send may still have
+     * been accepted).
+     */
+    get keyMayBeUsed(): boolean {
+        return this.status === "sending" || this.attempts > 0
     }
 
     /**
-     * Claims it for one attempt and counts the attempt. A delivery still
-     * `sending` from a run that never recorded its result is claimed again.
+     * The next step for a run or the reconciler. A `sending` delivery outside its
+     * lease is claimed again regardless of its attempts: its email may already
+     * be accepted, and the idempotency key makes the re-send safe. The window is
+     * measured from `createdAt`, which is never later than the first send, so it
+     * errs towards failing.
      */
+    next(now: Date, policy: DeliveryPolicy): DeliveryStep {
+        if (this.done) return { kind: "done" }
+        if (
+            this.status === "sending" &&
+            now.getTime() - this.updatedAt.getTime() < policy.claimLeaseMs
+        )
+            return { kind: "held" }
+        if (
+            this.keyMayBeUsed &&
+            now.getTime() - this.createdAt.getTime() >= IDEMPOTENCY_WINDOW_MS
+        )
+            return { kind: "fail", reason: IDEMPOTENCY_WINDOW_PASSED }
+        if (this.status === "pending" && this.attempts >= policy.maxAttempts)
+            return { kind: "fail", reason: usedUpReason(policy.maxAttempts) }
+        return { kind: "claim" }
+    }
+
+    /** The claim: held until `at` plus the lease. Does not count an attempt. */
     markSending(at: Date): EmailDelivery {
         if (this.done)
             throw new InvalidEmailDelivery("A finished delivery is not sent")
+        return new EmailDelivery({ ...this, status: "sending", updatedAt: at })
+    }
+
+    /**
+     * An attempt failed before `sent` was recorded. Counts it; the delivery is
+     * failed on the last attempt of the row or of its job, otherwise pending.
+     */
+    attemptFailed(
+        at: Date,
+        error: string,
+        options: { maxAttempts: number; lastJobAttempt: boolean },
+    ): EmailDelivery {
+        const attempts = this.attempts + 1
+        const last = options.lastJobAttempt || attempts >= options.maxAttempts
         return new EmailDelivery({
             ...this,
-            status: "sending",
-            attempts: this.attempts + 1,
+            status: last ? "failed" : "pending",
+            attempts,
             updatedAt: at,
+            lastError: error,
         })
     }
 
@@ -113,16 +185,6 @@ export class EmailDelivery {
     /** Channels did not allow email at send time; saved choices are untouched. */
     markSkipped(at: Date): EmailDelivery {
         return new EmailDelivery({ ...this, status: "skipped", updatedAt: at })
-    }
-
-    /** The provider refused the email, so it was not sent; try again later. */
-    markRetrying(at: Date, error: string): EmailDelivery {
-        return new EmailDelivery({
-            ...this,
-            status: "pending",
-            updatedAt: at,
-            lastError: error,
-        })
     }
 
     markFailed(at: Date, error: string): EmailDelivery {

@@ -115,6 +115,8 @@ test(
             await reconcileDeliveries(
                 {
                     ...deps,
+                    maxAttempts: 5,
+                    claimLeaseMs: 60_000,
                     emailQueue: {
                         async enqueue(id) {
                             swept.push(id)

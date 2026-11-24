@@ -1,16 +1,22 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
+    IDEMPOTENCY_WINDOW_MS,
+    IDEMPOTENCY_WINDOW_PASSED,
+} from "../../domain/notifications/emailDelivery.js"
+import {
+    CLAIM_LEASE_MS,
     deliveryWorld,
     RSS_LINK,
     USER_ID,
 } from "../../test/support/deliveryFixtures.js"
 import { createNotification } from "../notifications/createNotification.js"
 import {
-    DEFAULT_DELIVERY_ATTEMPTS,
     reconcileDeliveries,
     STUCK_DELIVERY_AFTER_MS,
 } from "./reconcileDeliveries.js"
+
+const MAX_ATTEMPTS = 5
 
 async function stuckDelivery(world: ReturnType<typeof deliveryWorld>) {
     const record = await createNotification(world.notificationDeps, {
@@ -22,20 +28,40 @@ async function stuckDelivery(world: ReturnType<typeof deliveryWorld>) {
     return record.delivery!.id
 }
 
-const sweep = (world: ReturnType<typeof deliveryWorld>) =>
-    reconcileDeliveries({
-        emailDeliveries: world.repositories.emailDeliveries,
-        emailQueue: world.queue,
-        log: world.log,
-        now: world.now,
-    })
+const sweep = (
+    world: ReturnType<typeof deliveryWorld>,
+    options: { stuckAfterMs?: number } = {},
+) =>
+    reconcileDeliveries(
+        {
+            emailDeliveries: world.repositories.emailDeliveries,
+            emailQueue: world.queue,
+            log: world.log,
+            now: world.now,
+            maxAttempts: MAX_ATTEMPTS,
+            claimLeaseMs: CLAIM_LEASE_MS,
+        },
+        options,
+    )
+
+async function claimAndDie(
+    world: ReturnType<typeof deliveryWorld>,
+    id: string,
+) {
+    const deliveries = world.repositories.emailDeliveries
+    const row = (await deliveries.findById(id))!
+    assert.equal(
+        await deliveries.transition(row, row.markSending(world.now())),
+        true,
+    )
+}
 
 test("a pending delivery that lost its job is re-added", async () => {
     const world = deliveryWorld()
     const id = await stuckDelivery(world)
     assert.deepEqual(await sweep(world), { requeued: 1 })
     assert.deepEqual(world.enqueued, [
-        { deliveryId: id, replaceFinished: true },
+        { deliveryId: id, replaceFinished: true, replaceFailed: false },
     ])
 })
 
@@ -54,22 +80,46 @@ test("a delivery whose job is dead-lettered ends failed and is never re-added", 
     assert.deepEqual(world.enqueued, [])
 })
 
-test("a delivery left mid-send is re-added, to be re-sent through its idempotency key", async () => {
+test("a delivery left mid-send is re-added after its lease, even if its job died of stalling", async () => {
     const world = deliveryWorld()
     const id = await stuckDelivery(world)
-    const deliveries = world.repositories.emailDeliveries
-    const pending = (await deliveries.findById(id))!
-    assert.equal(
-        await deliveries.transition(pending, pending.markSending(world.now())),
-        true,
-    )
+    await claimAndDie(world, id)
+    // BullMQ failed the job for stalling; the row is still recoverable.
+    world.queue.deadLettered.add(id)
     world.advance(STUCK_DELIVERY_AFTER_MS + 1)
 
     assert.deepEqual(await sweep(world), { requeued: 1 })
     assert.deepEqual(world.enqueued, [
-        { deliveryId: id, replaceFinished: true },
+        { deliveryId: id, replaceFinished: true, replaceFailed: true },
     ])
-    assert.equal((await deliveries.findById(id))?.status, "sending")
+    assert.equal(
+        (await world.repositories.emailDeliveries.findById(id))?.status,
+        "sending",
+    )
+})
+
+test("a delivery claimed within its lease is left to the run holding it", async () => {
+    const world = deliveryWorld()
+    const id = await stuckDelivery(world)
+    await claimAndDie(world, id)
+    world.advance(2_000)
+
+    assert.deepEqual(await sweep(world, { stuckAfterMs: 1_000 }), {
+        requeued: 0,
+    })
+    assert.deepEqual(world.enqueued, [])
+})
+
+test("a claim older than the idempotency window is failed, not re-sent", async () => {
+    const world = deliveryWorld()
+    const id = await stuckDelivery(world)
+    await claimAndDie(world, id)
+    world.advance(IDEMPOTENCY_WINDOW_MS)
+
+    assert.deepEqual(await sweep(world), { requeued: 0 })
+    const stored = await world.repositories.emailDeliveries.findById(id)
+    assert.equal(stored?.status, "failed")
+    assert.equal(stored?.lastError, IDEMPOTENCY_WINDOW_PASSED)
 })
 
 test("a delivery that used up its attempts is failed even when its job is gone", async () => {
@@ -77,10 +127,13 @@ test("a delivery that used up its attempts is failed even when its job is gone",
     const id = await stuckDelivery(world)
     const deliveries = world.repositories.emailDeliveries
     let row = (await deliveries.findById(id))!
-    for (let i = 0; i < DEFAULT_DELIVERY_ATTEMPTS; i++) {
+    for (let i = 0; i < MAX_ATTEMPTS; i++) {
         const sending = row.markSending(world.now())
         await deliveries.transition(row, sending)
-        row = sending.markRetrying(world.now(), "provider unavailable")
+        row = sending.attemptFailed(world.now(), "provider unavailable", {
+            maxAttempts: 100,
+            lastJobAttempt: false,
+        })
         await deliveries.transition(sending, row)
     }
     world.advance(STUCK_DELIVERY_AFTER_MS + 1)
@@ -119,6 +172,8 @@ test("the sweep never overwrites a delivery that was sent after it looked", asyn
         emailQueue: world.queue,
         log: world.log,
         now: world.now,
+        maxAttempts: MAX_ATTEMPTS,
+        claimLeaseMs: CLAIM_LEASE_MS,
     })
     assert.equal((await deliveries.findById(id))?.status, "sent")
 })

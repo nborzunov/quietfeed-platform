@@ -106,11 +106,12 @@ export interface EmailDeliveryQueue {
     /**
      * `replaceFinished` re-adds a job whose earlier run completed (the reconciler
      * uses it for deliveries still pending in PostgreSQL, the source of truth).
-     * A dead-lettered job is never replaced.
+     * A dead-lettered job is replaced only with `replaceFailed`: for a `sending`
+     * delivery, whose job BullMQ may have failed for stalling.
      */
     enqueue(
         deliveryId: string,
-        options?: { replaceFinished?: boolean },
+        options?: { replaceFinished?: boolean; replaceFailed?: boolean },
     ): Promise<EnqueueOutcome>
 }
 

@@ -26,7 +26,10 @@ import { notificationRoutes } from "./api/notifications.js"
 import { newPostsHook } from "./application/notifications/newPostNotifications.js"
 import { digestRoutes } from "./api/digests.js"
 import { runDigestTick } from "./application/digests/generateDigests.js"
-import { createMailer } from "./infrastructure/mail/mailer.js"
+import {
+    createMailer,
+    RESEND_TIMEOUT_MS,
+} from "./infrastructure/mail/mailer.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
 import { prometheusMetrics } from "./infrastructure/admin/metrics.js"
@@ -150,9 +153,18 @@ if (trustedHosts.size > 0)
     )
 const sourceReader = RssFeedFetcher.guarded(trustedHosts)
 
-const mailer = createMailer(config, {
-    info: (message) => app.log.info(message),
-})
+// One Resend request ends within half the stuck threshold (at most 30 s), and a
+// claimed delivery is left to its run for twice that, so a send is always over
+// before its claim can be taken over or its delivery counts as stuck.
+const sendTimeoutMs = Math.min(
+    RESEND_TIMEOUT_MS,
+    Math.floor(config.DELIVERY_STUCK_AFTER_MS / 2),
+)
+const mailer = createMailer(
+    config,
+    { info: (message) => app.log.info(message) },
+    { sendTimeoutMs },
+)
 // Before the feed and crawl deps, which create notifications through `app.notify`.
 await app.register(
     deliveryPlugin({
@@ -166,6 +178,7 @@ await app.register(
         sessionSecret: config.SESSION_SECRET,
         reconcileEveryMs: config.DELIVERY_RECONCILE_EVERY_MS,
         stuckAfterMs: config.DELIVERY_STUCK_AFTER_MS,
+        claimLeaseMs: 2 * sendTimeoutMs,
     }),
 )
 
