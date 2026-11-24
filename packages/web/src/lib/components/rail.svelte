@@ -176,6 +176,7 @@
 									{#snippet child({ props })}<a
 											{...props}
 											href="/notifications"
+											aria-label={m.notifyFeed.bell(notificationUnread)}
 											data-mobile-bell-menu
 										>
 											<BellIcon size={20} aria-hidden="true" /><span

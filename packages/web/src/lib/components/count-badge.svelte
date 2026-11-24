@@ -10,9 +10,13 @@
 		class: className = '',
 	}: {
 		count: number
-		/** Accessible text for the exact count, e.g. "120 unread". */
+		/** The exact count as text, e.g. "120 unread": the capped badge's tooltip and accessible name. */
 		label: string
-		/** Set false when a parent tooltip already shows the exact count. */
+		/**
+		 * Set false inside a control whose accessible name and tooltip already
+		 * carry the exact count: the badge is then purely visual, so the count is
+		 * not announced twice.
+		 */
 		tooltip?: boolean
 		class?: string
 	} = $props()
@@ -40,9 +44,13 @@
 			</Tooltip.Trigger>
 			<TooltipContent>{label}</TooltipContent>
 		</Tooltip.Root>
-	{:else}
+	{:else if tooltip}
 		<span class="{badgeClass} {className}" data-count-badge>
 			{@render content()}
+		</span>
+	{:else}
+		<span class="{badgeClass} {className}" aria-hidden="true" data-count-badge>
+			{formatCount(count)}
 		</span>
 	{/if}
 {/if}
