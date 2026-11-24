@@ -48,7 +48,7 @@ if (
 			hooks.some((name) => !ownLegacyHook || name !== 'pre-commit'))
 	) {
 		console.warn(
-			`Existing hooks preserved: ${active}. Chain scripts/branch-guard.mjs and node scripts/localization-check.mjs --staged from pre-commit, and scripts/setup-env.mjs from post-checkout.`,
+			`Existing hooks preserved: ${active}. Chain scripts/branch-guard.mjs and node scripts/localization-check.mjs --staged from pre-commit, and scripts/setup-env.mjs from post-checkout, and node scripts/pre-push.mjs "$@" from pre-push (it reads the push lines on stdin).`,
 		)
 	} else {
 		mkdirSync(target, { recursive: true })
@@ -63,10 +63,16 @@ if (
 			{ mode: 0o755 },
 		)
 		writeFileSync(
+			join(target, 'pre-push'),
+			`#!/bin/sh\n# Older branches may predate the pre-push gate.\nif [ -f scripts/pre-push.mjs ]; then\n  exec node scripts/pre-push.mjs "$@"\nfi\nexit 0\n`,
+			{ mode: 0o755 },
+		)
+		writeFileSync(
 			join(target, '.reader-guard'),
 			'Reader feature-branch guard\n',
 		)
 		chmodSync(join(target, 'pre-commit'), 0o755)
+		chmodSync(join(target, 'pre-push'), 0o755)
 		copyFileSync(
 			join(dirname(fileURLToPath(import.meta.url)), 'setup-env.mjs'),
 			join(target, 'setup-env.mjs'),
@@ -96,7 +102,7 @@ if (
 		}
 		execFileSync('git', ['config', '--local', 'core.hooksPath', target])
 		console.log(
-			'Installed shared branch/localization guards and workspace environment setup.',
+			'Installed shared branch/localization guards, the pre-push gate and workspace environment setup.',
 		)
 	}
 }
