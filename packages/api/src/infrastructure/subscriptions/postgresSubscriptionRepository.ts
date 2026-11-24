@@ -1,6 +1,6 @@
 import type { NotifyChange } from "../../domain/subscriptions/notifyChange.js"
 import { MissingUser } from "../../domain/users/user.js"
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import {
     AlreadySubscribed,
     NotSubscribed,
@@ -12,7 +12,11 @@ import {
     isForeignKeyViolation,
     isUniqueViolation,
 } from "../db/postgresError.js"
-import { subscriptions } from "../db/schema.js"
+import {
+    joinedSourceColumns,
+    toSource,
+} from "../sources/postgresSourceRepository.js"
+import { sources, subscriptions } from "../db/schema.js"
 
 function toSubscription(row: typeof subscriptions.$inferSelect): Subscription {
     return new Subscription({
@@ -39,6 +43,51 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
                 ),
             )
         return rows.map(toSubscription)
+    }
+
+    async listByUserWithSources(userId: string) {
+        const rows = await this.database.current
+            .select({
+                subscription: subscriptions,
+                source: joinedSourceColumns,
+            })
+            .from(subscriptions)
+            .leftJoin(sources, eq(sources.rssLink, subscriptions.rssLink))
+            .where(
+                and(
+                    eq(subscriptions.userId, userId),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+        return rows.map(({ subscription, source }) => ({
+            subscription: toSubscription(subscription),
+            source: source ? toSource(source) : null,
+        }))
+    }
+
+    async listActiveLinks(
+        userIds: string[],
+    ): Promise<Map<string, Set<string>>> {
+        const links = new Map<string, Set<string>>()
+        if (userIds.length === 0) return links
+        const rows = await this.database.current
+            .select({
+                userId: subscriptions.userId,
+                rssLink: subscriptions.rssLink,
+            })
+            .from(subscriptions)
+            .where(
+                and(
+                    inArray(subscriptions.userId, userIds),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+        for (const { userId, rssLink } of rows) {
+            let userLinks = links.get(userId)
+            if (!userLinks) links.set(userId, (userLinks = new Set()))
+            userLinks.add(rssLink)
+        }
+        return links
     }
 
     async listByLink(rssLink: string): Promise<Subscription[]> {

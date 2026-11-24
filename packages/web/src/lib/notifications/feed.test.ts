@@ -80,8 +80,12 @@ test('live updates refresh the first page without losing or duplicating older it
 		list: async (page) =>
 			page?.cursor === 'older'
 				? { notifications: [post('2'), post('1')], nextCursor: null }
-				: { notifications: items, nextCursor: 'older' },
-		count: async () => items.filter((i) => i.readAt === null).length,
+				: {
+						notifications: items,
+						nextCursor: 'older',
+						unreadCount: items.length,
+					},
+		count: async () => assert.fail('the first page already includes the count'),
 	})
 	feed.start()
 	assert.equal(get(feed).status, 'loading')
@@ -281,5 +285,26 @@ test('a failed open restores the unread state from the server', async () => {
 	await flush()
 	assert.equal(get(feed).items[0].readAt, null)
 	assert.equal(get(feed).unreadCount, 1)
+	feed.stop()
+})
+
+test('a count pushed during the first-page request wins over the page count', async () => {
+	const realtime = fakeRealtime()
+	const page = Promise.withResolvers<{
+		notifications: NotificationItem[]
+		nextCursor: null
+		unreadCount: number
+	}>()
+	const feed = createNotificationFeed({ realtime, list: () => page.promise })
+	feed.start()
+	realtime.emit('unread.changed', {
+		userId: 'u',
+		kind: 'notifications',
+		unreadCount: 4,
+	})
+	page.resolve({ notifications: [post('1')], nextCursor: null, unreadCount: 1 })
+	await flush()
+	assert.equal(get(feed).unreadCount, 4)
+	assert.equal(get(feed).status, 'ready')
 	feed.stop()
 })

@@ -1,8 +1,13 @@
+import type { Source } from "../sources/source.js"
 import type { NotifyChange } from "./notifyChange.js"
 import type { Subscription } from "./subscription.js"
 
 export interface SubscriptionRepository {
     listByUser(userId: string): Promise<Subscription[]>
+    listByUserWithSources(
+        userId: string,
+    ): Promise<{ subscription: Subscription; source: Source | null }[]>
+    listActiveLinks(userIds: string[]): Promise<Map<string, Set<string>>>
     listByLink(rssLink: string): Promise<Subscription[]>
     /** Active Subscriptions of a Source with Notify on. */
     listNotifyByLink(rssLink: string): Promise<Subscription[]>

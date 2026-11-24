@@ -70,6 +70,7 @@ export const listNotificationsContract = {
                 ok: z.literal(true),
                 notifications: z.array(notificationItem),
                 nextCursor: z.string().nullable(),
+                unreadCount: z.number().int().nonnegative().optional(),
             }),
             400: failure,
             401: failure,

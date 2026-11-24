@@ -3,8 +3,11 @@ import {
     type DigestScheduleChange,
 } from "../../domain/notifications/notificationSettings.js"
 import type { NotificationSettingsPatch } from "../../domain/notifications/notificationSettingsRepository.js"
-import type { SourceKind } from "../../domain/sources/source.js"
-import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
+import type { Source, SourceKind } from "../../domain/sources/source.js"
+import {
+    NotSubscribed,
+    type Subscription,
+} from "../../domain/subscriptions/subscription.js"
 import { MissingUser } from "../../domain/users/user.js"
 import type { SettingsDeps } from "./settingsDeps.js"
 
@@ -84,35 +87,28 @@ export interface SubscriptionNotifyItem {
     email: boolean
 }
 
-async function describe(
-    subscriptions: { rssLink: string; notify: boolean; notifyEmail: boolean }[],
-    deps: Pick<SettingsDeps, "sources">,
-): Promise<SubscriptionNotifyItem[]> {
-    const sources = await deps.sources.listByLinks(
-        subscriptions.map((subscription) => subscription.rssLink),
-    )
-    const byLink = new Map(sources.map((source) => [source.rssLink, source]))
-    return subscriptions.map((subscription) => {
-        const source = byLink.get(subscription.rssLink)
-        return {
-            rssLink: subscription.rssLink,
-            feedTitle: source?.title,
-            kind: source?.kind,
-            imageUrl: source?.imageUrl,
-            notify: subscription.notify,
-            email: subscription.notifyEmail,
-        }
-    })
+function describe(
+    subscription: Subscription,
+    source: Source | null,
+): SubscriptionNotifyItem {
+    return {
+        rssLink: subscription.rssLink,
+        feedTitle: source?.title,
+        kind: source?.kind,
+        imageUrl: source?.imageUrl,
+        notify: subscription.notify,
+        email: subscription.notifyEmail,
+    }
 }
 
 /** Every active Subscription, Notify-on first, then by title. */
 export async function listSubscriptionNotify(
     userId: string,
-    deps: Pick<SettingsDeps, "subscriptions" | "sources">,
+    deps: Pick<SettingsDeps, "subscriptions">,
 ): Promise<SubscriptionNotifyItem[]> {
-    const items = await describe(
-        await deps.subscriptions.listByUser(userId),
-        deps,
+    const rows = await deps.subscriptions.listByUserWithSources(userId)
+    const items = rows.map(({ subscription, source }) =>
+        describe(subscription, source),
     )
     const label = (item: SubscriptionNotifyItem) =>
         item.feedTitle ?? item.rssLink
@@ -155,7 +151,7 @@ export async function changeSubscriptionNotify(
         input.rssLink,
         { notify: input.notify, email },
     )
-    return (await describe([saved], deps))[0]!
+    return describe(saved, await deps.sources.findByLink(saved.rssLink))
 }
 
 /** Notify off on every Subscription; returns how many active ones changed. */

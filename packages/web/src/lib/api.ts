@@ -566,6 +566,8 @@ export type PageQuery = { cursor?: string; limit?: number }
 
 export type NotificationPage = {
 	notifications: NotificationItem[]
+	/** Included on the first page. */
+	unreadCount?: number
 	/** Null on the last page. */
 	nextCursor: string | null
 }

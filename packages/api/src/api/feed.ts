@@ -9,7 +9,7 @@ import { unsubscribeFromSource } from "../application/subscriptions/unsubscribeF
 import { getTimeline } from "../application/timeline/getTimeline.js"
 import { getFeed } from "../application/feeds/getFeed.js"
 import { previewFeed } from "../application/feeds/previewFeed.js"
-import { refreshSource } from "../application/sources/refreshSource.js"
+import { refreshSourceWithState } from "../application/sources/refreshSource.js"
 import { getUnreadTotalContract } from "./contracts/index.js"
 import { toggleUserPostRead } from "../application/userPosts/toggleUserPostRead.js"
 import { NotSubscribed } from "../domain/subscriptions/subscription.js"
@@ -161,8 +161,11 @@ export function feedRoutes(
                     ))
                 )
                     throw new NotSubscribed()
-                await refreshSource(rssLink, deps, "manual")
-                const source = await deps.sources.findByLink(rssLink)
+                const { source } = await refreshSourceWithState(
+                    rssLink,
+                    deps,
+                    "manual",
+                )
                 return {
                     ok: true,
                     lastFetchAt: source?.lastFetchAt,

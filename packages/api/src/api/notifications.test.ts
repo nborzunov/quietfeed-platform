@@ -135,6 +135,7 @@ test("the feed lists the user's notifications newest first, with what each item 
     assert.deepEqual(body, {
         ok: true,
         nextCursor: null,
+        unreadCount: 3,
         notifications: [
             {
                 notificationId: "n-post",
@@ -200,6 +201,7 @@ test("the feed paginates with a cursor and rejects out-of-range page sizes", asy
         ),
         ["n-post", "n-burst"],
     )
+    assert.equal(first.unreadCount, 3)
     assert.ok(first.nextCursor)
     const second = (
         await app.inject({
@@ -215,6 +217,7 @@ test("the feed paginates with a cursor and rejects out-of-range page sizes", asy
         ["n-digest"],
     )
     assert.equal(second.nextCursor, null)
+    assert.equal(second.unreadCount, undefined)
     for (const limit of [0, 101]) {
         const invalid = await app.inject({
             method: "GET",

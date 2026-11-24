@@ -5,10 +5,7 @@ import {
 import type { DigestRepository } from "../../domain/digests/digestRepository.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
 import type { Post } from "../../domain/posts/post.js"
-import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { Source } from "../../domain/sources/source.js"
-import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
-import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
 import {
     noArchivedImages,
@@ -17,10 +14,7 @@ import {
 } from "../images/archivedImages.js"
 
 export interface DigestReadDeps {
-    digests: Pick<DigestRepository, "findById" | "listByUser">
-    posts: Pick<PostRepository, "listByIds">
-    sources: Pick<SourceRepository, "listByLinks">
-    userPosts: Pick<UserPostRepository, "listByPostIds">
+    digests: Pick<DigestRepository, "readContent" | "listByUser">
     archivedImages?: ArchivedImageReader
 }
 
@@ -64,42 +58,38 @@ export async function readDigest(
     input: { userId: string; digestId: string },
     deps: DigestReadDeps,
 ): Promise<DigestDetail> {
-    const digest = await deps.digests.findById(input.userId, input.digestId)
-    if (!digest) throw new MissingDigest(input.userId, input.digestId)
+    const content = await deps.digests.readContent(input.userId, input.digestId)
+    if (!content) throw new MissingDigest(input.userId, input.digestId)
 
-    const postIds = digest.posts.map((ref) => ref.postId)
-    const rssLinks = [...new Set(digest.posts.map((ref) => ref.rssLink))]
-    const [posts, sources, states] = await Promise.all([
-        deps.posts.listByIds(postIds),
-        deps.sources.listByLinks(rssLinks),
-        deps.userPosts.listByPostIds(input.userId, postIds),
-    ])
+    const { digest, entries } = content
+    const sources = new Map<string, Source>()
+    for (const entry of entries)
+        if (entry.source) sources.set(entry.rssLink, entry.source)
     const archived = await withArchivedImages(
         deps.archivedImages ?? noArchivedImages,
-        { posts, sources },
+        {
+            posts: entries.map(({ post }) => post),
+            sources: [...sources.values()],
+        },
     )
-    const postById = new Map(archived.posts.map((post) => [post.id, post]))
     const sourceByLink = new Map(
         archived.sources.map((source) => [source.rssLink, source]),
     )
-    const stateById = new Map(states.map((state) => [state.postId, state]))
 
     const groups = new Map<string, DigestGroup>()
     let unreadCount = 0
-    for (const ref of digest.posts) {
-        const post = postById.get(ref.postId)
-        if (!post) continue
-        const state = stateById.get(ref.postId)
+    for (const [index, { rssLink, state }] of entries.entries()) {
+        const post = archived.posts[index]!
         const read = state ? state.readState === "read" : true
         if (!read) unreadCount++
-        let group = groups.get(ref.rssLink)
+        let group = groups.get(rssLink)
         if (!group) {
             group = {
-                rssLink: ref.rssLink,
-                source: sourceByLink.get(ref.rssLink) ?? null,
+                rssLink,
+                source: sourceByLink.get(rssLink) ?? null,
                 posts: [],
             }
-            groups.set(ref.rssLink, group)
+            groups.set(rssLink, group)
         }
         group.posts.push({
             post,
@@ -110,15 +100,7 @@ export async function readDigest(
     }
 
     return {
-        digest: {
-            id: digest.id,
-            userId: digest.userId,
-            frequency: digest.frequency,
-            periodStart: digest.periodStart,
-            periodEnd: digest.periodEnd,
-            createdAt: digest.createdAt,
-            postCount: digest.postCount,
-        },
+        digest,
         unreadCount,
         groups: [...groups.values()],
     }

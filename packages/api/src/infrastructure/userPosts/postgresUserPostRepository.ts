@@ -11,12 +11,22 @@ import { posts, sources, subscriptions, userPosts } from "../db/schema.js"
 import { toPost } from "../posts/postgresPostRepository.js"
 import { toSource } from "../sources/postgresSourceRepository.js"
 
+// Drizzle uses the first selected column to detect a missing left-joined row.
+export const joinedUserPostColumns = {
+    userId: userPosts.userId,
+    postId: userPosts.postId,
+    rssLink: userPosts.rssLink,
+    readState: userPosts.readState,
+    favoriteAt: userPosts.favoriteAt,
+    laterAt: userPosts.laterAt,
+}
+
 function toReadState(value: string): "read" | "unread" {
     if (value === "read" || value === "unread") return value
     throw new Error(`Unexpected read state "${value}"`)
 }
 
-function toUserPost(row: typeof userPosts.$inferSelect): UserPost {
+export function toUserPost(row: typeof userPosts.$inferSelect): UserPost {
     return new UserPost({
         userId: row.userId,
         postId: row.postId,
@@ -48,15 +58,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
     ): Promise<SubscriptionPosts> {
         const rows = await this.database.current
             .select({
-                // Drizzle uses the first column to detect a missing left-joined row.
-                userPost: {
-                    userId: userPosts.userId,
-                    postId: userPosts.postId,
-                    rssLink: userPosts.rssLink,
-                    readState: userPosts.readState,
-                    favoriteAt: userPosts.favoriteAt,
-                    laterAt: userPosts.laterAt,
-                },
+                userPost: joinedUserPostColumns,
                 post: posts,
             })
             .from(subscriptions)

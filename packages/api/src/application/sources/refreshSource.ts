@@ -105,13 +105,27 @@ async function fetchAndStoreSource(
     return { posts, newPosts, storedSource, discovery }
 }
 
-const running = new WeakMap<SourceRepository, Map<string, Promise<Post[]>>>()
+type RefreshResult = { posts: Post[]; source?: Source }
+
+const running = new WeakMap<
+    SourceRepository,
+    Map<string, Promise<RefreshResult>>
+>()
 export async function refreshSource(
     rssLink: string,
     deps: RefreshSourceDeps,
     mode: RefreshMode = "preview",
     now = new Date(),
 ): Promise<Post[]> {
+    return (await refreshSourceWithState(rssLink, deps, mode, now)).posts
+}
+
+export async function refreshSourceWithState(
+    rssLink: string,
+    deps: RefreshSourceDeps,
+    mode: RefreshMode,
+    now = new Date(),
+): Promise<RefreshResult> {
     const requestedAt = performance.timeOrigin + performance.now()
     let requests = running.get(deps.sources)
     if (!requests) {
@@ -146,7 +160,10 @@ export async function refreshSource(
                 return {
                     error: new SourceUnavailable(source.refresh.state.error),
                 }
-            return { posts: await deps.posts.listByLink(rssLink) }
+            return {
+                posts: await deps.posts.listByLink(rssLink),
+                source: existing ?? undefined,
+            }
         }
         const attempted = source.refresh.attempt(now, mode)
         const attemptedSource = new Source({
@@ -215,7 +232,10 @@ export async function refreshSource(
         // After commit and outside the lock; announcing never rejects.
         const discovery = "discovery" in result ? result.discovery : undefined
         if (discovery) await deps.newPosts?.announce(discovery)
-        return result.posts
+        return {
+            posts: result.posts,
+            source: result.finalSource ?? result.source,
+        }
     })()
     requests.set(rssLink, request)
     try {

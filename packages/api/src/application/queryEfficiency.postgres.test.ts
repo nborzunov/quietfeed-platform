@@ -8,7 +8,9 @@ import {
     NotSubscribed,
     Subscription,
 } from "../domain/subscriptions/subscription.js"
-import { MissingUser } from "../domain/users/user.js"
+import { MissingDigest } from "../domain/digests/digest.js"
+import { User, MissingUser } from "../domain/users/user.js"
+import { PostgresAccountDataStore } from "../infrastructure/accounts/postgresAccountDataStore.js"
 import * as schema from "../infrastructure/db/schema.js"
 import { PostgresDigestRepository } from "../infrastructure/digests/postgresDigestRepository.js"
 import { PostgresEmailDeliveryRepository } from "../infrastructure/notifications/postgresEmailDeliveryRepository.js"
@@ -19,12 +21,15 @@ import { PostgresSourceRepository } from "../infrastructure/sources/postgresSour
 import { PostgresSubscriptionRepository } from "../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../infrastructure/userPosts/postgresUserPostRepository.js"
 import { postgresTestDatabase } from "../test/support/postgresTestDatabase.js"
+import { readDigest } from "./digests/readDigests.js"
+import { getTimeline } from "./timeline/getTimeline.js"
 import { getCollection } from "./feeds/getCollection.js"
 import { getFeed } from "./feeds/getFeed.js"
 import {
     changeChannels,
     changeDigest,
     changeTimezone,
+    listSubscriptionNotify,
 } from "./settings/notificationSettings.js"
 import { subscribeToSource } from "./subscriptions/subscribeToSource.js"
 import {
@@ -429,5 +434,145 @@ test(
         assert.equal(final?.emailEnabled, false)
         assert.equal(final?.digest.email, true)
         assert.equal(final?.digest.enabled, true)
+    },
+)
+
+test(
+    "Digest detail reads owned ordered Posts and current state in one statement",
+    { skip },
+    async () => {
+        const w = await seed()
+        const id = randomUUID()
+        const nextPostId = randomUUID()
+        const unreadPostId = randomUUID()
+        await w.db.insert(schema.posts).values(
+            [nextPostId, unreadPostId].map((id) => ({
+                id,
+                rssLink: w.rssLink,
+                title: "Undecorated",
+                link: w.rssLink,
+                pubDate: "",
+                content: "",
+                contentSnippet: "",
+                summary: "",
+            })),
+        )
+        await w.db.insert(schema.userPosts).values([
+            {
+                userId: w.userId,
+                rssLink: w.rssLink,
+                postId: w.postId,
+                readState: "unread",
+                favoriteAt: now,
+            },
+            {
+                userId: w.otherId,
+                rssLink: w.rssLink,
+                postId: nextPostId,
+                readState: "unread",
+                laterAt: now,
+            },
+            {
+                userId: w.userId,
+                rssLink: w.rssLink,
+                postId: unreadPostId,
+                readState: "unread",
+            },
+        ])
+        await w.digests.create(
+            new Digest({
+                id,
+                userId: w.userId,
+                frequency: "daily",
+                createdAt: now,
+                periodStart: new Date(+now - 86_400_000),
+                periodEnd: now,
+                posts: [nextPostId, w.postId, unreadPostId].map((postId) => ({
+                    postId,
+                    rssLink: w.rssLink,
+                })),
+            }),
+        )
+        queries.length = 0
+        const result = await readDigest({ userId: w.userId, digestId: id }, w)
+        assert.equal(queries.length, 1)
+        assert.equal(result.unreadCount, 2)
+        assert.equal(result.groups[0]?.source?.rssLink, w.rssLink)
+        assert.deepEqual(
+            result.groups[0]?.posts.map(
+                ({ post, read, favoriteAt, laterAt }) => [
+                    post.id,
+                    read,
+                    favoriteAt,
+                    laterAt,
+                ],
+            ),
+            [
+                [nextPostId, true, undefined, undefined],
+                [w.postId, false, now, undefined],
+                [unreadPostId, false, undefined, undefined],
+            ],
+        )
+        await assert.rejects(
+            readDigest({ userId: w.otherId, digestId: id }, w),
+            MissingDigest,
+        )
+    },
+)
+
+test(
+    "Subscription reads filter retained rows and export skips the erasure scope query",
+    { skip },
+    async () => {
+        const w = await seed()
+        const retainedLink = `${w.rssLink}/retained`
+        await w.db
+            .insert(schema.sources)
+            .values({ rssLink: retainedLink, lastFetchAt: now })
+        await w.db.insert(schema.subscriptions).values([
+            { userId: w.userId, rssLink: w.rssLink, subscribedAt: now },
+            {
+                userId: w.userId,
+                rssLink: retainedLink,
+                subscribedAt: now,
+                removedAt: now,
+            },
+            { userId: w.otherId, rssLink: retainedLink, subscribedAt: now },
+        ])
+        queries.length = 0
+        assert.deepEqual(
+            await w.subscriptions.listActiveLinks([w.userId, w.otherId]),
+            new Map([
+                [w.userId, new Set([w.rssLink])],
+                [w.otherId, new Set([retainedLink])],
+            ]),
+        )
+        assert.equal(queries.length, 1)
+        queries.length = 0
+        const settings = await listSubscriptionNotify(w.userId, w)
+        assert.deepEqual(
+            settings.map(({ rssLink }) => rssLink),
+            [w.rssLink],
+        )
+        assert.equal(queries.length, 1)
+        queries.length = 0
+        const timeline = await getTimeline({ userId: w.userId }, w)
+        assert.deepEqual(
+            timeline.map(({ rssLink, postCount }) => [rssLink, postCount]),
+            [[w.rssLink, 1]],
+        )
+        assert.equal(queries.length, 3)
+
+        queries.length = 0
+        const exported = await new PostgresAccountDataStore(w.handle).collect(
+            new User({
+                id: w.userId,
+                email: `${w.userId}@example.test`,
+                createdAt: now,
+            }),
+        )
+        assert.equal(queries.length, 9)
+        assert.equal(exported.subscriptions?.length, 2)
+        assert.equal(exported.sources?.length, 2)
     },
 )

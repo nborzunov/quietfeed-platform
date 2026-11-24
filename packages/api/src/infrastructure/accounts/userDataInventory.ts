@@ -17,23 +17,28 @@ import {
 } from "../db/schema.js"
 
 /** Everything an inventory entry may need to find one account's rows. */
-export type AccountScope = {
+export type AccountExportScope = {
     userId: string
     email: string
     /** Sources the user ever subscribed to, including removed Subscriptions. */
     sourceLinks: string[]
+}
+
+export type AccountEraseScope = AccountExportScope & {
     /** Sources nobody else ever subscribed to (domain `exclusiveSourceLinks`). */
     exclusiveSourceLinks: string[]
 }
 
-type Query = (db: Database, scope: AccountScope) => Promise<unknown>
+type Query<Scope> = (db: Database, scope: Scope) => Promise<unknown>
 
 export type InventoryEntry = {
     table: PgTable
     /** Section in the account export, or why the table is deliberately left out. */
-    export: { section: string; rows: Query } | { excluded: string }
+    export:
+        | { section: string; rows: Query<AccountExportScope> }
+        | { excluded: string }
     /** Removes the account's rows, or explains why a table with no user data is kept. */
-    erase: Query | { retained: string }
+    erase: Query<AccountEraseScope> | { retained: string }
 }
 
 /**
@@ -200,7 +205,10 @@ export const userDataInventory: InventoryEntry[] = [
     },
 ]
 
-function userDigestIds(db: Database, scope: AccountScope) {
+function userDigestIds(
+    db: Database,
+    scope: Pick<AccountExportScope, "userId">,
+) {
     return db
         .select({ id: digests.id })
         .from(digests)

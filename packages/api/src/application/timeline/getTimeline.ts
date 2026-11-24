@@ -1,6 +1,5 @@
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import { MissingSource, type SourceKind } from "../../domain/sources/source.js"
-import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
@@ -41,28 +40,25 @@ export async function getTimeline(
     input: GetTimelineInput,
     deps: {
         subscriptions: SubscriptionRepository
-        sources: SourceRepository
         posts: PostRepository
         userPosts: UserPostRepository
         archivedImages?: ArchivedImageReader
     },
 ): Promise<TimelineItem[]> {
-    const subscriptions = await deps.subscriptions.listByUser(input.userId)
-    const rssLinks = subscriptions.map((subscription) => subscription.rssLink)
-    const [stored, publications, unreadCounts] = await Promise.all([
-        deps.sources.listByLinks(rssLinks),
+    const entries = await deps.subscriptions.listByUserWithSources(input.userId)
+    const rssLinks = entries.map(({ subscription }) => subscription.rssLink)
+    const [publications, unreadCounts, { sources }] = await Promise.all([
         deps.posts.publicationsByLinks(rssLinks),
         deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
+        withArchivedImages(deps.archivedImages ?? noArchivedImages, {
+            sources: entries.flatMap(({ source }) => (source ? [source] : [])),
+        }),
     ])
-    const { sources } = await withArchivedImages(
-        deps.archivedImages ?? noArchivedImages,
-        { sources: stored },
-    )
     const sourcesByLink = new Map(
         sources.map((source) => [source.rssLink, source]),
     )
 
-    return subscriptions.map((subscription) => {
+    return entries.map(({ subscription }) => {
         const source = sourcesByLink.get(subscription.rssLink)
         if (!source) throw new MissingSource(subscription.rssLink, input.userId)
 

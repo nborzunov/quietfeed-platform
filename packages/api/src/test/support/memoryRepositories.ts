@@ -218,6 +218,31 @@ export function memoryRepositories(
                 (row) => row.userId === userId && !row.removedAt,
             )
         },
+        async listByUserWithSources(userId) {
+            return (await subscriptions.listByUser(userId)).map(
+                (subscription) => ({
+                    subscription,
+                    source: sourceRows.get(subscription.rssLink) ?? null,
+                }),
+            )
+        },
+        async listActiveLinks(userIds) {
+            return new Map(
+                await Promise.all(
+                    userIds.map(
+                        async (id) =>
+                            [
+                                id,
+                                new Set(
+                                    (await subscriptions.listByUser(id)).map(
+                                        (subscription) => subscription.rssLink,
+                                    ),
+                                ),
+                            ] as const,
+                    ),
+                ),
+            )
+        },
         async listByLink(link) {
             return [...subscriptionRows.values()].filter(
                 (row) => row.rssLink === link && !row.removedAt,
@@ -622,6 +647,29 @@ export function memoryRepositories(
         async findById(userId, id) {
             const row = digestRows.get(id)
             return row?.userId === userId ? row : null
+        },
+        async readContent(userId, id) {
+            const digest = await digests.findById(userId, id)
+            if (!digest) return null
+            return {
+                digest: summary(digest),
+                entries: digest.posts.flatMap(({ postId, rssLink }) => {
+                    const post = postRows.get(postId)
+                    return post
+                        ? [
+                              {
+                                  rssLink,
+                                  post,
+                                  source: sourceRows.get(rssLink) ?? null,
+                                  state:
+                                      userPostRows.get(
+                                          userKey(userId, postId),
+                                      ) ?? null,
+                              },
+                          ]
+                        : []
+                }),
+            }
         },
         async listPreviews(userId, ids) {
             return ids.flatMap((id) => {

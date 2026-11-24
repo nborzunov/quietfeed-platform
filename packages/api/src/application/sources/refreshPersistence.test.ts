@@ -10,7 +10,7 @@ import { PostgresPostRepository } from "../../infrastructure/posts/postgresPostR
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postgresUserPostRepository.js"
 import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
-import { refreshSource } from "./refreshSource.js"
+import { refreshSource, refreshSourceWithState } from "./refreshSource.js"
 import { Source } from "../../domain/sources/source.js"
 
 if (
@@ -71,21 +71,24 @@ test(
                 (await second.sources.findByLink(link))?.refresh.state.manualAt,
                 +now,
             )
-            const overlapping = refreshSource(
+            const overlapping = refreshSourceWithState(
                 link,
                 { ...second, feeds },
                 "manual",
                 now,
             )
             release()
-            await Promise.all([pending, overlapping])
+            const [, overlap] = await Promise.all([pending, overlapping])
+            assert.equal(overlap.source?.lastFetchAt.getTime(), +now)
+            assert.equal(overlap.source?.refresh.state.manualAt, +now)
             assert.equal(calls, 1)
-            await refreshSource(
+            const skipped = await refreshSourceWithState(
                 link,
                 { ...repositories(), feeds },
                 "manual",
                 new Date(+now + 299999),
             )
+            assert.deepEqual(skipped.source, overlap.source)
             assert.equal(calls, 1)
             const autoLink = `${link}/automatic`
             let autoStarted!: () => void, autoFinish!: () => void

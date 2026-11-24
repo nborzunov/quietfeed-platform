@@ -29,7 +29,7 @@ export class RealtimeUnavailable extends Error {
 
 export interface RealtimeHubOptions {
     events: EventBus<EventPayloads>
-    subscriptions: Pick<SubscriptionRepository, "listByUser">
+    subscriptions: Pick<SubscriptionRepository, "listActiveLinks">
     /** False while the event broker is down; open streams end so clients poll. */
     available: () => Promise<boolean>
     log: { warn(details: object, message: string): void }
@@ -45,12 +45,14 @@ export interface RealtimeHubOptions {
 export const DEFAULT_HEARTBEAT_MS = 25_000
 const DEFAULT_AUDIENCE_MAX_AGE_MS = 30_000
 const DEFAULT_AUDIENCE_HINT_GAP_MS = 5_000
+const AUDIENCE_BATCH_SIZE = 100
 
 /** Connections of one user and the rssLinks of their active Subscriptions. */
 type UserEntry = {
     sinks: Set<RealtimeSink>
     links: ReadonlySet<string>
-    loadedAt: number
+    loadedAt?: number
+    invalidated: boolean
     loading?: Promise<void>
     hintedAt: number
 }
@@ -68,6 +70,15 @@ type UserEntry = {
 export class RealtimeHub {
     readonly heartbeatMs: number
     #users = new Map<string, UserEntry>()
+    #queued = new Map<
+        UserEntry,
+        {
+            userId: string
+            resolve(links: ReadonlySet<string>): void
+            reject(error: unknown): void
+        }
+    >()
+    #draining = false
     #unsubscribe?: Unsubscribe
     #timer?: ReturnType<typeof setInterval>
     #closed = false
@@ -108,7 +119,7 @@ export class RealtimeHub {
             entry = {
                 sinks: new Set(),
                 links: new Set(),
-                loadedAt: 0,
+                invalidated: false,
                 hintedAt: -Infinity,
             }
             this.#users.set(userId, entry)
@@ -117,7 +128,7 @@ export class RealtimeHub {
         this.#startTimer()
         const disconnect = () => this.#disconnect(userId, sink)
         try {
-            if (entry.loadedAt === 0) await this.#load(userId, entry)
+            if (entry.loadedAt === undefined) await this.#load(userId, entry)
         } catch (error) {
             disconnect()
             throw error
@@ -128,7 +139,10 @@ export class RealtimeHub {
     /** Reloads the user's Subscription list, for example after they subscribed. */
     invalidate(userId: string): void {
         const entry = this.#users.get(userId)
-        if (entry) void this.#reload(userId, entry)
+        if (entry) {
+            entry.invalidated = true
+            void this.#reload(userId, entry)
+        }
     }
 
     /** Ends every stream and stops listening. */
@@ -167,25 +181,67 @@ export class RealtimeHub {
         if (links.every((link) => entry.links.has(link))) return
         if (this.#now() - entry.hintedAt < this.#audienceHintGapMs) return
         entry.hintedAt = this.#now()
-        void this.#reload(userId, entry)
+        this.invalidate(userId)
     }
 
-    async #load(userId: string, entry: UserEntry) {
-        entry.loading ??= this.options.subscriptions
-            .listByUser(userId)
-            .then((subscriptions) => {
-                entry.links = new Set(subscriptions.map((s) => s.rssLink))
-                entry.loadedAt = this.#now()
-            })
-            .finally(() => {
-                entry.loading = undefined
-            })
-        await entry.loading
+    #load(userId: string, entry: UserEntry) {
+        entry.loading ??= this.#loadAudience(userId, entry)
+        return entry.loading
+    }
+
+    async #loadAudience(userId: string, entry: UserEntry) {
+        try {
+            do {
+                const links = await new Promise<ReadonlySet<string>>(
+                    (resolve, reject) => {
+                        this.#queued.set(entry, { userId, resolve, reject })
+                        if (this.#draining) return
+                        this.#draining = true
+                        queueMicrotask(() => void this.#drain())
+                    },
+                )
+                if (this.#users.get(userId) !== entry) return
+                // An invalidation during the read means its snapshot may be stale.
+                if (!entry.invalidated) {
+                    entry.links = links
+                    entry.loadedAt = this.#now()
+                }
+            } while (entry.invalidated)
+        } finally {
+            entry.loading = undefined
+        }
+    }
+
+    async #drain() {
+        while (this.#queued.size > 0) {
+            const batch = []
+            for (const [entry, request] of this.#queued) {
+                this.#queued.delete(entry)
+                if (this.#users.get(request.userId) !== entry) {
+                    request.resolve(new Set())
+                    continue
+                }
+                entry.invalidated = false
+                batch.push(request)
+                if (batch.length === AUDIENCE_BATCH_SIZE) break
+            }
+            if (batch.length === 0) continue
+            try {
+                const links = await this.options.subscriptions.listActiveLinks(
+                    batch.map(({ userId }) => userId),
+                )
+                for (const request of batch)
+                    request.resolve(links.get(request.userId) ?? new Set())
+            } catch (error) {
+                for (const request of batch) request.reject(error)
+            }
+        }
+        this.#draining = false
     }
 
     async #reload(userId: string, entry: UserEntry) {
+        if (entry.loading) return
         try {
-            await entry.loading
             await this.#load(userId, entry)
         } catch (error) {
             this.options.log.warn(
@@ -230,7 +286,7 @@ export class RealtimeHub {
         const now = this.#now()
         for (const [userId, entry] of this.#users) {
             for (const sink of entry.sinks) sink.heartbeat()
-            if (now - entry.loadedAt >= this.#audienceMaxAgeMs)
+            if (now - (entry.loadedAt ?? -Infinity) >= this.#audienceMaxAgeMs)
                 void this.#reload(userId, entry)
         }
     }

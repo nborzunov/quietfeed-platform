@@ -1,15 +1,33 @@
-import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, lt, lte, or, sql } from "drizzle-orm"
 import {
     Digest,
     type DigestFrequency,
     type DigestPreview,
     type DigestSummary,
 } from "../../domain/digests/digest.js"
-import type { DigestRepository } from "../../domain/digests/digestRepository.js"
+import type {
+    DigestContent,
+    DigestRepository,
+} from "../../domain/digests/digestRepository.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { decodePageCursor, encodePageCursor } from "../db/pageCursor.js"
-import { digestPosts, digests } from "../db/schema.js"
+import {
+    digestPosts,
+    digests,
+    posts,
+    sources,
+    userPosts,
+} from "../db/schema.js"
+import { toPost } from "../posts/postgresPostRepository.js"
+import {
+    joinedSourceColumns,
+    toSource,
+} from "../sources/postgresSourceRepository.js"
+import {
+    joinedUserPostColumns,
+    toUserPost,
+} from "../userPosts/postgresUserPostRepository.js"
 
 const summaryColumns = {
     id: digests.id,
@@ -87,6 +105,53 @@ export class PostgresDigestRepository implements DigestRepository {
         })
     }
 
+    async readContent(
+        userId: string,
+        digestId: string,
+    ): Promise<DigestContent | null> {
+        const rows = await this.database.current
+            .select({
+                digest: digests,
+                ref: digestPosts,
+                post: posts,
+                source: joinedSourceColumns,
+                state: joinedUserPostColumns,
+            })
+            .from(digests)
+            .leftJoin(digestPosts, eq(digestPosts.digestId, digests.id))
+            .leftJoin(posts, eq(posts.id, digestPosts.postId))
+            .leftJoin(sources, eq(sources.rssLink, digestPosts.rssLink))
+            .leftJoin(
+                userPosts,
+                and(
+                    eq(userPosts.postId, digestPosts.postId),
+                    eq(userPosts.userId, digests.userId),
+                ),
+            )
+            .where(and(eq(digests.userId, userId), eq(digests.id, digestId)))
+            .orderBy(asc(digestPosts.position))
+        const first = rows[0]
+        if (!first) return null
+        return {
+            digest: toSummary({
+                ...first.digest,
+                postCount: first.ref ? rows.length : 0,
+            }),
+            entries: rows.flatMap(({ ref, post, source, state }) =>
+                ref && post
+                    ? [
+                          {
+                              rssLink: ref.rssLink,
+                              post: toPost(post),
+                              source: source ? toSource(source) : null,
+                              state: state ? toUserPost(state) : null,
+                          },
+                      ]
+                    : [],
+            ),
+        }
+    }
+
     async listPreviews(
         userId: string,
         digestIds: string[],
@@ -134,11 +199,15 @@ export class PostgresDigestRepository implements DigestRepository {
                 and(
                     eq(digests.userId, userId),
                     after
-                        ? or(
-                              lt(digests.periodStart, after.at),
-                              and(
-                                  eq(digests.periodStart, after.at),
-                                  lt(digests.id, after.id),
+                        ? and(
+                              // Give the history index an upper bound for deep pages.
+                              lte(digests.periodStart, after.at),
+                              or(
+                                  lt(digests.periodStart, after.at),
+                                  and(
+                                      eq(digests.periodStart, after.at),
+                                      lt(digests.id, after.id),
+                                  ),
                               ),
                           )
                         : undefined,

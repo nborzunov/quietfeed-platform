@@ -92,10 +92,10 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		const mineCount = countRevision
 		if (current.status === 'idle') patch({ status: 'loading' })
 		try {
-			const [page, unreadCount] = await Promise.all([
-				deps.list({ limit: FEED_PAGE_SIZE }),
-				deps.count(),
-			])
+			const page = await deps.list({ limit: FEED_PAGE_SIZE })
+			if (!running || mine !== revision) return
+			// Fall back while the web app is served with an older API.
+			const unreadCount = page.unreadCount ?? (await deps.count())
 			if (!running || mine !== revision) return
 			const items = mergeFirstPage(current.items, page.notifications)
 			const keepsOlder = items.length > page.notifications.length

@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import type { EventPayloads } from "../../domain/events/payloads.js"
-import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import {
     RealtimeHub,
@@ -45,10 +44,10 @@ function setup(options: Partial<RealtimeHubOptions> = {}) {
     const hub = new RealtimeHub({
         events: bus,
         subscriptions: {
-            async listByUser(userId) {
+            async listActiveLinks(userIds) {
                 queries += 1
-                return (links.get(userId) ?? []).map(
-                    (rssLink) => new Subscription({ userId, rssLink }),
+                return new Map(
+                    userIds.map((id) => [id, new Set(links.get(id))]),
                 )
             },
         },
@@ -238,7 +237,7 @@ test("closing the bus ends every stream; a closed hub refuses new ones", async (
 test("a failed Subscription load disconnects the stream and rejects", async () => {
     const { hub } = setup({
         subscriptions: {
-            async listByUser() {
+            async listActiveLinks() {
                 throw new Error("database down")
             },
         },
@@ -249,4 +248,72 @@ test("a failed Subscription load disconnects the stream and rejects", async () =
     )
     assert.equal(hub.connectionCount, 0)
     hub.close()
+})
+
+test("heartbeat reloads stale users in bounded batches", async (t) => {
+    const batches: string[][] = []
+    const { hub, clock } = setup({
+        audienceMaxAgeMs: 30_000,
+        subscriptions: {
+            async listActiveLinks(userIds) {
+                batches.push(userIds)
+                return new Map()
+            },
+        },
+    })
+    t.after(() => hub.close())
+    const ids = Array.from({ length: 120 }, (_, index) => `reader-${index}`)
+    await Promise.all(ids.map((id) => hub.connect(id, new RecordingSink())))
+    batches.length = 0
+    clock.now += 30_000
+    await eventually(() => assert.deepEqual(batches.flat(), ids))
+    assert.deepEqual(
+        batches.map((batch) => batch.length),
+        [100, 20],
+    )
+})
+
+test("invalidated in-flight results are discarded and disconnected users are not reloaded", async (t) => {
+    const firstBatch = Promise.withResolvers<Map<string, Set<string>>>()
+    const secondBatch = Promise.withResolvers<Map<string, Set<string>>>()
+    const batches: string[][] = []
+    const { hub, bus, clock } = setup({
+        audienceMaxAgeMs: 30_000,
+        subscriptions: {
+            async listActiveLinks(userIds) {
+                batches.push(userIds)
+                if (batches.length === 2) return firstBatch.promise
+                if (batches.length === 3) return secondBatch.promise
+                return new Map()
+            },
+        },
+    })
+    t.after(() => hub.close())
+    const sink = new RecordingSink()
+    const disconnected = new RecordingSink()
+    const [, disconnect] = await Promise.all([
+        hub.connect("u1", sink),
+        hub.connect("u2", disconnected),
+    ])
+    clock.now += 30_000
+    await eventually(() => assert.equal(batches.length, 2))
+    hub.invalidate("u1")
+    hub.invalidate("u2")
+    disconnect()
+    firstBatch.resolve(
+        new Map([
+            ["u1", new Set([feedA])],
+            ["u2", new Set([feedA])],
+        ]),
+    )
+    await eventually(() => assert.deepEqual(batches[2], ["u1"]))
+    await bus.publish("source.refreshState", refreshing(feedA))
+    assert.deepEqual(sink.events, [])
+    assert.deepEqual(disconnected.events, [])
+    secondBatch.resolve(new Map([["u1", new Set([feedB])]]))
+    await eventually(async () => {
+        await bus.publish("source.refreshState", refreshing(feedB))
+        assert.equal(sink.events.length, 1)
+    })
+    assert.equal(batches.length, 3)
 })

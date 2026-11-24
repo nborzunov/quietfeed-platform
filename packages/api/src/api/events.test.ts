@@ -8,7 +8,6 @@ import type { Redis } from "ioredis"
 import { RealtimeHub } from "../application/realtime/realtimeHub.js"
 import type { EventBus } from "../domain/events/eventBus.js"
 import type { EventPayloads } from "../domain/events/payloads.js"
-import { Subscription } from "../domain/subscriptions/subscription.js"
 import { isEventName } from "../infrastructure/events/eventsPlugin.js"
 import { MemoryEventBus } from "../infrastructure/events/memoryEventBus.js"
 import { RedisEventBus } from "../infrastructure/events/redisEventBus.js"
@@ -55,9 +54,9 @@ async function startInstance(
     const hub = new RealtimeHub({
         events: bus,
         subscriptions: {
-            async listByUser(userId) {
-                return (links.get(userId) ?? []).map(
-                    (rssLink) => new Subscription({ userId, rssLink }),
+            async listActiveLinks(userIds) {
+                return new Map(
+                    userIds.map((id) => [id, new Set(links.get(id))]),
                 )
             },
         },

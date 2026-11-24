@@ -406,6 +406,7 @@ function notificationResponse(
 	return {
 		ok: true,
 		notifications: items.slice(start, end),
+		unreadCount: url.searchParams.has('cursor') ? undefined : unreadCount(),
 		nextCursor: end < items.length ? String(end) : null,
 	}
 }

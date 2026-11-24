@@ -1,4 +1,12 @@
-import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm"
+import {
+    and,
+    eq,
+    exists,
+    getTableColumns,
+    inArray,
+    isNull,
+    sql,
+} from "drizzle-orm"
 import {
     InvalidSource,
     Source,
@@ -7,6 +15,10 @@ import {
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { sources, subscriptions } from "../db/schema.js"
+
+// Drizzle uses the first selected column to detect a missing left-joined row.
+const { rssLink, ...sourceColumns } = getTableColumns(sources)
+export const joinedSourceColumns = { rssLink, ...sourceColumns }
 
 function toKind(value: string | null): SourceKind | undefined {
     if (value === null) return undefined

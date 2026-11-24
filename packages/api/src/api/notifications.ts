@@ -98,15 +98,18 @@ export function notificationRoutes(
             ...listNotificationsContract,
             // InvalidPageCursor answers 400 `invalid-cursor` (registerErrorHandling).
             handler: async (request) => {
-                const page = await listNotificationFeed(
-                    deps,
-                    signedInUserId(request),
-                    request.query,
-                )
+                const userId = signedInUserId(request)
+                const [page, unreadCount] = await Promise.all([
+                    listNotificationFeed(deps, userId, request.query),
+                    request.query.cursor === undefined
+                        ? unreadNotificationCount(deps, userId)
+                        : undefined,
+                ])
                 return {
                     ok: true as const,
                     notifications: page.items.map(item),
                     nextCursor: page.nextCursor,
+                    unreadCount,
                 }
             },
         })
