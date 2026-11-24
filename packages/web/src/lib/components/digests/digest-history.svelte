@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
+	import LoadError from '#lib/components/load-error.svelte'
 	import { CaretRightIcon, GearIcon } from 'phosphor-svelte'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import type { DigestHistoryViewState } from '#lib/digests/state.ts'
@@ -32,12 +33,7 @@
 		{/each}
 	</div>
 {:else if view.status === 'error'}
-	<div class="mt-6">
-		<p class="text-base text-accent" role="status">{view.message}</p>
-		<button type="button" class="{quietButtonClass} mt-3" onclick={onRetry}>
-			{m.retry}
-		</button>
-	</div>
+	<LoadError class="mt-6" message={view.message} {onRetry} />
 {:else if view.digests.length === 0}
 	<EmptyState
 		class="mt-6"

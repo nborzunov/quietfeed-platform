@@ -16,6 +16,7 @@ import {
 import closeWithGrace from "close-with-grace"
 import { z } from "zod"
 import { authRoutes, SESSION_COOKIE } from "./api/auth.js"
+import { registerErrorHandling } from "./api/errors.js"
 import { accountRoutes } from "./api/account.js"
 import { eventRoutes, subscriptionChangeHook } from "./api/events.js"
 import { RealtimeHub } from "./application/realtime/realtimeHub.js"
@@ -62,6 +63,8 @@ const app = Fastify({
 
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
+// One `failure {error, message}` shape for every error and unknown route; 5xx are logged with the request id.
+registerErrorHandling(app)
 
 await app.register(configPlugin, { config })
 await app.register(databasePlugin)

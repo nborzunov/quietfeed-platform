@@ -7,19 +7,10 @@ import { readSession } from "../application/auth/readSession.js"
 import { requestSignInCode } from "../application/auth/requestSignInCode.js"
 import { revokeSession } from "../application/auth/revokeSession.js"
 import { verifySignInCode } from "../application/auth/verifySignInCode.js"
+import { failure } from "./contracts/common.js"
+import { SIGNED_OUT } from "./errors.js"
 
 export const SESSION_COOKIE = "session"
-
-/** Response body for a request without a valid session. */
-export const SIGNED_OUT = {
-    error: "signed-out",
-    message: "Sign in required",
-} as const
-
-export const failure = z.object({
-    error: z.string(),
-    message: z.string(),
-})
 
 const account = z.object({
     id: z.string(),
@@ -32,35 +23,16 @@ export interface AuthRouteOptions {
     rateLimitMax?: number
     /**
      * Store settings for the sign-in limits, such as a shared Redis store.
-     * A store error with code RATE_LIMIT_UNAVAILABLE refuses the request with 503.
+     * A store error with code RATE_LIMIT_UNAVAILABLE refuses the request with 503
+     * (`registerErrorHandling`): without a working limit no code is sent or checked.
      */
     rateLimit?: RateLimitPluginOptions
 }
-
-const RATE_LIMIT_UNAVAILABLE = {
-    error: "unavailable",
-    message: "Sign-in is temporarily unavailable. Try again in a moment.",
-} as const
 
 export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
     const max = options.rateLimitMax ?? 10
 
     return async (app) => {
-        // Sign-in limits fail closed: without a working limit no code is sent or checked.
-        app.setErrorHandler((error, request, reply) => {
-            if (
-                error instanceof Error &&
-                "code" in error &&
-                error.code === "RATE_LIMIT_UNAVAILABLE"
-            ) {
-                request.log.error(
-                    { err: error },
-                    "sign-in rate limit unavailable",
-                )
-                return reply.code(503).send(RATE_LIMIT_UNAVAILABLE)
-            }
-            return reply.send(error)
-        })
         app.addHook("onRequest", async (_request, reply) => {
             reply.header("cache-control", "no-store")
         })
@@ -102,13 +74,13 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                         .send({
                             error: result.error,
                             message:
-                                "Wait a minute before requesting another code",
+                                "A code was just sent. Wait a minute before asking for another.",
                         })
                 }
                 request.log.error({ err: result.cause }, "sign-in email failed")
                 return reply.code(502).send({
                     error: result.error,
-                    message: "Could not send the sign-in email",
+                    message: "The sign-in email couldn't be sent.",
                 })
             },
         )
@@ -128,6 +100,7 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                         200: account,
                         400: failure,
                         401: failure,
+                        429: failure,
                         503: failure,
                     },
                 },
@@ -146,7 +119,7 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                     }
                     return reply.code(401).send({
                         error: result.error,
-                        message: "That code is invalid or expired",
+                        message: "That code didn't work.",
                     })
                 }
                 reply.setCookie(SESSION_COOKIE, result.token, {

@@ -1,0 +1,294 @@
+import assert from "node:assert/strict"
+import { Writable } from "node:stream"
+import { test } from "node:test"
+import rateLimit from "@fastify/rate-limit"
+import {
+    serializerCompiler,
+    validatorCompiler,
+    type FastifyPluginAsyncZod,
+} from "@fastify/type-provider-zod"
+import Fastify from "fastify"
+import { z } from "zod"
+import { InvalidRssLink } from "../application/sources/refreshSource.js"
+import { ErasureNotConfirmed } from "../domain/accounts/account.js"
+import { MissingDigest } from "../domain/digests/digest.js"
+import { MissingNotification } from "../domain/notifications/notification.js"
+import { InvalidNotificationSettings } from "../domain/notifications/notificationSettings.js"
+import { InvalidUnsubscribeToken } from "../domain/notifications/unsubscribeToken.js"
+import { InvalidPageCursor } from "../domain/pagination.js"
+import { InvalidPost } from "../domain/posts/post.js"
+import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
+import {
+    InvalidRawRssLink,
+    InvalidSource,
+    InvalidSpotifyShow,
+    InvalidYouTubeChannel,
+    MissingSource,
+    SourceNotLoaded,
+    UnreadableSpotifyShow,
+    UnreadableYouTubeChannel,
+} from "../domain/sources/source.js"
+import {
+    AlreadySubscribed,
+    InvalidSubscription,
+    NotSubscribed,
+} from "../domain/subscriptions/subscription.js"
+import { MissingUserPost } from "../domain/userPosts/userPost.js"
+import { InvalidEmail, MissingUser } from "../domain/users/user.js"
+import { RATE_LIMIT_UNAVAILABLE } from "../infrastructure/redis/rateLimitStore.js"
+import { domainFailures, registerErrorHandling } from "./errors.js"
+
+type LogLine = { level: number; msg: string; reqId?: string; err?: unknown }
+
+/** An app whose `/boom` route throws `error`, with its log lines collected. */
+async function appThrowing(error: unknown, extra?: FastifyPluginAsyncZod) {
+    const lines: LogLine[] = []
+    const stream = new Writable({
+        write(chunk, _encoding, done) {
+            lines.push(JSON.parse(String(chunk)) as LogLine)
+            done()
+        },
+    })
+    const app = Fastify({ logger: { level: "info", stream } })
+    app.setValidatorCompiler(validatorCompiler)
+    app.setSerializerCompiler(serializerCompiler)
+    registerErrorHandling(app)
+    app.get("/boom", async () => {
+        throw error
+    })
+    if (extra) await app.register(extra)
+    await app.ready()
+    return { app, lines }
+}
+
+const userTriggerable: Array<[string, Error, number, string]> = [
+    ["InvalidRawRssLink", new InvalidRawRssLink(), 400, "invalid-link"],
+    [
+        "InvalidYouTubeChannel",
+        new InvalidYouTubeChannel(),
+        400,
+        "invalid-youtube-link",
+    ],
+    [
+        "InvalidSpotifyShow",
+        new InvalidSpotifyShow(),
+        400,
+        "invalid-spotify-link",
+    ],
+    ["InvalidRssLink", new InvalidRssLink(), 422, "not-a-feed"],
+    [
+        "UnreadableYouTubeChannel",
+        new UnreadableYouTubeChannel(),
+        422,
+        "youtube-unreadable",
+    ],
+    [
+        "UnreadableSpotifyShow",
+        new UnreadableSpotifyShow(),
+        422,
+        "spotify-unreadable",
+    ],
+    [
+        "SourceUnavailable",
+        new SourceUnavailable("Provider unavailable (503)"),
+        422,
+        "source-unavailable",
+    ],
+    [
+        "SourceUnavailable (removed)",
+        new SourceUnavailable("Source was not found (404)", undefined, true),
+        422,
+        "source-removed",
+    ],
+    [
+        "SourceNotLoaded",
+        new SourceNotLoaded("https://a.test/feed"),
+        409,
+        "preview-required",
+    ],
+    ["AlreadySubscribed", new AlreadySubscribed(), 409, "already-subscribed"],
+    ["NotSubscribed", new NotSubscribed(), 400, "not-subscribed"],
+    ["MissingUserPost", new MissingUserPost("u", "p"), 404, "post-not-found"],
+    [
+        "MissingNotification",
+        new MissingNotification("u", "n"),
+        404,
+        "notification-not-found",
+    ],
+    ["MissingDigest", new MissingDigest("u", "d"), 404, "digest-not-found"],
+    ["InvalidPageCursor", new InvalidPageCursor(), 400, "invalid-cursor"],
+    [
+        "InvalidNotificationSettings",
+        new InvalidNotificationSettings("Time zone is invalid"),
+        400,
+        "invalid-settings",
+    ],
+    ["ErasureNotConfirmed", new ErasureNotConfirmed(), 400, "not-confirmed"],
+    [
+        "InvalidUnsubscribeToken",
+        new InvalidUnsubscribeToken(),
+        400,
+        "invalid-token",
+    ],
+    ["InvalidEmail", new InvalidEmail(), 400, "invalid-email"],
+    [
+        "InvalidSubscription",
+        new InvalidSubscription("User id is required"),
+        400,
+        "invalid-request",
+    ],
+    ["MissingUser", new MissingUser("u"), 401, "signed-out"],
+]
+
+for (const [name, error, status, code] of userTriggerable) {
+    test(`${name} answers ${status} ${code}`, async (t) => {
+        const { app, lines } = await appThrowing(error)
+        t.after(() => app.close())
+        const response = await app.inject({ method: "GET", url: "/boom" })
+        assert.equal(response.statusCode, status)
+        const body = response.json()
+        assert.deepEqual(Object.keys(body).sort(), ["error", "message"])
+        assert.equal(body.error, code)
+        assert.ok(body.message.length > 0)
+        // A reader's mistake is not a server fault.
+        assert.equal(
+            lines.some((line) => line.level >= 50),
+            false,
+        )
+    })
+}
+
+test("every listed domain error has a test row", () => {
+    const tested = new Set(
+        userTriggerable.map(([, error]) => error.constructor),
+    )
+    for (const [type] of domainFailures)
+        assert.ok(tested.has(type), `${type.name} has no mapping test`)
+})
+
+for (const [name, error] of [
+    ["an unexpected Error", new Error('relation "users" does not exist')],
+    ["MissingSource (a data fault)", new MissingSource("https://a.test", "u")],
+    ["an invariant violation", new InvalidSource("Kind is invalid")],
+    ["InvalidPost", new InvalidPost("Post id is required")],
+    ["a thrown string", "secret detail"],
+] as const) {
+    test(`${name} answers 500 internal without details and logs the request id`, async (t) => {
+        const { app, lines } = await appThrowing(error)
+        t.after(() => app.close())
+        const response = await app.inject({ method: "GET", url: "/boom" })
+        assert.equal(response.statusCode, 500)
+        assert.deepEqual(response.json(), {
+            error: "internal",
+            message: "Something went wrong on our side. Try again shortly.",
+        })
+        assert.doesNotMatch(response.body, /relation|stack|secret|Kind|\.ts/)
+        const requestId = response.headers["x-request-id"]
+        assert.ok(requestId)
+        const logged = lines.find((line) => line.msg === "request failed")
+        assert.ok(logged)
+        assert.equal(logged.level, 50)
+        assert.equal(logged.reqId, requestId)
+    })
+}
+
+for (const [name, error] of [
+    [
+        "a refused PostgreSQL connection",
+        Object.assign(new Error("connect ECONNREFUSED 10.0.0.5:5432"), {
+            code: "ECONNREFUSED",
+        }),
+    ],
+    [
+        "a wrapped PostgreSQL shutdown",
+        new Error("Failed query: select 1", {
+            cause: Object.assign(new Error("terminating connection"), {
+                code: "57P01",
+            }),
+        }),
+    ],
+    ["a pool timeout", new Error("timeout exceeded when trying to connect")],
+    [
+        "Redis refusing a command",
+        new Error(
+            "Stream isn't writeable and enableOfflineQueue options is false",
+        ),
+    ],
+] as const) {
+    test(`${name} answers 503 unavailable with retry-after`, async (t) => {
+        const { app, lines } = await appThrowing(error)
+        t.after(() => app.close())
+        const response = await app.inject({ method: "GET", url: "/boom" })
+        assert.equal(response.statusCode, 503)
+        assert.equal(response.json().error, "unavailable")
+        assert.doesNotMatch(response.body, /ECONNREFUSED|10\.0\.0\.5|Stream/)
+        assert.equal(response.headers["retry-after"], "30")
+        assert.ok(lines.some((line) => line.level === 50))
+    })
+}
+
+test("a rate limit that cannot be checked answers 503 unavailable", async (t) => {
+    const error = Object.assign(new Error("The rate limit cannot be checked"), {
+        statusCode: 503,
+        code: RATE_LIMIT_UNAVAILABLE,
+    })
+    const { app } = await appThrowing(error)
+    t.after(() => app.close())
+    const response = await app.inject({ method: "GET", url: "/boom" })
+    assert.equal(response.statusCode, 503)
+    assert.equal(response.json().error, "unavailable")
+})
+
+test("schema validation failures answer 400 invalid-request without validator details", async (t) => {
+    const { app } = await appThrowing(new Error("unused"), async (routes) => {
+        routes.post(
+            "/strict",
+            { schema: { body: z.object({ email: z.string().email() }) } },
+            async () => ({ ok: true }),
+        )
+    })
+    t.after(() => app.close())
+    const response = await app.inject({
+        method: "POST",
+        url: "/strict",
+        payload: { email: 42 },
+    })
+    assert.equal(response.statusCode, 400)
+    assert.deepEqual(Object.keys(response.json()).sort(), ["error", "message"])
+    assert.equal(response.json().error, "invalid-request")
+    assert.doesNotMatch(response.body, /expected|body\/email/)
+
+    const malformed = await app.inject({
+        method: "POST",
+        url: "/strict",
+        headers: { "content-type": "application/json" },
+        payload: "{",
+    })
+    assert.equal(malformed.statusCode, 400)
+    assert.equal(malformed.json().error, "invalid-request")
+})
+
+test("an exceeded rate limit answers 429 rate-limited with retry-after", async (t) => {
+    const { app } = await appThrowing(new Error("unused"), async (routes) => {
+        await routes.register(rateLimit, { global: false })
+        routes.get(
+            "/limited",
+            { config: { rateLimit: { max: 1, timeWindow: "1 minute" } } },
+            async () => ({ ok: true }),
+        )
+    })
+    t.after(() => app.close())
+    assert.equal((await app.inject({ url: "/limited" })).statusCode, 200)
+    const response = await app.inject({ url: "/limited" })
+    assert.equal(response.statusCode, 429)
+    assert.equal(response.json().error, "rate-limited")
+    assert.ok(Number(response.headers["retry-after"]) > 0)
+})
+
+test("unknown routes answer 404 not-found", async (t) => {
+    const { app } = await appThrowing(new Error("unused"))
+    t.after(() => app.close())
+    const response = await app.inject({ method: "GET", url: "/nothing-here" })
+    assert.equal(response.statusCode, 404)
+    assert.equal(response.json().error, "not-found")
+})

@@ -2,6 +2,7 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { ArrowClockwiseIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
+	import { refreshFailureMessage } from '#lib/api-failure.ts'
 	import { formatUpdated, formatDateTime } from '#lib/reader/text.ts'
 
 	let {
@@ -63,5 +64,5 @@
 		class="mt-2 rounded-lg bg-accent-soft/60 px-3 py-2 text-sm text-accent"
 		role="status"
 	>
-		{feed.refresh.error}
+		{refreshFailureMessage(feed.refresh.error)}
 	</p>{/if}

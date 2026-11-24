@@ -190,3 +190,23 @@ export async function closeRedisConnection(connection: Redis): Promise<void> {
         connection.disconnect()
     }
 }
+
+const REDIS_UNAVAILABLE_MESSAGES = [
+    "Connection is closed",
+    "enableOfflineQueue options is false",
+    "Reached the max retries per request limit",
+]
+
+/** True when a fail-fast connection refused a command because Redis is down. */
+export function isRedisUnavailable(error: unknown): boolean {
+    let current: unknown = error
+    for (let depth = 0; depth < 5; depth += 1) {
+        if (!(current instanceof Error)) return false
+        if (current.name === "MaxRetriesPerRequestError") return true
+        const message = current.message
+        if (REDIS_UNAVAILABLE_MESSAGES.some((text) => message.includes(text)))
+            return true
+        current = current.cause
+    }
+    return false
+}

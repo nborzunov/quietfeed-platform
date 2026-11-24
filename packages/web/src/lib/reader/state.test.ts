@@ -2,6 +2,7 @@ import { routeKey } from './href.ts'
 import { createFilters, filterPosts } from './filters.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { messages as m } from '../i18n/en.ts'
 import { get } from 'svelte/store'
 import { ApiError, type FeedItem, type PreviewFeed } from '../api.ts'
 import { createReaderState } from './state.ts'
@@ -82,14 +83,14 @@ test('failed subscription can be retried with the valid preview', async () => {
 		subscribe: async (_user, rssLink) => {
 			if (!failed) {
 				failed = true
-				throw new ApiError('Please retry', 503)
+				throw new ApiError(422, 'source-unavailable')
 			}
 			return { rssLink }
 		},
 	})
 	await reader.previewSource()
 	await reader.subscribeToSource()
-	assert.equal(get(reader).add.message, 'Please retry')
+	assert.equal(get(reader).add.message, m.errors.sourceUnavailable)
 	assert.equal(get(reader).add.action, null)
 	await reader.subscribeToSource()
 	assert.equal(get(reader).add.open, false)
@@ -279,9 +280,9 @@ test('changing Notify saves the choice and reloads the feeds; failures surface',
 
 	const failing = harness({
 		updateNotify: async () => {
-			throw new ApiError('Could not save', 500)
+			throw new ApiError(500, 'internal')
 		},
 	})
 	await failing.reader.changeNotify('x', { email: true })
-	assert.equal(get(failing.reader).message, 'Could not save')
+	assert.equal(get(failing.reader).message, m.errors.server)
 })

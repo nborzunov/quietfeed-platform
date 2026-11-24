@@ -108,10 +108,10 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 					mineCount === countRevision ? unreadCount : current.unreadCount,
 				message: '',
 			})
-		} catch {
+		} catch (error) {
 			if (!running || mine !== revision) return
 			if (current.status !== 'ready')
-				patch({ status: 'error', message: m.notifyFeed.loadFailed })
+				patch({ status: 'error', message: api.errorMessage(error) })
 		}
 	}
 
@@ -219,13 +219,13 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 			try {
 				await deps.markAllRead()
 				if (running) patch({ markingAll: false })
-			} catch {
+			} catch (error) {
 				if (!running) return
 				patch({
 					markingAll: false,
 					items: before.items,
 					unreadCount: before.unreadCount,
-					message: m.notifyFeed.markAllFailed,
+					message: m.notifyFeed.markAllFailed(api.errorMessage(error)),
 				})
 			}
 		},

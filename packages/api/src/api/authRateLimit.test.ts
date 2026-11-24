@@ -21,6 +21,7 @@ import {
     type RedisContainer,
 } from "../test/support/redisContainer.js"
 import { authRoutes } from "./auth.js"
+import { registerErrorHandling } from "./errors.js"
 
 async function signInApp(redis: Redis, max: number, mail: string[]) {
     const auth: AuthDeps = {
@@ -36,6 +37,7 @@ async function signInApp(redis: Redis, max: number, mail: string[]) {
     const app = Fastify({ logger: false })
     app.setValidatorCompiler(validatorCompiler)
     app.setSerializerCompiler(serializerCompiler)
+    registerErrorHandling(app)
     await app.register(cookie)
     await app.register(
         authRoutes({

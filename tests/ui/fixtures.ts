@@ -270,7 +270,10 @@ export async function readerFixture(
 				if (body.confirmation.trim().toLowerCase() !== 'reader@local.test')
 					return route.fulfill({
 						status: 400,
-						json: { message: 'Type your account email to confirm deletion' },
+						json: {
+							error: 'not-confirmed',
+							message: 'Type your account email to confirm deletion',
+						},
 					})
 				deleted = true
 				return route.fulfill({ json: { ok: true } })
@@ -284,7 +287,7 @@ export async function readerFixture(
 			if (url.pathname === '/feed/items' && options.failItems)
 				return route.fulfill({
 					status: 503,
-					json: { message: 'Could not load posts. Please try again.' },
+					json: { error: 'unavailable', message: 'Raw server text' },
 				})
 			if (
 				url.pathname === '/feed/items/read' ||
@@ -350,7 +353,7 @@ export async function readerFixture(
 				})
 			return route.fulfill({
 				status: 404,
-				json: { message: 'Unexpected fixture request' },
+				json: { error: 'not-found', message: 'Unexpected fixture request' },
 			})
 		},
 	)

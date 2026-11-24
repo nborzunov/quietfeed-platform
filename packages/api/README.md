@@ -18,6 +18,15 @@ Tests exercise supported module interfaces. Stateful in-memory repository adapte
 
 Account export and erasure (ADR 0002) both run from one user data inventory, `src/infrastructure/accounts/userDataInventory.ts`. To add a table that holds user data, add its inventory entry (export section or exclusion reason, plus erasure) and its seed rows in `src/test/support/accountDataFixtures.ts`. The guard tests fail until both exist. If the change alters an existing section's shape, update `EXPORT_COLUMNS` in the PostgreSQL test and bump `ACCOUNT_EXPORT_FORMAT_VERSION`.
 
+## Errors
+
+`src/api/errors.ts` decides how every failure leaves the API. `registerErrorHandling(app)` (root instance in `index.ts`, and `createRouteTestApp`) answers with the `failure` body `{error, message}`: `error` is a stable code clients branch on, `message` a short English fallback the web client does not show.
+
+- Domain errors propagate from routes; `domainFailures` maps each one a reader can cause to a status and code (`invalid-link`, `not-a-feed`, `source-unavailable`, `already-subscribed`, `not-subscribed`, `post-not-found`, `digest-not-found`, `invalid-cursor`, …). A new user-facing domain error needs a row there and in `errors.test.ts`.
+- Schema validation and malformed bodies answer 400 `invalid-request`, an exceeded rate limit 429 `rate-limited` (with `retry-after`), unknown routes 404 `not-found`, a missing session 401 `signed-out`, another account's data 403 `forbidden`.
+- PostgreSQL or Redis unreachable (`isDatabaseUnavailable`, `isRedisUnavailable`), and a sign-in rate limit that cannot be checked, answer 503 `unavailable` with `retry-after: 30`.
+- Anything else is 500 `internal`. 5xx responses carry `x-request-id` and are logged at error level with the request id; bodies never include stack traces, SQL or provider responses. A failed Source refresh reaches readers as the code `source-unavailable` or `source-removed`, never the stored error text.
+
 ## Redis, jobs and events
 
 Redis coordinates API instances; PostgreSQL stays the source of truth. `src/infrastructure/redis/` opens connections per role (`command` and `producer` fail fast while Redis is down, `worker` and `subscriber` wait and reconnect) and accepts `redis://`, `rediss://` and `redis+sentinel://` URLs. Sign-in rate limits use the Redis store and fail closed (503); account export limits fail open.

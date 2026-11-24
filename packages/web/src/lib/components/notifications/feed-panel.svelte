@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
+	import LoadError from '#lib/components/load-error.svelte'
 	import type { Snippet } from 'svelte'
 	import { CheckIcon, GearIcon } from 'phosphor-svelte'
 	import type { NotificationItem } from '#lib/api.ts'
@@ -86,12 +87,7 @@
 				{/each}
 			</div>
 		{:else if feed.status === 'error'}
-			<div class="grid justify-items-center gap-3 px-5 py-8 text-center">
-				<p class="text-base text-muted" role="status">{feed.message}</p>
-				<button type="button" class={quietButtonClass} onclick={onRetry}>
-					{m.notifyFeed.retry}
-				</button>
-			</div>
+			<LoadError class="px-5 py-8" message={feed.message} {onRetry} />
 		{:else if feed.items.length === 0}
 			<EmptyState
 				illustration="notifications"

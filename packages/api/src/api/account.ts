@@ -10,7 +10,9 @@ import {
 } from "../application/accounts/exportAccount.js"
 import { ErasureNotConfirmed } from "../domain/accounts/account.js"
 import type { User } from "../domain/users/user.js"
-import { cookieOptions, failure, SESSION_COOKIE, SIGNED_OUT } from "./auth.js"
+import { cookieOptions, SESSION_COOKIE } from "./auth.js"
+import { failure } from "./contracts/common.js"
+import { SIGNED_OUT } from "./errors.js"
 import { subscriptionsOpml } from "./opml.js"
 
 export interface AccountRouteOptions {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { messages as m } from '../i18n/en.ts'
 import { get } from 'svelte/store'
 import { ApiError } from '../api.ts'
 import { createSignInState } from './state.ts'
@@ -12,7 +13,7 @@ test('sign-in preserves the phase on failure and supports verification retry', a
 		verify: async () => {
 			if (fail) {
 				fail = false
-				throw new ApiError('Invalid code', 401)
+				throw new ApiError(401, 'invalid-code')
 			}
 			return { id: 'user', email: 'reader@example.com' }
 		},
@@ -25,7 +26,7 @@ test('sign-in preserves the phase on failure and supports verification retry', a
 	assert.equal(get(signIn).phase, 'code')
 	signIn.setCode('123456')
 	await signIn.verifyCode()
-	assert.equal(get(signIn).message, 'Invalid code')
+	assert.equal(get(signIn).message, m.errors.invalidCode)
 	assert.equal(get(signIn).busy, false)
 	await signIn.verifyCode()
 	assert.equal(signedIn, 1)

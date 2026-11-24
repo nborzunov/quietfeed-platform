@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify"
-import { SESSION_COOKIE, SIGNED_OUT } from "./auth.js"
+import { SESSION_COOKIE } from "./auth.js"
+import { SIGNED_OUT } from "./errors.js"
 
 /** Resolves a session cookie to the signed-in user's id. */
 export type SessionUserId = (

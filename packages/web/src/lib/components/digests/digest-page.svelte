@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
+	import LoadError from '#lib/components/load-error.svelte'
 	import { ArrowLeftIcon } from 'phosphor-svelte'
 	import { onDestroy, onMount, untrack } from 'svelte'
 	import DigestView from '#lib/components/digests/digest-view.svelte'
@@ -73,16 +74,7 @@
 			<a href="/digests" class={quietButtonClass}>{m.digests.history}</a>
 		</EmptyState>
 	{:else if $digest.status === 'error'}
-		<div class="mt-6">
-			<p class="text-base text-accent" role="status">{$digest.message}</p>
-			<button
-				type="button"
-				class="{quietButtonClass} mt-3"
-				onclick={digest.load}
-			>
-				{m.retry}
-			</button>
-		</div>
+		<LoadError class="mt-6" message={$digest.message} onRetry={digest.load} />
 	{:else if detail}
 		{#if $digest.message}
 			<p

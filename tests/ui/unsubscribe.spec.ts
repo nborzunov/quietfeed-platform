@@ -132,21 +132,23 @@ test('a link without a token is invalid without calling the API', async ({
 	expect(calls).toEqual([])
 })
 
-test('a failed unsubscribe keeps the question and Retry applies it', async ({
+test('a failed unsubscribe keeps the question and Try again applies it', async ({
 	page,
 }) => {
 	await readerFixture(page, { signedOut: true })
 	const calls = await unsubscribeApi(page, { failApplyOnce: true })
 	await page.goto('/unsubscribe?token=signed.token')
 	await page.getByRole('button', { name: 'Stop emails' }).click()
-	await expect(page.getByRole('status')).toHaveText('The API failed.')
+	await expect(page.getByRole('status')).toHaveText(
+		'Media Crawler is unavailable for a moment. Try again shortly.',
+	)
 	await expect(
 		page.getByRole('heading', {
 			level: 1,
 			name: 'Stop emails from Increment?',
 		}),
 	).toBeVisible()
-	await page.getByRole('button', { name: 'Retry' }).click()
+	await page.getByRole('button', { name: 'Try again' }).click()
 	await expect(
 		page.getByRole('heading', { level: 1, name: 'Emails stopped' }),
 	).toBeVisible()

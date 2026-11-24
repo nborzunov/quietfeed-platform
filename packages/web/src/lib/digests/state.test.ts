@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { messages as m } from '../i18n/en.ts'
 import { get } from 'svelte/store'
 import {
 	ApiError,
@@ -122,7 +123,7 @@ test('a missing Digest and a failed action are reported, not thrown', async () =
 		digestId: 'nope',
 		userId: 'u1',
 		getDigest: async () => {
-			throw new ApiError('This digest does not exist', 404)
+			throw new ApiError(404, 'digest-not-found')
 		},
 	})
 	await missing.load()
@@ -132,24 +133,24 @@ test('a missing Digest and a failed action are reported, not thrown', async () =
 		digestId: 'd1',
 		userId: 'u1',
 		getDigest: async () => {
-			throw new ApiError('The API failed', 500)
+			throw new ApiError(500, 'internal')
 		},
 	})
 	await broken.load()
 	assert.equal(get(broken).status, 'error')
-	assert.equal(get(broken).message, 'The API failed')
+	assert.equal(get(broken).message, m.errors.server)
 
 	const failing = createDigestState({
 		digestId: 'd1',
 		userId: 'u1',
 		getDigest: async () => detail(),
 		toggleRead: async () => {
-			throw new ApiError('This post is not in your feed', 404)
+			throw new ApiError(404, 'post-not-found')
 		},
 	})
 	await failing.load()
 	await failing.toggleRead('b')
-	assert.equal(get(failing).message, 'This post is not in your feed')
+	assert.equal(get(failing).message, m.errors.postNotFound)
 	assert.equal(get(failing).busy, false)
 	assert.deepEqual(unreadSummary(get(failing).detail!), { unread: 2, total: 3 })
 })
@@ -189,7 +190,7 @@ test('a failed history load can be retried', async () => {
 	let fail = true
 	const history = createDigestHistoryState({
 		listDigests: async () => {
-			if (fail) throw new ApiError('The API is not running', 0)
+			if (fail) throw new ApiError(0, 'unreachable')
 			return { digests: [], nextCursor: null }
 		},
 	})

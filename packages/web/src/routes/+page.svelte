@@ -287,6 +287,7 @@
 							}}
 							error={data.error}
 							busy={$reader.busy}
+							onRetry={reader.retryPosts}
 							onAdd={() => reader.setAddOpen(true)}
 							emailEnabled={data.emailEnabled}
 							onNotify={reader.changeNotify}
