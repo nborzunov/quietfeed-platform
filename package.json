@@ -20,6 +20,8 @@
 		"test:ui": "playwright test",
 		"test:e2e": "playwright test --config playwright.e2e.config.ts",
 		"ui:review": "node scripts/ui-review.mjs",
+		"test:related": "node scripts/related-tests.mjs",
+		"test:changed": "node scripts/related-tests.mjs",
 		"format:changed": "node scripts/format-changed.mjs",
 		"format:check": "node scripts/format-changed.mjs --check",
 		"svelte:changed": "node scripts/svelte-changed.mjs",

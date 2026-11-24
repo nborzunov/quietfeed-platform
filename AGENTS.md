@@ -33,7 +33,7 @@ Important rules:
 
 ## Project continuity
 
-Before implementation, follow `docs/agents/workflow.md` for branch/worktree checks and verification. For UI changes, read `DESIGN.md`; for review, read `CODING_STANDARDS.md` and `docs/agents/issue-tracker.md`.
+Before implementation, follow `docs/agents/workflow.md` for branch/worktree checks and verification. While working, run the narrowest check for what you changed (decision table and `pnpm test:related` in that file); `pnpm verify` runs only on push (the pre-push hook) and in CI. For UI changes, read `DESIGN.md`; for review, read `CODING_STANDARDS.md` and `docs/agents/issue-tracker.md`.
 
 Read `CONTEXT.md` before exploring or changing this repository, then open its linked next issue and relevant ADRs. Repository issues are the task source of truth; keep acceptance checklists there. Read `docs/project-management.md` for board, phase, iteration, and switching conventions.
 
