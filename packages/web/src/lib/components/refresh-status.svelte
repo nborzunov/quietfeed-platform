@@ -8,9 +8,16 @@
 		feed,
 		now,
 		busy,
+		refreshing = false,
 		onRefresh,
-	}: { feed: TimelineFeed; now: number; busy: boolean; onRefresh: () => void } =
-		$props()
+	}: {
+		feed: TimelineFeed
+		now: number
+		busy: boolean
+		/** A refresh of this Source is running, started by anyone (live). */
+		refreshing?: boolean
+		onRefresh: () => void
+	} = $props()
 	let availableAt = $derived(
 		Math.max(
 			feed.refresh?.manualAt ? feed.refresh.manualAt + 300000 : 0,
@@ -23,13 +30,24 @@
 <div
 	class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-faint"
 >
-	<span title={formatDateTime(feed.lastFetchAt)}>
-		{m.updated}
-		{formatUpdated(feed.lastFetchAt, now)}
-	</span>
+	{#if refreshing}
+		<span
+			class="motion-breathe inline-flex items-center gap-1.5 font-semibold text-muted"
+			role="status"
+			title={m.live.refreshingSource}
+			data-refreshing
+		>
+			<ArrowClockwiseIcon size={14} aria-hidden="true" />{m.live.refreshing}
+		</span>
+	{:else}
+		<span title={formatDateTime(feed.lastFetchAt)}>
+			{m.updated}
+			{formatUpdated(feed.lastFetchAt, now)}
+		</span>
+	{/if}
 	<button
 		class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-muted transition-colors hover:bg-hover hover:text-ink active:scale-[0.98] disabled:opacity-50"
-		disabled={busy || coolingDown}
+		disabled={busy || refreshing || coolingDown}
 		onclick={onRefresh}
 		title={coolingDown
 			? m.availableAt(formatDateTime(new Date(availableAt).toISOString()))

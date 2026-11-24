@@ -115,3 +115,48 @@ async function withFetch(calls: string[], work: () => Promise<void>) {
         globalThis.fetch = original
     }
 }
+
+test("MAIL_SINK_DIR writes each email as JSON outside production and is ignored in production", async () => {
+    const { mkdtempSync, readdirSync, readFileSync, rmSync } =
+        await import("node:fs")
+    const { tmpdir } = await import("node:os")
+    const path = await import("node:path")
+    const dir = mkdtempSync(path.join(tmpdir(), "mail-sink-"))
+    try {
+        const mailer = createMailer(
+            { NODE_ENV: "development", MAIL_SINK_DIR: dir },
+            { info: () => {} },
+        )
+        await mailer.sendEmail({
+            to: "ada@example.com",
+            subject: "New Post",
+            html: "<p>x</p>",
+            text: "x",
+            headers: { "List-Unsubscribe": "<https://example.com/u>" },
+            idempotencyKey: "k",
+        })
+        const files = readdirSync(dir)
+        assert.equal(files.length, 1)
+        const stored = JSON.parse(
+            readFileSync(path.join(dir, files[0]!), "utf8"),
+        )
+        assert.equal(stored.to, "ada@example.com")
+        assert.equal(
+            stored.headers["List-Unsubscribe"],
+            "<https://example.com/u>",
+        )
+
+        const production = createMailer(
+            { ...resendConfig, NODE_ENV: "production", MAIL_SINK_DIR: dir },
+            { info: () => {} },
+        )
+        const calls: string[] = []
+        await withFetch(calls, () =>
+            production.sendSignInCode("ada@example.com", "1"),
+        )
+        assert.equal(readdirSync(dir).length, 1)
+        assert.deepEqual(calls, ["https://api.resend.com/emails"])
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})

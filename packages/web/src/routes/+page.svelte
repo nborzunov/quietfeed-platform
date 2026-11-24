@@ -27,6 +27,14 @@
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
+	import {
+		applyLiveFeeds,
+		applyLiveItems,
+		createReaderLive,
+		isRefreshing,
+		pendingPostCount,
+	} from '#lib/reader/live.ts'
+	import NewPostsBar from '#lib/components/new-posts-bar.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import {
 		readerHref,
@@ -43,24 +51,34 @@
 	import type { PageProps } from './$types'
 
 	let { data }: PageProps = $props()
-	const reader = createReaderState(() => data, {
-		navigate: goto,
-		reload: async () => {
-			await invalidateAll()
-			void unreadTotal.refresh()
-		},
-	})
+	const reload = async () => {
+		await invalidateAll()
+		// Fresh page data holds the server's state; drop what it supersedes.
+		live.loaded()
+		void unreadTotal.refresh()
+	}
+	const reader = createReaderState(() => data, { navigate: goto, reload })
+	/** Live counts, refresh status, new Posts and read/Favorite/Later sync. */
+	const live = createReaderLive({ context: () => data })
 	let accountId = $derived(data.account?.id)
-	/** Keeps the Subscriptions badge live while a signed-in reader is on screen. */
+	/** Keeps the Subscriptions badge and the reader live while signed in. */
 	const trackUnread: Attachment = () => {
 		const id = accountId
 		if (!id) return
 		unreadTotal.start(id)
-		return () => unreadTotal.stop()
+		const stopLive = live.start()
+		return () => {
+			stopLive()
+			unreadTotal.stop()
+		}
 	}
+	let liveFeeds = $derived(applyLiveFeeds(data.feeds, $live))
+	let liveItems = $derived(applyLiveItems(data.items, $live))
+	let newPostCount = $derived(pendingPostCount($live, data.source, data.items))
 	const filters = createFilters()
 	const sourceFilters = createFilters()
 	afterNavigate(({ to }) => {
+		live.loaded()
 		if (data.account) {
 			filters.open(data.account.id, data.source, {
 				unread: unreadFromParam(to?.url.searchParams.get(UNREAD_PARAM) ?? null),
@@ -73,19 +91,25 @@
 				void reader.selectKind($sourceFilters.kind)
 		}
 		void reader.loadArtwork(data.source, selectedFeed?.kind, data.items)
+		// Opening a Post reads its single-Post Notification.
+		if (data.post && selectedPost)
+			void notificationFeed.openedPost(
+				selectedPost.rssLink,
+				selectedPost.postId,
+			)
 	})
 	let emptyLibrary = $derived(
 		!data.error && data.feeds.length === 0 && !data.source,
 	)
-	let visibleItems = $derived(filterPosts(data.items, $filters, data.source))
-	let visibleFeeds = $derived(filterSources(data.feeds, $sourceFilters))
+	let visibleItems = $derived(filterPosts(liveItems, $filters, data.source))
+	let visibleFeeds = $derived(filterSources(liveFeeds, $sourceFilters))
 	onDestroy(reader.dispose)
 
 	let selectedFeed = $derived(
-		data.feeds.find((feed) => feed.rssLink === data.source) ?? null,
+		liveFeeds.find((feed) => feed.rssLink === data.source) ?? null,
 	)
 	let selectedPost = $derived(
-		data.items.find((item) => item.postId === data.post) ?? null,
+		liveItems.find((item) => item.postId === data.post) ?? null,
 	)
 	let openTitle = $derived(
 		data.source === 'favorite'
@@ -219,6 +243,7 @@
 			email={data.account.email}
 			addOpen={$reader.add.open}
 			unread={$unreadTotal}
+			notificationUnread={$notificationFeed.unreadCount}
 			signingOut={$reader.signingOut}
 			onAdd={() => reader.setAddOpen(true)}
 			onSignOut={reader.signOut}
@@ -385,7 +410,12 @@
 													feed={selectedFeed}
 													now={$reader.now}
 													busy={$reader.busy}
+													refreshing={isRefreshing($live, data.source)}
 													onRefresh={reader.refresh}
+												/><NewPostsBar
+													count={newPostCount}
+													busy={$reader.busy}
+													onShow={reader.retryPosts}
 												/>{/if}
 										{/snippet}
 									</PostList>

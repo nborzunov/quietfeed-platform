@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
+import { sharedRealtime, type Realtime } from '../realtime/state.ts'
 
 export type DigestFilter = 'all' | 'unread'
 
@@ -57,6 +58,7 @@ type DigestEffects = {
 		collection: 'favorite' | 'later',
 	) => Promise<unknown>
 	now: () => Date
+	realtime: Pick<Realtime, 'on' | 'onRefetch'>
 }
 
 export type DigestViewState = {
@@ -80,6 +82,7 @@ export function createDigestState(
 		toggleRead: api.toggleRead,
 		toggleCollection: api.toggleCollection,
 		now: () => new Date(),
+		realtime: input.realtime ?? sharedRealtime(),
 		...input,
 	}
 	const state = writable<DigestViewState>({
@@ -152,6 +155,35 @@ export function createDigestState(
 						[key]: item[key] ? undefined : at,
 					}))
 			})
+		},
+		/**
+		 * Keeps read, Favorite and Later in step with other tabs and devices; while
+		 * the stream is down the polling fallback reloads the Digest. Returns stop.
+		 */
+		listen(): () => void {
+			const offs = [
+				deps.realtime.on('userPost.changed', (event) => {
+					if (!current.detail) return
+					patch({
+						detail: patchPost(current.detail, event.postId, (item) =>
+							item.rssLink !== event.rssLink
+								? item
+								: {
+										...item,
+										read: event.read,
+										favoriteAt: event.favoriteAt ?? undefined,
+										laterAt: event.laterAt ?? undefined,
+									},
+						),
+					})
+				}),
+				deps.realtime.onRefetch(async () => {
+					if (current.status !== 'ready') return
+					const detail = await deps.getDigest(input.digestId)
+					patch({ detail })
+				}),
+			]
+			return () => offs.forEach((off) => off())
 		},
 		dispose() {
 			disposed = true

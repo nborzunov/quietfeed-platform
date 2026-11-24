@@ -40,6 +40,7 @@ import { redisPlugin } from "./infrastructure/redis/redisPlugin.js"
 import {
     configPlugin,
     loadConfig,
+    trustedFeedHosts,
 } from "./infrastructure/config/configPlugin.js"
 import { databasePlugin } from "./infrastructure/db/databasePlugin.js"
 import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
@@ -141,7 +142,13 @@ routes.get(
     async () => app.swagger(),
 )
 
-const sourceReader = new RssFeedFetcher()
+const trustedHosts = trustedFeedHosts(config)
+if (trustedHosts.size > 0)
+    app.log.warn(
+        { hosts: [...trustedHosts] },
+        "DEV_TRUSTED_FEED_HOSTS: these feed hosts bypass the private-address guard (never in production)",
+    )
+const sourceReader = RssFeedFetcher.guarded(trustedHosts)
 
 const mailer = createMailer(config, {
     info: (message) => app.log.info(message),
@@ -157,6 +164,8 @@ await app.register(
         webOrigin: config.WEB_ORIGIN,
         apiOrigin: config.API_PUBLIC_URL,
         sessionSecret: config.SESSION_SECRET,
+        reconcileEveryMs: config.DELIVERY_RECONCILE_EVERY_MS,
+        stuckAfterMs: config.DELIVERY_STUCK_AFTER_MS,
     }),
 )
 

@@ -12,7 +12,10 @@
 
 	// The page keys this container by Digest id, so the ids are fixed here.
 	const digest = createDigestState(untrack(() => ({ digestId, userId })))
-	onMount(() => void digest.load())
+	onMount(() => {
+		void digest.load()
+		return digest.listen()
+	})
 	onDestroy(digest.dispose)
 
 	let detail = $derived($digest.detail)

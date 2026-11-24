@@ -18,6 +18,7 @@
 		"verify:checks": "node scripts/verify.mjs checks",
 		"verify:ui": "node scripts/verify.mjs ui",
 		"test:ui": "playwright test",
+		"test:e2e": "playwright test --config playwright.e2e.config.ts",
 		"ui:review": "node scripts/ui-review.mjs",
 		"format:changed": "node scripts/format-changed.mjs",
 		"format:check": "node scripts/format-changed.mjs --check",

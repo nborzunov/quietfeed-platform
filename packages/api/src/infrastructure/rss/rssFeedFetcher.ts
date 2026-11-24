@@ -4,6 +4,10 @@ import {
     type SourceLinkResolver,
 } from "../../application/sources/resolveSourceLink.js"
 import { createSourceFetch } from "./sourceTransport.js"
+import {
+    NO_TRUSTED_FEED_HOSTS,
+    type TrustedFeedHosts,
+} from "../../domain/sources/canonicalizeRssLink.js"
 import Parser from "rss-parser"
 import type {
     FeedFetcher,
@@ -36,10 +40,19 @@ type RssItem = {
 export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     constructor(
         private readonly fetchPage: typeof fetch = createSourceFetch(),
+        private readonly trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
     ) {}
 
+    /** The production reader, optionally with dev/test-only trusted feed hosts. */
+    static guarded(trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS) {
+        return new RssFeedFetcher(
+            createSourceFetch({ trustedHosts }),
+            trustedHosts,
+        )
+    }
+
     resolve(rawRssLink: string): Promise<string> {
-        return resolveSourceLink(rawRssLink, this.fetchPage)
+        return resolveSourceLink(rawRssLink, this.fetchPage, this.trustedHosts)
     }
 
     private parser = new Parser<Record<string, never>, RssItem>({

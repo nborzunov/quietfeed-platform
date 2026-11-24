@@ -4,6 +4,9 @@ import { isIP } from "node:net"
 import {
     canonicalizeRssLink,
     isPublicAddress,
+    isTrustedFeedHost,
+    NO_TRUSTED_FEED_HOSTS,
+    type TrustedFeedHosts,
 } from "../../domain/sources/canonicalizeRssLink.js"
 import { InvalidRawRssLink } from "../../domain/sources/source.js"
 
@@ -13,9 +16,12 @@ export function createSourceFetch(
     options: {
         fetchPage?: typeof fetch
         resolveHost?: (hostname: string) => Promise<readonly string[]>
+        /** Dev/test-only hosts exempt from the private-address guard; empty by default. */
+        trustedHosts?: TrustedFeedHosts
     } = {},
 ): typeof fetch {
     const fetchPage = options.fetchPage ?? fetch
+    const trusted = options.trustedHosts ?? NO_TRUSTED_FEED_HOSTS
     const resolveHost =
         options.resolveHost ??
         (async (hostname) => {
@@ -31,9 +37,9 @@ export function createSourceFetch(
             input instanceof Request ? input.url : String(input),
         )
         for (let redirects = 0; redirects <= 5; redirects += 1) {
-            canonicalizeRssLink(target.toString())
+            canonicalizeRssLink(target.toString(), trusted)
             const hostname = target.hostname.replace(/^\[|\]$/g, "")
-            if (isIP(hostname) === 0) {
+            if (isIP(hostname) === 0 && !isTrustedFeedHost(target, trusted)) {
                 let addresses: readonly string[]
                 try {
                     addresses = await resolveHost(hostname)

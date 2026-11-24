@@ -4,6 +4,18 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. PRODUCT.md holds product context; DESIGN.md holds the implemented visual system.
 
+## Digests and notifications — 2026-11-24
+
+[Epic #16](https://github.com/nborzunov/media-crawler-app/issues/16) holds the owner decisions of 2026-11-23; sub-issues #18–#28 carry the parts. Work is integrated on `nborzunov/feat/digests-and-notifications`; #28 (live wiring, end-to-end verification and docs) closes it on `feat/dn-d1`.
+
+- **Capabilities:** Notify per Subscription (bell, off by default), new-Post and grouped (more than three per crawl) Notifications with email, scheduled daily/weekly Digests with a page and history, an in-app Notification feed (desktop bell popover, mobile `/notifications` page reachable from the Subscriptions header and the More menu), Settings → Notifications (Channels, Digest, Subscriptions) with global Email masking, signed unsubscribe links (page and one-click), unread badges, and a permanent image archive.
+- **Infrastructure:** two or more API instances behind a proxy; Redis (AOF) for BullMQ schedulers (crawl, digest tick, delivery reconciler: each once across instances), queues (email, images) with retries and dead-letter, the rate-limit store and pub/sub fan-out to SSE (`GET /events`). Redis down: reading works, sign-in fails closed, clients poll, jobs resume and pending emails are reconciled. The web client calls the API under `/api`.
+- **Live reader (#28):** `lib/reader/live.ts` keeps an overlay of pushed unread counts, refresh status (anyone's refresh), new Post ids (the "N new Posts" bar; never inserted into the list) and read/Favorite/Later changes; the polling fallback fills the same overlay from REST. The API publishes `userPost.changed` on every read/Favorite/Later change, `unread.changed` (posts) on read changes and after crawls, and `source.refreshState` when a refresh starts and after it commits. Opening a Post reads its loaded single-Post Notification.
+- **Decisions recorded in #16 and its parts:** Digest "discovered while subscribed" uses the latest subscription stretch only; Digests arrive about two minutes after their time (settle delay) and one Digest covers an outage; Digest history is linked from the Notification feed footer and Settings (the Subscriptions-column link was dropped as a duplicate); Email stays editable while Notify is off; "Stop emails" is not a dangerous action.
+- **Dev/test escape hatches:** `DEV_TRUSTED_FEED_HOSTS` and `MAIL_SINK_DIR`, both ignored in production. `pnpm test:e2e` runs the browser scenarios and the Redis/instance failure run against the real stack (see workflow.md); it is not part of `pnpm verify`.
+
+Remaining limitations are listed in the #28 final report. Web push stays in backlog #17.
+
 ## Account export and deletion — 2026-11-23
 
 [Issue #15](https://github.com/nborzunov/media-crawler-app/issues/15) holds the owner-confirmed scope from a design session. Work is on branch `nborzunov/feat/export-delete-data`, started from `0b13842`.
@@ -82,11 +94,13 @@ GitHub returned HTTP 403 for main branch protection on this private repository: 
 
 ## Navigation and commands
 
-Follow docs/agents/workflow.md before implementation; docs/agents/design-guardrails.md for UI work; CODING_STANDARDS.md and docs/agents/issue-tracker.md for review. Main files: packages/web/src/, scripts/, tests/ui/, DESIGN.md and .impeccable/design.json; refresh architecture: packages/api/README.md and packages/api/src/application/sources/refreshSource.ts.
+Follow docs/agents/workflow.md before implementation; docs/agents/design-guardrails.md for UI work; CODING_STANDARDS.md and docs/agents/issue-tracker.md for review. Main files: packages/web/src/, scripts/, tests/ui/, tests/e2e/, DESIGN.md and .impeccable/design.json; live reader state: packages/web/src/lib/reader/live.ts and lib/realtime/state.ts; refresh architecture: packages/api/README.md and packages/api/src/application/sources/refreshSource.ts.
 
 Install with pnpm install. Local PostgreSQL/migrations and API/web startup are described in workflow.md and justfile. pnpm check covers package/browser-tooling types. pnpm verify requires Node 24+ and a disposable TEST_DATABASE_URL. pnpm ui:review generates isolated, indexed fixture captures. Read command definitions in package.json rather than copying them here.
 
 ## Last reviewed
+
+2026-11-24 — Digests and notifications (epic #16, #28) recorded above.
 
 2026-11-23 — Account export and deletion (issue #15) recorded above.
 

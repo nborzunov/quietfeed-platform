@@ -5,11 +5,7 @@
 	import type { Snippet } from 'svelte'
 	import { ScrollArea, Tabs, Tooltip } from 'bits-ui'
 	import CountBadge from '#lib/components/count-badge.svelte'
-	import {
-		BellIcon,
-		ClockCounterClockwiseIcon,
-		PlusIcon,
-	} from 'phosphor-svelte'
+	import { BellIcon, PlusIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
@@ -293,17 +289,6 @@
 					totalCount === 0 ? m.noSubscriptionsYet : m.noPodcastSubscriptions,
 				)}
 			</Tabs.Content>
-		{/if}
-		{#if totalCount > 0}
-			<footer class="shrink-0 border-t border-line/70 px-3 py-1.5">
-				<a
-					href="/digests"
-					class="flex min-h-11 items-center gap-2.5 rounded-xl px-2 text-sm font-semibold text-muted transition-colors duration-(--duration-control) ease-control hover:bg-hover hover:text-ink"
-				>
-					<ClockCounterClockwiseIcon size={18} aria-hidden="true" />
-					{m.digests.history}
-				</a>
-			</footer>
 		{/if}
 	</Tabs.Root>
 </Tooltip.Provider>

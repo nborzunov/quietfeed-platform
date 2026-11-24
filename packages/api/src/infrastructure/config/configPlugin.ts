@@ -50,6 +50,17 @@ const schema = Type.Object({
     /** Public URL the bucket's objects are served from (bucket or CDN); https for readers. */
     IMAGE_PUBLIC_BASE_URL: Type.Optional(Type.String({ minLength: 1 })),
     RESEND_API_KEY: Type.Optional(Type.String()),
+    /** Dev/test only (ignored in production): writes every email as JSON into this directory. */
+    MAIL_SINK_DIR: Type.Optional(Type.String()),
+    /** Dev/test only (ignored in production): comma-separated `host:port` feed hosts exempt from the private-address guard. */
+    DEV_TRUSTED_FEED_HOSTS: Type.Optional(Type.String()),
+    /** How often the delivery reconciler sweeps for stuck emails. */
+    DELIVERY_RECONCILE_EVERY_MS: Type.Number({
+        default: 180_000,
+        minimum: 1_000,
+    }),
+    /** How long an email stays pending before the reconciler re-enqueues it. */
+    DELIVERY_STUCK_AFTER_MS: Type.Number({ default: 120_000, minimum: 1_000 }),
     MAIL_FROM: Type.Optional(Type.String()),
 })
 
@@ -80,3 +91,19 @@ export const configPlugin = fp<ConfigPluginOptions>(
         name: "config",
     },
 )
+
+/**
+ * Feed hosts exempt from the SSRF guard, for local fixture feeds in development and
+ * the end-to-end suite. Always empty in production, whatever the environment says.
+ */
+export function trustedFeedHosts(
+    config: Pick<Config, "NODE_ENV" | "DEV_TRUSTED_FEED_HOSTS">,
+): ReadonlySet<string> {
+    if (config.NODE_ENV === "production") return new Set()
+    return new Set(
+        (config.DEV_TRUSTED_FEED_HOSTS ?? "")
+            .split(",")
+            .map((host) => host.trim().toLowerCase())
+            .filter((host) => host.length > 0),
+    )
+}

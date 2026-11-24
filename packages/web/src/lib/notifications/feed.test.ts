@@ -237,3 +237,28 @@ test('load more appends the next page by cursor and can retry', async () => {
 	assert.deepEqual(cursors.length, 3)
 	feed.stop()
 })
+
+test("opening a Post reads its single-Post Notification, never a burst's", async () => {
+	const realtime = fakeRealtime()
+	const marked: string[] = []
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({ notifications: [post('1'), burst], nextCursor: null }),
+		count: async () => 2,
+		markRead: async (id) => {
+			marked.push(id)
+			return { ok: true, unreadCount: 1 } as never
+		},
+	})
+	feed.start()
+	await flush()
+	await feed.openedPost('https://other.example/feed', 'post-1')
+	await feed.openedPost(source.rssLink, 'unknown')
+	assert.deepEqual(marked, [])
+	await feed.openedPost(source.rssLink, 'post-1')
+	assert.deepEqual(marked, ['1'])
+	assert.equal(get(feed).unreadCount, 1)
+	await feed.openedPost(source.rssLink, 'post-1')
+	assert.deepEqual(marked, ['1'])
+	feed.stop()
+})

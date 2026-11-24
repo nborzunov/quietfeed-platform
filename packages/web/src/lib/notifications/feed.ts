@@ -180,6 +180,20 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				void refresh()
 			}
 		},
+		/**
+		 * The reader opened a Post: its unread single-Post Notification (if loaded)
+		 * is read too. Grouped Notifications are read only by clicking them.
+		 */
+		async openedPost(rssLink: string, postId: string) {
+			const item = current.items.find(
+				(candidate) =>
+					candidate.type === 'new_post' &&
+					isUnread(candidate) &&
+					candidate.post.postId === postId &&
+					candidate.source.rssLink === rssLink,
+			)
+			if (item) await this.open(item)
+		},
 		async markAllRead() {
 			if (!running || current.markingAll || current.unreadCount === 0) return
 			const before = current
