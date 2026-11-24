@@ -220,6 +220,18 @@ test("a weekly single-Post Digest reads naturally", async () => {
         now,
     })
     assert.equal(body?.subject, "Your weekly Digest: 1 Post")
-    assert.match(body?.html ?? "", /Nov 13 – 20/)
+    // ICU versions differ in the range separator and its spacing.
+    const range = new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+    })
+        .formatRange(
+            new Date("2026-11-13T11:00:00.000Z"),
+            new Date("2026-11-20T11:00:00.000Z"),
+        )
+        .replace(/\s/g, " ")
+    assert.ok(body?.html.includes(range), `${range} in the email`)
+    assert.match(range, /^Nov 13 ?[–-] ?20$/)
     assert.match(body?.preheader ?? "", /1 Post from 1 Source/)
 })

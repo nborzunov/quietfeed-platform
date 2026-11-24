@@ -182,13 +182,13 @@ test('history lists Digests newest first with date and count, then older pages',
 	await page.goto('/digests')
 	const rows = page.getByRole('main').getByRole('listitem')
 	await expect(rows).toHaveCount(2)
-	await expect(rows.nth(0)).toContainText('Thursday 19 November')
+	await expect(rows.nth(0)).toContainText(/Thursday,? 19 November/)
 	await expect(rows.nth(0)).toContainText('Daily Digest · 3 posts')
 	await expect(rows.nth(1)).toContainText('12 posts')
 	await noHorizontalOverflow(page)
 	await page.getByRole('button', { name: 'Show older Digests' }).click()
 	await expect(rows).toHaveCount(4)
-	await expect(rows.nth(2)).toContainText(/7\s?–\s?14 November/)
+	await expect(rows.nth(2)).toContainText(/7\s*[–-]\s*14 November/)
 	await expect(rows.nth(2)).toContainText('Weekly Digest · 31 posts')
 	await expect(
 		page.getByRole('button', { name: 'Show older Digests' }),
@@ -199,7 +199,7 @@ test('history lists Digests newest first with date and count, then older pages',
 	})
 
 	await page
-		.getByRole('link', { name: /^Open Daily Digest, Thursday 19 November/ })
+		.getByRole('link', { name: /^Open Daily Digest, Thursday,? 19 November/ })
 		.click()
 	await expect(page).toHaveURL(/\/digests\/d19$/)
 	await expect(

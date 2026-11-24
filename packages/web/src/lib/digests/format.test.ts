@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { locale } from '../i18n/en.ts'
 import { digestDate, digestTitle } from './format.ts'
 
 const now = new Date('2026-11-23T15:00:00')
@@ -18,10 +19,22 @@ test('daily Digests show their day, weekly ones their range', () => {
 		periodEnd: '2026-11-20T12:00:00',
 	}
 	assert.equal(digestTitle(weekly), 'Weekly Digest')
-	assert.equal(digestDate(weekly, now).replace(/\s/g, ' '), '13–20 November')
+	// ICU versions differ in the range separator and its spacing, so the
+	// expectation comes from the same Intl API and the parts that matter are
+	// checked on their own.
+	const range = digestDate(weekly, now)
 	assert.equal(
+		range,
+		new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).formatRange(
+			new Date(weekly.periodStart),
+			new Date(weekly.periodEnd),
+		),
+	)
+	assert.match(range, /^13\s*[–-]\s*20\s+November$/u)
+	assert.equal(range.match(/November/g)?.length, 1)
+	assert.match(
 		digestDate({ ...daily, periodEnd: '2025-12-31T12:00:00' }, now),
-		'Wednesday, 31 December 2025',
+		/^Wednesday,? 31 December 2025$/,
 	)
 	assert.equal(digestDate({ ...daily, periodEnd: 'nonsense' }, now), '')
 })
