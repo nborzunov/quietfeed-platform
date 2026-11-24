@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { Tooltip } from 'bits-ui'
-	import TooltipContent from '#lib/components/tooltip-content.svelte'
+	import Tip from '#lib/components/tip.svelte'
 	import { formatCount, isCapped } from '#lib/reader/count.ts'
 	/** Compact count marker; hidden at 0. Shows `99+` above 99 with the exact number in a tooltip. */
 	let {
@@ -32,18 +31,15 @@
 
 {#if count > 0}
 	{#if tooltip && isCapped(count)}
-		<Tooltip.Root>
-			<Tooltip.Trigger>
-				{#snippet child({ props })}<span
-						{...props}
-						class="{badgeClass} {className}"
-						data-count-badge
-					>
-						{@render content()}
-					</span>{/snippet}
-			</Tooltip.Trigger>
-			<TooltipContent>{label}</TooltipContent>
-		</Tooltip.Root>
+		<Tip content={label}>
+			{#snippet trigger({ props })}<span
+					{...props}
+					class="{badgeClass} {className}"
+					data-count-badge
+				>
+					{@render content()}
+				</span>{/snippet}
+		</Tip>
 	{:else if tooltip}
 		<span class="{badgeClass} {className}" data-count-badge>
 			{@render content()}

@@ -8,6 +8,7 @@
 	import { onAccountChangedElsewhere, onSessionExpired } from '#lib/api.ts'
 	import { createReconnect } from '#lib/auth/reconnect.ts'
 	import { navigateForced } from '#lib/auth/forced-navigation.ts'
+	import { Tooltip } from 'bits-ui'
 	import ConnectionBanner from '#lib/components/connection-banner.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { sharedRealtime } from '#lib/realtime/state.ts'
@@ -92,5 +93,6 @@
 			onRetry={reconnect.now}
 		/>
 	{/if}
-	{@render children()}
+	<!-- One provider for every Tip: tooltips opened in quick succession skip the delay. -->
+	<Tooltip.Provider delayDuration={280}>{@render children()}</Tooltip.Provider>
 </div>

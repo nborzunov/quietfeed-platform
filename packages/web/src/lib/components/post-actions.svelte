@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { DropdownMenu } from 'bits-ui'
+	import Tip from '#lib/components/tip.svelte'
 	import {
 		CheckCircleIcon,
 		CircleIcon,
@@ -37,13 +38,16 @@
 </script>
 
 <DropdownMenu.Root>
-	<DropdownMenu.Trigger
-		class={iconButtonClass}
-		aria-label={m.postOptions(title)}
-		disabled={busy}
-	>
-		<DotsThreeIcon size={24} aria-hidden="true" />
-	</DropdownMenu.Trigger>
+	<Tip content={m.postActions}>
+		{#snippet trigger({ props })}<DropdownMenu.Trigger
+				{...props}
+				class={iconButtonClass}
+				aria-label={m.postOptions(title)}
+				disabled={busy}
+			>
+				<DotsThreeIcon size={24} aria-hidden="true" />
+			</DropdownMenu.Trigger>{/snippet}
+	</Tip>
 	<DropdownMenu.Portal>
 		<DropdownMenu.Content class={menuClass} align="end" sideOffset={6}>
 			<DropdownMenu.Item

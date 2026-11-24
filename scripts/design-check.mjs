@@ -21,6 +21,10 @@ const hasColor = (value) =>
 	/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\(/i.test(
 		value,
 	)
+// `title` is the browser's own tooltip: unstyled, mouse-only and not keyboard
+// reachable. Interactive and text elements use `Tip`. These elements need a
+// `title` as their accessible name (iframe) or expansion (abbr/dfn), not a tooltip.
+const nativeTitleAllowed = new Set(['iframe', 'abbr', 'dfn'])
 const design = fs
 	.readFileSync(path.join(root, 'DESIGN.md'), 'utf8')
 	.split('---')[1]
@@ -209,6 +213,19 @@ export function checkSource(file, source, policy = { exceptions: [] }) {
 				!file.endsWith('/tooltip-content.svelte')
 			)
 				add('duplicate-primitive', 'Tooltip.Content', node.start)
+			if (
+				(node.type === 'RegularElement' ||
+					(node.type === 'Component' && node.name.includes('.'))) &&
+				!nativeTitleAllowed.has(node.name)
+			) {
+				const title = node.attributes?.find(
+					(a) => a.type === 'Attribute' && a.name === 'title',
+				)
+				if (title)
+					add('native-tooltip', '<' + node.name + ' title>', title.start)
+				if (node.name === 'title')
+					add('native-tooltip', '<title> inside markup', node.start)
+			}
 			if (node.type === 'Declaration')
 				inspectCss(node.property, node.value, node.start)
 		})

@@ -119,3 +119,19 @@ test('named colors in CSS shorthands and literal bindings cannot bypass the pale
 		[],
 	)
 })
+
+test('rejects native title tooltips except where title is the accessible name', () => {
+	assert.ok(rules('<button title="Save">x</button>').includes('native-tooltip'))
+	assert.ok(rules('<span title={label}>x</span>').includes('native-tooltip'))
+	assert.ok(rules('<svg><title>Close</title></svg>').includes('native-tooltip'))
+	assert.ok(
+		rules('<Tooltip.Trigger title="Save">x</Tooltip.Trigger>').includes(
+			'native-tooltip',
+		),
+	)
+	assert.deepEqual(rules('<iframe title="Video" src="/x"></iframe>'), [])
+	assert.deepEqual(rules('<abbr title="Really Simple">RSS</abbr>'), [])
+	assert.deepEqual(rules('<Panel title="Settings" />'), [])
+	assert.deepEqual(rules('<svelte:head><title>Page</title></svelte:head>'), [])
+	assert.deepEqual(rules('<button aria-label="Save">x</button>'), [])
+})

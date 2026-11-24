@@ -8,6 +8,7 @@
 		SlidersHorizontalIcon,
 		XIcon,
 	} from 'phosphor-svelte'
+	import Tip from '#lib/components/tip.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 	import { sortOptions, type Filters } from '#lib/reader/filters.ts'
 	import {
@@ -166,15 +167,21 @@
 				</Popover.Portal>
 			</Popover.Root>
 			<DropdownMenu.Root>
-				<DropdownMenu.Trigger
-					class="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-hover hover:text-ink"
-					aria-label={scope === 'sources' ? m.sortSources : m.sortPosts}
-					title={sortLabel}
-				>
-					<span class="truncate">
-						{sortLabel}
-					</span><ArrowDownIcon size={14} class="shrink-0" aria-hidden="true" />
-				</DropdownMenu.Trigger>
+				<Tip content={sortLabel} side="bottom">
+					{#snippet trigger({ props })}<DropdownMenu.Trigger
+							{...props}
+							class="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-hover hover:text-ink"
+							aria-label={scope === 'sources' ? m.sortSources : m.sortPosts}
+						>
+							<span class="truncate">
+								{sortLabel}
+							</span><ArrowDownIcon
+								size={14}
+								class="shrink-0"
+								aria-hidden="true"
+							/>
+						</DropdownMenu.Trigger>{/snippet}
+				</Tip>
 				<DropdownMenu.Portal>
 					<DropdownMenu.Content
 						class="{menuClass} max-h-80 overflow-y-auto"
