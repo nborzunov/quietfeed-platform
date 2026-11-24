@@ -65,12 +65,12 @@ function memoryPage<T>(
 
 const userKey = (userId: string, id: string) => `${userId}\0${id}`
 
-/** Complete, stateful adapters; scenarios need not know which queries an implementation uses.
- * Transactions model sequential rollback, not Postgres concurrency or isolation.
- */
 /**
- * `clock` is the store's own clock (PostgreSQL's `now()`), used where a
- * repository stamps time itself, such as claiming an email delivery.
+ * Complete, stateful adapters; scenarios need not know which queries an
+ * implementation uses. Transactions model sequential rollback, not Postgres
+ * concurrency or isolation. `clock` is the store's own clock (PostgreSQL's
+ * `now()`), used where a repository stamps time itself, such as claiming an
+ * email delivery.
  */
 export function memoryRepositories(
     seed: Seed = {},
@@ -530,6 +530,7 @@ export function memoryRepositories(
             const now = clock()
             if (
                 !stored ||
+                stored.done ||
                 stored.status !== from.status ||
                 stored.attempts !== from.attempts ||
                 stored.updatedAt.getTime() !== from.updatedAt.getTime() ||

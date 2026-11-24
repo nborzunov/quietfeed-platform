@@ -759,6 +759,14 @@ test(
                 true,
                 "the claim time read back matches the stored one",
             )
+            // A finished delivery is never claimed, even through a lease of 0.
+            const done = (await deliveries.findById(`${userId}-e1`))!
+            assert.equal(done.status, "sent")
+            assert.equal(await deliveries.claim(done, 0), null)
+            assert.equal(
+                (await deliveries.findById(`${userId}-e1`))?.status,
+                "sent",
+            )
         })
     },
 )

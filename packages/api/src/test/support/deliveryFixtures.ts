@@ -26,8 +26,6 @@ export const POLICY = deliveryPolicy({
     maxAttempts: 3,
     stuckAfterMs: 2 * 60 * 1000,
 })
-/** How long a claim is held before another run may take it over. */
-export const CLAIM_LEASE_MS = POLICY.claimLeaseMs
 
 /**
  * One user subscribed to one Source with Notify + Email on, wired to in-memory

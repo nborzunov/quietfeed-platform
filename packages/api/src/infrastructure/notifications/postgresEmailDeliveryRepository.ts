@@ -134,6 +134,7 @@ export class PostgresEmailDeliveryRepository implements EmailDeliveryRepository 
                     eq(emailDeliveries.status, from.status),
                     eq(emailDeliveries.attempts, from.attempts),
                     eq(emailDeliveries.updatedAt, from.updatedAt),
+                    inArray(emailDeliveries.status, ["pending", "sending"]),
                     or(
                         eq(emailDeliveries.status, "pending"),
                         sql`${emailDeliveries.updatedAt} <= now() - (${leaseMs} * interval '1 millisecond')`,

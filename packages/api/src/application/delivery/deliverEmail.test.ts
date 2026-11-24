@@ -5,8 +5,8 @@ import {
     IDEMPOTENCY_WINDOW_MS,
 } from "../../domain/notifications/emailDelivery.js"
 import {
-    CLAIM_LEASE_MS,
     deliveryWorld,
+    POLICY,
     RSS_LINK,
     USER_ID,
 } from "../../test/support/deliveryFixtures.js"
@@ -233,7 +233,7 @@ test("an email sent but not recorded is re-sent through the same idempotency key
     )
 
     world.deliverDeps.emailDeliveries = deliveries
-    world.advance(CLAIM_LEASE_MS)
+    world.advance(POLICY.claimLeaseMs)
     assert.equal(await run(world, id, 2), "sent")
     // The provider drops the second request by its idempotency key: one email.
     assert.deepEqual(
@@ -266,10 +266,12 @@ test("a pending delivery that already used its attempts on the row fails on a fr
     for (let i = 0; i < 3; i++) {
         const sending = row.markSending(world.now())
         await deliveries.transition(row, sending)
-        row = sending.attemptFailed(world.now(), "provider unavailable", {
-            maxAttempts: 10,
-            lastJobAttempt: false,
-        })
+        row = sending.attemptFailed(
+            world.now(),
+            "provider unavailable",
+            { maxAttempts: 10 },
+            false,
+        )
         await deliveries.transition(sending, row)
     }
     assert.equal(row.status, "pending")
@@ -313,7 +315,7 @@ async function claimAndDie(
 ) {
     const deliveries = world.repositories.emailDeliveries
     const row = (await deliveries.findById(id))!
-    assert.ok(await deliveries.claim(row, CLAIM_LEASE_MS))
+    assert.ok(await deliveries.claim(row, POLICY.claimLeaseMs))
 }
 
 test("a crash on the last attempt does not lose the email: it is re-sent through the key", async () => {
@@ -323,7 +325,7 @@ test("a crash on the last attempt does not lose the email: it is re-sent through
     await assert.rejects(run(world, id, 1))
     await assert.rejects(run(world, id, 2))
     await claimAndDie(world, id)
-    world.advance(CLAIM_LEASE_MS)
+    world.advance(POLICY.claimLeaseMs)
 
     // A fresh job (the sweep re-added it) re-sends regardless of the budget.
     assert.equal(await run(world, id, 1), "sent")
@@ -335,7 +337,7 @@ test("a delivery another run claimed within its lease is left to that run", asyn
     const world = deliveryWorld()
     const id = await pendingNewPost(world)
     await claimAndDie(world, id)
-    world.advance(CLAIM_LEASE_MS - 1)
+    world.advance(POLICY.claimLeaseMs - 1)
 
     assert.equal(await run(world, id, 1), "in-progress")
     assert.equal(world.sent.length, 0)

@@ -63,6 +63,8 @@ export async function reconcileDeliveries(
     }
     for (const delivery of stuck) {
         const step = delivery.next(now, deps.policy)
+        // "held" is advisory (this instance's clock): skipping only saves a job;
+        // a re-added job would find the claim held by the store's clock anyway.
         if (step.kind === "done" || step.kind === "held") continue
         if (step.kind === "fail") {
             await fail(delivery, step.reason)

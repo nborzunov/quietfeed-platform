@@ -6,8 +6,8 @@ import {
     IDEMPOTENCY_WINDOW_PASSED,
 } from "../../domain/notifications/emailDelivery.js"
 import {
-    CLAIM_LEASE_MS,
     deliveryWorld,
+    POLICY,
     RSS_LINK,
     USER_ID,
 } from "../../test/support/deliveryFixtures.js"
@@ -54,7 +54,7 @@ async function claimAndDie(
 ) {
     const deliveries = world.repositories.emailDeliveries
     const row = (await deliveries.findById(id))!
-    assert.ok(await deliveries.claim(row, CLAIM_LEASE_MS))
+    assert.ok(await deliveries.claim(row, POLICY.claimLeaseMs))
 }
 
 test("a pending delivery that lost its job is re-added", async () => {
@@ -131,10 +131,12 @@ test("a delivery that used up its attempts is failed even when its job is gone",
     for (let i = 0; i < MAX_ATTEMPTS; i++) {
         const sending = row.markSending(world.now())
         await deliveries.transition(row, sending)
-        row = sending.attemptFailed(world.now(), "provider unavailable", {
-            maxAttempts: 100,
-            lastJobAttempt: false,
-        })
+        row = sending.attemptFailed(
+            world.now(),
+            "provider unavailable",
+            { maxAttempts: 100 },
+            false,
+        )
         await deliveries.transition(sending, row)
     }
     world.advance(STUCK_DELIVERY_AFTER_MS + 1)

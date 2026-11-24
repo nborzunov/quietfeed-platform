@@ -36,7 +36,10 @@ export function usedUpReason(maxAttempts: number): string {
 /** What a run, or the reconciler, may do with a delivery now. */
 export type DeliveryStep =
     | { kind: "done" }
-    /** Another run claimed it less than a lease ago. */
+    /**
+     * Another run probably holds the claim (by the caller's clock). Advisory:
+     * the store's `claim` decides with its own clock, so a run still tries it.
+     */
     | { kind: "held" }
     | { kind: "fail"; reason: string }
     | { kind: "claim" }
@@ -197,10 +200,11 @@ export class EmailDelivery {
     attemptFailed(
         at: Date,
         error: string,
-        options: { maxAttempts: number; lastJobAttempt: boolean },
+        policy: Pick<DeliveryPolicy, "maxAttempts">,
+        lastJobAttempt: boolean,
     ): EmailDelivery {
         const attempts = this.attempts + 1
-        const last = options.lastJobAttempt || attempts >= options.maxAttempts
+        const last = lastJobAttempt || attempts >= policy.maxAttempts
         return new EmailDelivery({
             ...this,
             status: last ? "failed" : "pending",

@@ -153,14 +153,13 @@ async function attemptDelivery(
     switch (step.kind) {
         case "done":
             return "already-done"
-        case "held":
-            return "in-progress"
         case "fail":
             return settle(
                 found,
                 found.markFailed(deps.now(), step.reason),
                 "failed",
             )
+        case "held": // Advisory; the store's claim below decides.
         case "claim":
             break
     }
@@ -203,10 +202,12 @@ async function attemptDelivery(
         await deps.emailDeliveries
             .transition(
                 delivery,
-                delivery.attemptFailed(deps.now(), errorMessage(error), {
-                    maxAttempts: deps.policy.maxAttempts,
-                    lastJobAttempt: input.attempt >= deps.policy.maxAttempts,
-                }),
+                delivery.attemptFailed(
+                    deps.now(),
+                    errorMessage(error),
+                    deps.policy,
+                    input.attempt >= deps.policy.maxAttempts,
+                ),
             )
             .catch(() => {
                 // Left `sending`: claimed again once its lease ends.

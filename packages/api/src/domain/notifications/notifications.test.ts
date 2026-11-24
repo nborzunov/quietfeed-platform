@@ -240,22 +240,22 @@ test("email deliveries move from pending to a final state", () => {
         () => sending.markSent(at).markSending(at),
         InvalidEmailDelivery,
     )
-    const tried = sending.attemptFailed(at, "timeout", {
-        maxAttempts: 2,
-        lastJobAttempt: false,
-    })
+    const tried = sending.attemptFailed(
+        at,
+        "timeout",
+        { maxAttempts: 2 },
+        false,
+    )
     assert.deepEqual(
         [tried.status, tried.attempts, tried.done, tried.lastError],
         ["pending", 1, false, "timeout"],
     )
-    const usedUp = tried.markSending(at).attemptFailed(at, "timeout", {
-        maxAttempts: 2,
-        lastJobAttempt: false,
-    })
+    const usedUp = tried
+        .markSending(at)
+        .attemptFailed(at, "timeout", { maxAttempts: 2 }, false)
     assert.equal(usedUp.status, "failed")
     assert.equal(
-        sending.attemptFailed(at, "x", { maxAttempts: 9, lastJobAttempt: true })
-            .status,
+        sending.attemptFailed(at, "x", { maxAttempts: 9 }, true).status,
         "failed",
     )
     assert.deepEqual(
