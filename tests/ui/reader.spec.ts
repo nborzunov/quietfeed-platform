@@ -849,6 +849,57 @@ test('settings exposes General and Appearance and remembers the chosen theme', a
 	).toBeVisible()
 })
 
+test(
+	'Appearance keeps the native and reader color schemes in sync',
+	{ tag: '@visual' },
+	async ({ page, isMobile }, testInfo) => {
+		// The browser preference works even when account settings cannot load.
+		await page.route('**/api/settings', (route) =>
+			route.fulfill({ status: 503, json: { ok: false } }),
+		)
+		await page.emulateMedia({ colorScheme: 'dark' })
+		const openAppearance = async () => {
+			await openSettings(page, isMobile)
+			await page.getByRole('tab', { name: 'Appearance', exact: true }).click()
+		}
+		await openAppearance()
+		const picker = page.getByLabel('Color theme', { exact: true })
+		const meta = page.locator('meta[name="color-scheme"]')
+		const root = page.locator('html')
+		const expectScheme = async (preference: string, dark: boolean) => {
+			await expect(meta).toHaveAttribute('content', preference)
+			await expect(root).toHaveClass(dark ? 'dark' : '')
+			const nativeTextColor = await page.evaluate(() => {
+				const probe = document.createElement('span')
+				probe.style.color = 'CanvasText'
+				document.body.append(probe)
+				const color = getComputedStyle(probe).color
+				probe.remove()
+				return color
+			})
+			expect(nativeTextColor).toBe(dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)')
+		}
+
+		await expect(picker).toHaveValue('system')
+		await expectScheme('light dark', true)
+		await page.screenshot({ path: testInfo.outputPath('appearance-dark.png') })
+		await picker.selectOption('light')
+		await expectScheme('light', false)
+		await page.screenshot({ path: testInfo.outputPath('appearance-light.png') })
+		await openAppearance()
+		await expect(picker).toHaveValue('light')
+		await expectScheme('light', false)
+
+		await page.emulateMedia({ colorScheme: 'light' })
+		await picker.selectOption('dark')
+		await expectScheme('dark', true)
+		await picker.selectOption('system')
+		await expectScheme('light dark', false)
+		await page.emulateMedia({ colorScheme: 'dark' })
+		await expectScheme('light dark', true)
+	},
+)
+
 async function openSettings(page: Page, isMobile: boolean) {
 	await page.goto(sourceUrl)
 	await page

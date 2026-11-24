@@ -37,6 +37,12 @@ class ThemeController {
 		this.dark =
 			this.preference === 'dark' ||
 			(this.preference === 'system' && !!this.media?.matches)
+		document
+			.querySelector('meta[name="color-scheme"]')
+			?.setAttribute(
+				'content',
+				this.preference === 'system' ? 'light dark' : this.preference,
+			)
 		document.documentElement.classList.toggle('dark', this.dark)
 	}
 }

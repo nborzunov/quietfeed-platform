@@ -64,7 +64,7 @@ function comparePublication(left: Publication, right: Publication): number {
 }
 
 export function newestFirst<T extends Publication>(items: readonly T[]): T[] {
-    return [...items].sort(comparePublication)
+    return items.toSorted(comparePublication)
 }
 
 /** One pass over legacy RFC, ISO and undated Post publications. */

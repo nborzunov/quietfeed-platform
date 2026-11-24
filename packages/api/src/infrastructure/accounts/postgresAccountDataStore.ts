@@ -39,7 +39,7 @@ export class PostgresAccountDataStore implements AccountDataStore {
     async erase(user: User): Promise<void> {
         const db = this.database.current
         const scope = await this.exportScope(user)
-        const ordered = [...scope.sourceLinks].sort()
+        const ordered = scope.sourceLinks.toSorted()
         let related: { userId: string; rssLink: string }[] = []
         if (ordered.length > 0) {
             // Evaluate each lock in the same order as the sorted links.
@@ -66,7 +66,7 @@ export class PostgresAccountDataStore implements AccountDataStore {
             ...scope,
             exclusiveSourceLinks: exclusiveSourceLinks(user.id, related),
         }
-        for (const entry of [...userDataInventory].reverse()) {
+        for (const entry of userDataInventory.toReversed()) {
             if (typeof entry.erase !== "function") continue
             await entry.erase(db, eraseScope)
         }

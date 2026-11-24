@@ -133,6 +133,6 @@ export function notificationDedupeKey(target: NotificationTarget): string {
         case "digest":
             return `digest:${target.digestId}`
         case "new_posts_burst":
-            return `new_posts_burst:${[...target.postIds].sort()[0]}`
+            return `new_posts_burst:${target.postIds.toSorted()[0]}`
     }
 }

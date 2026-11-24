@@ -153,7 +153,7 @@ This document merges the established decisions with the current implementation. 
 - `faint`: tertiary text, placeholder text, and scrollbar thumbs.
 - `line`: structural borders and dividers; opacity modifiers soften individual uses.
 
-The frontmatter lists light roles directly and dark overrides with `dark-` prefixes. Runtime components use the same `--color-*` names in both themes; `html.dark` supplies overrides and `color-scheme: dark`. Do not reference `dark-*` as new application variables.
+The frontmatter lists light roles directly and dark overrides with `dark-` prefixes. Runtime components use the same `--color-*` names in both themes. `html.dark` supplies palette overrides, and the document's `color-scheme` meta tag sets the browser's native scheme. Do not reference `dark-*` as new application variables.
 
 **The Semantic Color Rule.** Use the role required by the element and let the theme resolve its value. Do not introduce another accent or independent light/dark palette for a local component.
 

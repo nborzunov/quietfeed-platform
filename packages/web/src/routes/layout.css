@@ -36,13 +36,11 @@ html.dark {
 	--color-accent-soft: oklch(0.34 0.06 54);
 	--color-danger: oklch(0.72 0.16 25);
 	--color-on-danger: oklch(0.2 0.012 270);
-	color-scheme: dark;
 }
 
 html {
 	background: var(--color-canvas);
 	color: var(--color-ink);
-	color-scheme: light;
 }
 
 body {
