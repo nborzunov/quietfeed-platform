@@ -64,15 +64,14 @@
 			{/each}
 		</div>
 	{:else if $digest.status === 'missing'}
-		<div class="mt-6">
-			<EmptyState
-				illustration="search"
-				title={m.digests.missingTitle}
-				description={m.digests.missingDescription}
-			>
-				<a href="/digests" class={quietButtonClass}>{m.digests.history}</a>
-			</EmptyState>
-		</div>
+		<EmptyState
+			class="mt-6"
+			illustration="search"
+			title={m.digests.missingTitle}
+			description={m.digests.missingDescription}
+		>
+			<a href="/digests" class={quietButtonClass}>{m.digests.history}</a>
+		</EmptyState>
 	{:else if $digest.status === 'error'}
 		<div class="mt-6">
 			<p class="text-base text-accent" role="status">{$digest.message}</p>

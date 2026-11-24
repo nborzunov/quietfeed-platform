@@ -54,6 +54,10 @@
 		) => void
 	} = $props()
 
+	const kindOrder: KindFilter[] = ['all', 'posts', 'video', 'podcast']
+	/** Which side the next Kind list slides in from: 1 right, -1 left. */
+	let kindShift = $state(0)
+
 	let postFeeds = $derived(
 		feeds.filter((feed) => sourceKind(feed.kind) === 'posts'),
 	)
@@ -96,27 +100,26 @@
 	{#if error}
 		<div class="h-full"></div>
 	{:else if list.length === 0}
-		<div class="grid h-full place-items-center overflow-y-auto">
-			<EmptyState
-				illustration={totalCount > 0 && feeds.length === 0
-					? 'search'
-					: 'subscriptions'}
-				title={totalCount > 0 && feeds.length === 0
-					? m.noMatchingSubscriptions
-					: emptyLabel}
-				description={totalCount > 0 && feeds.length === 0
-					? m.tryAnotherSearchOrClearYourFilters
-					: m.addAYouTubeChannelASpotifyShowOrAnRSSLink}
-			>
-				{#if !(totalCount > 0 && feeds.length === 0)}
-					<button type="button" class={primaryButtonClass} onclick={onAdd}>
-						{m.addASubscription}<ButtonIcon>
-							<PlusIcon size={17} aria-hidden="true" />
-						</ButtonIcon>
-					</button>
-				{/if}
-			</EmptyState>
-		</div>
+		<EmptyState
+			class="grid h-full place-items-center overflow-y-auto"
+			illustration={totalCount > 0 && feeds.length === 0
+				? 'search'
+				: 'subscriptions'}
+			title={totalCount > 0 && feeds.length === 0
+				? m.noMatchingSubscriptions
+				: emptyLabel}
+			description={totalCount > 0 && feeds.length === 0
+				? m.tryAnotherSearchOrClearYourFilters
+				: m.addAYouTubeChannelASpotifyShowOrAnRSSLink}
+		>
+			{#if !(totalCount > 0 && feeds.length === 0)}
+				<button type="button" class={primaryButtonClass} onclick={onAdd}>
+					{m.addASubscription}<ButtonIcon>
+						<PlusIcon size={17} aria-hidden="true" />
+					</ButtonIcon>
+				</button>
+			{/if}
+		</EmptyState>
 	{:else}
 		<ScrollArea.Root class="h-full">
 			<ScrollArea.Viewport class="h-full w-full">
@@ -204,7 +207,12 @@
 <Tooltip.Provider delayDuration={280}>
 	<Tabs.Root
 		value={kind}
-		onValueChange={onSelectKind}
+		onValueChange={(next) => {
+			kindShift =
+				kindOrder.indexOf(next as KindFilter) > kindOrder.indexOf(kind) ? 1 : -1
+			onSelectKind(next)
+		}}
+		style="--kind-shift: {kindShift}"
 		class="flex h-full min-h-0 flex-col"
 	>
 		<header class="shrink-0 border-b border-line/70 px-4 pt-5 pb-3">
@@ -268,22 +276,22 @@
 				{@render rows(feeds, m.noSubscriptionsYet)}
 			</div>
 		{:else}
-			<Tabs.Content value="all" class="min-h-0 flex-1">
+			<Tabs.Content value="all" class="kind-panel min-h-0 flex-1">
 				{@render rows(feeds, m.noSubscriptionsYet)}
 			</Tabs.Content>
-			<Tabs.Content value="posts" class="min-h-0 flex-1">
+			<Tabs.Content value="posts" class="kind-panel min-h-0 flex-1">
 				{@render rows(
 					postFeeds,
 					totalCount === 0 ? m.noSubscriptionsYet : m.noPostSubscriptions,
 				)}
 			</Tabs.Content>
-			<Tabs.Content value="video" class="min-h-0 flex-1">
+			<Tabs.Content value="video" class="kind-panel min-h-0 flex-1">
 				{@render rows(
 					videoFeeds,
 					totalCount === 0 ? m.noSubscriptionsYet : m.noVideoSubscriptions,
 				)}
 			</Tabs.Content>
-			<Tabs.Content value="podcast" class="min-h-0 flex-1">
+			<Tabs.Content value="podcast" class="kind-panel min-h-0 flex-1">
 				{@render rows(
 					podcastFeeds,
 					totalCount === 0 ? m.noSubscriptionsYet : m.noPodcastSubscriptions,

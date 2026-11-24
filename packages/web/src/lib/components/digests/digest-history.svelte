@@ -39,18 +39,17 @@
 		</button>
 	</div>
 {:else if view.digests.length === 0}
-	<div class="mt-6">
-		<EmptyState
-			illustration="posts"
-			title={m.digests.emptyTitle}
-			description={m.digests.emptyDescription}
-		>
-			<a href="/settings?tab=notifications" class={quietButtonClass}>
-				<GearIcon size={18} aria-hidden="true" />
-				<span>{m.digests.digestSettings}</span>
-			</a>
-		</EmptyState>
-	</div>
+	<EmptyState
+		class="mt-6"
+		illustration="posts"
+		title={m.digests.emptyTitle}
+		description={m.digests.emptyDescription}
+	>
+		<a href="/settings?tab=notifications" class={quietButtonClass}>
+			<GearIcon size={18} aria-hidden="true" />
+			<span>{m.digests.digestSettings}</span>
+		</a>
+	</EmptyState>
 {:else}
 	<ul
 		class="mt-6 divide-y divide-line/70 overflow-hidden rounded-2xl border border-line/70 bg-reader"
