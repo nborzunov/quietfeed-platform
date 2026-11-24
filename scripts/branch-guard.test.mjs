@@ -193,3 +193,43 @@ test('installed precommit runs the real checker against staged frontend contents
 			/Localization checker is missing from the working tree/,
 		)
 	}))
+
+test('a custom hooks path without a pre-push gate is warned about, never overwritten', () =>
+	repository((cwd, git) => {
+		git('switch', '-c', 'feat/warn')
+		mkdirSync(join(cwd, 'custom-hooks'))
+		const own = '#!/bin/sh\necho mine\n'
+		writeFileSync(join(cwd, 'custom-hooks', 'pre-push'), own, { mode: 0o755 })
+		git('config', 'core.hooksPath', 'custom-hooks')
+		const status = (...a) =>
+			spawnSync(process.execPath, a, { cwd, encoding: 'utf8' })
+		const installed = status(installer)
+		assert.match(installed.stderr, /WARNING.*never runs scripts\/pre-push\.mjs/)
+		assert.equal(
+			readFileSync(join(cwd, 'custom-hooks', 'pre-push'), 'utf8'),
+			own,
+		)
+		const guard = status(resolve('scripts/branch-guard.mjs'))
+		assert.match(guard.stderr, /WARNING.*NOT verified/)
+		assert.equal(guard.status, 0)
+		const preflight = status(resolve('scripts/preflight.mjs'))
+		assert.match(preflight.stderr, /WARNING.*NOT verified/)
+		rmSync(join(cwd, 'custom-hooks', 'pre-push'))
+		assert.match(
+			status(resolve('scripts/branch-guard.mjs')).stderr,
+			/has no pre-push hook/,
+		)
+		writeFileSync(
+			join(cwd, 'custom-hooks', 'pre-push'),
+			'#!/bin/sh\nexec node scripts/pre-push.mjs "$@"\n',
+			{ mode: 0o755 },
+		)
+		assert.doesNotMatch(
+			status(resolve('scripts/branch-guard.mjs')).stderr,
+			/WARNING/,
+		)
+		assert.doesNotMatch(
+			status(resolve('scripts/preflight.mjs')).stderr,
+			/WARNING/,
+		)
+	}))

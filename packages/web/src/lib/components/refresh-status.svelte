@@ -27,6 +27,8 @@
 		),
 	)
 	let coolingDown = $derived(availableAt > now)
+	/** aria-disabled, not disabled: it stays focusable and hoverable, so its reason shows. */
+	let unavailable = $derived(busy || refreshing || coolingDown)
 </script>
 
 <div
@@ -56,9 +58,11 @@
 	>
 		{#snippet trigger({ props })}<button
 				{...props}
-				class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-muted transition-colors hover:bg-hover hover:text-ink active:scale-[0.98] disabled:opacity-50"
-				disabled={busy || refreshing || coolingDown}
-				onclick={onRefresh}
+				class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-muted transition-colors hover:bg-hover hover:text-ink active:scale-[0.98] aria-disabled:opacity-50"
+				aria-disabled={unavailable}
+				onclick={() => {
+					if (!unavailable) onRefresh()
+				}}
 			>
 				<ArrowClockwiseIcon size={14} aria-hidden="true" />
 				{coolingDown

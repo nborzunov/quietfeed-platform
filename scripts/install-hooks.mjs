@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { prePushGateWarning } from './hooks-gate.mjs'
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 if (
@@ -50,6 +51,8 @@ if (
 		console.warn(
 			`Existing hooks preserved: ${active}. Chain scripts/branch-guard.mjs and node scripts/localization-check.mjs --staged from pre-commit, and scripts/setup-env.mjs from post-checkout, and node scripts/pre-push.mjs "$@" from pre-push (it reads the push lines on stdin).`,
 		)
+		const warning = prePushGateWarning()
+		if (warning) console.warn(warning)
 	} else {
 		mkdirSync(target, { recursive: true })
 		copyFileSync(

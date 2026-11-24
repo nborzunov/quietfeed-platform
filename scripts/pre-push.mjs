@@ -12,7 +12,9 @@ import { fileURLToPath } from 'node:url'
  *   skipped. A push that touches migrations or PostgreSQL tests is blocked,
  *   because nothing here could have exercised them.
  * - Deleting a branch or pushing only tags runs nothing.
- * - SKIP_PRE_PUSH=1 (or `git push --no-verify`) is the emergency escape hatch.
+ * - SKIP_PRE_PUSH=1 (or true; `git push --no-verify`) is the emergency escape
+ *   hatch. 0, false and an empty value do not skip.
+ * - Several pushed refs are verified together: the changed files are the union.
  */
 
 const ZERO = /^0+$/
@@ -152,11 +154,35 @@ export function pushedFiles(update) {
 	}
 }
 
+/** Only an explicit 1 or true skips; 0, false and empty do not. */
+export function skipRequested(value) {
+	return ['1', 'true'].includes(
+		String(value ?? '')
+			.trim()
+			.toLowerCase(),
+	)
+}
+
+/**
+ * One base for `check:changed` across every pushed ref: the shared one, or the
+ * common ancestor of all of them, so no ref's files fall outside the range.
+ */
+export function combineBases(bases, mergeBase = commonAncestor) {
+	const distinct = [...new Set(bases)]
+	if (!distinct.length || distinct.some((base) => !base)) return undefined
+	if (distinct.length === 1) return distinct[0]
+	return mergeBase(distinct) ?? undefined
+}
+
+function commonAncestor(bases) {
+	return tryGit(['merge-base', '--octopus', ...bases])?.[0]
+}
+
 export function run(
 	{ stdin, env = process.env, files = pushedFiles, exec = defaultExec } = {},
 	log = (line) => console.error(line),
 ) {
-	if (env.SKIP_PRE_PUSH) {
+	if (skipRequested(env.SKIP_PRE_PUSH)) {
 		log(
 			'pre-push: SKIPPED because SKIP_PRE_PUSH is set. Nothing was verified; CI will run the full checks.',
 		)
@@ -170,12 +196,13 @@ export function run(
 		return 0
 	}
 	const seen = new Set()
-	let base
+	const bases = []
 	for (const update of updates) {
 		const result = files(update)
-		base ??= result.base
+		bases.push(result.base)
 		for (const file of result.files) seen.add(file)
 	}
+	const base = combineBases(bases)
 	const decision = plan([...seen], env)
 	log(`pre-push: ${seen.size} file(s) in the pushed range.`)
 	for (const reason of decision.skipped) log(`pre-push: SKIPPED ${reason}`)

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { prePushGateWarning } from './hooks-gate.mjs'
 
 export function preflight(
 	mode,
@@ -27,5 +28,9 @@ if (
 ) {
 	const errors = preflight(process.argv[2] ?? 'verify')
 	errors.forEach((error) => console.error(error))
+	if ((process.argv[2] ?? 'verify') === 'verify') {
+		const warning = prePushGateWarning()
+		if (warning) console.error(warning)
+	}
 	process.exitCode = Number(errors.length > 0)
 }

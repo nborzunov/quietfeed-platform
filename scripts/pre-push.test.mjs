@@ -10,7 +10,14 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { parsePushLines, plan, pushedBranches, run } from './pre-push.mjs'
+import {
+	combineBases,
+	parsePushLines,
+	plan,
+	pushedBranches,
+	run,
+	skipRequested,
+} from './pre-push.mjs'
 
 const ZERO = '0'.repeat(40)
 const SHA = 'a'.repeat(40)
@@ -141,6 +148,64 @@ test('SKIP_PRE_PUSH skips loudly', () => {
 	assert.equal(result.status, 0)
 	assert.deepEqual(result.ran, [])
 	assert.match(result.log, /SKIPPED because SKIP_PRE_PUSH is set/)
+})
+
+test('only 1 or true skips; 0, false and empty do not', () => {
+	for (const value of ['1', 'true', 'TRUE'])
+		assert.equal(skipRequested(value), true, value)
+	for (const value of ['0', 'false', '', ' ', undefined, 'no'])
+		assert.equal(skipRequested(value), false, String(value))
+	for (const value of ['0', 'false', '']) {
+		const result = exercise(branch, ['packages/api/src/x.ts'], {
+			SKIP_PRE_PUSH: value,
+		})
+		assert.doesNotMatch(result.log, /SKIPPED because/)
+		assert.ok(result.ran.length > 0, `SKIP_PRE_PUSH=${value} still verifies`)
+	}
+	assert.equal(
+		exercise(branch, ['packages/api/src/x.ts'], { SKIP_PRE_PUSH: 'true' })
+			.status,
+		0,
+	)
+})
+
+test('several pushed refs are verified over the union of their files', () => {
+	const other = 'b'.repeat(40)
+	const stdin =
+		line('refs/heads/a', SHA, 'refs/heads/a', ZERO) +
+		line('refs/heads/b', other, 'refs/heads/b', ZERO)
+	const ran = []
+	const log = []
+	const status = run(
+		{
+			stdin,
+			env: {},
+			files: (update) =>
+				update.localSha === SHA
+					? { base: 'BASE', files: ['README.md'] }
+					: { base: 'BASE', files: ['packages/web/src/x.svelte'] },
+			exec: (command) => (ran.push(command), 0),
+		},
+		(entry) => log.push(entry),
+	)
+	assert.equal(status, 0)
+	assert.match(log.join('\n'), /2 file\(s\) in the pushed range/)
+	// The docs-only first ref must not hide the web change in the second.
+	assert.ok(ran.includes('design:check'))
+	assert.ok(ran.includes('test:ui'))
+})
+
+test('the check base covers every pushed ref', () => {
+	assert.equal(combineBases(['A', 'A']), 'A')
+	assert.equal(
+		combineBases(['A', 'B'], () => 'ROOT'),
+		'ROOT',
+	)
+	assert.equal(
+		combineBases(['A', undefined], () => 'ROOT'),
+		undefined,
+	)
+	assert.equal(combineBases([]), undefined)
 })
 
 test('the installed pre-push hook gates real pushes, and git push --no-verify bypasses it', () => {

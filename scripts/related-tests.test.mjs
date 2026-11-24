@@ -47,6 +47,30 @@ const sources = {
 const read = (file) => sources[file] ?? ''
 const plan = (changed, options) => relatedTests(changed, files, read, options)
 
+test('a component imported through #lib maps to its test at depth 2', () => {
+	const aliasFiles = [
+		...files,
+		'packages/web/src/lib/components/pill.svelte',
+		'packages/web/src/lib/components/panel.svelte',
+		'packages/web/src/lib/components/panel.test.ts',
+	]
+	const aliasSources = {
+		'packages/web/src/lib/components/panel.svelte':
+			"<script>import Pill from '#lib/components/pill.svelte'</script>",
+		'packages/web/src/lib/components/panel.test.ts':
+			"import { x } from '#lib/components/panel.svelte'",
+	}
+	const run = (depth) =>
+		relatedTests(
+			['packages/web/src/lib/components/pill.svelte'],
+			aliasFiles,
+			(file) => aliasSources[file] ?? '',
+			{ depth },
+		).web
+	assert.deepEqual(run(1), [])
+	assert.deepEqual(run(2), ['packages/web/src/lib/components/panel.test.ts'])
+})
+
 test('a domain module maps to its sibling test and the tests that import it, within the depth', () => {
 	const result = plan(['packages/api/src/domain/digests/digest.ts'], {
 		depth: 2,
@@ -129,6 +153,19 @@ test('a spec maps to itself and shared fixtures to every spec', () => {
 	assert.equal(every.length, Object.values(featureSpecs).flat().length)
 })
 
+test('end-to-end changes plan pnpm test:e2e instead of an empty plan', () => {
+	const result = relatedTests(
+		['tests/e2e/scenarios.spec.ts'],
+		[...files, 'tests/e2e/scenarios.spec.ts'],
+		read,
+	)
+	assert.match(
+		result.notes.join(' '),
+		/pnpm test:e2e.*TEST_DATABASE_URL.*Docker/,
+	)
+	assert.doesNotMatch(result.notes.join(' '), /No related test/)
+})
+
 test('every Playwright spec belongs to a feature', () => {
 	const onDisk = readdirSync(new URL('../tests/ui/', import.meta.url))
 		.filter((name) => name.endsWith('.spec.ts'))
@@ -178,6 +215,9 @@ test('other checks follow the decision table', () => {
 			'digestsNotificationsSchema',
 		),
 	)
+	const e2e = otherChecks(['tests/e2e/scenarios.spec.ts'])
+	assert.match(e2e[0].command, /pnpm test:e2e$/)
+	assert.match(e2e[0].reason, /TEST_DATABASE_URL and Docker/)
 	assert.deepEqual(commands('scripts/verify.mjs'), [])
 	assert.deepEqual(commands('docs/agents/workflow.md'), [])
 })
@@ -230,5 +270,7 @@ test('the package scripts expose the mapping', () => {
 		readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 	)
 	assert.match(pkg.scripts['test:related'], /related-tests\.mjs/)
-	assert.match(pkg.scripts['test:changed'], /related-tests\.mjs/)
+	assert.match(pkg.scripts['test:changed'], /related-tests\.mjs --changed/)
+	assert.equal(parseArgs(['--changed']).changed, true)
+	assert.throws(() => parseArgs(['--changed', 'a.ts']), /working-tree/)
 })

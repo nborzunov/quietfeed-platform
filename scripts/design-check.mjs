@@ -213,16 +213,44 @@ export function checkSource(file, source, policy = { exceptions: [] }) {
 				!file.endsWith('/tooltip-content.svelte')
 			)
 				add('duplicate-primitive', 'Tooltip.Content', node.start)
+			const dynamicTag =
+				node.type === 'SvelteElement' &&
+				!(
+					node.tag?.type === 'Literal' &&
+					nativeTitleAllowed.has(String(node.tag.value))
+				)
 			if (
 				(node.type === 'RegularElement' ||
+					dynamicTag ||
 					(node.type === 'Component' && node.name.includes('.'))) &&
 				!nativeTitleAllowed.has(node.name)
 			) {
+				const label =
+					node.type === 'SvelteElement' ? 'svelte:element' : node.name
 				const title = node.attributes?.find(
 					(a) => a.type === 'Attribute' && a.name === 'title',
 				)
-				if (title)
-					add('native-tooltip', '<' + node.name + ' title>', title.start)
+				if (title) add('native-tooltip', '<' + label + ' title>', title.start)
+				// {...{ title: 'x' }}: a literal object spread carries a native tooltip too.
+				for (const spread of node.attributes ?? []) {
+					if (
+						spread.type !== 'SpreadAttribute' ||
+						spread.expression?.type !== 'ObjectExpression'
+					)
+						continue
+					const key = spread.expression.properties.find(
+						(p) =>
+							p.type === 'Property' &&
+							!p.computed &&
+							(p.key.name === 'title' || p.key.value === 'title'),
+					)
+					if (key)
+						add(
+							'native-tooltip',
+							'<' + label + ' {...{ title }}>',
+							spread.start,
+						)
+				}
 				if (node.name === 'title')
 					add('native-tooltip', '<title> inside markup', node.start)
 			}

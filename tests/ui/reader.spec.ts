@@ -1145,9 +1145,18 @@ test(
 		await expect(tooltip).toBeVisible()
 		await page.screenshot({ path: info.outputPath('tooltip-sort-hover.png') })
 		await page.mouse.move(0, 0)
-		// The fixture is cooling down: a disabled button still explains itself.
+		// The fixture is cooling down: the button is aria-disabled (not disabled),
+		// so hover and keyboard focus both show why, and screen readers hear it.
 		const refresh = page.getByRole('button', { name: /^Refresh in/ })
-		await expect(refresh).toBeDisabled()
+		await expect(refresh).toHaveAttribute('aria-disabled', 'true')
+		await expect(refresh).not.toHaveAttribute('disabled', /.*/)
+		await refresh.focus()
+		await expect(refresh).toBeFocused()
+		await expect(tooltip).toContainText(/^Available /)
+		await expect(refresh).toHaveAccessibleDescription(/^Available /)
+		await page.keyboard.press('Escape')
+		await expect(tooltip).toHaveCount(0)
+		await page.mouse.move(0, 0)
 		await refresh.hover()
 		await expect(tooltip).toContainText(/^Available /)
 		await page.screenshot({

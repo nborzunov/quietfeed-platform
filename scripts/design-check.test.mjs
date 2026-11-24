@@ -135,3 +135,18 @@ test('rejects native title tooltips except where title is the accessible name', 
 	assert.deepEqual(rules('<svelte:head><title>Page</title></svelte:head>'), [])
 	assert.deepEqual(rules('<button aria-label="Save">x</button>'), [])
 })
+
+test('native tooltips are caught on dynamic elements and literal spreads', () => {
+	const native = (source) => rules(source).includes('native-tooltip')
+	assert.ok(native('<svelte:element this={tag} title="x" />'))
+	assert.ok(native('<svelte:element this="div" title="x" />'))
+	assert.ok(native('<div {...{ title: "x" }}></div>'))
+	assert.ok(native('<div {...{ "title": label }}></div>'))
+	assert.ok(native('<svelte:element this={tag} {...{ title: "x" }} />'))
+	assert.ok(native('<Tooltip.Trigger {...{ title: "x" }} />'))
+	assert.ok(!native('<svelte:element this={tag} class="p-4" />'))
+	assert.ok(!native('<div {...{ id: "x" }}></div>'))
+	assert.ok(!native('<div {...props}></div>'))
+	assert.ok(!native('<svelte:element this="iframe" title="Player" />'))
+	assert.ok(!native('<iframe {...{ title: "Player" }}></iframe>'))
+})

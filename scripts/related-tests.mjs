@@ -10,7 +10,7 @@ import { changedFiles } from './changed-files.mjs'
  * tests for the feature they touched instead of `pnpm verify`.
  *
  *   pnpm test:related <file...>   run the unit tests related to those files
- *   pnpm test:changed             the same for the working-tree changes
+ *   pnpm test:changed             the same for the working-tree changes (--changed)
  *
  * Flags: --list (print the plan, run nothing), --ui (also run the related
  * Playwright specs on two projects), --base <ref>, --staged, --depth <n>
@@ -46,7 +46,37 @@ const featureAlias = {
 /** The UI projects a related run uses: one light desktop, one dark mobile. */
 export const uiProjects = ['desktop-light', 'mobile-dark']
 
-const toPosix = (file) => file.split(path.sep).join('/')
+/**
+ * The web package's `imports` map (`#lib/*` -> `./src/lib/*`), read from
+ * package.json so the graph follows what the code actually imports.
+ */
+function webImportAliases() {
+	const aliases = [['$lib/', 'packages/web/src/lib/']]
+	try {
+		const pkg = JSON.parse(
+			readFileSync(
+				new URL('../packages/web/package.json', import.meta.url),
+				'utf8',
+			),
+		)
+		for (const [key, value] of Object.entries(pkg.imports ?? {})) {
+			if (!key.endsWith('/*') || typeof value !== 'string') continue
+			if (!value.endsWith('/*')) continue
+			aliases.push([
+				key.slice(0, -1),
+				toPosix(path.posix.join('packages/web', value.slice(0, -1))),
+			])
+		}
+	} catch {
+		aliases.push(['#lib/', 'packages/web/src/lib/'])
+	}
+	return aliases
+}
+const aliases = webImportAliases()
+
+function toPosix(file) {
+	return file.split(path.sep).join('/')
+}
 
 export function isTest(file) {
 	return /\.test\.(ts|mjs)$/.test(file)
@@ -82,8 +112,9 @@ export function featureOf(file) {
 
 function resolveImport(from, specifier, files) {
 	let base
-	if (specifier.startsWith('$lib/'))
-		base = 'packages/web/src/lib/' + specifier.slice(5)
+	const alias = aliases.find(([prefix]) => specifier.startsWith(prefix))
+	if (alias) base = alias[1] + specifier.slice(alias[0].length)
+	else if (specifier === '#lib') base = 'packages/web/src/lib/index'
 	else if (specifier.startsWith('.'))
 		base = toPosix(path.posix.join(path.posix.dirname(from), specifier))
 	else return null
@@ -149,6 +180,12 @@ export function relatedTests(changed, files, read, { depth = 1 } = {}) {
 	const uncovered = []
 
 	for (const file of changed) {
+		if (file.startsWith('tests/e2e/')) {
+			notes.push(
+				`${file} is an end-to-end test: run pnpm test:e2e (needs TEST_DATABASE_URL and Docker).`,
+			)
+			continue
+		}
 		if (file.startsWith('tests/ui/') && file.endsWith('.spec.ts')) {
 			specs.add(file)
 			continue
@@ -203,6 +240,11 @@ export function otherChecks(changed) {
 		const tsLike =
 			/\.(ts|svelte)$/.test(file) &&
 			(file.startsWith('packages/') || file.startsWith('tests/'))
+		if (file.startsWith('tests/e2e/'))
+			add(
+				'TEST_DATABASE_URL=<disposable db> pnpm test:e2e',
+				`${file} is an end-to-end test; it needs TEST_DATABASE_URL and Docker`,
+			)
 		if (tsLike) add('pnpm check', `${file} is TypeScript or Svelte`)
 		if (web && /\.svelte$/.test(file))
 			add('pnpm localization:check', `${file} may carry interface copy`)
@@ -296,6 +338,7 @@ export function parseArgs(argv) {
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i]
 		if (arg === '--list') options.list = true
+		else if (arg === '--changed') options.changed = true
 		else if (arg === '--ui') options.ui = true
 		else if (arg === '--staged') options.git.push(arg)
 		else if (arg === '--base') options.git.push(arg, argv[++i])
@@ -305,6 +348,8 @@ export function parseArgs(argv) {
 		else if (arg.startsWith('-')) throw new Error(`Unknown option ${arg}.`)
 		else options.files.push(toPosix(path.normalize(arg)))
 	}
+	if (options.changed && options.files.length)
+		throw new Error('--changed takes the working-tree changes, not file names.')
 	if (!Number.isInteger(options.depth) || options.depth < 0)
 		throw new Error('--depth needs a non-negative integer.')
 	return options
