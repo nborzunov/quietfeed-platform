@@ -20,6 +20,10 @@ import type {
     DeliveryLog,
     EmailDeliveryQueue,
 } from "../delivery/deliveryDeps.js"
+import {
+    bestEffort,
+    publishNotificationUnreadCount,
+} from "../events/liveEvents.js"
 import type { Transaction } from "../transaction.js"
 
 export interface NotificationDeps {
@@ -122,13 +126,7 @@ export async function announceNotification(
                 type: notification.type,
                 createdAt: notification.createdAt.toISOString(),
             })
-            await deps.events.publish("unread.changed", {
-                userId: notification.userId,
-                kind: "notifications",
-                unreadCount: await deps.notifications.countUnread(
-                    notification.userId,
-                ),
-            })
+            await publishNotificationUnreadCount(deps, notification.userId)
         })
     }
     const delivery = record.delivery
@@ -154,16 +152,4 @@ export async function createNotification(
     const record = await deps.transaction(() => recordNotification(deps, input))
     await announceNotification(deps, record)
     return record
-}
-
-async function bestEffort(
-    log: DeliveryLog,
-    message: string,
-    work: () => Promise<unknown>,
-): Promise<void> {
-    try {
-        await work()
-    } catch (error) {
-        log.warn({ err: error }, message)
-    }
 }

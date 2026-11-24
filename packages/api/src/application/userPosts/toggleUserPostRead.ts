@@ -37,13 +37,14 @@ export async function toggleUserPostRead(
                 notifications: deps.notifications,
                 events: deps.events,
                 now: deps.now,
+                log: deps.log,
             },
             input.userId,
             input.postId,
         )
     if (deps.events)
         await announceUserPostChange(
-            { events: deps.events, userPosts: deps.userPosts },
+            { events: deps.events, userPosts: deps.userPosts, log: deps.log },
             toggled,
             { readChanged: true },
         )

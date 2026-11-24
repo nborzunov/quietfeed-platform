@@ -1,5 +1,3 @@
-import type { EventBus } from "../../domain/events/eventBus.js"
-import type { EventPayloads } from "../../domain/events/payloads.js"
 import {
     discoveredPosts,
     newPostTargets,
@@ -8,7 +6,12 @@ import {
 import type { Subscription } from "../../domain/subscriptions/subscription.js"
 import type { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
-import type { DeliveryLog } from "../delivery/deliveryDeps.js"
+import {
+    bestEffort,
+    publishPostUnreadCounts,
+    type LiveEventLog,
+    type LiveEvents,
+} from "../events/liveEvents.js"
 import type {
     CreateNotificationInput,
     NotificationRecord,
@@ -26,8 +29,8 @@ export interface NewPostNotificationDeps {
         UserPostRepository,
         "countUnreadTotal" | "countUnreadByLinks"
     >
-    events: Pick<EventBus<EventPayloads>, "publish">
-    log: Pick<DeliveryLog, "warn">
+    events: LiveEvents
+    log: LiveEventLog
 }
 
 /** What one crawl of one Source discovered, to announce after it commits. */
@@ -84,35 +87,19 @@ export async function announceNewPostNotifications(
     discovery: NewPostsDiscovery,
 ): Promise<void> {
     for (const group of discovery.discovered) {
-        try {
-            await deps.events.publish("posts.discovered", {
-                userId: group.userId,
-                rssLink: group.rssLink,
-                postIds: group.postIds,
-            })
-            const [unreadTotal, bySource] = await Promise.all([
-                deps.userPosts.countUnreadTotal(group.userId),
-                deps.userPosts.countUnreadByLinks(group.userId, [
-                    group.rssLink,
-                ]),
-            ])
-            await deps.events.publish("unread.changed", {
-                userId: group.userId,
-                kind: "posts",
-                unreadTotal,
-                sources: [
-                    {
-                        rssLink: group.rssLink,
-                        unreadCount: bySource.get(group.rssLink) ?? 0,
-                    },
-                ],
-            })
-        } catch (error) {
-            deps.log.warn(
-                { err: error, userId: group.userId, rssLink: group.rssLink },
-                "new post events failed",
-            )
-        }
+        await bestEffort(
+            deps.log,
+            "new post events failed",
+            async () => {
+                await deps.events.publish("posts.discovered", {
+                    userId: group.userId,
+                    rssLink: group.rssLink,
+                    postIds: group.postIds,
+                })
+                await publishPostUnreadCounts(deps, group.userId, group.rssLink)
+            },
+            { userId: group.userId, rssLink: group.rssLink },
+        )
     }
     for (const record of discovery.records) await deps.notify.announce(record)
 }

@@ -189,6 +189,7 @@ const deps = {
     notifications: app.repositories.notifications,
     digests: app.repositories.digests,
     events: app.events,
+    log: app.log.child({ component: "live-events" }),
     now: () => new Date(),
 }
 

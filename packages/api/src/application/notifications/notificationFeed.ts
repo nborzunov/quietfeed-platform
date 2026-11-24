@@ -1,7 +1,5 @@
 import type { Digest } from "../../domain/digests/digest.js"
 import type { DigestRepository } from "../../domain/digests/digestRepository.js"
-import type { EventBus } from "../../domain/events/eventBus.js"
-import type { EventPayloads } from "../../domain/events/payloads.js"
 import {
     MissingNotification,
     type Notification,
@@ -14,6 +12,12 @@ import type { Source } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
 import {
+    bestEffort,
+    publishNotificationUnreadCount,
+    type LiveEventLog,
+    type LiveEvents,
+} from "../events/liveEvents.js"
+import {
     noArchivedImages,
     withArchivedImages,
     type ArchivedImageReader,
@@ -22,8 +26,9 @@ import {
 /** Unread-count events for the notification feed; best effort. */
 export interface NotificationReadDeps {
     notifications: NotificationRepository
-    events: Pick<EventBus<EventPayloads>, "publish">
+    events: LiveEvents
     now: () => Date
+    log?: LiveEventLog
 }
 
 export interface NotificationFeedDeps extends NotificationReadDeps {
@@ -195,27 +200,19 @@ export async function markPostNotificationRead(
     )
     for (const notification of opened)
         await deps.notifications.markRead(userId, notification.id, deps.now())
-    if (opened.length > 0)
-        await publishUnread(
-            deps,
-            userId,
-            await deps.notifications.countUnread(userId),
-        )
+    if (opened.length > 0) await publishUnread(deps, userId)
     return opened.length
 }
 
-async function publishUnread(
-    deps: Pick<NotificationReadDeps, "events">,
+function publishUnread(
+    deps: Pick<NotificationReadDeps, "events" | "notifications" | "log">,
     userId: string,
-    unreadCount: number,
+    unreadCount?: number,
 ): Promise<void> {
-    try {
-        await deps.events.publish("unread.changed", {
-            userId,
-            kind: "notifications",
-            unreadCount,
-        })
-    } catch {
-        // Live events are best effort; clients refetch on reconnect and poll.
-    }
+    return bestEffort(
+        deps.log,
+        "notification unread event failed",
+        () => publishNotificationUnreadCount(deps, userId, unreadCount),
+        { userId },
+    )
 }
