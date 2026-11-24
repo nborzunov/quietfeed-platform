@@ -920,3 +920,31 @@ test("a re-crawled Post keeps its first discovery time", { skip }, async () => {
         assert.equal(after?.rssLink, rssLink)
     })
 })
+
+test(
+    "a Post id is unique across all Sources, so (user, post) identifies a new_post notification",
+    { skip },
+    async () => {
+        await withSeed(async ({ db, postIds }) => {
+            const otherSource = `https://example.com/${randomUUID()}/feed.xml`
+            await db
+                .insert(schema.sources)
+                .values({ rssLink: otherSource, lastFetchAt: at })
+            assert.equal(
+                await violation(
+                    db.insert(schema.posts).values({
+                        id: postIds[0]!,
+                        rssLink: otherSource,
+                        title: "Same id, other Source",
+                        link: "https://example.com/other",
+                        pubDate: at.toISOString(),
+                        content: "",
+                        contentSnippet: "",
+                        summary: "",
+                    }),
+                ),
+                "posts_pkey",
+            )
+        })
+    },
+)

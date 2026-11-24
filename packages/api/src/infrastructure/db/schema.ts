@@ -305,6 +305,8 @@ export const notifications = pgTable(
             table.userId,
             table.dedupeKey,
         ),
+        // (user, post) is enough: `posts.id` is the primary key, so a Post id is
+        // globally unique, not only per Source (digestsNotificationsSchema.test.ts).
         uniqueIndex("notifications_user_id_post_id_new_post_unique")
             .on(table.userId, table.postId)
             .where(sql`${table.type} = 'new_post'`),
