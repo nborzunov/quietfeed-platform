@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 
 const IMAGE = "redis:7"
 
-function docker(args: string[], timeout = 60_000) {
+export function docker(args: string[], timeout = 60_000) {
     return spawnSync("docker", args, { encoding: "utf8", timeout })
 }
 
@@ -42,6 +42,47 @@ export async function freePort(): Promise<number> {
     })
 }
 
+const BIND_CONFLICT = /address already in use|port is already allocated/i
+
+/**
+ * `docker run -d --name <name> -p 127.0.0.1:<port>:<containerPort> <image...>`
+ * on a free host port. A free port can be taken between choosing it and
+ * Docker binding it, so a bind conflict removes the container and tries
+ * another port. (A fixed host port, unlike a Docker-assigned one, survives
+ * `docker stop`/`start`, which the outage tests rely on.)
+ */
+export async function dockerRunPublished(input: {
+    name: string
+    containerPort: number
+    image: string[]
+    env?: string[]
+    pickPort?: () => Promise<number>
+    attempts?: number
+}): Promise<number> {
+    const pickPort = input.pickPort ?? freePort
+    const attempts = input.attempts ?? 5
+    for (let attempt = 1; ; attempt += 1) {
+        const port = await pickPort()
+        const run = docker(
+            [
+                "run",
+                "-d",
+                "--name",
+                input.name,
+                "-p",
+                `127.0.0.1:${port}:${input.containerPort}`,
+                ...(input.env ?? []).flatMap((entry) => ["-e", entry]),
+                ...input.image,
+            ],
+            300_000,
+        )
+        if (run.status === 0) return port
+        docker(["rm", "-f", "-v", input.name])
+        if (attempt >= attempts || !BIND_CONFLICT.test(run.stderr))
+            throw new Error(`Could not start ${input.name}: ${run.stderr}`)
+    }
+}
+
 export interface RedisContainer {
     url: string
     /** Stops Redis (data kept by AOF); clients see it go away. */
@@ -53,25 +94,11 @@ export interface RedisContainer {
 
 export async function startRedisContainer(): Promise<RedisContainer> {
     const name = `media-crawler-test-redis-${randomUUID().slice(0, 8)}`
-    const port = await freePort()
-    const run = docker(
-        [
-            "run",
-            "-d",
-            "--name",
-            name,
-            "-p",
-            `127.0.0.1:${port}:6379`,
-            IMAGE,
-            "redis-server",
-            "--appendonly",
-            "yes",
-        ],
-        180_000,
-    )
-    if (run.status !== 0) {
-        throw new Error(`Could not start Redis: ${run.stderr}`)
-    }
+    const port = await dockerRunPublished({
+        name,
+        containerPort: 6379,
+        image: [IMAGE, "redis-server", "--appendonly", "yes"],
+    })
 
     const waitUntilReady = async () => {
         for (let attempt = 0; attempt < 100; attempt += 1) {

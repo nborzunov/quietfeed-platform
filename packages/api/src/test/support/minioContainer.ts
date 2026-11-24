@@ -6,7 +6,7 @@ import {
     PutBucketPolicyCommand,
     S3Client,
 } from "@aws-sdk/client-s3"
-import { freePort } from "./redisContainer.js"
+import { dockerRunPublished } from "./redisContainer.js"
 
 /* Disposable MinIO in Docker for the bucket integration test; skips without Docker. */
 
@@ -24,28 +24,15 @@ export interface MinioContainer {
 
 export async function startMinioContainer(): Promise<MinioContainer> {
     const name = `media-crawler-test-minio-${randomUUID().slice(0, 8)}`
-    const port = await freePort()
-    const run = spawnSync(
-        "docker",
-        [
-            "run",
-            "-d",
-            "--name",
-            name,
-            "-p",
-            `127.0.0.1:${port}:9000`,
-            "-e",
+    const port = await dockerRunPublished({
+        name,
+        containerPort: 9000,
+        env: [
             `MINIO_ROOT_USER=${MINIO_USER}`,
-            "-e",
             `MINIO_ROOT_PASSWORD=${MINIO_PASSWORD}`,
-            IMAGE,
-            "server",
-            "/data",
         ],
-        { encoding: "utf8", timeout: 300_000 },
-    )
-    if (run.status !== 0)
-        throw new Error(`Could not start MinIO: ${run.stderr}`)
+        image: [IMAGE, "server", "/data"],
+    })
     const endpoint = `http://127.0.0.1:${port}`
     const remove = () => {
         spawnSync("docker", ["rm", "-f", "-v", name], { timeout: 60_000 })
