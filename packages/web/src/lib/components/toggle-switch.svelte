@@ -30,7 +30,8 @@
 	{disabled}
 	onclick={() => onChange(!checked)}
 	class={[
-		'flex min-h-11 items-center justify-between gap-4 rounded-xl font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-55',
+		// Focus uses the global ring (3px accent, 3px offset) on the control radius.
+		'flex min-h-11 items-center justify-between gap-4 rounded-xl font-semibold text-ink disabled:opacity-55',
 		size === 'sm' ? 'text-sm' : 'text-base',
 	]}
 >
