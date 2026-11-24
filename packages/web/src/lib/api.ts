@@ -17,6 +17,7 @@ export function apiUrl(path: string): string {
 }
 
 export type { FailureKind } from '#lib/api-failure.ts'
+import { browserAccountSync } from '#lib/auth/account-sync.ts'
 
 /**
  * A failed API request. `message` is catalog copy for the reader (see
@@ -308,21 +309,13 @@ export function forgetAccount() {
 	knownAccount = null
 }
 
-/**
- * Tabs of this app tell each other when the account changes (sign-in, sign-out,
- * deletion), so a tab never keeps showing an account another tab replaced.
- */
-const accountChannel =
-	typeof BroadcastChannel === 'undefined'
-		? null
-		: new BroadcastChannel('media-crawler-account')
+/** Tabs tell each other when the account changes (see `createAccountSync`). */
+const accountSync = browserAccountSync()
 const accountChangeListeners = new Set<() => void>()
-accountChannel?.addEventListener('message', () => {
+accountSync.listen(() => {
 	forgetAccount()
 	for (const listener of [...accountChangeListeners]) listener()
 })
-// Never keeps a Node process (tests) alive.
-;(accountChannel as { unref?: () => void } | null)?.unref?.()
 
 /** Another tab signed in or out: the account here is no longer known. */
 export function onAccountChangedElsewhere(listener: () => void): () => void {
@@ -333,7 +326,7 @@ export function onAccountChangedElsewhere(listener: () => void): () => void {
 /** This tab changed the account: forget the old one here and tell the other tabs. */
 function accountChanged<T>(result: T): T {
 	forgetAccount()
-	accountChannel?.postMessage('changed')
+	accountSync.announce()
 	return result
 }
 

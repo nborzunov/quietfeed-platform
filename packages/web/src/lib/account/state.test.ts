@@ -34,6 +34,9 @@ test('confirmation matches the email ignoring case and surrounding space', () =>
 	assert.equal(confirmsEmail('  Reader@Example.com ', email), true)
 	assert.equal(confirmsEmail('reader@example.co', email), false)
 	assert.equal(confirmsEmail('', email), false)
+	// Nothing typed never confirms, even when the email isn't known yet.
+	assert.equal(confirmsEmail('', ''), false)
+	assert.equal(confirmsEmail('  ', ''), false)
 })
 
 test('downloads save the server file and report failures inline', async () => {

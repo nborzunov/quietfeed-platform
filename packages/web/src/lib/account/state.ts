@@ -8,7 +8,9 @@ import {
 
 /** Mirrors the API rule: the owner retypes their email, ignoring case and surrounding space. */
 export function confirmsEmail(typed: string, email: string): boolean {
-	return typed.trim().toLowerCase() === email.trim().toLowerCase()
+	const expected = email.trim().toLowerCase()
+	if (!expected) return false
+	return typed.trim().toLowerCase() === expected
 }
 
 /** Account export and erasure workflows, independent of Settings rendering. */

@@ -108,3 +108,52 @@ test('nothing is scheduled while the account reads fine, and stop cancels the re
 	await down.loop.now()
 	assert.equal(down.reads(), 0, 'a stopped loop does not read')
 })
+
+test('a failed reload keeps the retry loop going', async () => {
+	const timers: Array<() => void> = []
+	let reads = 0
+	const loop = createReconnect({
+		reload: async () => {
+			reads++
+			throw new Error('navigation failed')
+		},
+		state: () => ({ account: null, connection: 'unavailable' }),
+		setTimer: (run) => {
+			timers.push(run)
+			return run
+		},
+		clearTimer: (timer) => {
+			const index = timers.indexOf(timer as () => void)
+			if (index >= 0) timers.splice(index, 1)
+		},
+	})
+	loop.start()
+	timers.shift()!()
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	assert.equal(reads, 1)
+	assert.equal(timers.length, 1, 'the next retry is scheduled')
+	await loop.now()
+	assert.equal(reads, 2)
+	assert.equal(timers.length, 1)
+	loop.stop()
+})
+
+test('focus and coming back online wait out a requested 429 wait', async () => {
+	let reads = 0
+	let connection: AccountState['connection'] = 'rate-limited'
+	const loop = createReconnect({
+		reload: async () => {
+			reads++
+		},
+		state: () => ({ account: null, connection, retryAfterSeconds: 60 }),
+		setTimer: (run) => run,
+		clearTimer: () => {},
+	})
+	loop.start()
+	await loop.nudge()
+	assert.equal(reads, 0, 'no early retry while rate-limited')
+	connection = 'unreachable'
+	await loop.nudge()
+	assert.equal(reads, 1, 'other faults retry at once')
+	loop.stop()
+})

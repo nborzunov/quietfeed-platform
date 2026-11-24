@@ -7,6 +7,7 @@
 	import { goto, invalidateAll } from '$app/navigation'
 	import { onAccountChangedElsewhere, onSessionExpired } from '#lib/api.ts'
 	import { createReconnect } from '#lib/auth/reconnect.ts'
+	import { navigateForced } from '#lib/auth/forced-navigation.ts'
 	import ConnectionBanner from '#lib/components/connection-banner.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { sharedRealtime } from '#lib/realtime/state.ts'
@@ -22,19 +23,19 @@
 	})
 	/**
 	 * While the account can't be read, retry with backoff, and at once when the
-	 * window regains focus or the browser is back online.
+	 * window regains focus or the browser is back online (unless a 429 asked to wait).
 	 */
 	const retryWhileDown: Attachment = () => {
 		if (!data.connection) return
 		// Only the connection restarts the loop, not every reload of `data`.
 		untrack(reconnect.start)
-		const now = () => void reconnect.now()
-		window.addEventListener('online', now)
-		window.addEventListener('focus', now)
+		const nudge = () => void reconnect.nudge()
+		window.addEventListener('online', nudge)
+		window.addEventListener('focus', nudge)
 		return () => {
 			reconnect.stop()
-			window.removeEventListener('online', now)
-			window.removeEventListener('focus', now)
+			window.removeEventListener('online', nudge)
+			window.removeEventListener('focus', nudge)
 		}
 	}
 	/** Another tab signed in or out: read the account again so this one never shows the old one. */
@@ -55,7 +56,9 @@
 		const stopWatching = onSessionExpired(() => {
 			if (ended) return
 			ended = true
-			void goto(`/sign-in?${SESSION_ENDED_PARAM}`, { invalidateAll: true })
+			void navigateForced(() =>
+				goto(`/sign-in?${SESSION_ENDED_PARAM}`, { invalidateAll: true }),
+			)
 		})
 		return () => {
 			stopWatching()

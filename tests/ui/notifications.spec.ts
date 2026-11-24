@@ -336,3 +336,105 @@ test('the Source row menu opens the popover and the list shows a filled bell', a
 	).toBeVisible()
 	await page.screenshot({ path: testInfo.outputPath('row-menu-popover.png') })
 })
+
+test('Settings recovers after an outage with the account’s own settings and email', async ({
+	page,
+}) => {
+	const options = { down: true }
+	await readerFixture(page)
+	await page.route('**/api/auth/me', (route) =>
+		options.down
+			? route.fulfill({
+					status: 500,
+					json: { error: 'internal', message: 'pool timeout' },
+				})
+			: route.fallback(),
+	)
+	await page.goto('/settings?tab=notifications')
+	await expect(
+		page.getByRole('heading', { name: 'Your settings are on their way' }),
+	).toBeVisible()
+	options.down = false
+	await page
+		.locator('[data-connection]')
+		.getByRole('button', { name: 'Try again' })
+		.click()
+	await expect(
+		page.getByRole('switch', { name: 'Send me a Digest' }),
+	).toBeVisible()
+	await page.getByRole('tab', { name: 'Account' }).click()
+	await expect(page.getByText('reader@local.test')).toBeVisible()
+})
+
+test('when another tab signs in as someone else, Settings drops the old drafts and saves nothing', async ({
+	page,
+}) => {
+	const options = { other: false }
+	await readerFixture(page)
+	await page.route('**/api/auth/me', (route) =>
+		options.other
+			? route.fulfill({ json: { id: 'other', email: 'other@local.test' } })
+			: route.fallback(),
+	)
+	const writes: string[] = []
+	page.on('request', (r) => {
+		if (r.method() !== 'GET' && r.url().includes('/api/settings'))
+			writes.push(r.url())
+	})
+	await page.goto('/settings?tab=notifications')
+	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await expect(saveBar(page)).toContainText('You have unsaved changes')
+
+	options.other = true
+	await page.evaluate(() => {
+		const otherTab = new BroadcastChannel('media-crawler-account')
+		otherTab.postMessage('changed')
+		otherTab.close()
+	})
+	await page.getByRole('tab', { name: 'Account' }).click()
+	await expect(page.getByText('other@local.test')).toBeVisible()
+	await page.getByRole('tab', { name: 'Notifications' }).click()
+	await expect(
+		page.getByRole('switch', { name: 'Send me a Digest' }),
+	).toHaveAttribute('aria-checked', 'false')
+	await expect(saveBar(page)).not.toContainText('You have unsaved changes')
+	expect(writes).toEqual([])
+})
+
+test('an ended session leaves Settings for Sign in without asking about drafts', async ({
+	page,
+}) => {
+	await readerFixture(page)
+	await page.goto('/settings?tab=notifications')
+	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await page.route('**/api/settings/digest', (route) =>
+		route.fulfill({
+			status: 401,
+			json: { error: 'signed-out', message: 'Sign in required' },
+		}),
+	)
+	await save(page).click()
+	await expect(page).toHaveURL(/\/sign-in\?session=ended$/)
+	await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('deleting the account leaves Settings for Sign in without asking about drafts', async ({
+	page,
+}) => {
+	await readerFixture(page)
+	await page.goto('/settings?tab=notifications')
+	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await page.getByRole('tab', { name: 'Account' }).click()
+	await page
+		.getByRole('button', { name: 'Delete account', exact: true })
+		.click()
+	const dialog = page.getByRole('dialog', { name: 'Delete your account?' })
+	await dialog
+		.getByLabel('Type reader@local.test to confirm')
+		.fill('reader@local.test')
+	await dialog.getByRole('button', { name: 'Delete permanently' }).click()
+	await expect(page).toHaveURL(/\/sign-in$/)
+	await expect(
+		page.getByRole('heading', { name: 'Discard unsaved changes?' }),
+	).toHaveCount(0)
+})
