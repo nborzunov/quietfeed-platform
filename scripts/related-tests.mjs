@@ -52,6 +52,7 @@ export const uiProjects = ['desktop-light', 'mobile-dark']
  */
 function webImportAliases() {
 	const aliases = [['$lib/', 'packages/web/src/lib/']]
+	const exact = new Map()
 	try {
 		const pkg = JSON.parse(
 			readFileSync(
@@ -60,8 +61,12 @@ function webImportAliases() {
 			),
 		)
 		for (const [key, value] of Object.entries(pkg.imports ?? {})) {
-			if (!key.endsWith('/*') || typeof value !== 'string') continue
-			if (!value.endsWith('/*')) continue
+			if (typeof value !== 'string') continue
+			if (!key.includes('*')) {
+				exact.set(key, toPosix(path.posix.join('packages/web', value)))
+				continue
+			}
+			if (!key.endsWith('/*') || !value.endsWith('/*')) continue
 			aliases.push([
 				key.slice(0, -1),
 				toPosix(path.posix.join('packages/web', value.slice(0, -1))),
@@ -69,10 +74,11 @@ function webImportAliases() {
 		}
 	} catch {
 		aliases.push(['#lib/', 'packages/web/src/lib/'])
+		exact.set('#lib', 'packages/web/src/lib/index.js')
 	}
-	return aliases
+	return { aliases, exact }
 }
-const aliases = webImportAliases()
+const { aliases, exact: exactAliases } = webImportAliases()
 
 function toPosix(file) {
 	return file.split(path.sep).join('/')
@@ -114,7 +120,7 @@ function resolveImport(from, specifier, files) {
 	let base
 	const alias = aliases.find(([prefix]) => specifier.startsWith(prefix))
 	if (alias) base = alias[1] + specifier.slice(alias[0].length)
-	else if (specifier === '#lib') base = 'packages/web/src/lib/index'
+	else if (exactAliases.has(specifier)) base = exactAliases.get(specifier)
 	else if (specifier.startsWith('.'))
 		base = toPosix(path.posix.join(path.posix.dirname(from), specifier))
 	else return null

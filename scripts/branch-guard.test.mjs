@@ -233,3 +233,27 @@ test('a custom hooks path without a pre-push gate is warned about, never overwri
 			/WARNING/,
 		)
 	}))
+
+test('a commented-out gate does not count; a real package script does', async () => {
+	const { runsGate } = await import('./hooks-gate.mjs')
+	const dir = mkdtempSync(join(tmpdir(), 'reader gate '))
+	try {
+		assert.equal(runsGate('# node scripts/pre-push.mjs\nexit 0\n', dir), false)
+		assert.equal(runsGate('  node scripts/pre-push.mjs "$@"\n', dir), true)
+		assert.equal(runsGate('pnpm verify:push\n', dir), false)
+		writeFileSync(
+			join(dir, 'package.json'),
+			JSON.stringify({
+				scripts: {
+					'verify:push': 'node scripts/pre-push.mjs',
+					'verify:other': 'echo hi',
+				},
+			}),
+		)
+		assert.equal(runsGate('pnpm verify:push\n', dir), true)
+		assert.equal(runsGate('# pnpm verify:push\n', dir), false)
+		assert.equal(runsGate('pnpm verify:other\n', dir), false)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})

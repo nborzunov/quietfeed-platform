@@ -274,3 +274,18 @@ test('the package scripts expose the mapping', () => {
 	assert.equal(parseArgs(['--changed']).changed, true)
 	assert.throws(() => parseArgs(['--changed', 'a.ts']), /working-tree/)
 })
+
+test('the bare #lib import resolves to the lib index', () => {
+	const result = relatedTests(
+		['packages/web/src/lib/index.js'],
+		['packages/web/src/lib/index.js', 'packages/web/src/lib/x.test.ts'],
+		(file) => (file.endsWith('x.test.ts') ? "import { a } from '#lib'" : ''),
+	)
+	assert.deepEqual(result.web, ['packages/web/src/lib/x.test.ts'])
+	const ts = relatedTests(
+		['packages/web/src/lib/index.ts'],
+		['packages/web/src/lib/index.ts', 'packages/web/src/lib/x.test.ts'],
+		(file) => (file.endsWith('x.test.ts') ? "import { a } from '#lib'" : ''),
+	)
+	assert.deepEqual(ts.web, ['packages/web/src/lib/x.test.ts'])
+})

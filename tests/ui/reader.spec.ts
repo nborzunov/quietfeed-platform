@@ -1162,6 +1162,18 @@ test(
 		await page.screenshot({
 			path: info.outputPath('tooltip-refresh-hover.png'),
 		})
+		// An inert button sends nothing: click, Enter and Space all do nothing.
+		let refreshes = 0
+		await page.route('**/api/feed/refresh', (route) => {
+			refreshes += 1
+			return route.fulfill({ json: {} })
+		})
+		await refresh.click({ force: true })
+		await refresh.focus()
+		await page.keyboard.press('Enter')
+		await page.keyboard.press('Space')
+		await page.waitForTimeout(300)
+		expect(refreshes).toBe(0)
 		await page.mouse.move(0, 0)
 		const later = page
 			.getByRole('navigation', { name: 'Main navigation' })

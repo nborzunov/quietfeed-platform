@@ -195,6 +195,21 @@ test('several pushed refs are verified over the union of their files', () => {
 	assert.ok(ran.includes('test:ui'))
 })
 
+test('a missing base is announced, not silent', () => {
+	const log = []
+	run(
+		{
+			stdin: branch,
+			env: {},
+			files: () => ({ base: undefined, files: ['packages/api/src/x.ts'] }),
+			exec: () => 0,
+		},
+		(entry) => log.push(entry),
+	)
+	assert.match(log.join('\n'), /falls back to the working tree/)
+	assert.doesNotMatch(exercise(branch, ['scripts/a.mjs']).log, /falls back/)
+})
+
 test('the check base covers every pushed ref', () => {
 	assert.equal(combineBases(['A', 'A']), 'A')
 	assert.equal(

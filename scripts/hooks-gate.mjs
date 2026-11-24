@@ -2,6 +2,35 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+const live = (text) =>
+	text
+		.split('\n')
+		.filter((line) => !line.trim().startsWith('#'))
+		.join('\n')
+
+/** package.json scripts that (directly) run pre-push.mjs. */
+function gateScripts(cwd) {
+	try {
+		const { scripts = {} } = JSON.parse(
+			readFileSync(join(cwd, 'package.json'), 'utf8'),
+		)
+		return Object.entries(scripts)
+			.filter(([, command]) => command.includes('pre-push.mjs'))
+			.map(([name]) => name)
+	} catch {
+		return []
+	}
+}
+
+/** Commented-out lines never count; `pnpm <script>` counts only for a real gate script. */
+export function runsGate(hookText, cwd = process.cwd()) {
+	const text = live(hookText)
+	if (text.includes('pre-push.mjs')) return true
+	return gateScripts(cwd).some((name) =>
+		new RegExp(`\\b(?:pnpm|npm run|yarn)(?: run)? ${name}\\b`).test(text),
+	)
+}
+
 /**
  * Is the pre-push gate (scripts/pre-push.mjs) reachable from the hooks
  * directory Git actually uses? A custom `core.hooksPath` is never overwritten by
@@ -30,9 +59,7 @@ export function prePushGateStatus(cwd = process.cwd()) {
 	if (!existsSync(hook) || !(statSync(hook).mode & 0o111))
 		return { state: 'missing', dir }
 	return {
-		state: readFileSync(hook, 'utf8').includes('pre-push.mjs')
-			? 'ok'
-			: 'unchained',
+		state: runsGate(readFileSync(hook, 'utf8'), cwd) ? 'ok' : 'unchained',
 		dir,
 	}
 }

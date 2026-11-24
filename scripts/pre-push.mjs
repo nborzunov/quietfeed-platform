@@ -203,6 +203,10 @@ export function run(
 		for (const file of result.files) seen.add(file)
 	}
 	const base = combineBases(bases)
+	if (!base)
+		log(
+			'pre-push: no common base for the pushed refs, so the changed-file check falls back to the working tree.',
+		)
 	const decision = plan([...seen], env)
 	log(`pre-push: ${seen.size} file(s) in the pushed range.`)
 	for (const reason of decision.skipped) log(`pre-push: SKIPPED ${reason}`)
