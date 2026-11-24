@@ -179,23 +179,29 @@ export async function markAllNotificationsRead(
     return marked
 }
 
-/** Opening a Post reads its `new_post` notification; bursts stay unread. */
+/**
+ * The reader opened a Post: the notifications the domain says that reads
+ * (`isReadByOpeningPost`: its `new_post`, never a burst) are marked read.
+ * Returns how many changed.
+ */
 export async function markPostNotificationRead(
     deps: NotificationReadDeps,
     userId: string,
     postId: string,
-): Promise<void> {
-    const changed = await deps.notifications.markReadByPost(
-        userId,
-        postId,
-        deps.now(),
+): Promise<number> {
+    const candidates = await deps.notifications.listUnreadByPost(userId, postId)
+    const opened = candidates.filter((notification) =>
+        notification.isReadByOpeningPost(postId),
     )
-    if (changed === 0) return
-    await publishUnread(
-        deps,
-        userId,
-        await deps.notifications.countUnread(userId),
-    )
+    for (const notification of opened)
+        await deps.notifications.markRead(userId, notification.id, deps.now())
+    if (opened.length > 0)
+        await publishUnread(
+            deps,
+            userId,
+            await deps.notifications.countUnread(userId),
+        )
+    return opened.length
 }
 
 async function publishUnread(

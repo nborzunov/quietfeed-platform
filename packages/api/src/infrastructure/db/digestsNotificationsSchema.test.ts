@@ -531,16 +531,41 @@ test(
                     postIds: burstIds,
                 })
 
-                // Opening a Post reads only its new_post notification, not the burst.
+                // A Post's unread notifications: its new_post and the burst it was in.
                 const readAt = new Date(+at + day)
-                assert.equal(
-                    await notifications.markReadByPost(
-                        userId,
-                        postIds[0]!,
-                        readAt,
-                    ),
-                    1,
+                assert.deepEqual(
+                    (
+                        await notifications.listUnreadByPost(
+                            userId,
+                            burstIds[3]!,
+                        )
+                    ).map((notification) => notification.id),
+                    [`${userId}-b1`],
                 )
+                const byFirstPost = await notifications.listUnreadByPost(
+                    userId,
+                    postIds[0]!,
+                )
+                assert.deepEqual(byFirstPost.map((n) => n.id).sort(), [
+                    `${userId}-b1`,
+                    `${userId}-n1`,
+                ])
+                assert.deepEqual(
+                    (
+                        await notifications.listUnreadByPost(
+                            otherId,
+                            postIds[0]!,
+                        )
+                    ).map((notification) => notification.id),
+                    [`${otherId}-n1`],
+                )
+                for (const notification of byFirstPost)
+                    if (notification.isReadByOpeningPost(postIds[0]!))
+                        await notifications.markRead(
+                            userId,
+                            notification.id,
+                            readAt,
+                        )
                 assert.equal(await notifications.countUnread(userId), 2)
                 const read = await notifications.markRead(
                     userId,

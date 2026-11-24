@@ -4,6 +4,7 @@ import {
     listNotificationFeed,
     markAllNotificationsRead,
     markNotificationRead,
+    markPostNotificationRead,
     unreadNotificationCount,
     type FeedSource,
     type NotificationFeedDeps,
@@ -17,6 +18,7 @@ import {
     listNotificationsContract,
     markAllNotificationsReadContract,
     markNotificationReadContract,
+    markPostNotificationReadContract,
     type NotificationItem,
     type SourceRef,
 } from "./contracts/index.js"
@@ -150,6 +152,23 @@ export function notificationRoutes(
                 ),
                 unreadCount: 0 as const,
             }),
+        })
+
+        app.route({
+            ...markPostNotificationReadContract,
+            handler: async (request) => {
+                const userId = request.notificationUserId!
+                const marked = await markPostNotificationRead(
+                    deps,
+                    userId,
+                    request.body.postId,
+                )
+                return {
+                    ok: true as const,
+                    marked,
+                    unreadCount: await unreadNotificationCount(deps, userId),
+                }
+            },
         })
 
         app.route({

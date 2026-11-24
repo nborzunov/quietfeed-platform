@@ -91,12 +91,9 @@
 				void reader.selectKind($sourceFilters.kind)
 		}
 		void reader.loadArtwork(data.source, selectedFeed?.kind, data.items)
-		// Opening a Post reads its single-Post Notification.
-		if (data.post && selectedPost)
-			void notificationFeed.openedPost(
-				selectedPost.rssLink,
-				selectedPost.postId,
-			)
+		// Opening a Post reads its single-Post Notification, every time.
+		if (data.account && data.post && selectedPost)
+			void notificationFeed.openedPost(selectedPost.postId)
 	})
 	let emptyLibrary = $derived(
 		!data.error && data.feeds.length === 0 && !data.source,

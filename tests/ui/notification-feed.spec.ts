@@ -180,6 +180,23 @@ test('opening a new Post notification opens that Post and marks it read', async 
 	).not.toBeNull()
 })
 
+test('opening a Post from a link reads its notification on the server', async ({
+	page,
+}) => {
+	const items = mixedItems()
+	const { notificationRequests: requests } = await readerFixture(page, {
+		notifications: items,
+	})
+	await page.goto(`/?source=${encodeURIComponent(source)}&post=craft`)
+	await expect
+		.poll(() => requests)
+		.toContain('POST /notifications/read-by-post')
+	expect(
+		items.find((i) => i.notificationId === 'n-post')!.readAt,
+	).not.toBeNull()
+	expect(requests).not.toContain('POST /notifications/n-burst/read')
+})
+
 test('a Digest notification links to its Digest page', async ({ page }) => {
 	await readerFixture(page, { notifications: mixedItems() })
 	const feed = await openFeed(page)

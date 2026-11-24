@@ -238,27 +238,59 @@ test('load more appends the next page by cursor and can retry', async () => {
 	feed.stop()
 })
 
-test("opening a Post reads its single-Post Notification, never a burst's", async () => {
+test("opening a Post always asks the server to read its single-Post Notification, never a burst's", async () => {
 	const realtime = fakeRealtime()
-	const marked: string[] = []
+	const opened: string[] = []
+	let serverCount = 1
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => ({ notifications: [post('1'), burst], nextCursor: null }),
 		count: async () => 2,
-		markRead: async (id) => {
-			marked.push(id)
-			return { ok: true, unreadCount: 1 } as never
+		now: () => 'now',
+		markPostRead: async (postId) => {
+			opened.push(postId)
+			return { marked: postId === 'post-1' ? 1 : 0, unreadCount: serverCount }
 		},
 	})
 	feed.start()
 	await flush()
-	await feed.openedPost('https://other.example/feed', 'post-1')
-	await feed.openedPost(source.rssLink, 'unknown')
-	assert.deepEqual(marked, [])
-	await feed.openedPost(source.rssLink, 'post-1')
-	assert.deepEqual(marked, ['1'])
+
+	await feed.openedPost('post-1')
+	assert.deepEqual(opened, ['post-1'])
+	assert.equal(
+		get(feed).items[0].readAt,
+		'now',
+		'the loaded item reads at once',
+	)
+	assert.equal(get(feed).items[1].readAt, null, 'the burst stays unread')
 	assert.equal(get(feed).unreadCount, 1)
-	await feed.openedPost(source.rssLink, 'post-1')
-	assert.deepEqual(marked, ['1'])
+
+	// Already read, or its Notification is not loaded (an older page): still asked.
+	serverCount = 0
+	await feed.openedPost('post-1')
+	await feed.openedPost('post-on-page-9')
+	assert.deepEqual(opened, ['post-1', 'post-1', 'post-on-page-9'])
+	assert.equal(get(feed).unreadCount, 0)
+	feed.stop()
+})
+
+test('a failed open refetches the truth', async () => {
+	let lists = 0
+	const feed = createNotificationFeed({
+		realtime: fakeRealtime(),
+		list: async () => {
+			lists++
+			return { notifications: [post('1')], nextCursor: null }
+		},
+		count: async () => 1,
+		markPostRead: async () => {
+			throw new Error('down')
+		},
+	})
+	feed.start()
+	await flush()
+	await feed.openedPost('post-1')
+	await flush()
+	assert.equal(lists, 2)
 	feed.stop()
 })

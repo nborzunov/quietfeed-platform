@@ -422,14 +422,15 @@ export function memoryRepositories(seed: Seed = {}) {
             notificationRows.set(id, read)
             return read
         },
-        async markReadByPost(userId, postId, at) {
-            let changed = 0
-            for (const row of newestNotifications(userId)) {
-                if (row.read || !row.isReadByOpeningPost(postId)) continue
-                notificationRows.set(row.id, row.markRead(at))
-                changed++
-            }
-            return changed
+        async listUnreadByPost(userId, postId) {
+            return newestNotifications(userId).filter(
+                (row) =>
+                    !row.read &&
+                    ((row.target.type === "new_post" &&
+                        row.target.postId === postId) ||
+                        (row.target.type === "new_posts_burst" &&
+                            row.target.postIds.includes(postId))),
+            )
         },
         async markAllRead(userId, at) {
             let changed = 0

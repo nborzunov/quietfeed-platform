@@ -184,7 +184,11 @@ export async function readerFixture(
 					`${route.request().method()} ${url.pathname}${url.search}`,
 				)
 				return route.fulfill({
-					json: notificationResponse(notifications, url),
+					json: notificationResponse(
+						notifications,
+						url,
+						route.request().postDataJSON?.() ?? {},
+					),
 				})
 			}
 			if (url.pathname.startsWith('/settings')) {
@@ -354,11 +358,28 @@ export async function readerFixture(
 }
 
 /** The notification routes over `items`, which they mark read in place. */
-function notificationResponse(items: NotificationItem[], url: URL) {
+function notificationResponse(
+	items: NotificationItem[],
+	url: URL,
+	body: { postId?: string },
+) {
 	const readAt = now.toISOString()
 	const unreadCount = () => items.filter((item) => item.readAt === null).length
 	if (url.pathname === '/notifications/unread-count')
 		return { ok: true, unreadCount: unreadCount() }
+	if (url.pathname === '/notifications/read-by-post') {
+		let marked = 0
+		for (const item of items)
+			if (
+				item.type === 'new_post' &&
+				item.readAt === null &&
+				item.post.postId === body.postId
+			) {
+				item.readAt = readAt
+				marked++
+			}
+		return { ok: true, marked, unreadCount: unreadCount() }
+	}
 	if (url.pathname === '/notifications/read-all') {
 		const marked = items.filter((item) => item.readAt === null).length
 		for (const item of items) item.readAt ??= readAt

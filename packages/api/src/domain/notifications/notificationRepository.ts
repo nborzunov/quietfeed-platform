@@ -23,8 +23,12 @@ export interface NotificationRepository {
         notificationId: string,
         at: Date,
     ): Promise<Notification | null>
-    /** Marks the unread `new_post` notification for this Post read; returns how many changed (0 or 1). */
-    markReadByPost(userId: string, postId: string, at: Date): Promise<number>
+    /**
+     * Unread notifications that name this Post (its `new_post` and any burst it
+     * was part of). Which of them opening the Post reads is the domain's call:
+     * `Notification.isReadByOpeningPost`.
+     */
+    listUnreadByPost(userId: string, postId: string): Promise<Notification[]>
     /** Returns how many changed. */
     markAllRead(userId: string, at: Date): Promise<number>
 }

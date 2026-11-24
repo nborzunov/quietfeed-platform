@@ -125,3 +125,25 @@ export const markAllNotificationsReadContract = {
         },
     },
 } as const
+
+/**
+ * The reader opened a Post: reads that Post's `new_post` notification (a burst
+ * stays unread). Idempotent; `marked` is 0 or 1. Called on every open, whether
+ * or not the Post was already read.
+ */
+export const markPostNotificationReadContract = {
+    method: "POST",
+    url: "/notifications/read-by-post",
+    schema: {
+        body: z.object({ postId: z.string().min(1) }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                marked: z.number().int().nonnegative(),
+                unreadCount: z.number().int().nonnegative(),
+            }),
+            400: failure,
+            401: failure,
+        },
+    },
+} as const

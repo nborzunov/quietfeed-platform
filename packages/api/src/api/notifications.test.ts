@@ -289,3 +289,54 @@ test("mark all read clears the user's unread notifications only", async () => {
     assert.deepEqual(again.json(), { ok: true, marked: 0, unreadCount: 0 })
     assert.equal(events.published.length, 1)
 })
+
+test("opening a Post reads its new_post notification, idempotently, and never a burst", async () => {
+    const { app, repositories, events } = await start()
+    for (let repeat = 0; repeat < 2; repeat++) {
+        const response = await app.inject({
+            method: "POST",
+            url: "/notifications/read-by-post",
+            headers: signedIn,
+            payload: { postId: "p1" },
+        })
+        assert.equal(response.statusCode, 200)
+        assert.deepEqual(response.json(), {
+            ok: true,
+            marked: repeat === 0 ? 1 : 0,
+            unreadCount: 2,
+        })
+    }
+    assert.equal(
+        (await repositories.notifications.findById("u1", "n-post"))?.read,
+        true,
+    )
+    assert.equal(
+        (await repositories.notifications.findById("u2", "n-other"))?.read,
+        false,
+        "another user's notification for the same Post stays unread",
+    )
+    assert.deepEqual(
+        events.published.map((event) => event.payload),
+        [{ userId: "u1", kind: "notifications", unreadCount: 2 }],
+    )
+
+    // "a" is one of the burst's Posts: opening it keeps the burst unread.
+    const burstPost = await app.inject({
+        method: "POST",
+        url: "/notifications/read-by-post",
+        headers: signedIn,
+        payload: { postId: "a" },
+    })
+    assert.deepEqual(burstPost.json(), { ok: true, marked: 0, unreadCount: 2 })
+    assert.equal(
+        (await repositories.notifications.findById("u1", "n-burst"))?.read,
+        false,
+    )
+
+    const signedOut = await app.inject({
+        method: "POST",
+        url: "/notifications/read-by-post",
+        payload: { postId: "p1" },
+    })
+    assert.equal(signedOut.statusCode, 401)
+})

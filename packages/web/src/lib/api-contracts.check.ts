@@ -77,6 +77,12 @@ export type ContractChecks = [
 		>
 	>,
 	Expect<
+		Same<
+			{ marked: number; unreadCount: number },
+			Ok<C.ContractResponse<typeof C.markPostNotificationReadContract>>
+		>
+	>,
+	Expect<
 		Same<api.DigestPage, Ok<C.ContractResponse<typeof C.listDigestsContract>>>
 	>,
 	Expect<

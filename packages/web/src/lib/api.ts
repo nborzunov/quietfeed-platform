@@ -611,6 +611,18 @@ export function markNotificationRead(
 	)
 }
 
+/** The reader opened a Post: the server reads its single-Post Notification. */
+export function markPostNotificationRead(
+	postId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ marked: number; unreadCount: number }> {
+	return request(
+		'/notifications/read-by-post',
+		jsonInit('POST', { postId }),
+		fetchImpl,
+	)
+}
+
 export function markAllNotificationsRead(
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ marked: number; unreadCount: 0 }> {

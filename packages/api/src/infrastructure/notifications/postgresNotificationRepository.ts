@@ -195,24 +195,27 @@ export class PostgresNotificationRepository implements NotificationRepository {
         return this.findById(userId, notificationId)
     }
 
-    async markReadByPost(
+    async listUnreadByPost(
         userId: string,
         postId: string,
-        at: Date,
-    ): Promise<number> {
+    ): Promise<Notification[]> {
         const rows = await this.database.current
-            .update(notifications)
-            .set({ readAt: at })
+            .select()
+            .from(notifications)
             .where(
                 and(
                     eq(notifications.userId, userId),
-                    eq(notifications.type, "new_post"),
-                    eq(notifications.postId, postId),
                     isNull(notifications.readAt),
+                    or(
+                        eq(notifications.postId, postId),
+                        and(
+                            eq(notifications.type, "new_posts_burst"),
+                            sql`${notifications.payload} -> 'postIds' @> jsonb_build_array(${postId}::text)`,
+                        ),
+                    ),
                 ),
             )
-            .returning({ id: notifications.id })
-        return rows.length
+        return rows.map(toNotification)
     }
 
     async markAllRead(userId: string, at: Date): Promise<number> {

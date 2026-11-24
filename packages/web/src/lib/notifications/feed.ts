@@ -33,6 +33,7 @@ type Effects = {
 	list: typeof api.listNotifications
 	count: typeof api.getUnreadNotificationCount
 	markRead: typeof api.markNotificationRead
+	markPostRead: typeof api.markPostNotificationRead
 	markAllRead: typeof api.markAllNotificationsRead
 	realtime: Pick<Realtime, 'on' | 'onRefetch'>
 	now: () => string
@@ -62,6 +63,7 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		list: api.listNotifications,
 		count: api.getUnreadNotificationCount,
 		markRead: api.markNotificationRead,
+		markPostRead: api.markPostNotificationRead,
 		markAllRead: api.markAllNotificationsRead,
 		realtime: {
 			on: (...args) => sharedRealtime().on(...args),
@@ -181,18 +183,29 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 			}
 		},
 		/**
-		 * The reader opened a Post: its unread single-Post Notification (if loaded)
-		 * is read too. Grouped Notifications are read only by clicking them.
+		 * The reader opened a Post. The server reads its single-Post Notification
+		 * every time, loaded here or not and whether or not the Post was already
+		 * read; a loaded one reads at once. Grouped Notifications are read only by
+		 * clicking them (the server decides; this only mirrors it for display).
 		 */
-		async openedPost(rssLink: string, postId: string) {
-			const item = current.items.find(
-				(candidate) =>
-					candidate.type === 'new_post' &&
-					isUnread(candidate) &&
-					candidate.post.postId === postId &&
-					candidate.source.rssLink === rssLink,
+		async openedPost(postId: string) {
+			const loaded = current.items.find(
+				(item) =>
+					item.type === 'new_post' &&
+					isUnread(item) &&
+					item.post.postId === postId,
 			)
-			if (item) await this.open(item)
+			if (loaded)
+				patch({
+					items: markedRead(current.items, loaded.notificationId, deps.now()),
+					unreadCount: Math.max(0, current.unreadCount - 1),
+				})
+			try {
+				const result = await deps.markPostRead(postId)
+				if (running) setCount(result.unreadCount)
+			} catch {
+				void refresh()
+			}
 		},
 		async markAllRead() {
 			if (!running || current.markingAll || current.unreadCount === 0) return
