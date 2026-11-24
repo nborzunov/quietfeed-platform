@@ -101,6 +101,8 @@ export function memoryRepositories(seed: Seed = {}) {
     )
 
     const sources: SourceRepository = {
+        // Sequential in memory: nothing interleaves with a subscribe.
+        async lockForSubscribe() {},
         async list() {
             return [...sourceRows.values()]
         },

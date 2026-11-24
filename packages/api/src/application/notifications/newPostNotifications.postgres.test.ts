@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
+import { setTimeout as sleep } from "node:timers/promises"
 import { eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
@@ -17,7 +18,9 @@ import { PostgresPostRepository } from "../../infrastructure/posts/postgresPostR
 import { PostgresSourceRepository } from "../../infrastructure/sources/postgresSourceRepository.js"
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postgresUserPostRepository.js"
+import { PostgresUserRepository } from "../../infrastructure/users/postgresUserRepository.js"
 import { refreshSource } from "../sources/refreshSource.js"
+import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
 import {
     announceNotification,
     recordNotification,
@@ -189,6 +192,164 @@ test(
                 .where(eq(schema.userPosts.userId, userId))
             assert.equal(unread.length, 6)
             assert.ok(unread.every((row) => row.readState === "unread"))
+        } finally {
+            await pool.end()
+        }
+    },
+)
+
+test(
+    "PostgreSQL: a crawl that overlaps a resubscribe never notifies the resubscriber",
+    { skip: !process.env.TEST_DATABASE_URL },
+    async () => {
+        const pool = new Pool({
+            connectionString: process.env.TEST_DATABASE_URL,
+        })
+        try {
+            const db = drizzle(pool, { schema })
+            await migrateWithLock(pool)
+            const userId = `u-${randomUUID()}`
+            const rssLink = `https://example.com/subscribe-race/${randomUUID()}`
+            const start = new Date("2026-11-23T12:00:00.000Z")
+            await db.insert(schema.users).values({
+                id: userId,
+                email: `${userId}@example.com`,
+                createdAt: start,
+            })
+            await db.insert(schema.sources).values({
+                rssLink,
+                title: "Example",
+                lastFetchAt: new Date("2026-11-20T00:00:00.000Z"),
+            })
+            // Unsubscribed earlier; Notify survives, so resubscribing restores it.
+            await db.insert(schema.subscriptions).values({
+                userId,
+                rssLink,
+                notify: true,
+                notifyEmail: true,
+                subscribedAt: new Date("2026-11-01T00:00:00.000Z"),
+                removedAt: new Date("2026-11-10T00:00:00.000Z"),
+            })
+
+            const postId = `${rssLink}#x`
+            let reachedPause!: () => void
+            const paused = new Promise<void>((resolve) => {
+                reachedPause = resolve
+            })
+            let resume!: () => void
+            const resumed = new Promise<void>((resolve) => {
+                resume = resolve
+            })
+
+            const crawlHandle = new DatabaseHandle(db, pool)
+            const crawlPosts = new PostgresPostRepository(crawlHandle)
+            const crawlRepositories = {
+                sources: new PostgresSourceRepository(crawlHandle),
+                // The crawl stores its Posts, then waits mid-transaction.
+                posts: Object.assign(Object.create(crawlPosts), {
+                    async saveAll(posts: Post[]) {
+                        await crawlPosts.saveAll(posts)
+                        reachedPause()
+                        await resumed
+                    },
+                }) as PostgresPostRepository,
+                subscriptions: new PostgresSubscriptionRepository(crawlHandle),
+                userPosts: new PostgresUserPostRepository(crawlHandle),
+                transaction: crawlHandle.transaction.bind(crawlHandle),
+            }
+            const events = new MemoryEventBus<EventPayloads>()
+            const notificationDeps: NotificationDeps = {
+                notifications: new PostgresNotificationRepository(crawlHandle),
+                emailDeliveries: new PostgresEmailDeliveryRepository(
+                    crawlHandle,
+                ),
+                notificationSettings:
+                    new PostgresNotificationSettingsRepository(crawlHandle),
+                subscriptions: crawlRepositories.subscriptions,
+                transaction: crawlRepositories.transaction,
+                events,
+                emailQueue: {
+                    async enqueue() {
+                        return "queued" as const
+                    },
+                },
+                log: { info() {}, warn() {} },
+                now: () => new Date(),
+            }
+            const crawl = refreshSource(
+                rssLink,
+                {
+                    ...crawlRepositories,
+                    events,
+                    feeds: {
+                        fetch: async () => ({
+                            title: "Example",
+                            fetchedAt: new Date(),
+                            items: [
+                                new Post({
+                                    id: postId,
+                                    rssLink,
+                                    title: "x",
+                                    link: "https://example.com/x",
+                                    pubDate: start.toISOString(),
+                                    content: "",
+                                    contentSnippet: "",
+                                    summary: "",
+                                }),
+                            ],
+                        }),
+                    },
+                    newPosts: newPostsHook({
+                        notify: {
+                            record: (input) =>
+                                recordNotification(notificationDeps, input),
+                            announce: (record) =>
+                                announceNotification(notificationDeps, record),
+                        },
+                        userPosts: crawlRepositories.userPosts,
+                        events,
+                        log: { warn() {} },
+                    }),
+                },
+                "automatic",
+                new Date(),
+            )
+            await paused
+
+            // Another instance resubscribes while the crawl's Posts are uncommitted.
+            const subscribeHandle = new DatabaseHandle(db, pool)
+            const subscribing = subscribeToSource(
+                { rawRssLink: rssLink, userId },
+                {
+                    sources: new PostgresSourceRepository(subscribeHandle),
+                    subscriptions: new PostgresSubscriptionRepository(
+                        subscribeHandle,
+                    ),
+                    posts: new PostgresPostRepository(subscribeHandle),
+                    userPosts: new PostgresUserPostRepository(subscribeHandle),
+                    users: new PostgresUserRepository(subscribeHandle),
+                    transaction:
+                        subscribeHandle.transaction.bind(subscribeHandle),
+                    sourceLinks: { resolve: async (link) => link },
+                },
+            )
+            await Promise.race([subscribing, sleep(300)])
+            resume()
+            await Promise.all([crawl, subscribing])
+
+            const notified = await db
+                .select()
+                .from(schema.notifications)
+                .where(eq(schema.notifications.userId, userId))
+            assert.deepEqual(notified, [])
+            const userPosts = await db
+                .select()
+                .from(schema.userPosts)
+                .where(eq(schema.userPosts.userId, userId))
+            assert.deepEqual(
+                userPosts.map((row) => [row.postId, row.readState]),
+                [[postId, "read"]],
+            )
         } finally {
             await pool.end()
         }

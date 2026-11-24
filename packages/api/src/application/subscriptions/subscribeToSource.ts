@@ -38,6 +38,7 @@ export async function subscribeToSource(
     const user = await deps.users.findById(subscription.userId)
     if (!user) throw new MissingUser(subscription.userId)
     await deps.transaction(async () => {
+        await deps.sources.lockForSubscribe(rssLink)
         await deps.subscriptions.create(subscription)
         const posts = await deps.posts.listByLink(rssLink)
         await deps.userPosts.addMissing(

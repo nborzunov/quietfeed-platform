@@ -38,6 +38,16 @@ export class PostgresSourceRepository implements SourceRepository {
         return this.database.withLock(rssLink, work)
     }
 
+    async lockForSubscribe(rssLink: string): Promise<void> {
+        // The crawl transaction upserts this row first, so a share lock waits for
+        // it to commit and blocks the next crawl's upsert until we commit.
+        await this.database.current
+            .select({ rssLink: sources.rssLink })
+            .from(sources)
+            .where(eq(sources.rssLink, rssLink))
+            .for("share")
+    }
+
     async list(): Promise<Source[]> {
         const rows = await this.database.current.select().from(sources)
         return rows.map(toSource)
