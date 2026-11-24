@@ -297,6 +297,12 @@ export const messages = {
 			'You’re offline. Your reader will reconnect when you’re back online.',
 		connectionUnreachable:
 			'Media Crawler can’t be reached right now. Your reading list will be back soon.',
+		connectionUnavailable:
+			'Media Crawler is unavailable for a moment. Your reading list will be back soon.',
+		/** The reader while the account can't be read yet: never the signed-out intro. */
+		readerWaitingTitle: 'Your reader is on its way',
+		readerWaitingDescription:
+			'Your Subscriptions open as soon as Media Crawler answers.',
 		/** The error route (`+error.svelte`). */
 		pageNotFoundTitle: 'Page not found',
 		pageNotFoundDescription:

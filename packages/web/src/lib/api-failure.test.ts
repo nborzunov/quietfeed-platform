@@ -13,8 +13,11 @@ import {
 	ApiError,
 	errorMessage,
 	getFeedItems,
+	forgetAccount,
+	loadAccount,
 	onSessionExpired,
 	readAccount,
+	signOut,
 	verifySignInCode,
 } from './api.ts'
 
@@ -284,32 +287,108 @@ test('a 401 signed-out announces the ended session; a wrong sign-in code does no
 	assert.equal(expired, 1)
 })
 
-test('reading the account tells offline from unreachable', async () => {
-	assert.deepEqual(await readAccount(json(401, { error: 'signed-out' })), {
-		account: null,
-		connection: null,
-	})
+const noWait = { retryDelayMs: 0 }
+
+test('reading the account tells offline from unreachable from a failing API', async () => {
 	assert.deepEqual(
-		await readAccount(async () => new Response('', { status: 502 })),
-		{
-			account: null,
-			connection: 'unreachable',
-		},
+		await readAccount(json(401, { error: 'signed-out' }), noWait),
+		{ account: null, connection: null },
+	)
+	assert.deepEqual(
+		await readAccount(async () => new Response('', { status: 502 }), noWait),
+		{ account: null, connection: 'unreachable' },
+	)
+	assert.deepEqual(
+		await readAccount(
+			json(500, { error: 'internal', message: 'timeout exceeded' }),
+			noWait,
+		),
+		{ account: null, connection: 'unavailable' },
 	)
 	const failing = async () => {
 		throw new TypeError('Failed to fetch')
 	}
-	assert.equal((await readAccount(failing)).connection, 'unreachable')
+	assert.equal((await readAccount(failing, noWait)).connection, 'unreachable')
 	const online = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
 	Object.defineProperty(globalThis, 'navigator', {
 		value: { onLine: false },
 		configurable: true,
 	})
 	try {
-		assert.equal((await readAccount(failing)).connection, 'offline')
+		assert.equal((await readAccount(failing, noWait)).connection, 'offline')
 	} finally {
 		if (online) Object.defineProperty(globalThis, 'navigator', online)
 	}
+})
+
+/** Answers each `/auth/me` request with the next response in turn. */
+function sequence(...responses: Array<() => Promise<Response>>) {
+	let calls = 0
+	const fetchImpl = async () =>
+		responses[Math.min(calls++, responses.length - 1)]()
+	return Object.assign(fetchImpl, { calls: () => calls })
+}
+
+const me = { id: 'u1', email: 'reader@local.test' }
+const poolTimeout = json(500, {
+	error: 'internal',
+	message: 'timeout exceeded when trying to connect',
+})
+
+test('a transient 5xx on the account is retried once and never signs the reader out', async () => {
+	const recovering = sequence(poolTimeout, json(200, me))
+	assert.deepEqual(await readAccount(recovering, noWait), {
+		account: me,
+		connection: null,
+	})
+	assert.equal(recovering.calls(), 2)
+
+	const signedOut = sequence(json(401, { error: 'signed-out' }))
+	await readAccount(signedOut, noWait)
+	assert.equal(signedOut.calls(), 1, 'a 401 is an answer, not a fault')
+})
+
+test('the app shell keeps the confirmed account through server and network faults; only a 401 clears it', async () => {
+	forgetAccount()
+	// Nothing confirmed yet: the shell knows it can't tell, not that you're signed out.
+	assert.deepEqual(await loadAccount(poolTimeout, noWait), {
+		account: null,
+		connection: 'unavailable',
+	})
+
+	assert.deepEqual(await loadAccount(json(200, me), noWait), {
+		account: me,
+		connection: null,
+	})
+	// A failing API keeps you signed in without a banner; the reader's own loads offer Try again.
+	assert.deepEqual(await loadAccount(poolTimeout, noWait), {
+		account: me,
+		connection: null,
+	})
+	assert.deepEqual(
+		await loadAccount(async () => new Response('', { status: 502 }), noWait),
+		{ account: me, connection: 'unreachable' },
+	)
+	// A real 401 signs out, and later faults no longer bring the account back.
+	assert.deepEqual(
+		await loadAccount(json(401, { error: 'signed-out' }), noWait),
+		{ account: null, connection: null },
+	)
+	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
+})
+
+test('signing out, or a request answered 401, forgets the confirmed account', async () => {
+	forgetAccount()
+	await loadAccount(json(200, me), noWait)
+	await signOut(json(200, { ok: true }))
+	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
+
+	await loadAccount(json(200, me), noWait)
+	await getFeedItems('u1', 'x', json(401, { error: 'signed-out' })).catch(
+		() => {},
+	)
+	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
+	forgetAccount()
 })
 
 test('anything else thrown reads as a server problem, never its own text', () => {

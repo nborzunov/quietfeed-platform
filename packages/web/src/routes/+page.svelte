@@ -133,7 +133,30 @@
 	<title>{documentTitle}</title>
 </svelte:head>
 
-{#if !data.account}
+{#if !data.account && data.connection}
+	<!-- The account couldn't be read (the banner above says why and retries):
+	     wait calmly instead of showing the signed-out intro. -->
+	<main
+		id="reader"
+		tabindex="-1"
+		class="grid min-h-dvh place-items-center bg-canvas px-4 py-8 outline-none sm:px-6"
+	>
+		<section class="w-full max-w-sm">
+			<a
+				href="/"
+				class="inline-flex min-h-11 items-center text-base font-semibold text-muted transition-colors duration-(--duration-control) ease-control hover:text-ink"
+			>
+				{m.mediaCrawler}
+			</a>
+			<h1 class="mt-8 text-3xl font-bold leading-tight text-ink">
+				{m.errors.readerWaitingTitle}
+			</h1>
+			<p class="mt-3 text-base leading-relaxed text-muted">
+				{m.errors.readerWaitingDescription}
+			</p>
+		</section>
+	</main>
+{:else if !data.account}
 	<main
 		id="reader"
 		tabindex="-1"

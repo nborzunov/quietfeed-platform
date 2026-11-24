@@ -218,3 +218,84 @@ test('a server fault while loading Subscriptions never shows its text', async ({
 	).toBeVisible()
 	await expect(page.getByText('relation')).toHaveCount(0)
 })
+
+/** A database pool timeout on `/auth/me`, as the API answers it. */
+const poolTimeout = {
+	status: 500,
+	json: {
+		error: 'internal',
+		message: 'timeout exceeded when trying to connect',
+	},
+}
+
+test('a brief server fault while loading the account is retried, never signing out', async ({
+	page,
+}) => {
+	await readerFixture(page)
+	let failures = 1
+	await page.route('**/api/auth/me', (route) =>
+		failures-- > 0 ? route.fulfill(poolTimeout) : route.fallback(),
+	)
+	await page.goto('/')
+	await expect(
+		page.getByRole('navigation', { name: 'Main navigation' }),
+	).toBeVisible()
+	await expect(page.locator('[data-connection]')).toHaveCount(0)
+	await expect(page.getByText('timeout exceeded')).toHaveCount(0)
+})
+
+test('a signed-in reader stays in the reader while the account read keeps failing', async ({
+	page,
+}) => {
+	const options = { failItems: true }
+	await readerFixture(page, options)
+	await page.goto(sourceUrl)
+	const posts = page.getByRole('region', { name: 'Posts' })
+	await expect(posts.getByRole('status')).toBeVisible()
+
+	// Every account read now fails, as during a database stall; Try again
+	// reloads the whole page, account included.
+	await page.route('**/api/auth/me', (route) => route.fulfill(poolTimeout))
+	options.failItems = false
+	await posts.getByRole('button', { name: 'Try again', exact: true }).click()
+	await expect(posts.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+	await expect(
+		page.getByRole('navigation', { name: 'Main navigation' }),
+	).toBeVisible()
+	await expect(page.locator('[data-connection]')).toHaveCount(0)
+	await expect(page).not.toHaveURL(/sign-in/)
+	await expect(page.getByText('timeout exceeded')).toHaveCount(0)
+})
+
+test(
+	'when the account cannot be read at all, the reader waits calmly instead of showing the signed-out intro',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		const options = { down: true }
+		await readerFixture(page)
+		await page.route('**/api/auth/me', (route) =>
+			options.down ? route.fulfill(poolTimeout) : route.fallback(),
+		)
+		await page.goto('/')
+		const banner = page.locator('[data-connection="unavailable"]')
+		await expect(banner.getByRole('status')).toHaveText(
+			'Media Crawler is unavailable for a moment. Your reading list will be back soon.',
+		)
+		await expect(
+			page.getByRole('heading', {
+				level: 1,
+				name: 'Your reader is on its way',
+			}),
+		).toBeVisible()
+		await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
+		await expect(page.getByText('timeout exceeded')).toHaveCount(0)
+		await capture(page, info.outputPath('account-unavailable.png'))
+
+		options.down = false
+		await banner.getByRole('button', { name: 'Try again' }).click()
+		await expect(banner).toHaveCount(0)
+		await expect(
+			page.getByRole('navigation', { name: 'Main navigation' }),
+		).toBeVisible()
+	},
+)

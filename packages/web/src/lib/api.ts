@@ -78,8 +78,10 @@ function failure(response: Response, body: FailureBody | null): ApiError {
 		code,
 		retryAfterSeconds(response, body),
 	)
-	if (error.kind === 'signed-out')
+	if (error.kind === 'signed-out') {
+		forgetAccount()
 		for (const listener of [...sessionExpiredListeners]) listener()
+	}
 	return error
 }
 
@@ -160,31 +162,84 @@ export function errorMessage(error: unknown): string {
 	return failureMessage({ status: 500, code: '' })
 }
 
+/** Why the account could not be read; the app shell shows it and retries. */
+export type Connection = 'offline' | 'unreachable' | 'unavailable'
+
 /**
- * The signed-in account, or why it could not be read. `connection` is set when
- * the API did not answer usefully; the app shell shows it and retries.
+ * The signed-in account, or why it could not be read. Only a 401 means signed
+ * out. `connection` is set when the API did not answer usefully: `offline` and
+ * `unreachable` when no answer (or a proxy page) came back, `unavailable` when
+ * the API itself failed (5xx). A failure is retried once after `retryDelayMs`,
+ * so a brief stall (e.g. a database pool timeout) never reaches the reader.
  */
-export async function readAccount(fetchImpl: typeof fetch = fetch): Promise<{
+export async function readAccount(
+	fetchImpl: typeof fetch = fetch,
+	{ retryDelayMs = 400 }: { retryDelayMs?: number } = {},
+): Promise<{
 	account: Account | null
-	connection: 'offline' | 'unreachable' | null
+	connection: Connection | null
 }> {
-	const down = (connection: 'offline' | 'unreachable') => ({
-		account: null,
-		connection,
-	})
-	let response: Response
-	try {
-		response = await fetchImpl(apiUrl('/auth/me'), {
-			credentials: 'include',
-		})
-	} catch {
-		return down(noResponse().code === 'offline' ? 'offline' : 'unreachable')
+	const attempt = async (): Promise<{
+		account: Account | null
+		connection: Connection | null
+	}> => {
+		const down = (connection: Connection) => ({ account: null, connection })
+		let response: Response
+		try {
+			response = await fetchImpl(apiUrl('/auth/me'), {
+				credentials: 'include',
+			})
+		} catch {
+			return down(noResponse().code === 'offline' ? 'offline' : 'unreachable')
+		}
+		if (response.status === 401) return { account: null, connection: null }
+		if (!response.ok) {
+			const body = (await response
+				.json()
+				.catch(() => null)) as FailureBody | null
+			// The API answered with its failure body: it is up but failing for now.
+			return down(
+				typeof body?.error === 'string' ? 'unavailable' : 'unreachable',
+			)
+		}
+		const account = (await response.json().catch(() => null)) as Account | null
+		if (!account) return down('unreachable')
+		return { account, connection: null }
 	}
-	if (response.status === 401) return { account: null, connection: null }
-	if (!response.ok) return down('unreachable')
-	const account = (await response.json().catch(() => null)) as Account | null
-	if (!account) return down('unreachable')
-	return { account, connection: null }
+	const first = await attempt()
+	if (first.connection === null || first.connection === 'offline') return first
+	await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
+	return attempt()
+}
+
+/** The last account the API confirmed; only a 401 or signing out clears it. */
+let knownAccount: Account | null = null
+
+/**
+ * The account for the app shell. A failure to read it (offline, unreachable or
+ * a 5xx) keeps the account the API last confirmed, so a transient fault never
+ * drops a signed-in reader into the signed-out view. A 5xx then shows no
+ * banner: the reader's own loads show Try again if they fail too.
+ */
+export async function loadAccount(
+	fetchImpl: typeof fetch = fetch,
+	options?: { retryDelayMs?: number },
+): Promise<{ account: Account | null; connection: Connection | null }> {
+	const result = await readAccount(fetchImpl, options)
+	if (result.connection === null) {
+		knownAccount = result.account
+		return result
+	}
+	if (!knownAccount) return result
+	return {
+		account: knownAccount,
+		connection: result.connection === 'unavailable' ? null : result.connection,
+	}
+}
+
+/** Signed out or deleted on purpose: the next account read starts fresh. */
+export function forgetAccount() {
+	knownAccount = null
 }
 
 export function requestSignInCode(
@@ -221,7 +276,14 @@ export function verifySignInCode(
 export function signOut(
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true }> {
-	return request('/auth/sign-out', { method: 'POST' }, fetchImpl)
+	return request<{ ok: true }>(
+		'/auth/sign-out',
+		{ method: 'POST' },
+		fetchImpl,
+	).then((result) => {
+		forgetAccount()
+		return result
+	})
 }
 
 export function previewFeed(
@@ -342,7 +404,7 @@ export function deleteAccount(
 	confirmation: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true }> {
-	return request(
+	return request<{ ok: true }>(
 		'/account',
 		{
 			method: 'DELETE',
@@ -350,7 +412,10 @@ export function deleteAccount(
 			body: JSON.stringify({ confirmation }),
 		},
 		fetchImpl,
-	)
+	).then((result) => {
+		forgetAccount()
+		return result
+	})
 }
 
 async function request<T>(

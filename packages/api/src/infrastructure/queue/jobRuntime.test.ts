@@ -112,6 +112,9 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
 
         await jobs.enqueue("email.deliver", { id: "n1" }, { attempts: 2 })
 
+        // BullMQ stores the failure in Redis before the worker emits `failed`,
+        // and the counts are read on another connection: the count can reach 1
+        // before the dead-letter log is written. Wait for both.
         await eventually(async () => {
             assert.deepEqual(await jobs.deadLetterCounts(), {
                 crawl: 0,
@@ -120,21 +123,24 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
                 images: 0,
                 reconcile: 0,
             })
+            const failures = entries.filter(
+                (entry) => entry.details.queue === "email",
+            )
+            assert.deepEqual(
+                failures.map((entry) => [
+                    entry.level,
+                    entry.message,
+                    entry.details.deadLettered,
+                ]),
+                [
+                    ["warn", "job attempt failed", false],
+                    ["error", "job dead-lettered", true],
+                ],
+            )
         }, 20_000)
         assert.equal(attempts, 2)
         const failures = entries.filter(
             (entry) => entry.details.queue === "email",
-        )
-        assert.deepEqual(
-            failures.map((entry) => [
-                entry.level,
-                entry.message,
-                entry.details.deadLettered,
-            ]),
-            [
-                ["warn", "job attempt failed", false],
-                ["error", "job dead-lettered", true],
-            ],
         )
         assert.equal(failures[1]?.details.jobName, "email.deliver")
     })

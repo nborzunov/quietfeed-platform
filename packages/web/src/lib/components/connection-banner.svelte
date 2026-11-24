@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { ArrowClockwiseIcon, WifiSlashIcon } from 'phosphor-svelte'
+	import type { Connection } from '#lib/api.ts'
 
 	/** App-wide notice that the API is not answering; the shell owns retrying. */
 	let {
@@ -8,7 +9,7 @@
 		busy,
 		onRetry,
 	}: {
-		connection: 'offline' | 'unreachable'
+		connection: Connection
 		busy: boolean
 		onRetry: () => void
 	} = $props()
@@ -23,7 +24,9 @@
 		<span>
 			{connection === 'offline'
 				? m.errors.connectionOffline
-				: m.errors.connectionUnreachable}
+				: connection === 'unavailable'
+					? m.errors.connectionUnavailable
+					: m.errors.connectionUnreachable}
 		</span>
 	</p>
 	<button
