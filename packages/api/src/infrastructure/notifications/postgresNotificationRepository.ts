@@ -1,7 +1,8 @@
-import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm"
 import {
     Notification,
     type NotificationTarget,
+    type NotificationType,
 } from "../../domain/notifications/notification.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
@@ -198,21 +199,19 @@ export class PostgresNotificationRepository implements NotificationRepository {
     async listUnreadByPost(
         userId: string,
         postId: string,
+        types: readonly NotificationType[],
     ): Promise<Notification[]> {
+        if (types.length === 0) return []
+        // Uses the (user, post) index; only a `new_post` row has a post_id.
         const rows = await this.database.current
             .select()
             .from(notifications)
             .where(
                 and(
                     eq(notifications.userId, userId),
+                    eq(notifications.postId, postId),
+                    inArray(notifications.type, [...types]),
                     isNull(notifications.readAt),
-                    or(
-                        eq(notifications.postId, postId),
-                        and(
-                            eq(notifications.type, "new_posts_burst"),
-                            sql`${notifications.payload} -> 'postIds' @> jsonb_build_array(${postId}::text)`,
-                        ),
-                    ),
                 ),
             )
         return rows.map(toNotification)

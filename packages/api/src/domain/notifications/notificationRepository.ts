@@ -1,5 +1,5 @@
 import type { Page, PageRequest } from "../pagination.js"
-import type { Notification } from "./notification.js"
+import type { Notification, NotificationType } from "./notification.js"
 
 export interface NotificationRepository {
     /**
@@ -24,11 +24,14 @@ export interface NotificationRepository {
         at: Date,
     ): Promise<Notification | null>
     /**
-     * Unread notifications that name this Post (its `new_post` and any burst it
-     * was part of). Which of them opening the Post reads is the domain's call:
-     * `Notification.isReadByOpeningPost`.
+     * Unread notifications of the given types that name this Post. Callers pass
+     * `READ_BY_OPENING_POST`, the domain's list of what opening a Post reads.
      */
-    listUnreadByPost(userId: string, postId: string): Promise<Notification[]>
+    listUnreadByPost(
+        userId: string,
+        postId: string,
+        types: readonly NotificationType[],
+    ): Promise<Notification[]>
     /** Returns how many changed. */
     markAllRead(userId: string, at: Date): Promise<number>
 }

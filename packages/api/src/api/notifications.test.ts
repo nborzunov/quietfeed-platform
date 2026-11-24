@@ -340,3 +340,28 @@ test("opening a Post reads its new_post notification, idempotently, and never a 
     })
     assert.equal(signedOut.statusCode, 401)
 })
+
+test("opening a Post asks only for the notification types it can read, and counts once", async () => {
+    const { app, repositories } = await start()
+    const asked: unknown[] = []
+    let counts = 0
+    const listUnreadByPost = repositories.notifications.listUnreadByPost
+    const countUnread = repositories.notifications.countUnread
+    repositories.notifications.listUnreadByPost = async (...args) => {
+        asked.push(args[2])
+        return listUnreadByPost(...args)
+    }
+    repositories.notifications.countUnread = async (userId) => {
+        counts++
+        return countUnread(userId)
+    }
+    const response = await app.inject({
+        method: "POST",
+        url: "/notifications/read-by-post",
+        headers: signedIn,
+        payload: { postId: "p1" },
+    })
+    assert.deepEqual(response.json(), { ok: true, marked: 1, unreadCount: 2 })
+    assert.deepEqual(asked, [["new_post"]])
+    assert.equal(counts, 1)
+})

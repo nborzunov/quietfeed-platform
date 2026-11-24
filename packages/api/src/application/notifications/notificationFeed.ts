@@ -2,6 +2,7 @@ import type { Digest } from "../../domain/digests/digest.js"
 import type { DigestRepository } from "../../domain/digests/digestRepository.js"
 import {
     MissingNotification,
+    READ_BY_OPENING_POST,
     type Notification,
 } from "../../domain/notifications/notification.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
@@ -212,22 +213,28 @@ export async function markAllNotificationsRead(
 
 /**
  * The reader opened a Post: the notifications the domain says that reads
- * (`isReadByOpeningPost`: its `new_post`, never a burst) are marked read.
- * Returns how many changed.
+ * (`READ_BY_OPENING_POST`, checked per item by `isReadByOpeningPost`: its
+ * `new_post`, never a burst) are marked read. Returns how many changed and the
+ * unread count after, counted once.
  */
 export async function markPostNotificationRead(
     deps: NotificationReadDeps,
     userId: string,
     postId: string,
-): Promise<number> {
-    const candidates = await deps.notifications.listUnreadByPost(userId, postId)
+): Promise<{ marked: number; unreadCount: number }> {
+    const candidates = await deps.notifications.listUnreadByPost(
+        userId,
+        postId,
+        READ_BY_OPENING_POST,
+    )
     const opened = candidates.filter((notification) =>
         notification.isReadByOpeningPost(postId),
     )
     for (const notification of opened)
         await deps.notifications.markRead(userId, notification.id, deps.now())
-    if (opened.length > 0) await publishUnread(deps, userId)
-    return opened.length
+    const unreadCount = await deps.notifications.countUnread(userId)
+    if (opened.length > 0) await publishUnread(deps, userId, unreadCount)
+    return { marked: opened.length, unreadCount }
 }
 
 function publishUnread(

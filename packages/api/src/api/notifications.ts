@@ -146,17 +146,12 @@ export function notificationRoutes(
         app.route({
             ...markPostNotificationReadContract,
             handler: async (request) => {
-                const userId = signedInUserId(request)
-                const marked = await markPostNotificationRead(
+                const { marked, unreadCount } = await markPostNotificationRead(
                     deps,
-                    userId,
+                    signedInUserId(request),
                     request.body.postId,
                 )
-                return {
-                    ok: true as const,
-                    marked,
-                    unreadCount: await unreadNotificationCount(deps, userId),
-                }
+                return { ok: true as const, marked, unreadCount }
             },
         })
 
