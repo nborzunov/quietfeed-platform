@@ -313,6 +313,7 @@ Use Bits UI Dialog for focus management, accessible title/description, and close
 - Preserve independent collection/read states and expose their meanings to assistive technology.
 - Use subtle separators and typography to organize lists; reserve the dominant hierarchy for content.
 - Extend the existing Svelte/Bits UI system and verify neighboring controls together.
+- Never set a cursor per component. The global base rule in `layout.css` gives every interactive element (links, buttons, summary, select, `label[for]`, checkbox/radio/range/file/color/submit inputs, and `switch`, `tab`, `menuitem`, `option`, `checkbox`, `radio` roles) `cursor: pointer`, and disabled or `aria-disabled` ones `not-allowed`. Text inputs keep the text cursor. `tests/ui/cursor.spec.ts` enforces it.
 - Confirm every dangerous action in `ConfirmDialog` and make its buttons red with `dangerButtonClass` (see Dangerous actions).
 
 ### Don't

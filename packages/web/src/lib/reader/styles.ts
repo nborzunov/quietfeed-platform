@@ -21,7 +21,7 @@ export const menuClass =
 	'z-50 min-w-56 max-w-[calc(100vw-2rem)] rounded-2xl border border-line/80 bg-reader p-1.5 text-sm shadow-[0_16px_48px_-16px_rgba(24,24,27,0.22)] outline-none'
 
 export const menuItemClass =
-	'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 font-semibold text-ink outline-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40'
+	'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 font-semibold text-ink outline-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40'
 
 /** Matching introductory media examples; not the reader's Source/Post rows. */
 export const introFeatureClass =
