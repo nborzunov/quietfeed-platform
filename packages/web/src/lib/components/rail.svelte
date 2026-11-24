@@ -2,8 +2,8 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import CountBadge from '#lib/components/count-badge.svelte'
 	import FeedBell from '#lib/components/notifications/feed-bell.svelte'
-	import TooltipContent from '#lib/components/tooltip-content.svelte'
-	import { DropdownMenu, Tooltip } from 'bits-ui'
+	import Tip from '#lib/components/tip.svelte'
+	import { DropdownMenu } from 'bits-ui'
 	import {
 		GearIcon,
 		HeartIcon,
@@ -40,88 +40,81 @@
 	const navLabel = 'text-xs font-semibold leading-none md:sr-only'
 </script>
 
-<Tooltip.Provider delayDuration={280}>
-	<nav
-		class="mobile-nav order-2 flex h-full w-full items-center border-t border-line/80 bg-reader px-2 pb-1 md:order-1 md:w-[4.25rem] md:flex-col md:justify-between md:border-t-0 md:border-r md:py-4"
-		aria-label={m.mainNavigation}
+<nav
+	class="mobile-nav order-2 flex h-full w-full items-center border-t border-line/80 bg-reader px-2 pb-1 md:order-1 md:w-[4.25rem] md:flex-col md:justify-between md:border-t-0 md:border-r md:py-4"
+	aria-label={m.mainNavigation}
+>
+	<div
+		class="flex w-full flex-1 items-center justify-around md:w-auto md:flex-none md:flex-col md:gap-2"
 	>
-		<div
-			class="flex w-full flex-1 items-center justify-around md:w-auto md:flex-none md:flex-col md:gap-2"
+		<Tip
+			content={unread > 0
+				? m.unreadCount(m.subscriptions, unread)
+				: m.subscriptions}
 		>
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					{#snippet child({ props })}<a
-							{...props}
-							href="/"
-							class="{iconButton} {view !== 'favorite' && view !== 'later'
-								? 'md:bg-accent-soft'
-								: ''}"
-							aria-label={unread > 0
-								? m.unreadCount(m.subscriptions, unread)
-								: m.subscriptions}
-							aria-current={view !== 'favorite' && view !== 'later'
-								? 'page'
-								: undefined}
-						>
-							<BooksIcon
-								size={24}
-								weight={view !== 'favorite' && view !== 'later'
-									? 'fill'
-									: 'regular'}
-								aria-hidden="true"
-							/><span class={navLabel}>{m.subscriptions}</span>
-							<CountBadge
-								count={unread}
-								label={m.unreadPosts(unread)}
-								tooltip={false}
-								class="absolute top-1 left-1/2 ml-1.5 ring-2 ring-reader md:top-0.5 md:left-auto md:right-0.5 md:ml-0"
-							/>
-						</a>{/snippet}
-				</Tooltip.Trigger><TooltipContent>
-					{unread > 0
+			{#snippet trigger({ props })}<a
+					{...props}
+					href="/"
+					class="{iconButton} {view !== 'favorite' && view !== 'later'
+						? 'md:bg-accent-soft'
+						: ''}"
+					aria-label={unread > 0
 						? m.unreadCount(m.subscriptions, unread)
 						: m.subscriptions}
-				</TooltipContent>
-			</Tooltip.Root>
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					{#snippet child({ props })}<a
-							{...props}
-							href="/?source=favorite"
-							class="{iconButton} {view === 'favorite'
-								? 'md:bg-accent-soft'
-								: ''}"
-							aria-label={m.favorites}
-							aria-current={view === 'favorite' ? 'page' : undefined}
-						>
-							<HeartIcon
-								size={24}
-								weight={view === 'favorite' ? 'fill' : 'regular'}
-								aria-hidden="true"
-							/><span class={navLabel}>{m.favorites}</span>
-						</a>{/snippet}
-				</Tooltip.Trigger><TooltipContent>{m.favorites}</TooltipContent>
-			</Tooltip.Root>
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					{#snippet child({ props })}<a
-							{...props}
-							href="/?source=later"
-							class="{iconButton} {view === 'later' ? 'md:bg-accent-soft' : ''}"
-							aria-label={m.later}
-							aria-current={view === 'later' ? 'page' : undefined}
-						>
-							<ClockIcon
-								size={24}
-								weight={view === 'later' ? 'fill' : 'regular'}
-								aria-hidden="true"
-							/><span class={navLabel}>{m.later}</span>
-						</a>{/snippet}
-				</Tooltip.Trigger><TooltipContent>{m.later}</TooltipContent>
-			</Tooltip.Root>
-			<div class="hidden md:block">
-				<Tooltip.Root>
-					<Tooltip.Trigger
+					aria-current={view !== 'favorite' && view !== 'later'
+						? 'page'
+						: undefined}
+				>
+					<BooksIcon
+						size={24}
+						weight={view !== 'favorite' && view !== 'later'
+							? 'fill'
+							: 'regular'}
+						aria-hidden="true"
+					/><span class={navLabel}>{m.subscriptions}</span>
+					<CountBadge
+						count={unread}
+						label={m.unreadPosts(unread)}
+						tooltip={false}
+						class="absolute top-1 left-1/2 ml-1.5 ring-2 ring-reader md:top-0.5 md:left-auto md:right-0.5 md:ml-0"
+					/>
+				</a>{/snippet}
+		</Tip>
+		<Tip content={m.favorites}>
+			{#snippet trigger({ props })}<a
+					{...props}
+					href="/?source=favorite"
+					class="{iconButton} {view === 'favorite' ? 'md:bg-accent-soft' : ''}"
+					aria-label={m.favorites}
+					aria-current={view === 'favorite' ? 'page' : undefined}
+				>
+					<HeartIcon
+						size={24}
+						weight={view === 'favorite' ? 'fill' : 'regular'}
+						aria-hidden="true"
+					/><span class={navLabel}>{m.favorites}</span>
+				</a>{/snippet}
+		</Tip>
+		<Tip content={m.later}>
+			{#snippet trigger({ props })}<a
+					{...props}
+					href="/?source=later"
+					class="{iconButton} {view === 'later' ? 'md:bg-accent-soft' : ''}"
+					aria-label={m.later}
+					aria-current={view === 'later' ? 'page' : undefined}
+				>
+					<ClockIcon
+						size={24}
+						weight={view === 'later' ? 'fill' : 'regular'}
+						aria-hidden="true"
+					/><span class={navLabel}>{m.later}</span>
+				</a>{/snippet}
+		</Tip>
+		<div class="hidden md:block">
+			<Tip content={m.addASubscription}>
+				{#snippet trigger({ props })}<button
+						{...props}
+						type="button"
 						class={iconButton}
 						aria-label={m.addASubscription}
 						aria-haspopup="dialog"
@@ -129,115 +122,68 @@
 						onclick={onAdd}
 					>
 						<PlusIcon size={22} aria-hidden="true" />
-					</Tooltip.Trigger><TooltipContent>
-						{m.addASubscription}
-					</TooltipContent>
-				</Tooltip.Root>
-			</div>
-			<div class="flex min-w-0 flex-1 md:hidden">
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger
-						class={iconButton}
-						aria-label={m.live.more(notificationUnread)}
-						data-mobile-more
-					>
-						<span
-							class="grid size-8 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent"
-							aria-hidden="true"
-						>
-							{initials(email)}
-						</span>
-						<CountBadge
-							count={notificationUnread}
-							label={m.live.unreadNotifications(notificationUnread)}
-							tooltip={false}
-							class="absolute top-1 left-1/2 ml-1.5 ring-2 ring-reader"
-						/><span class={navLabel}>
-							{m.more}
-						</span>
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Portal>
-						<DropdownMenu.Content
-							class="{menuClass} w-72"
-							side="top"
-							align="end"
-							sideOffset={8}
-							onCloseAutoFocus={(event) => {
-								if (addOpen) event.preventDefault()
-							}}
-						>
-							<DropdownMenu.Group>
-								<DropdownMenu.GroupHeading
-									class="truncate px-3 py-2 text-sm text-muted"
-								>
-									{email}
-								</DropdownMenu.GroupHeading>
-								<DropdownMenu.Item class={menuItemClass}>
-									{#snippet child({ props })}<a
-											{...props}
-											href="/notifications"
-											aria-label={m.notifyFeed.bell(notificationUnread)}
-											data-mobile-bell-menu
-										>
-											<BellIcon size={20} aria-hidden="true" /><span
-												class="flex-1"
-											>
-												{m.notifyFeed.title}
-											</span><CountBadge
-												count={notificationUnread}
-												label={m.live.unreadNotifications(notificationUnread)}
-												tooltip={false}
-											/>
-										</a>{/snippet}
-								</DropdownMenu.Item>
-								<DropdownMenu.Item class={menuItemClass} onSelect={onAdd}>
-									<PlusIcon size={20} aria-hidden="true" />{m.addASubscription}
-								</DropdownMenu.Item>
-								<DropdownMenu.Item class={menuItemClass}>
-									{#snippet child({ props })}<a {...props} href="/settings">
-											<GearIcon size={20} aria-hidden="true" />{m.settings}
-										</a>{/snippet}
-								</DropdownMenu.Item>
-								<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
-								<DropdownMenu.Item
-									class={menuItemClass}
-									disabled={signingOut}
-									onSelect={onSignOut}
-								>
-									<SignOutIcon size={20} aria-hidden="true" />{signingOut
-										? m.signingOut
-										: m.signOut}
-								</DropdownMenu.Item>
-							</DropdownMenu.Group>
-						</DropdownMenu.Content>
-					</DropdownMenu.Portal>
-				</DropdownMenu.Root>
-			</div>
+					</button>{/snippet}
+			</Tip>
 		</div>
-		<div class="hidden md:flex md:flex-col md:items-center md:gap-2">
-			<FeedBell triggerClass={iconButton} />
+		<div class="flex min-w-0 flex-1 md:hidden">
 			<DropdownMenu.Root>
-				<DropdownMenu.Trigger class={iconButton} aria-label={m.accountMenu}>
+				<DropdownMenu.Trigger
+					class={iconButton}
+					aria-label={m.live.more(notificationUnread)}
+					data-mobile-more
+				>
 					<span
-						class="grid size-9 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent"
+						class="grid size-8 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent"
 						aria-hidden="true"
 					>
 						{initials(email)}
 					</span>
+					<CountBadge
+						count={notificationUnread}
+						label={m.live.unreadNotifications(notificationUnread)}
+						tooltip={false}
+						class="absolute top-1 left-1/2 ml-1.5 ring-2 ring-reader"
+					/><span class={navLabel}>
+						{m.more}
+					</span>
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<DropdownMenu.Content
-						class={menuClass}
-						side="right"
+						class="{menuClass} w-72"
+						side="top"
 						align="end"
 						sideOffset={8}
+						onCloseAutoFocus={(event) => {
+							if (addOpen) event.preventDefault()
+						}}
 					>
 						<DropdownMenu.Group>
 							<DropdownMenu.GroupHeading
-								class="max-w-64 truncate px-3 py-2 text-sm text-muted"
+								class="truncate px-3 py-2 text-sm text-muted"
 							>
 								{email}
 							</DropdownMenu.GroupHeading>
+							<DropdownMenu.Item class={menuItemClass}>
+								{#snippet child({ props })}<a
+										{...props}
+										href="/notifications"
+										aria-label={m.notifyFeed.bell(notificationUnread)}
+										data-mobile-bell-menu
+									>
+										<BellIcon size={20} aria-hidden="true" /><span
+											class="flex-1"
+										>
+											{m.notifyFeed.title}
+										</span><CountBadge
+											count={notificationUnread}
+											label={m.live.unreadNotifications(notificationUnread)}
+											tooltip={false}
+										/>
+									</a>{/snippet}
+							</DropdownMenu.Item>
+							<DropdownMenu.Item class={menuItemClass} onSelect={onAdd}>
+								<PlusIcon size={20} aria-hidden="true" />{m.addASubscription}
+							</DropdownMenu.Item>
 							<DropdownMenu.Item class={menuItemClass}>
 								{#snippet child({ props })}<a {...props} href="/settings">
 										<GearIcon size={20} aria-hidden="true" />{m.settings}
@@ -258,5 +204,49 @@
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
 		</div>
-	</nav>
-</Tooltip.Provider>
+	</div>
+	<div class="hidden md:flex md:flex-col md:items-center md:gap-2">
+		<FeedBell triggerClass={iconButton} />
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger class={iconButton} aria-label={m.accountMenu}>
+				<span
+					class="grid size-9 place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent"
+					aria-hidden="true"
+				>
+					{initials(email)}
+				</span>
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Portal>
+				<DropdownMenu.Content
+					class={menuClass}
+					side="right"
+					align="end"
+					sideOffset={8}
+				>
+					<DropdownMenu.Group>
+						<DropdownMenu.GroupHeading
+							class="max-w-64 truncate px-3 py-2 text-sm text-muted"
+						>
+							{email}
+						</DropdownMenu.GroupHeading>
+						<DropdownMenu.Item class={menuItemClass}>
+							{#snippet child({ props })}<a {...props} href="/settings">
+									<GearIcon size={20} aria-hidden="true" />{m.settings}
+								</a>{/snippet}
+						</DropdownMenu.Item>
+						<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
+						<DropdownMenu.Item
+							class={menuItemClass}
+							disabled={signingOut}
+							onSelect={onSignOut}
+						>
+							<SignOutIcon size={20} aria-hidden="true" />{signingOut
+								? m.signingOut
+								: m.signOut}
+						</DropdownMenu.Item>
+					</DropdownMenu.Group>
+				</DropdownMenu.Content>
+			</DropdownMenu.Portal>
+		</DropdownMenu.Root>
+	</div>
+</nav>

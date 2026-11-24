@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { ArrowClockwiseIcon } from 'phosphor-svelte'
+	import Tip from '#lib/components/tip.svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
 	import { refreshFailureMessage } from '#lib/api-failure.ts'
 	import { formatUpdated, formatDateTime } from '#lib/reader/text.ts'
@@ -35,30 +36,36 @@
 		<span
 			class="motion-breathe inline-flex items-center gap-1.5 font-semibold text-muted"
 			role="status"
-			title={m.live.refreshingSource}
 			data-refreshing
 		>
 			<ArrowClockwiseIcon size={14} aria-hidden="true" />{m.live.refreshing}
 		</span>
 	{:else}
-		<span title={formatDateTime(feed.lastFetchAt)}>
-			{m.updated}
-			{formatUpdated(feed.lastFetchAt, now)}
-		</span>
+		<Tip content={formatDateTime(feed.lastFetchAt)} describe focusable>
+			{#snippet trigger({ props })}<time {...props}>
+					{m.updated}
+					{formatUpdated(feed.lastFetchAt, now)}
+				</time>{/snippet}
+		</Tip>
 	{/if}
-	<button
-		class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-muted transition-colors hover:bg-hover hover:text-ink active:scale-[0.98] disabled:opacity-50"
-		disabled={busy || refreshing || coolingDown}
-		onclick={onRefresh}
-		title={coolingDown
+	<Tip
+		content={coolingDown
 			? m.availableAt(formatDateTime(new Date(availableAt).toISOString()))
 			: m.checkForNewPosts}
+		describe
 	>
-		<ArrowClockwiseIcon size={14} aria-hidden="true" />
-		{coolingDown
-			? m.refreshIn(Math.ceil((availableAt - now) / 60000))
-			: m.refresh}
-	</button>
+		{#snippet trigger({ props })}<button
+				{...props}
+				class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-muted transition-colors hover:bg-hover hover:text-ink active:scale-[0.98] disabled:opacity-50"
+				disabled={busy || refreshing || coolingDown}
+				onclick={onRefresh}
+			>
+				<ArrowClockwiseIcon size={14} aria-hidden="true" />
+				{coolingDown
+					? m.refreshIn(Math.ceil((availableAt - now) / 60000))
+					: m.refresh}
+			</button>{/snippet}
+	</Tip>
 </div>
 {#if feed.refresh?.error}<p
 		class="mt-2 rounded-lg bg-accent-soft/60 px-3 py-2 text-sm text-accent"

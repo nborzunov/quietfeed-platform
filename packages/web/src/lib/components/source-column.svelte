@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
-	import TooltipContent from '#lib/components/tooltip-content.svelte'
+	import Tip from '#lib/components/tip.svelte'
 	import ButtonIcon from '#lib/components/button-icon.svelte'
 	import type { Snippet } from 'svelte'
-	import { ScrollArea, Tabs, Tooltip } from 'bits-ui'
+	import { ScrollArea, Tabs } from 'bits-ui'
 	import CountBadge from '#lib/components/count-badge.svelte'
 	import { BellIcon, PlusIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
@@ -208,94 +208,93 @@
 	{/if}
 {/snippet}
 
-<Tooltip.Provider delayDuration={280}>
-	<Tabs.Root
-		value={kind}
-		onValueChange={(next) => {
-			kindShift =
-				kindOrder.indexOf(next as KindFilter) > kindOrder.indexOf(kind) ? 1 : -1
-			onSelectKind(next)
-		}}
-		style="--kind-shift: {kindShift}"
-		class="flex h-full min-h-0 flex-col"
-	>
-		<header class="shrink-0 border-b border-line/70 px-4 pt-5 pb-3">
-			<div class="flex items-center justify-between gap-3">
-				{#if source}
-					<p class="text-xl font-bold text-ink">{m.subscriptions}</p>
-				{:else}
-					<h1 class="text-xl font-bold text-ink">{m.subscriptions}</h1>
-				{/if}
-				<div class="flex items-center gap-1">
-					<a
-						href="/notifications"
-						class="relative grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.98] md:hidden"
-						aria-label={m.notifyFeed.bell(notificationUnread)}
-						data-mobile-bell
-					>
-						<BellIcon size={22} weight="regular" aria-hidden="true" />
-						<CountBadge
-							count={notificationUnread}
-							label={m.unreadPosts(notificationUnread)}
-							tooltip={false}
-							class="absolute top-0 right-0 ring-2 ring-canvas"
-						/>
-					</a>
-					<Tooltip.Root>
-						<Tooltip.Trigger
+<Tabs.Root
+	value={kind}
+	onValueChange={(next) => {
+		kindShift =
+			kindOrder.indexOf(next as KindFilter) > kindOrder.indexOf(kind) ? 1 : -1
+		onSelectKind(next)
+	}}
+	style="--kind-shift: {kindShift}"
+	class="flex h-full min-h-0 flex-col"
+>
+	<header class="shrink-0 border-b border-line/70 px-4 pt-5 pb-3">
+		<div class="flex items-center justify-between gap-3">
+			{#if source}
+				<p class="text-xl font-bold text-ink">{m.subscriptions}</p>
+			{:else}
+				<h1 class="text-xl font-bold text-ink">{m.subscriptions}</h1>
+			{/if}
+			<div class="flex items-center gap-1">
+				<a
+					href="/notifications"
+					class="relative grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.98] md:hidden"
+					aria-label={m.notifyFeed.bell(notificationUnread)}
+					data-mobile-bell
+				>
+					<BellIcon size={22} weight="regular" aria-hidden="true" />
+					<CountBadge
+						count={notificationUnread}
+						label={m.unreadPosts(notificationUnread)}
+						tooltip={false}
+						class="absolute top-0 right-0 ring-2 ring-canvas"
+					/>
+				</a>
+				<Tip content={m.addASubscription} side="bottom">
+					{#snippet trigger({ props })}<button
+							{...props}
+							type="button"
 							class="grid size-11 place-items-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-[0.98]"
 							aria-label={m.addASubscription}
 							onclick={onAdd}
 						>
 							<PlusIcon size={20} weight="regular" aria-hidden="true" />
-						</Tooltip.Trigger>
-						<TooltipContent side="bottom">{m.addASubscription}</TooltipContent>
-					</Tooltip.Root>
-				</div>
+						</button>{/snippet}
+				</Tip>
 			</div>
-			{#if totalCount > 0 || error}
-				<Tabs.List
-					class="mt-4 grid grid-cols-4 gap-0.5 rounded-xl bg-sunken/60 p-1"
-					aria-label={m.filterSubscriptionsByKind}
-				>
-					{@render tab('all', m.all)}
-					{@render tab('posts', m.posts)}
-					{@render tab('video', m.video)}
-					{@render tab('podcast', m.podcast)}
-				</Tabs.List>
-				{@render toolbar()}
-			{/if}
-			{#if error}
-				<LoadError class="mt-4" message={error} {busy} {onRetry} />
-			{/if}
-		</header>
-
-		{#if totalCount === 0 && !error}
-			<div class="min-h-0 flex-1">
-				{@render rows(feeds, m.noSubscriptionsYet)}
-			</div>
-		{:else}
-			<Tabs.Content value="all" class="kind-panel min-h-0 flex-1">
-				{@render rows(feeds, m.noSubscriptionsYet)}
-			</Tabs.Content>
-			<Tabs.Content value="posts" class="kind-panel min-h-0 flex-1">
-				{@render rows(
-					postFeeds,
-					totalCount === 0 ? m.noSubscriptionsYet : m.noPostSubscriptions,
-				)}
-			</Tabs.Content>
-			<Tabs.Content value="video" class="kind-panel min-h-0 flex-1">
-				{@render rows(
-					videoFeeds,
-					totalCount === 0 ? m.noSubscriptionsYet : m.noVideoSubscriptions,
-				)}
-			</Tabs.Content>
-			<Tabs.Content value="podcast" class="kind-panel min-h-0 flex-1">
-				{@render rows(
-					podcastFeeds,
-					totalCount === 0 ? m.noSubscriptionsYet : m.noPodcastSubscriptions,
-				)}
-			</Tabs.Content>
+		</div>
+		{#if totalCount > 0 || error}
+			<Tabs.List
+				class="mt-4 grid grid-cols-4 gap-0.5 rounded-xl bg-sunken/60 p-1"
+				aria-label={m.filterSubscriptionsByKind}
+			>
+				{@render tab('all', m.all)}
+				{@render tab('posts', m.posts)}
+				{@render tab('video', m.video)}
+				{@render tab('podcast', m.podcast)}
+			</Tabs.List>
+			{@render toolbar()}
 		{/if}
-	</Tabs.Root>
-</Tooltip.Provider>
+		{#if error}
+			<LoadError class="mt-4" message={error} {busy} {onRetry} />
+		{/if}
+	</header>
+
+	{#if totalCount === 0 && !error}
+		<div class="min-h-0 flex-1">
+			{@render rows(feeds, m.noSubscriptionsYet)}
+		</div>
+	{:else}
+		<Tabs.Content value="all" class="kind-panel min-h-0 flex-1">
+			{@render rows(feeds, m.noSubscriptionsYet)}
+		</Tabs.Content>
+		<Tabs.Content value="posts" class="kind-panel min-h-0 flex-1">
+			{@render rows(
+				postFeeds,
+				totalCount === 0 ? m.noSubscriptionsYet : m.noPostSubscriptions,
+			)}
+		</Tabs.Content>
+		<Tabs.Content value="video" class="kind-panel min-h-0 flex-1">
+			{@render rows(
+				videoFeeds,
+				totalCount === 0 ? m.noSubscriptionsYet : m.noVideoSubscriptions,
+			)}
+		</Tabs.Content>
+		<Tabs.Content value="podcast" class="kind-panel min-h-0 flex-1">
+			{@render rows(
+				podcastFeeds,
+				totalCount === 0 ? m.noSubscriptionsYet : m.noPodcastSubscriptions,
+			)}
+		</Tabs.Content>
+	{/if}
+</Tabs.Root>

@@ -10,6 +10,7 @@
 	import type { FeedItem, SourceKind } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import PostActions from '#lib/components/post-actions.svelte'
+	import Tip from '#lib/components/tip.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import MediaPlayer from '#lib/components/media-player.svelte'
 	import { articleHtml } from '#lib/reader/html.ts'
@@ -56,73 +57,89 @@
 	class="@container motion-rise h-full overflow-y-auto px-4 py-4 sm:px-6 md:px-8 2xl:px-12"
 >
 	<header class="flex items-start gap-3">
-		<a
-			href={backHref}
-			class="{iconButtonClass} shrink-0"
-			aria-label={m.backToPosts}
-			title={m.backToPosts}
-		>
-			<ArrowLeftIcon size={20} aria-hidden="true" />
-		</a>
+		<Tip content={m.backToPosts} side="bottom">
+			{#snippet trigger({ props })}<a
+					{...props}
+					href={backHref}
+					class="{iconButtonClass} shrink-0"
+					aria-label={m.backToPosts}
+				>
+					<ArrowLeftIcon size={20} aria-hidden="true" />
+				</a>{/snippet}
+		</Tip>
 		<h1
 			class="min-w-0 flex-1 text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl"
 		>
 			{title}
 		</h1>
 		<div class="hidden shrink-0 items-center gap-1 @2xl:flex">
-			<button
-				class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
-				aria-label={post.favoriteAt ? m.favorited : m.favorite}
-				title={post.favoriteAt ? m.removeFromFavorites : m.addToFavorites}
-				aria-pressed={!!post.favoriteAt}
-				disabled={busy}
-				onclick={() => onCollection('favorite')}
+			<Tip
+				content={post.favoriteAt ? m.removeFromFavorites : m.addToFavorites}
+				side="bottom"
 			>
-				<HeartIcon
-					size={19}
-					weight={post.favoriteAt ? 'fill' : 'regular'}
-					aria-hidden="true"
-				/>
-			</button>
-			<button
-				class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
-				aria-label={post.laterAt ? m.savedForLater : m.later}
-				title={post.laterAt ? m.removeFromLater : m.saveForLater}
-				aria-pressed={!!post.laterAt}
-				disabled={busy}
-				onclick={() => onCollection('later')}
+				{#snippet trigger({ props })}<button
+						{...props}
+						class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
+						aria-label={post.favoriteAt ? m.favorited : m.favorite}
+						aria-pressed={!!post.favoriteAt}
+						disabled={busy}
+						onclick={() => onCollection('favorite')}
+					>
+						<HeartIcon
+							size={19}
+							weight={post.favoriteAt ? 'fill' : 'regular'}
+							aria-hidden="true"
+						/>
+					</button>{/snippet}
+			</Tip>
+			<Tip
+				content={post.laterAt ? m.removeFromLater : m.saveForLater}
+				side="bottom"
 			>
-				<ClockIcon
-					size={19}
-					weight={post.laterAt ? 'fill' : 'regular'}
-					aria-hidden="true"
-				/>
-			</button>
-			<button
-				type="button"
-				class={iconButtonClass}
-				aria-label={post.read ? m.markUnread : m.markRead}
-				title={post.read ? m.markUnread : m.markRead}
-				disabled={busy}
-				onclick={onToggle}
-			>
-				<CheckCircleIcon
-					size={20}
-					weight={post.read ? 'fill' : 'regular'}
-					aria-hidden="true"
-				/>
-			</button>
+				{#snippet trigger({ props })}<button
+						{...props}
+						class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
+						aria-label={post.laterAt ? m.savedForLater : m.later}
+						aria-pressed={!!post.laterAt}
+						disabled={busy}
+						onclick={() => onCollection('later')}
+					>
+						<ClockIcon
+							size={19}
+							weight={post.laterAt ? 'fill' : 'regular'}
+							aria-hidden="true"
+						/>
+					</button>{/snippet}
+			</Tip>
+			<Tip content={post.read ? m.markUnread : m.markRead} side="bottom">
+				{#snippet trigger({ props })}<button
+						{...props}
+						type="button"
+						class={iconButtonClass}
+						aria-label={post.read ? m.markUnread : m.markRead}
+						disabled={busy}
+						onclick={onToggle}
+					>
+						<CheckCircleIcon
+							size={20}
+							weight={post.read ? 'fill' : 'regular'}
+							aria-hidden="true"
+						/>
+					</button>{/snippet}
+			</Tip>
 			{#if original}
-				<a
-					class={iconButtonClass}
-					aria-label={m.openOriginal}
-					title={m.openOriginal}
-					href={original}
-					target="_blank"
-					rel="noreferrer"
-				>
-					<ArrowSquareOutIcon size={19} aria-hidden="true" />
-				</a>
+				<Tip content={m.openOriginal} side="bottom">
+					{#snippet trigger({ props })}<a
+							{...props}
+							class={iconButtonClass}
+							aria-label={m.openOriginal}
+							href={original}
+							target="_blank"
+							rel="noreferrer"
+						>
+							<ArrowSquareOutIcon size={19} aria-hidden="true" />
+						</a>{/snippet}
+				</Tip>
 			{/if}
 		</div>
 		<div class="shrink-0 @2xl:hidden">
@@ -146,27 +163,30 @@
 		>
 			<KindIcon kind={sourceKind} size={16} />
 			<span class="sr-only">{kindLabel(sourceKind)}</span>
-			{#if post.sourceUnavailable}<span
-					title={post.sourceUnavailable}
-					class="text-muted"
-				>
+			{#if post.sourceUnavailable}<span class="text-muted">
 					{post.sourceUnavailable}
 				</span>{/if}
-			{#if post.subscribed === false && post.canSubscribe}<button
-					class="text-muted"
-					title={m.unfollowedSourceDescription}
-					onclick={onSubscribe}
+			{#if post.subscribed === false && post.canSubscribe}<Tip
+					content={m.unfollowedSourceDescription}
+					describe
 				>
-					{sourceName}
-					· {m.subscribe}
-				</button>{:else}<span
-					class={post.subscribed === false ? 'text-muted' : ''}
-					title={post.subscribed === false
-						? m.youNoLongerFollowThisSource
-						: undefined}
+					{#snippet trigger({ props })}<button
+							{...props}
+							class="text-muted"
+							onclick={onSubscribe}
+						>
+							{sourceName}
+							· {m.subscribe}
+						</button>{/snippet}
+				</Tip>{:else if post.subscribed === false}<Tip
+					content={m.youNoLongerFollowThisSource}
+					describe
+					focusable
 				>
-					{sourceName}
-				</span>{/if}
+					{#snippet trigger({ props })}<span {...props} class="text-muted">
+							{sourceName}
+						</span>{/snippet}
+				</Tip>{:else}<span>{sourceName}</span>{/if}
 		</span>
 		{#if when}
 			<time class="px-1" datetime={post.pubDate}>{when}</time>

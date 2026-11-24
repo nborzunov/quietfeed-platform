@@ -1071,3 +1071,95 @@ for (const emptyFeeds of [false, true])
 		expect(widths.subscriptions).toBe(widths.later)
 		expect(widths.subscriptions).toBeLessThan(page.viewportSize()!.width / 2)
 	})
+
+test(
+	'Post actions use the app tooltip, never a native title',
+	{ tag: '@visual' },
+	async ({ page, isMobile }, info) => {
+		await page.goto(sourceUrl)
+		const tooltip = page.locator('[data-tooltip-content]')
+		const title = 'The quiet craft of maintaining software'
+		const options = page
+			.getByRole('region', { name: 'Posts' })
+			.getByRole('button', { name: `Post options: ${title}` })
+		if (isMobile) {
+			// Touch never opens a hover tooltip, so a tap goes straight to the menu.
+			await options.tap()
+			await expect(page.getByRole('menu')).toBeVisible()
+			await expect(tooltip).toHaveCount(0)
+			return
+		}
+		await options.hover()
+		await expect(tooltip).toHaveText('Post actions')
+		await page.screenshot({
+			path: info.outputPath('tooltip-post-row-hover.png'),
+		})
+		await page.mouse.move(0, 0)
+		await page.getByRole('link', { name: `Open post: ${title}` }).click()
+		const article = page.locator('article')
+		await expect(article.getByRole('heading', { level: 1 })).toBeVisible()
+		const markRead = article.getByRole('button', { name: /^Mark (un)?read$/ })
+		const controls = [
+			article.getByRole('link', { name: 'Back to posts', exact: true }),
+			article.getByRole('button', { name: /^Favorite/ }),
+			article.getByRole('button', { name: /^(Saved for )?Later/ }),
+			markRead,
+			article.getByRole('link', { name: 'Open original', exact: true }),
+		]
+		for (const control of controls) {
+			await control.hover()
+			await expect(tooltip).toBeVisible()
+			// The accessible name is announced once: no description repeats it.
+			await expect(control).not.toHaveAttribute('aria-describedby', /.+/)
+			await page.mouse.move(0, 0)
+			await expect(tooltip).toHaveCount(0)
+			await control.focus()
+			await expect(tooltip).toBeVisible()
+			await page.keyboard.press('Escape')
+			await expect(tooltip).toHaveCount(0)
+		}
+		await markRead.hover()
+		await expect(tooltip).toBeVisible()
+		await page.screenshot({
+			path: info.outputPath('tooltip-reader-hover.png'),
+		})
+		await page.mouse.move(0, 0)
+		await markRead.focus()
+		await expect(tooltip).toHaveText(/^Mark (un)?read$/)
+		await page.screenshot({
+			path: info.outputPath('tooltip-reader-focus.png'),
+		})
+		await expect(page.locator('[title]:not(iframe):not(abbr)')).toHaveCount(0)
+	},
+)
+
+test(
+	'sort, refresh and rail controls show the app tooltip',
+	{ tag: '@visual' },
+	async ({ page, isMobile }, info) => {
+		await page.goto(sourceUrl)
+		await expect(page.locator('[title]:not(iframe):not(abbr)')).toHaveCount(0)
+		if (isMobile) return
+		const tooltip = page.locator('[data-tooltip-content]')
+		await page.getByRole('button', { name: 'Sort posts' }).hover()
+		await expect(tooltip).toBeVisible()
+		await page.screenshot({ path: info.outputPath('tooltip-sort-hover.png') })
+		await page.mouse.move(0, 0)
+		// The fixture is cooling down: a disabled button still explains itself.
+		const refresh = page.getByRole('button', { name: /^Refresh in/ })
+		await expect(refresh).toBeDisabled()
+		await refresh.hover()
+		await expect(tooltip).toContainText(/^Available /)
+		await page.screenshot({
+			path: info.outputPath('tooltip-refresh-hover.png'),
+		})
+		await page.mouse.move(0, 0)
+		const later = page
+			.getByRole('navigation', { name: 'Main navigation' })
+			.getByRole('link', { name: 'Later', exact: true })
+		await later.focus()
+		await expect(tooltip).toHaveText('Later')
+		await expect(later).not.toHaveAttribute('aria-describedby', /.+/)
+		await page.screenshot({ path: info.outputPath('tooltip-rail-focus.png') })
+	},
+)

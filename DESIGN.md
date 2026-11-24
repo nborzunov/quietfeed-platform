@@ -233,6 +233,20 @@ Use `TooltipContent` from `packages/web/src/lib/components/tooltip-content.svelt
 </Tooltip.Root>
 ```
 
+Every tooltip goes through `Tip` (`packages/web/src/lib/components/tip.svelte`), which wraps that Bits UI Tooltip and `TooltipContent` so a control needs no hand-written Root/Trigger pair. The caller renders the trigger in a `trigger` snippet and spreads the given props onto it; `content`, `side`, `delay` (default 280ms) and `class` configure the bubble. Never use the native `title` attribute (or an SVG `<title>`) as a tooltip: it is unstyled, mouse-only and unreachable by keyboard. Icon-only controls keep their `aria-label`; `Tip` hides its bubble from assistive technology and drops `aria-describedby`, so the name is not announced twice. Pass `describe` only when the text adds to the name (a reason, an exact time), and `focusable` when the trigger is plain text that keyboard users must be able to reach. Hover opens it for a mouse only, so taps are never blocked; keyboard focus opens it. `title` stays only where it is the accessible name or expansion: `<iframe title>`, `<abbr>`, `<dfn>`, and the document `<title>`.
+
+```svelte
+<Tip content="Add a subscription" side="bottom">
+	{#snippet trigger({ props })}<button
+			{...props}
+			aria-label="Add a subscription"
+			onclick={onAdd}
+		>
+			<PlusIcon size={20} aria-hidden="true" />
+		</button>{/snippet}
+</Tip>
+```
+
 The repeated introduction examples use `introFeatureClass` from the existing shared styles module. That presentation belongs to public introduction content; it is not the Source/Post row pattern.
 
 ### Shared actions
@@ -273,7 +287,7 @@ Menus use the shared surface radius, line border, existing elevation, and viewpo
 
 Keep readable title/snippet hierarchy without turning every row into a card. Selected rows use accent-soft at 65%; other rows use hover fill. Each accessible Post link has a concise description including Source, publication date, read state, and personal marks, while redundant visuals remain decorative.
 
-Post detail puts Back, the wrapping main title and right-aligned actions in one header row. When the article container is at least 42rem wide (`@2xl`), show the shared icon Favorite/Later/read/original controls directly, with accessible names and title tooltips. In narrower panes, including mobile and split desktop layouts, reuse PostActions as one overflow button beside the title, including Open original, so a long title retains room to wrap. Use 1rem vertical article padding and compact Source/date metadata. Do not add a second action row below the title. Optional original/media content follows. The sanitization boundary remains unchanged. Source chips use the sunken pill variant. Unfollowed/unavailable Source explanations remain visible and accessible, with Subscribe only where possible. Opening a Post does not remove it from Later.
+Post detail puts Back, the wrapping main title and right-aligned actions in one header row. When the article container is at least 42rem wide (`@2xl`), show the shared icon Favorite/Later/read/original controls directly, with accessible names and the shared tooltip. In narrower panes, including mobile and split desktop layouts, reuse PostActions as one overflow button beside the title, including Open original, so a long title retains room to wrap. Use 1rem vertical article padding and compact Source/date metadata. Do not add a second action row below the title. Optional original/media content follows. The sanitization boundary remains unchanged. Source chips use the sunken pill variant. Unfollowed/unavailable Source explanations remain visible and accessible, with Subscribe only where possible. Opening a Post does not remove it from Later.
 
 Format dates through `reader/text.ts`. Keep refresh status secondary to the title and expose both last success and next availability. Show explicit loading, empty, error, busy, and disabled states. Post-load errors use `LoadError` (the reason in accent text and a quiet Try again); in-flight work disables the relevant actions. Sign-in code entry includes Change email; subscription dialogs explain initial read state and retained history/collections.
 

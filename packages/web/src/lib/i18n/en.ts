@@ -441,6 +441,7 @@ export const messages = {
 	unreadCount: (label: string, count: number) => `${label}, ${count} unread`,
 	filteredCount: (count: number, total: string) => `${count} of ${total}`,
 	openPost: (title: string) => `Open post: ${title}`,
+	postActions: 'Post actions',
 	postOptions: (title: string) => `Post options: ${title}`,
 	availableAt: (date: string) => `Available ${date}`,
 	refreshIn: (minutes: number) => `Refresh in ${minutes} min`,
