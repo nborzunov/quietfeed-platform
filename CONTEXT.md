@@ -12,6 +12,7 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Follow-up verification** passed 377 API tests with PostgreSQL and Docker, plus focused checks for the final history cursor and overlapping refresh assertions. The isolated follow-up snapshot passed typechecks, 120 web tests, 122 tooling tests and the production build. Browser contracts passed 167 cases with five intentional viewport skips. Three real-stack browser scenarios passed for Notify delivery, cross-tab and cross-instance live updates, and Digest delivery and history. Notification feed captures were inspected on desktop and mobile in both themes. The shared worktree's typecheck encountered Settings errors from concurrent web changes.
 - **Open verification** includes production query plans and latency, the deployment mapping and backup schedule, deployment timezone, production email delivery, and remote CI. The timeline still parses publication dates in the API. Profile that scan on representative workloads before adding a date normalization migration. See [session history](docs/history/2026-11-24-project-handoff.md) for baseline measurements, prior feature checks and the earlier GitHub branch-protection limitation.
 - **Modern Web Guidance** synchronized the reader theme with the document's native color scheme and replaced five API copy-and-sort or copy-and-reverse patterns. The two remaining findings preserve Firefox 114 support in the web error sorter and Redis JSON payload behavior in the in-memory event bus. The production build, 136 web tests, 30 focused API tests, and four Appearance browser cases passed. The Appearance captures were inspected on desktop and mobile in both themes. On 2026-11-24, after the Settings fixes (through 4b29201), `pnpm check` passed and full `pnpm verify` passed: 377 API, 141 web and 122 tooling tests, design and localization checks, the production build and 193 browser cases with five intentional viewport skips. All nine real-stack E2E scenarios passed.
+- **Design alignment (2026-11-25)** brought the Unsubscribe menu onto the shared `menuClass`/`menuItemClass` (new `dangerMenuItemClass`, trash icon; its one-off shadow exception was removed from `design-policy.json`), set list dividers to `line` at 70%, moved icon buttons to the shared control timing and documented the item radius and border strengths in DESIGN.md. `pnpm design:check`, `pnpm check` and 94 browser cases (reader, notifications, cursor on `desktop-light` and `mobile-dark`; 2 intentional skips) passed; the menu was inspected on desktop and mobile in both themes. A matching Design System artifact was published separately (private, not linked from the repository). The cloud container's preinstalled Chromium differs from the pinned Playwright, so browser runs there need a local `executablePath` override.
 
 ## Phase and iteration
 
@@ -31,7 +32,7 @@ Follow the [development workflow](docs/agents/workflow.md), [coding standards](C
 
 Both the [older design session](docs/history/2026-11-19-design-session.md) and the [handoff history through 2026-11-24](docs/history/2026-11-24-project-handoff.md) preserve earlier decisions and evidence.
 
-**Last reviewed** 2026-11-24.
+**Last reviewed** 2026-11-25.
 
 ## Language
 

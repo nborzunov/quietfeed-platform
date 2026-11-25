@@ -32,7 +32,7 @@
 <a
 	href={notificationHref(item)}
 	class={[
-		'flex min-h-18 items-start gap-3 border-b border-line/55 px-4 py-3 transition-colors duration-(--duration-control) ease-control hover:bg-hover',
+		'flex min-h-18 items-start gap-3 border-b border-line/70 px-4 py-3 transition-colors duration-(--duration-control) ease-control hover:bg-hover',
 		unread && 'bg-accent-soft/40',
 	]}
 	onclick={() => onOpen(item)}

@@ -131,7 +131,7 @@
 					{#each list as feed, index (feed.rssLink)}
 						<li
 							class={[
-								'motion-rise relative flex items-stretch border-b border-line/55 transition-colors duration-(--duration-control) ease-control',
+								'motion-rise relative flex items-stretch border-b border-line/70 transition-colors duration-(--duration-control) ease-control',
 								feed.rssLink === source
 									? 'bg-accent-soft/55'
 									: 'hover:bg-hover',

@@ -6,6 +6,9 @@
 	import {
 		iconButtonClass,
 		dangerButtonClass,
+		dangerMenuItemClass,
+		menuClass,
+		menuItemClass,
 		quietButtonClass,
 	} from '#lib/reader/styles.ts'
 
@@ -41,11 +44,11 @@
 			side="bottom"
 			align="end"
 			sideOffset={6}
-			class="z-50 min-w-44 rounded-2xl border border-line/70 bg-reader p-1.5 shadow-[0_18px_42px_-24px_rgba(24,24,27,0.38)]"
+			class={menuClass}
 		>
 			{#if onNotifications}
 				<DropdownMenu.Item
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-base font-semibold text-ink outline-none data-highlighted:bg-hover"
+					class={menuItemClass}
 					onSelect={onNotifications}
 					{disabled}
 				>
@@ -54,10 +57,11 @@
 				</DropdownMenu.Item>
 			{/if}
 			<DropdownMenu.Item
-				class="min-h-11 rounded-xl px-3 py-2 text-base font-semibold text-danger outline-none data-highlighted:bg-hover"
+				class={dangerMenuItemClass}
 				onSelect={() => (confirmOpen = true)}
 				{disabled}
 			>
+				<TrashIcon size={18} aria-hidden="true" />
 				{m.unsubscribe}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>

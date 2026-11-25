@@ -63,6 +63,7 @@ typography:
     fontWeight: 700
     lineHeight: '1.25'
 rounded:
+  item: '0.5rem'
   control: '0.75rem'
   surface: '1rem'
   dialog: '2rem'
@@ -151,7 +152,7 @@ This document merges the established decisions with the current implementation. 
 - `ink`: primary text and primary-button fill.
 - `muted`: secondary text, read titles, and inactive controls.
 - `faint`: tertiary text, placeholder text, and scrollbar thumbs.
-- `line`: structural borders and dividers; opacity modifiers soften individual uses.
+- `line`: structural borders and dividers. Control borders (fields, quiet buttons, menus) use it at 80%; surface borders and dividers (settings lists, dialogs, list rows, feed items) use 70%.
 
 The frontmatter lists light roles directly and dark overrides with `dark-` prefixes. Runtime components use the same `--color-*` names in both themes. `html.dark` supplies palette overrides, and the document's `color-scheme` meta tag sets the browser's native scheme. Do not reference `dark-*` as new application variables.
 
@@ -205,7 +206,7 @@ Motion is existing state feedback: row rise, loading sweep/breathe, modal transi
 
 ## Shapes
 
-Shared icon controls and tooltips use the control radius; fields, menus, and Post rows use the surface radius. Pill-shaped primary/quiet actions and Source chips retain their distinct roles. The pill radius records the compiled Tailwind `rounded-full` value; it is a fully rounded shape, not a new hand-authored radius. Dialog shells use the larger dialog radius and an inner radius reduced by their 0.375rem inset.
+Menu items and segmented-tab triggers use the item radius inside their group, as do the compact toolbar and refresh controls. Shared icon controls and tooltips use the control radius; fields, menus, and Post rows use the surface radius. Pill-shaped primary/quiet actions and Source chips retain their distinct roles. The pill radius records the compiled Tailwind `rounded-full` value; it is a fully rounded shape, not a new hand-authored radius. Dialog shells use the larger dialog radius and an inner radius reduced by their 0.375rem inset.
 
 Keep the article quotation treatment: a narrow accent rule, sunken surface, and rounded trailing corners. It identifies quoted content and is not a selected-list-row pattern. Article images use the surface radius, object-fit contain, and a maximum height of 36rem.
 
@@ -253,7 +254,7 @@ The repeated introduction examples use `introFeatureClass` from the existing sha
 
 Use `packages/web/src/lib/reader/styles.ts` and existing Bits UI primitives. Primary actions use ink on canvas, bold body-size text, pill shape, minimum height 2.75rem, and the documented padding. Hover uses ink at 90% plus the existing soft shadow; press scales to 0.98; disabled actions dim to 45% and suppress pointer interaction.
 
-Quiet actions use reader/ink with a line border at 80%, the same padding/minimum height, hover surface, press scale, and disabled treatment. Saved collection toggles extend the quiet variant with accent-soft fill, accent text, and accent border at 30%; expose `aria-pressed` and use filled heart/clock icons. Icon actions are 2.5rem square, muted, with hover/press feedback and 40% disabled opacity. Desktop rail icons are 2.75rem square.
+Quiet actions use reader/ink with a line border at 80%, the same padding/minimum height, hover surface, press scale, and disabled treatment. Saved collection toggles extend the quiet variant with accent-soft fill, accent text, and accent border at 30%; expose `aria-pressed` and use filled heart/clock icons. Icon actions are 2.5rem square, muted, with hover/press feedback on the shared control timing and 40% disabled opacity. Desktop rail icons are 2.75rem square.
 
 **Busy indicator.** `Spinner` (`components/spinner.svelte`) is the one busy indicator: a Phosphor CircleNotch (bold) placed before the label of an action that is waiting, such as the sign-in buttons' "Sending code…" and "Signing in…". It is decorative (the label says what is happening) and turns only when motion is allowed (`motion-safe:animate-spin`); with reduced motion it stays still. Use it only where a wait follows the user's own action, never as a page loader.
 
@@ -281,7 +282,7 @@ Kind tabs are All, Posts, Video, Podcast, using Bits UI Tabs. Each has a KindIco
 
 **Toggles over checkboxes.** Every on/off choice in the app is a `ToggleSwitch`; do not use checkboxes. A choice that is fixed on (in-app delivery) is a disabled switch that is on; a choice masked by another setting (per-item Email while Email is paused) is a disabled switch that keeps its saved state, next to a short note with a link to the setting that controls it. **Disabled switch:** native `disabled` (exposed as disabled to assistive technology, not focusable), muted label, the track at reduced contrast (accent at 35% when on, line at 45% when off), a flat thumb without shadow and no hover change; the not-allowed cursor comes from the global cursor rule (see Do's). Enabled switches darken the track slightly on hover. Do not hand-build another switch.
 
-Menus use the shared surface radius, line border, existing elevation, and viewport-constrained width. Items have minimum height 2.75rem; highlighted items use hover fill and disabled items dim. Post rows expose one options menu. Read, Favorite, and Later actions share that menu's treatment; small saved-state indicators may remain visible. Use the same icon language in Post details.
+Menus use the shared surface radius, line border, existing elevation, and viewport-constrained width. Every menu uses `menuClass` and `menuItemClass` (an item that opens a dangerous action uses `dangerMenuItemClass`); do not hand-build a menu surface. Items have minimum height 2.75rem; highlighted items use hover fill and disabled items dim. Post rows expose one options menu. Read, Favorite, and Later actions share that menu's treatment; small saved-state indicators may remain visible. Use the same icon language in Post details.
 
 ### Post rows and details
 

@@ -225,12 +225,6 @@
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/unsubscribe-menu.svelte",
-			"rule": "arbitrary-utility",
-			"value": "shadow-[0_18px_42px_-24px_rgba(24,24,27,0.38)]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
 			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "w-[min(30rem,calc(100vw-1.5rem))]",
