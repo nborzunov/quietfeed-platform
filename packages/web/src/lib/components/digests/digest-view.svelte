@@ -12,6 +12,7 @@
 		type DigestFilter,
 	} from '#lib/digests/state.ts'
 	import { readerHref } from '#lib/reader/href.ts'
+	import { listHasArtwork } from '#lib/reader/media.ts'
 	import { segmentTabClass } from '#lib/reader/styles.ts'
 	import { postCountLabel, sourceTitle } from '#lib/reader/text.ts'
 
@@ -76,6 +77,7 @@
 							})}
 							sourceName={name}
 							sourceKind={group.source.kind}
+							artwork={listHasArtwork(group.posts)}
 							{busy}
 							onToggle={() => onToggle(item.postId)}
 							onCollection={(collection) =>

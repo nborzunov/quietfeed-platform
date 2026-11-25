@@ -469,6 +469,25 @@ a {
 	}
 }
 
+/*
+ * Row actions (Subscription and Post rows): with a mouse, the options button
+ * shows on hover, keyboard focus, the selected row, or while its menu or
+ * popover is open. Touch screens always show it. It stays in the tab order.
+ */
+@media (hover: hover) and (pointer: fine) {
+	.reveal-row .reveal-actions {
+		opacity: 0;
+		transition: opacity var(--duration-control) var(--ease-control);
+	}
+
+	.reveal-row:hover .reveal-actions,
+	.reveal-row:focus-within .reveal-actions,
+	.reveal-row:has([aria-current]) .reveal-actions,
+	.reveal-actions:has([data-state='open'], [aria-expanded='true']) {
+		opacity: 1;
+	}
+}
+
 /* Kind tabs: the newly selected Subscriptions list slides in from its tab's side. */
 .kind-panel:not([hidden]) {
 	animation: kind-in 280ms var(--ease-control) both;

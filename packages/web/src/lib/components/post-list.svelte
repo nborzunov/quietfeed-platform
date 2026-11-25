@@ -12,6 +12,7 @@
 	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
 	import { readerHref, type KindFilter } from '#lib/reader/href.ts'
 	import { kindLabel, postCountLabel } from '#lib/reader/text.ts'
+	import { listHasArtwork } from '#lib/reader/media.ts'
 
 	let {
 		onRetry,
@@ -60,6 +61,8 @@
 		emailEnabled: boolean
 		onNotify: (change: { notify?: boolean; email?: boolean }) => void
 	} = $props()
+
+	let withArtwork = $derived(listHasArtwork(items, podcastArtwork))
 </script>
 
 <div class="flex h-full min-h-0 flex-col">
@@ -167,6 +170,7 @@
 							{sourceKind}
 							showSource={sourceLink === 'favorite' || sourceLink === 'later'}
 							{podcastArtwork}
+							artwork={withArtwork}
 							{busy}
 							onToggle={() => onToggle(item.postId)}
 							onCollection={(collection) =>

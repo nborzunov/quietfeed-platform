@@ -34,7 +34,10 @@
 	}
 </script>
 
-<div {@attach (element) => void (anchor = element)}>
+<div
+	{@attach (element) => void (anchor = element)}
+	data-state={open ? 'open' : 'closed'}
+>
 	<UnsubscribeMenu
 		{disabled}
 		{sourceName}

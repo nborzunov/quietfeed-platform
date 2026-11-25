@@ -6,7 +6,7 @@ const youtubeHosts = new Set([
 	'youtube-nocookie.com',
 	'www.youtube-nocookie.com',
 	'youtu.be',
-	'www.youtu.be'
+	'www.youtu.be',
 ])
 
 export function youtubeId(link: string): string | null {
@@ -18,11 +18,17 @@ export function youtubeId(link: string): string | null {
 	}
 	if (!youtubeHosts.has(host)) return null
 
-	if (url.pathname === '/watch') return youtubeVideoId(url.searchParams.get('v') ?? '')
+	if (url.pathname === '/watch')
+		return youtubeVideoId(url.searchParams.get('v') ?? '')
 
 	const parts = url.pathname.split('/').filter(Boolean)
 	const head = parts[0]
-	if (head === 'embed' || head === 'shorts' || head === 'live' || head === 'v') {
+	if (
+		head === 'embed' ||
+		head === 'shorts' ||
+		head === 'live' ||
+		head === 'v'
+	) {
 		return youtubeVideoId(parts[1] ?? '')
 	}
 	return null
@@ -40,14 +46,20 @@ export function spotifyEpisodeId(link: string): string | null {
 	return id
 }
 
-export function postThumbnail(imageUrl: string | undefined, link: string, content: string): string | null {
+export function postThumbnail(
+	imageUrl: string | undefined,
+	link: string,
+	content: string,
+): string | null {
 	const videoId = youtubeId(link)
 	if (videoId) return `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
 
 	const storedImage = secureImageUrl(imageUrl)
 	if (storedImage) return storedImage
 
-	const match = content.match(/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i)
+	const match = content.match(
+		/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
+	)
 	const image = match?.[1] ?? match?.[2] ?? match?.[3]
 	return secureImageUrl(image?.replaceAll('&amp;', '&'))
 }
@@ -79,4 +91,50 @@ function secureImageUrl(value: string | undefined): string | null {
 	} catch {
 		return null
 	}
+}
+
+/**
+ * A Source's artwork, or null when it has none worth showing: insecure links,
+ * YouTube's generic favicon, and video stills standing in for channel art.
+ */
+export function sourceArtworkUrl(
+	value: string | undefined,
+	kind: string | undefined,
+): string | null {
+	if (!value) return null
+	try {
+		const url = new URL(value)
+		if (url.protocol !== 'https:') return null
+		if (
+			kind === 'video' &&
+			url.hostname === 'www.youtube.com' &&
+			url.pathname === '/favicon.ico'
+		) {
+			return null
+		}
+		if (
+			kind === 'video' &&
+			/\/(?:vi|vi_webp)\//.test(url.pathname) &&
+			url.hostname === 'i.ytimg.com'
+		) {
+			return null
+		}
+		return url.toString()
+	} catch {
+		return null
+	}
+}
+
+/**
+ * Whether any Post in a list has artwork. A list where none does drops the
+ * artwork lane instead of repeating a placeholder on every row.
+ */
+export function listHasArtwork(
+	items: readonly { imageUrl?: string; link: string; content: string }[],
+	fallback?: string,
+): boolean {
+	if (fallback && secureImageUrl(fallback)) return true
+	return items.some(
+		(item) => postThumbnail(item.imageUrl, item.link, item.content) !== null,
+	)
 }

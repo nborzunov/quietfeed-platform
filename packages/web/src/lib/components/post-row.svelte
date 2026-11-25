@@ -34,6 +34,7 @@
 		sourceKind,
 		showSource = false,
 		podcastArtwork,
+		artwork = true,
 		busy,
 		onToggle,
 		onCollection,
@@ -49,6 +50,8 @@
 		/** Shows the Source on the row, for lists mixing Sources. */
 		showSource?: boolean
 		podcastArtwork?: string
+		/** False when no Post in the list has artwork: the row drops the artwork lane. */
+		artwork?: boolean
 		busy: boolean
 		onToggle: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
@@ -61,7 +64,7 @@
 
 <li
 	class={[
-		'motion-rise relative grid grid-cols-[minmax(0,1fr)_auto] items-center rounded-2xl transition-[background-color,box-shadow] duration-(--duration-control) ease-control',
+		'reveal-row motion-rise relative grid grid-cols-[minmax(0,1fr)_auto] items-center rounded-2xl transition-[background-color,box-shadow] duration-(--duration-control) ease-control',
 		selected ? 'bg-accent-soft/65' : 'hover:bg-hover',
 	]}
 	style:--i={index}
@@ -81,17 +84,29 @@
 		{item.laterAt ? m.savedForLaterDescription : ''}
 	</span>
 	<div
-		class="pointer-events-none relative z-0 grid min-h-[5.5rem] min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-2 py-3.5 md:px-3"
+		class={[
+			'pointer-events-none relative z-0 grid min-h-[5.5rem] min-w-0 items-center gap-x-4 gap-y-1 py-3.5 pr-2 pl-6',
+			artwork ? 'grid-cols-[3.5rem_minmax(0,1fr)]' : 'grid-cols-1',
+		]}
 		aria-hidden="true"
 	>
-		<PostThumbnail
-			imageUrl={item.imageUrl ?? podcastArtwork ?? undefined}
-			link={item.link}
-			content={item.content}
-			kind={item.kind ?? sourceKind}
-			sizeClass="size-14"
-		/>
-		<span class="min-w-0">
+		{#if artwork}
+			<PostThumbnail
+				imageUrl={item.imageUrl ?? podcastArtwork ?? undefined}
+				link={item.link}
+				content={item.content}
+				kind={item.kind ?? sourceKind}
+				sizeClass="size-14"
+				quiet
+			/>
+		{/if}
+		<span class="relative min-w-0">
+			{#if !item.read}
+				<span
+					class="absolute top-2 -left-3.5 size-2 rounded-full bg-accent"
+					data-unread-dot
+				></span>
+			{/if}
 			<span
 				class={[
 					'line-clamp-2 text-[1.0625rem] leading-snug',
@@ -106,33 +121,24 @@
 				{#if showSource}<span class="w-full truncate md:w-auto md:max-w-40">
 						{item.sourceTitle}
 					</span>{/if}
-				{#if item.favoriteAt}<HeartIcon
-						size={13}
-						weight="fill"
-						class="text-accent"
-					/>{/if}
-				{#if item.laterAt}<ClockIcon
-						size={13}
-						weight="fill"
-						class="text-accent"
-					/>{/if}
 				{#if item.pubDate}
 					<time class="shrink-0 whitespace-nowrap" datetime={item.pubDate}>
 						{formatWhen(item.pubDate)}
 					</time>
 				{/if}
-				<span class={item.read ? 'text-muted' : 'font-bold text-accent'}>
-					{item.read ? m.read : m.unread}
-				</span>
+				{#if item.favoriteAt}<HeartIcon size={13} weight="fill" />{/if}
+				{#if item.laterAt}<ClockIcon size={13} weight="fill" />{/if}
 			</span>
 			{#if snippet}
-				<span class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted">
+				<span
+					class="mt-1.5 line-clamp-2 max-w-prose text-sm leading-relaxed text-muted"
+				>
 					{snippet}
 				</span>
 			{/if}
 		</span>
 	</div>
-	<div class="relative z-10 pr-1">
+	<div class="reveal-actions relative z-10 pr-1">
 		<PostActions
 			{title}
 			read={item.read}

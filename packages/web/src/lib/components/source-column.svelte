@@ -20,6 +20,8 @@
 	} from '#lib/reader/text.ts'
 	import { primaryButtonClass, segmentTabClass } from '#lib/reader/styles.ts'
 	import LoadError from '#lib/components/load-error.svelte'
+	import { sourceArtworkUrl } from '#lib/reader/media.ts'
+	import { formatCount } from '#lib/reader/count.ts'
 
 	let {
 		feeds,
@@ -127,66 +129,71 @@
 	{:else}
 		<ScrollArea.Root class="h-full">
 			<ScrollArea.Viewport class="h-full w-full">
-				<ul class="grid gap-1.5 px-3 py-2">
+				<ul class="grid gap-1 px-3 py-2">
 					{#each list as feed, index (feed.rssLink)}
+						{@const name = sourceTitle(feed.feedTitle, feed.rssLink)}
+						{@const unread = feed.unreadCount > 0}
 						<li
 							class={[
-								'motion-rise relative flex items-stretch border-b border-line/70 transition-colors duration-(--duration-control) ease-control',
+								'reveal-row motion-rise relative flex items-stretch rounded-2xl transition-colors duration-(--duration-control) ease-control',
 								feed.rssLink === source
-									? 'bg-accent-soft/55'
+									? 'bg-accent-soft/65'
 									: 'hover:bg-hover',
 							]}
 							style:--i={index}
 						>
 							<a
-								class="absolute inset-0 z-0"
+								class="absolute inset-0 z-0 rounded-2xl"
 								href={readerHref({ kind, source: feed.rssLink })}
 								aria-current={feed.rssLink === source ? 'page' : undefined}
 								aria-label={sourceLinkLabel(feed)}
 							></a>
 							<div
-								class="pointer-events-none relative z-0 grid min-h-[4.5rem] min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)] items-center gap-x-3 px-4 py-3"
+								class="pointer-events-none relative z-0 grid min-h-[4.5rem] min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)] items-center gap-x-3 py-3 pl-3"
 								aria-hidden="true"
 							>
 								<SourceArtwork imageUrl={feed.imageUrl} kind={feed.kind} />
 								<span class="min-w-0">
-									<span class="flex min-w-0 items-center gap-2">
-										<span
-											class="min-w-0 flex-1 truncate text-base font-bold text-ink"
-										>
-											{sourceTitle(feed.feedTitle, feed.rssLink)}
-										</span>
-										{#if feed.notify}
-											<BellIcon
-												size={16}
-												weight="fill"
-												class="shrink-0 text-accent"
-												aria-hidden="true"
-											/>
-										{/if}
-										{#if feed.unreadCount > 0}
-											<span
-												class="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-bold leading-5 text-accent"
-											>
-												{feed.unreadCount}
-											</span>
-										{/if}
+									<span
+										class={[
+											'block truncate text-base',
+											unread
+												? 'font-bold text-ink'
+												: 'font-semibold text-muted',
+										]}
+									>
+										{name}
 									</span>
 									<span
-										class="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-muted"
+										class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-muted"
 									>
-										<KindIcon kind={feed.kind} size={14} />
+										{#if sourceArtworkUrl(feed.imageUrl, feed.kind)}
+											<KindIcon kind={feed.kind} size={14} />
+										{/if}
 										<span class="truncate">{sourceHost(feed.rssLink)}</span>
 									</span>
 								</span>
 							</div>
-							<div class="relative z-10 flex items-center pr-2">
+							<div
+								class="pointer-events-none relative z-0 flex shrink-0 items-center gap-2 pl-2"
+								aria-hidden="true"
+							>
+								{#if feed.notify}
+									<BellIcon size={16} weight="fill" class="text-accent" />
+								{/if}
+								{#if unread}
+									<span class="text-sm font-bold text-accent tabular-nums">
+										{formatCount(feed.unreadCount)}
+									</span>
+								{/if}
+							</div>
+							<div
+								class="reveal-actions relative z-10 flex items-center pr-1.5"
+							>
 								<SourceRowActions
 									disabled={busy}
-									sourceName={sourceTitle(feed.feedTitle, feed.rssLink)}
-									label={m.subscriptionActionsFor(
-										sourceTitle(feed.feedTitle, feed.rssLink),
-									)}
+									sourceName={name}
+									label={m.subscriptionActionsFor(name)}
 									notify={feed.notify}
 									email={feed.notifyEmail}
 									{emailEnabled}
