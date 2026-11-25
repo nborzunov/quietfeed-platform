@@ -234,6 +234,48 @@ test('a custom hooks path without a pre-push gate is warned about, never overwri
 		)
 	}))
 
+test('gate script names match as exact, escaped tokens', async () => {
+	const { runsGate } = await import('./hooks-gate.mjs')
+	const dir = mkdtempSync(join(tmpdir(), 'reader gate '))
+	try {
+		writeFileSync(
+			join(dir, 'package.json'),
+			JSON.stringify({
+				scripts: {
+					'verify:push': 'node scripts/pre-push.mjs',
+					'gate+': 'node scripts/pre-push.mjs',
+				},
+			}),
+		)
+		assert.equal(runsGate('pnpm verify:push-dry\n', dir), false)
+		assert.equal(runsGate('pnpm verify:push --force\n', dir), true)
+		assert.equal(runsGate('pnpm gate+\n', dir), true)
+		assert.equal(runsGate('pnpm gate\n', dir), false)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test('a non-string script value does not hide the valid gate scripts', async () => {
+	const { runsGate } = await import('./hooks-gate.mjs')
+	const dir = mkdtempSync(join(tmpdir(), 'reader gate '))
+	try {
+		writeFileSync(
+			join(dir, 'package.json'),
+			JSON.stringify({
+				scripts: {
+					broken: 42,
+					nothing: null,
+					'verify:push': 'node scripts/pre-push.mjs',
+				},
+			}),
+		)
+		assert.equal(runsGate('pnpm verify:push\n', dir), true)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test('a commented-out gate does not count; a real package script does', async () => {
 	const { runsGate } = await import('./hooks-gate.mjs')
 	const dir = mkdtempSync(join(tmpdir(), 'reader gate '))

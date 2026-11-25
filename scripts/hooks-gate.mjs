@@ -8,6 +8,8 @@ const live = (text) =>
 		.filter((line) => !line.trim().startsWith('#'))
 		.join('\n')
 
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 /** package.json scripts that (directly) run pre-push.mjs. */
 function gateScripts(cwd) {
 	try {
@@ -15,7 +17,10 @@ function gateScripts(cwd) {
 			readFileSync(join(cwd, 'package.json'), 'utf8'),
 		)
 		return Object.entries(scripts)
-			.filter(([, command]) => command.includes('pre-push.mjs'))
+			.filter(
+				([, command]) =>
+					typeof command === 'string' && command.includes('pre-push.mjs'),
+			)
 			.map(([name]) => name)
 	} catch {
 		return []
@@ -27,7 +32,9 @@ export function runsGate(hookText, cwd = process.cwd()) {
 	const text = live(hookText)
 	if (text.includes('pre-push.mjs')) return true
 	return gateScripts(cwd).some((name) =>
-		new RegExp(`\\b(?:pnpm|npm run|yarn)(?: run)? ${name}\\b`).test(text),
+		new RegExp(
+			`\\b(?:pnpm|npm run|yarn)(?: run)? ${escapeRegExp(name)}(?![^\\s;&|)"'])`,
+		).test(text),
 	)
 }
 

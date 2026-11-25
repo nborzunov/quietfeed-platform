@@ -1172,7 +1172,15 @@ test(
 		await refresh.focus()
 		await page.keyboard.press('Enter')
 		await page.keyboard.press('Space')
-		await page.waitForTimeout(300)
+		// Settle deterministically: a round-trip through the page and two frames
+		// means every handler for the input above has run and any request it
+		// would send has reached the route.
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) =>
+					requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+				),
+		)
 		expect(refreshes).toBe(0)
 		await page.mouse.move(0, 0)
 		const later = page
