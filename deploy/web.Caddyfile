@@ -1,0 +1,58 @@
+# Production web server (deploy/web.Dockerfile). Public traffic reaches it only
+# through the hosting edge, which sets X-Real-IP to the client address.
+#
+# Environment:
+#   PORT        listen port (set by the platform)
+#   API_HOST    private DNS name of the API; every A/AAAA record is one replica
+#   API_PORT    API port (default 3000)
+#   MEDIA_HOST  private host:port of the S3-compatible image archive (optional)
+{
+	admin off
+	servers {
+		trusted_proxies static 0.0.0.0/0 ::/0
+		client_ip_headers X-Real-IP
+	}
+}
+
+:{$PORT:8080} {
+	encode zstd gzip
+
+	# The web client calls the API under /api; the API's own routes have no prefix.
+	@api path /api /api/*
+	handle @api {
+		uri strip_prefix /api
+		reverse_proxy {
+			dynamic a {
+				name {$API_HOST}
+				port {$API_PORT:3000}
+				refresh 5s
+			}
+			lb_policy round_robin
+			# Retry another replica when one is down or restarting.
+			lb_try_duration 5s
+			fail_duration 10s
+			# Stream server-sent events without buffering.
+			flush_interval -1
+			# One trusted hop for the API (TRUST_PROXY_HOPS=1): the client address only.
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	# Archived images: public reads of the image bucket; the archive itself stays private.
+	@media {
+		path /media/*
+		method GET HEAD
+	}
+	handle @media {
+		uri strip_prefix /media
+		reverse_proxy {$MEDIA_HOST:127.0.0.1:9}
+		header Cache-Control "public, max-age=604800"
+	}
+
+	handle {
+		root * /srv
+		header /_app/immutable/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /200.html
+		file_server
+	}
+}
