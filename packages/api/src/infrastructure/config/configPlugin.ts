@@ -62,6 +62,8 @@ const schema = Type.Object({
     /** How long an email stays pending before the reconciler re-enqueues it. */
     DELIVERY_STUCK_AFTER_MS: Type.Number({ default: 120_000, minimum: 1_000 }),
     MAIL_FROM: Type.Optional(Type.String()),
+    /** Reverse-proxy hops in front of the API whose X-Forwarded-For entries are trusted for the client IP (Fastify `trustProxy`); 0 trusts none, so clients cannot spoof their IP. */
+    TRUST_PROXY_HOPS: Type.Integer({ default: 0, minimum: 0 }),
 })
 
 export type Config = Static<typeof schema>

@@ -55,6 +55,8 @@ import { RssFeedFetcher } from "./infrastructure/rss/rssFeedFetcher.js"
 const config = loadConfig()
 
 const app = Fastify({
+    // Trust only the configured number of proxy hops for X-Forwarded-For (see TRUST_PROXY_HOPS).
+    trustProxy: (_address, hop) => hop < config.TRUST_PROXY_HOPS,
     logger: {
         level: config.LOG_LEVEL,
         redact: ["req.headers.authorization", "req.headers.cookie"],
