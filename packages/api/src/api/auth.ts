@@ -1,4 +1,4 @@
-import rateLimit from "@fastify/rate-limit"
+import rateLimit, { type RateLimitPluginOptions } from "@fastify/rate-limit"
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod"
 import { z } from "zod"
 import type { AuthDeps } from "../application/auth/authDeps.js"
@@ -7,19 +7,16 @@ import { readSession } from "../application/auth/readSession.js"
 import { requestSignInCode } from "../application/auth/requestSignInCode.js"
 import { revokeSession } from "../application/auth/revokeSession.js"
 import { verifySignInCode } from "../application/auth/verifySignInCode.js"
+import { failure } from "./contracts/common.js"
+import {
+    CODE_TOO_SOON,
+    INVALID_CODE,
+    INVALID_EMAIL,
+    MAIL_FAILED,
+    SIGNED_OUT,
+} from "./errors.js"
 
 export const SESSION_COOKIE = "session"
-
-/** Response body for a request without a valid session. */
-export const SIGNED_OUT = {
-    error: "signed-out",
-    message: "Sign in required",
-} as const
-
-export const failure = z.object({
-    error: z.string(),
-    message: z.string(),
-})
 
 const account = z.object({
     id: z.string(),
@@ -30,16 +27,22 @@ export interface AuthRouteOptions {
     auth: AuthDeps
     secureCookie: boolean
     rateLimitMax?: number
+    /**
+     * Store settings for the sign-in limits, such as a shared Redis store.
+     * A store error with code RATE_LIMIT_UNAVAILABLE refuses the request with 503
+     * (`registerErrorHandling`): without a working limit no code is sent or checked.
+     */
+    rateLimit?: RateLimitPluginOptions
 }
 
 export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
     const max = options.rateLimitMax ?? 10
 
     return async (app) => {
-        await app.register(rateLimit, { global: false })
         app.addHook("onRequest", async (_request, reply) => {
             reply.header("cache-control", "no-store")
         })
+        await app.register(rateLimit, { ...options.rateLimit, global: false })
 
         app.post(
             "/auth/sign-in/request",
@@ -54,6 +57,7 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                         400: failure,
                         429: failure,
                         502: failure,
+                        503: failure,
                     },
                 },
             },
@@ -63,27 +67,15 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                     options.auth,
                 )
                 if (!("error" in result)) return { ok: true as const }
-                if (result.error === "invalid-email") {
-                    return reply.code(400).send({
-                        error: result.error,
-                        message: "Enter a valid email",
-                    })
-                }
-                if (result.error === "too-soon") {
+                if (result.error === "invalid-email")
+                    return reply.code(400).send(INVALID_EMAIL)
+                if (result.error === "too-soon")
                     return reply
                         .header("retry-after", String(result.retryAfterSeconds))
                         .code(429)
-                        .send({
-                            error: result.error,
-                            message:
-                                "Wait a minute before requesting another code",
-                        })
-                }
+                        .send(CODE_TOO_SOON)
                 request.log.error({ err: result.cause }, "sign-in email failed")
-                return reply.code(502).send({
-                    error: result.error,
-                    message: "Could not send the sign-in email",
-                })
+                return reply.code(502).send(MAIL_FAILED)
             },
         )
 
@@ -102,6 +94,8 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                         200: account,
                         400: failure,
                         401: failure,
+                        429: failure,
+                        503: failure,
                     },
                 },
             },
@@ -110,18 +104,9 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                     request.body,
                     options.auth,
                 )
-                if ("error" in result) {
-                    if (result.error === "invalid-email") {
-                        return reply.code(400).send({
-                            error: result.error,
-                            message: "Enter a valid email",
-                        })
-                    }
-                    return reply.code(401).send({
-                        error: result.error,
-                        message: "That code is invalid or expired",
-                    })
-                }
+                if ("error" in result && result.error === "invalid-email")
+                    return reply.code(400).send(INVALID_EMAIL)
+                if ("error" in result) return reply.code(401).send(INVALID_CODE)
                 reply.setCookie(SESSION_COOKIE, result.token, {
                     ...cookieOptions(options.secureCookie),
                     maxAge: SESSION_MAX_AGE_SECONDS,

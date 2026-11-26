@@ -6,26 +6,61 @@ const schema = Type.Object({
     PORT: Type.Number({ default: 3000 }),
     HOST: Type.String({ default: "0.0.0.0" }),
     DATABASE_URL: Type.String({ minLength: 1 }),
-    LOG_LEVEL: Type.Union([
-        Type.Literal("trace"),
-        Type.Literal("debug"),
-        Type.Literal("info"),
-        Type.Literal("warn"),
-        Type.Literal("error"),
-        Type.Literal("fatal"),
-    ], { default: "info" }),
+    /** redis://, rediss:// or redis+sentinel://host:26379,host2:26379/master */
+    REDIS_URL: Type.String({ default: "redis://localhost:6379", minLength: 1 }),
+    /** Comma-separated emails allowed to open /admin/queues. */
+    ADMIN_EMAILS: Type.Optional(Type.String()),
+    CRAWL_EVERY_MS: Type.Number({ default: 60_000, minimum: 1_000 }),
+    LOG_LEVEL: Type.Union(
+        [
+            Type.Literal("trace"),
+            Type.Literal("debug"),
+            Type.Literal("info"),
+            Type.Literal("warn"),
+            Type.Literal("error"),
+            Type.Literal("fatal"),
+        ],
+        { default: "info" },
+    ),
     SESSION_SECRET: Type.String({ minLength: 32 }),
     WEB_ORIGIN: Type.String({ default: "http://localhost:5173", minLength: 1 }),
-    COOKIE_SECURE: Type.Union([
-        Type.Literal("true"),
-        Type.Literal("false"),
-    ], { default: "false" }),
-    NODE_ENV: Type.Optional(Type.Union([
-        Type.Literal("development"),
-        Type.Literal("test"),
-        Type.Literal("production"),
-    ])),
+    /** Public base URL of the API for links in emails (one-click unsubscribe); defaults to `${WEB_ORIGIN}/api`, which proxies the API. */
+    API_PUBLIC_URL: Type.Optional(Type.String({ minLength: 1 })),
+    COOKIE_SECURE: Type.Union([Type.Literal("true"), Type.Literal("false")], {
+        default: "false",
+    }),
+    NODE_ENV: Type.Optional(
+        Type.Union([
+            Type.Literal("development"),
+            Type.Literal("test"),
+            Type.Literal("production"),
+        ]),
+    ),
+    /** Image archive bucket; archiving is off unless this and IMAGE_PUBLIC_BASE_URL are set. */
+    IMAGE_BUCKET: Type.Optional(Type.String({ minLength: 1 })),
+    IMAGE_BUCKET_REGION: Type.String({ default: "us-east-1", minLength: 1 }),
+    /** S3-compatible endpoint (MinIO, R2); omit for AWS S3. */
+    IMAGE_BUCKET_ENDPOINT: Type.Optional(Type.String({ minLength: 1 })),
+    IMAGE_BUCKET_ACCESS_KEY_ID: Type.Optional(Type.String()),
+    IMAGE_BUCKET_SECRET_ACCESS_KEY: Type.Optional(Type.String()),
+    IMAGE_BUCKET_FORCE_PATH_STYLE: Type.Union(
+        [Type.Literal("true"), Type.Literal("false")],
+        { default: "false" },
+    ),
+    /** Public URL the bucket's objects are served from (bucket or CDN); https for readers. */
+    IMAGE_PUBLIC_BASE_URL: Type.Optional(Type.String({ minLength: 1 })),
     RESEND_API_KEY: Type.Optional(Type.String()),
+    /** Dev/test only (ignored in production): writes every email as JSON into this directory. */
+    MAIL_SINK_DIR: Type.Optional(Type.String()),
+    /** Dev/test only (ignored in production): comma-separated `host:port` feed hosts exempt from the private-address guard. */
+    DEV_TRUSTED_FEED_HOSTS: Type.Optional(Type.String()),
+    /** How often the delivery reconciler sweeps for stuck emails. */
+    DELIVERY_RECONCILE_EVERY_MS: Type.Number({
+        default: 180_000,
+        minimum: 1_000,
+    }),
+    /** How long an email stays pending before the reconciler re-enqueues it. */
+    DELIVERY_STUCK_AFTER_MS: Type.Number({ default: 120_000, minimum: 1_000 }),
     MAIL_FROM: Type.Optional(Type.String()),
 })
 
@@ -48,8 +83,27 @@ export function loadConfig(): Config {
     })
 }
 
-export const configPlugin = fp<ConfigPluginOptions>(async function configPlugin(fastify, options) {
-    fastify.decorate("config", options.config)
-}, {
-    name: "config",
-})
+export const configPlugin = fp<ConfigPluginOptions>(
+    async function configPlugin(fastify, options) {
+        fastify.decorate("config", options.config)
+    },
+    {
+        name: "config",
+    },
+)
+
+/**
+ * Feed hosts exempt from the SSRF guard, for local fixture feeds in development and
+ * the end-to-end suite. Always empty in production, whatever the environment says.
+ */
+export function trustedFeedHosts(
+    config: Pick<Config, "NODE_ENV" | "DEV_TRUSTED_FEED_HOSTS">,
+): ReadonlySet<string> {
+    if (config.NODE_ENV === "production") return new Set()
+    return new Set(
+        (config.DEV_TRUSTED_FEED_HOSTS ?? "")
+            .split(",")
+            .map((host) => host.trim().toLowerCase())
+            .filter((host) => host.length > 0),
+    )
+}

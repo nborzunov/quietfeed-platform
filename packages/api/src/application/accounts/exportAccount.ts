@@ -29,7 +29,7 @@ export async function listSubscribedSources(
     const titles = new Map(
         sources.map((source) => [source.rssLink, source.title]),
     )
-    return [...links]
-        .sort()
+    return links
+        .toSorted()
         .map((rssLink) => ({ rssLink, title: titles.get(rssLink) }))
 }

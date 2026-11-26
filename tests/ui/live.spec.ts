@@ -1,0 +1,100 @@
+import { test, expect, type Page } from '@playwright/test'
+import type {
+	FeedItem,
+	NotificationItem,
+} from '../../packages/web/src/lib/api.ts'
+import { readerFixture, source, now } from './fixtures'
+
+const sourceUrl = `/?source=${encodeURIComponent(source)}`
+const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
+
+/**
+ * The fixtures refuse the live stream, so the reader runs on its fallback:
+ * a focus (or the 60 s poll) refetches and fills the same live state the
+ * stream would. A new Post on the server then shows as the "N new Posts" bar.
+ */
+async function serverGetsNewPost(page: Page) {
+	let base: FeedItem[] | undefined
+	let arrived = false
+	page.on('response', async (response) => {
+		if (!base && new URL(response.url()).pathname === '/api/feed/items')
+			base = ((await response.json()) as { userPosts: FeedItem[] }).userPosts
+	})
+	await page.route('**/api/feed/items?*', async (route) => {
+		if (!arrived || !base) return route.fallback()
+		await route.fulfill({
+			json: {
+				userPosts: [
+					{
+						...base[0]!,
+						postId: 'fresh',
+						title: 'A freshly crawled story',
+						read: false,
+						favoriteAt: undefined,
+						laterAt: undefined,
+					},
+					...base,
+				],
+			},
+		})
+	})
+	return {
+		arrive: () => {
+			arrived = true
+		},
+	}
+}
+
+test('new Posts appear as a bar above the open Source and load only when chosen', async ({
+	page,
+}, testInfo) => {
+	await readerFixture(page)
+	const server = await serverGetsNewPost(page)
+	await page.goto(sourceUrl)
+	const list = page.getByRole('region', { name: 'Posts' })
+	await expect(
+		list.getByRole('link', { name: /^Open post:/ }).first(),
+	).toBeVisible()
+	server.arrive()
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+	const bar = page.getByRole('button', { name: 'Show 1 new Post' })
+	await expect(bar).toBeVisible()
+	await expect(bar).toContainText('1 new Post')
+	await expect(
+		page.getByRole('link', { name: 'Open post: A freshly crawled story' }),
+	).toHaveCount(0)
+	await page.screenshot({ path: testInfo.outputPath('new-posts-bar.png') })
+	await bar.click()
+	await expect(
+		page.getByRole('link', { name: 'Open post: A freshly crawled story' }),
+	).toBeVisible()
+	await expect(bar).toHaveCount(0)
+})
+
+test('mobile: Notifications stay one tap away from every view through More', async ({
+	page,
+}, testInfo) => {
+	test.skip(!isMobile(page), 'The desktop rail keeps its own bell.')
+	const unread: NotificationItem = {
+		notificationId: 'n1',
+		type: 'new_posts_burst',
+		createdAt: now.toISOString(),
+		readAt: null,
+		source: { rssLink: source, feedTitle: 'Increment', kind: 'posts' },
+		postCount: 4,
+	}
+	await readerFixture(page, { notifications: [unread] })
+	await page.goto(sourceUrl)
+	// The Subscriptions header (and its bell) is hidden while a Source is open.
+	const more = page.getByRole('button', {
+		name: 'More, 1 unread notifications',
+	})
+	await expect(more).toBeVisible()
+	await page.screenshot({ path: testInfo.outputPath('mobile-more-badge.png') })
+	await more.click()
+	const item = page.getByRole('menuitem', { name: /Notifications/ })
+	await expect(item).toContainText('1')
+	await page.screenshot({ path: testInfo.outputPath('mobile-more-menu.png') })
+	await item.click()
+	await expect(page).toHaveURL(/\/notifications$/)
+})

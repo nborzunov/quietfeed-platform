@@ -12,4 +12,4 @@ Every dangerous action must:
 1. Ask for confirmation first in `ConfirmDialog` (`packages/web/src/lib/components/confirm-dialog.svelte`). The title asks about the consequence, the description says what is lost and whether it can be undone, a quiet keep action cancels, and the final action repeats the verb. Irreversible erasure also asks the user to type an identifying value; Delete account uses the email.
 2. Be red. Buttons that perform or open the action use `dangerButtonClass` from `packages/web/src/lib/reader/styles.ts`. A menu item that opens it uses `text-danger`. Keep the `danger` token for these actions only.
 
-When adding an action, decide whether it is dangerous and record that decision in the issue. See "Dangerous actions" in `DESIGN.md`.
+When adding an action, decide whether it is dangerous and record that decision in the issue and, when it is a judgement call, under "Recorded decisions" in "Dangerous actions" in `DESIGN.md` (for example: the email "Stop emails" page is not dangerous; Turn off all is).

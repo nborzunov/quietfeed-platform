@@ -7,14 +7,17 @@ import {
 import type { User } from "../../domain/users/user.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { sources, subscriptions } from "../db/schema.js"
-import { type AccountScope, userDataInventory } from "./userDataInventory.js"
+import {
+    type AccountExportScope,
+    userDataInventory,
+} from "./userDataInventory.js"
 
 export class PostgresAccountDataStore implements AccountDataStore {
     constructor(private readonly database: DatabaseHandle) {}
 
     async collect(user: User): Promise<AccountExportSections> {
         const db = this.database.current
-        const scope = await this.scope(user)
+        const scope = await this.exportScope(user)
         const sections: AccountExportSections = {}
         for (const entry of userDataInventory) {
             if ("excluded" in entry.export) continue
@@ -35,52 +38,49 @@ export class PostgresAccountDataStore implements AccountDataStore {
      */
     async erase(user: User): Promise<void> {
         const db = this.database.current
-        const scope = await this.scope(user, async (links) => {
-            const ordered = [...links].sort()
-            for (const rssLink of ordered)
-                await db.execute(
-                    sql`select pg_advisory_xact_lock(hashtextextended(${rssLink}, 0))`,
-                )
-            if (ordered.length === 0) return
+        const scope = await this.exportScope(user)
+        const ordered = scope.sourceLinks.toSorted()
+        let related: { userId: string; rssLink: string }[] = []
+        if (ordered.length > 0) {
+            // Evaluate each lock in the same order as the sorted links.
+            await db.execute(sql`
+                select pg_advisory_xact_lock(hashtextextended(link, 0))
+                from unnest(${sql.param(ordered)}::text[]) with ordinality as batch(link, position)
+                order by position
+            `)
             await db
                 .select({ rssLink: sources.rssLink })
                 .from(sources)
                 .where(inArray(sources.rssLink, ordered))
                 .orderBy(asc(sources.rssLink))
                 .for("update")
-        })
-        for (const entry of [...userDataInventory].reverse()) {
+            related = await db
+                .select({
+                    userId: subscriptions.userId,
+                    rssLink: subscriptions.rssLink,
+                })
+                .from(subscriptions)
+                .where(inArray(subscriptions.rssLink, ordered))
+        }
+        const eraseScope = {
+            ...scope,
+            exclusiveSourceLinks: exclusiveSourceLinks(user.id, related),
+        }
+        for (const entry of userDataInventory.toReversed()) {
             if (typeof entry.erase !== "function") continue
-            await entry.erase(db, scope)
+            await entry.erase(db, eraseScope)
         }
     }
 
-    private async scope(
-        user: User,
-        lockSources?: (rssLinks: string[]) => Promise<void>,
-    ): Promise<AccountScope> {
-        const db = this.database.current
-        const own = await db
+    private async exportScope(user: User): Promise<AccountExportScope> {
+        const own = await this.database.current
             .select({ rssLink: subscriptions.rssLink })
             .from(subscriptions)
             .where(eq(subscriptions.userId, user.id))
-        const sourceLinks = own.map((row) => row.rssLink)
-        await lockSources?.(sourceLinks)
-        const related =
-            sourceLinks.length === 0
-                ? []
-                : await db
-                      .select({
-                          userId: subscriptions.userId,
-                          rssLink: subscriptions.rssLink,
-                      })
-                      .from(subscriptions)
-                      .where(inArray(subscriptions.rssLink, sourceLinks))
         return {
             userId: user.id,
             email: user.email,
-            sourceLinks,
-            exclusiveSourceLinks: exclusiveSourceLinks(user.id, related),
+            sourceLinks: own.map((row) => row.rssLink),
         }
     }
 }

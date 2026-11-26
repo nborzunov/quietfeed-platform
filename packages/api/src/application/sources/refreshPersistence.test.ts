@@ -3,15 +3,14 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { Pool } from "pg"
 import { drizzle } from "drizzle-orm/node-postgres"
-import { migrate } from "drizzle-orm/node-postgres/migrator"
 import * as schema from "../../infrastructure/db/schema.js"
 import { DatabaseHandle } from "../../infrastructure/db/databaseHandle.js"
 import { PostgresSourceRepository } from "../../infrastructure/sources/postgresSourceRepository.js"
 import { PostgresPostRepository } from "../../infrastructure/posts/postgresPostRepository.js"
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postgresUserPostRepository.js"
-import { migrationsFolder } from "../../infrastructure/db/migrationsFolder.js"
-import { refreshSource } from "./refreshSource.js"
+import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
+import { refreshSource, refreshPostsAndSource } from "./refreshSource.js"
 import { Source } from "../../domain/sources/source.js"
 
 if (
@@ -30,7 +29,7 @@ test(
         })
         try {
             const db = drizzle(pool, { schema })
-            await migrate(db, { migrationsFolder: migrationsFolder() })
+            await migrateWithLock(pool)
             const repositories = () => {
                 const handle = new DatabaseHandle(db, pool)
                 return {
@@ -72,21 +71,24 @@ test(
                 (await second.sources.findByLink(link))?.refresh.state.manualAt,
                 +now,
             )
-            const overlapping = refreshSource(
+            const overlapping = refreshPostsAndSource(
                 link,
                 { ...second, feeds },
                 "manual",
                 now,
             )
             release()
-            await Promise.all([pending, overlapping])
+            const [, overlap] = await Promise.all([pending, overlapping])
+            assert.equal(overlap.source?.lastFetchAt.getTime(), +now)
+            assert.equal(overlap.source?.refresh.state.manualAt, +now)
             assert.equal(calls, 1)
-            await refreshSource(
+            const skipped = await refreshPostsAndSource(
                 link,
                 { ...repositories(), feeds },
                 "manual",
                 new Date(+now + 299999),
             )
+            assert.deepEqual(skipped.source, overlap.source)
             assert.equal(calls, 1)
             const autoLink = `${link}/automatic`
             let autoStarted!: () => void, autoFinish!: () => void

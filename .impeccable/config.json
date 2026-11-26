@@ -9,7 +9,7 @@
 	},
 	"detector": {
 		"ignoreRules": [],
-		"ignoreFiles": [],
+		"ignoreFiles": ["playwright-report/**"],
 		"ignoreValues": []
 	}
 }

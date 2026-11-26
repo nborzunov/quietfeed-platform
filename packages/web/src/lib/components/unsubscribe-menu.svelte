@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { Dialog, DropdownMenu } from 'bits-ui'
-	import { DotsThreeIcon, TrashIcon } from 'phosphor-svelte'
+	import { BellIcon, DotsThreeIcon, TrashIcon } from 'phosphor-svelte'
 	import ConfirmDialog from './confirm-dialog.svelte'
 	import {
 		iconButtonClass,
 		dangerButtonClass,
+		dangerMenuItemClass,
+		menuClass,
+		menuItemClass,
 		quietButtonClass,
 	} from '#lib/reader/styles.ts'
 
@@ -14,11 +17,14 @@
 		label = m.subscriptionActions,
 		sourceName = m.thisSubscription,
 		onUnsubscribe,
+		onNotifications,
 	}: {
 		disabled: boolean
 		label?: string
 		sourceName?: string
 		onUnsubscribe: () => void
+		/** Adds a Notifications item that opens the Notify popover. */
+		onNotifications?: () => void
 	} = $props()
 
 	let confirmOpen = $state(false)
@@ -38,13 +44,24 @@
 			side="bottom"
 			align="end"
 			sideOffset={6}
-			class="z-50 min-w-44 rounded-2xl border border-line/70 bg-reader p-1.5 shadow-[0_18px_42px_-24px_rgba(24,24,27,0.38)]"
+			class={menuClass}
 		>
+			{#if onNotifications}
+				<DropdownMenu.Item
+					class={menuItemClass}
+					onSelect={onNotifications}
+					{disabled}
+				>
+					<BellIcon size={18} aria-hidden="true" />
+					{m.notify.notificationsMenu}
+				</DropdownMenu.Item>
+			{/if}
 			<DropdownMenu.Item
-				class="min-h-11 rounded-xl px-3 py-2 text-base font-semibold text-danger outline-none data-highlighted:bg-hover"
+				class={dangerMenuItemClass}
 				onSelect={() => (confirmOpen = true)}
 				{disabled}
 			>
+				<TrashIcon size={18} aria-hidden="true" />
 				{m.unsubscribe}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>

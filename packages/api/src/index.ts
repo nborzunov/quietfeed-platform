@@ -1,4 +1,7 @@
-import { readSession } from "./application/auth/readSession.js"
+import {
+    readSession,
+    readSessionUserId,
+} from "./application/auth/readSession.js"
 import Fastify from "fastify"
 import cookie from "@fastify/cookie"
 import cors from "@fastify/cors"
@@ -12,14 +15,38 @@ import {
 } from "@fastify/type-provider-zod"
 import closeWithGrace from "close-with-grace"
 import { z } from "zod"
-import { authRoutes } from "./api/auth.js"
+import { authRoutes, SESSION_COOKIE } from "./api/auth.js"
+import { registerErrorHandling } from "./api/errors.js"
 import { accountRoutes } from "./api/account.js"
+import { eventRoutes, subscriptionChangeHook } from "./api/events.js"
+import { RealtimeHub } from "./application/realtime/realtimeHub.js"
 import { feedRoutes } from "./api/feed.js"
+import { unsubscribeRoutes } from "./api/unsubscribe.js"
+import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens.js"
+import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
+import { emailTemplates } from "./infrastructure/mail/templates/index.js"
+import { settingsRoutes } from "./api/settings.js"
+import { notificationRoutes } from "./api/notifications.js"
+import { newPostsHook } from "./application/notifications/newPostNotifications.js"
+import { digestRoutes } from "./api/digests.js"
+import { runDigestTick } from "./application/digests/generateDigests.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
+import { deliveryPolicy } from "./domain/notifications/emailDelivery.js"
+import { DEFAULT_ATTEMPTS } from "./infrastructure/queue/jobs.js"
+import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
+import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
+import { prometheusMetrics } from "./infrastructure/admin/metrics.js"
 import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
+import { eventsPlugin } from "./infrastructure/events/eventsPlugin.js"
+import { registerDigestTick } from "./infrastructure/queue/digestTick.js"
+import { queuePlugin } from "./infrastructure/queue/queuePlugin.js"
+import { imagesPlugin } from "./infrastructure/images/imagesPlugin.js"
+import { redisRateLimit } from "./infrastructure/redis/rateLimitStore.js"
+import { redisPlugin } from "./infrastructure/redis/redisPlugin.js"
 import {
     configPlugin,
     loadConfig,
+    trustedFeedHosts,
 } from "./infrastructure/config/configPlugin.js"
 import { databasePlugin } from "./infrastructure/db/databasePlugin.js"
 import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
@@ -36,10 +63,16 @@ const app = Fastify({
 
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
+// One `failure {error, message}` shape for every error and unknown route; 5xx are logged with the request id.
+registerErrorHandling(app)
 
 await app.register(configPlugin, { config })
 await app.register(databasePlugin)
 await app.register(repositoriesPlugin)
+await app.register(redisPlugin, { url: config.REDIS_URL })
+await app.register(eventsPlugin)
+await app.register(queuePlugin)
+await app.register(imagesPlugin)
 
 await app.register(fastifySwagger, {
     openapi: {
@@ -69,22 +102,45 @@ routes.get(
     async () => ({ ok: true as const }),
 )
 
+// PostgreSQL is required. Without Redis, reading still works, so the
+// instance stays in rotation and reports itself degraded.
 routes.get(
     "/health/ready",
     {
         schema: {
             response: {
-                200: z.object({ ok: z.literal(true) }),
+                200: z.object({
+                    ok: z.literal(true),
+                    status: z.enum(["ready", "degraded"]),
+                    redis: z.enum(["up", "down"]),
+                }),
                 503: z.object({ ok: z.literal(false) }),
             },
         },
     },
     async (_request, reply) => {
-        const ready = await app.checkDatabaseHealth()
-        if (!ready) return reply.code(503).send({ ok: false as const })
-        return { ok: true as const }
+        const [database, redis] = await Promise.all([
+            app.checkDatabaseHealth(),
+            app.redis.checkRedisHealth(),
+        ])
+        if (!database) return reply.code(503).send({ ok: false as const })
+        return {
+            ok: true as const,
+            status: redis ? ("ready" as const) : ("degraded" as const),
+            redis: redis ? ("up" as const) : ("down" as const),
+        }
     },
 )
+
+routes.get("/metrics", { schema: { hide: true } }, async (_request, reply) => {
+    const redisUp = await app.redis.checkRedisHealth()
+    const deadLetter = redisUp
+        ? await app.jobs.deadLetterCounts().catch(() => undefined)
+        : undefined
+    return reply
+        .header("content-type", "text/plain; version=0.0.4")
+        .send(prometheusMetrics({ redisUp, deadLetter }))
+})
 
 routes.get(
     "/doc",
@@ -94,7 +150,39 @@ routes.get(
     async () => app.swagger(),
 )
 
-const sourceReader = new RssFeedFetcher()
+const trustedHosts = trustedFeedHosts(config)
+if (trustedHosts.size > 0)
+    app.log.warn(
+        { hosts: [...trustedHosts] },
+        "DEV_TRUSTED_FEED_HOSTS: these feed hosts bypass the private-address guard (never in production)",
+    )
+const sourceReader = RssFeedFetcher.guarded(trustedHosts)
+
+const policy = deliveryPolicy({
+    maxAttempts: DEFAULT_ATTEMPTS,
+    stuckAfterMs: config.DELIVERY_STUCK_AFTER_MS,
+})
+const mailer = createMailer(
+    config,
+    { info: (message) => app.log.info(message) },
+    { sendTimeoutMs: policy.sendTimeoutMs },
+)
+// Before the feed and crawl deps, which create notifications through `app.notify`.
+await app.register(
+    deliveryPlugin({
+        mailer,
+        templates: emailTemplates({
+            ...app.repositories,
+            archivedImages: app.images.archived,
+        }),
+        webOrigin: config.WEB_ORIGIN,
+        apiOrigin: config.API_PUBLIC_URL,
+        sessionSecret: config.SESSION_SECRET,
+        reconcileEveryMs: config.DELIVERY_RECONCILE_EVERY_MS,
+        stuckAfterMs: config.DELIVERY_STUCK_AFTER_MS,
+        policy,
+    }),
+)
 
 const deps = {
     sources: app.repositories.sources,
@@ -105,15 +193,36 @@ const deps = {
     feeds: sourceReader,
     sourceLinks: sourceReader,
     transaction: app.transaction,
+    images: app.images.requests,
+    archivedImages: app.images.archived,
+    newPosts: newPostsHook({
+        notify: app.notify,
+        userPosts: app.repositories.userPosts,
+        events: app.events,
+        log: app.log.child({ component: "new-posts" }),
+    }),
+    notifications: app.repositories.notifications,
+    digests: app.repositories.digests,
+    events: app.events,
+    log: app.log.child({ component: "live-events" }),
+    now: () => new Date(),
 }
 
 await app.register(cookie)
+// Before the feed routes, so the hook covers their subscribe/unsubscribe routes.
+const realtime = new RealtimeHub({
+    events: app.events,
+    subscriptions: app.repositories.subscriptions,
+    available: () => app.redis.checkRedisHealth(),
+    log: app.log.child({ component: "realtime" }),
+})
+app.addHook(
+    "onResponse",
+    subscriptionChangeHook((userId) => realtime.invalidate(userId)),
+)
 await app.register(cors, {
     origin: config.WEB_ORIGIN,
     credentials: true,
-})
-const mailer = createMailer(config, {
-    info: (message) => app.log.info(message),
 })
 const auth = {
     users: app.repositories.users,
@@ -124,15 +233,19 @@ const auth = {
     now: () => new Date(),
     transaction: app.transaction,
 }
+const sessionUserId = (token: string | undefined) =>
+    readSessionUserId(token, auth)
 await app.register(
     authRoutes({
         auth,
         secureCookie: config.COOKIE_SECURE === "true",
+        rateLimit: redisRateLimit(app.redis.command, {
+            nameSpace: "media-crawler:rate-limit:auth:",
+            failClosed: true,
+        }),
     }),
 )
-await app.register(
-    feedRoutes(deps, async (token) => (await readSession(token, auth))?.id),
-)
+await app.register(feedRoutes(deps, sessionUserId))
 await app.register(
     accountRoutes({
         deps: {
@@ -145,11 +258,76 @@ await app.register(
         },
         sessionUser: (token) => readSession(token, auth),
         secureCookie: config.COOKIE_SECURE === "true",
+        rateLimit: redisRateLimit(app.redis.command, {
+            nameSpace: "media-crawler:rate-limit:account:",
+            failClosed: false,
+        }),
     }),
 )
-await app.register(crawlPlugin(deps))
+await app.register(
+    eventRoutes({
+        hub: realtime,
+        sessionUserId,
+    }),
+)
+await app.register(
+    unsubscribeRoutes({
+        tokens: unsubscribeTokens(config.SESSION_SECRET),
+        subscriptions: app.repositories.subscriptions,
+        notificationSettings: app.repositories.notificationSettings,
+        sources: app.repositories.sources,
+        transaction: app.transaction,
+    }),
+)
+await app.register(
+    notificationRoutes({
+        deps,
+        sessionUserId,
+    }),
+)
+await app.register(
+    settingsRoutes({
+        deps: {
+            settings: app.repositories.notificationSettings,
+            subscriptions: app.repositories.subscriptions,
+            sources: app.repositories.sources,
+        },
+        sessionUserId,
+    }),
+)
+await app.register(
+    digestRoutes({
+        deps: {
+            ...app.repositories,
+            archivedImages: app.images.archived,
+        },
+        sessionUserId,
+    }),
+)
+await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
+const digestLog = app.log.child({ component: "digests" })
+registerDigestTick(app.jobs, () =>
+    runDigestTick({
+        notificationSettings: app.repositories.notificationSettings,
+        digests: app.repositories.digests,
+        posts: app.repositories.posts,
+        transaction: app.transaction,
+        notify: app.notify,
+        log: digestLog,
+        now: () => new Date(),
+    }),
+)
+await app.register(
+    bullBoardPlugin({
+        queues: app.jobs.queues,
+        admins: parseAdminEmails(config.ADMIN_EMAILS),
+        signedInEmail: async (request) =>
+            (await readSession(request.cookies[SESSION_COOKIE], auth))?.email,
+    }),
+)
 
-closeWithGrace({ delay: 10_000, logger: false }, async ({ signal, err }) => {
+// Long enough for workers to finish their active jobs.
+closeWithGrace({ delay: 30_000, logger: false }, async ({ signal, err }) => {
     if (err) {
         app.log.error({ err }, "shutting down because of an error")
     } else {

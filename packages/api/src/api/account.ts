@@ -1,4 +1,4 @@
-import rateLimit from "@fastify/rate-limit"
+import rateLimit, { type RateLimitPluginOptions } from "@fastify/rate-limit"
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod"
 import type { FastifyRequest } from "fastify"
 import { z } from "zod"
@@ -10,7 +10,9 @@ import {
 } from "../application/accounts/exportAccount.js"
 import { ErasureNotConfirmed } from "../domain/accounts/account.js"
 import type { User } from "../domain/users/user.js"
-import { cookieOptions, failure, SESSION_COOKIE, SIGNED_OUT } from "./auth.js"
+import { cookieOptions, SESSION_COOKIE } from "./auth.js"
+import { failure } from "./contracts/common.js"
+import { SIGNED_OUT } from "./errors.js"
 import { subscriptionsOpml } from "./opml.js"
 
 export interface AccountRouteOptions {
@@ -18,6 +20,8 @@ export interface AccountRouteOptions {
     sessionUser: (token: string | undefined) => Promise<User | null>
     secureCookie: boolean
     rateLimitMax?: number
+    /** Store settings for the export limits, such as a shared Redis store. */
+    rateLimit?: RateLimitPluginOptions
 }
 
 declare module "fastify" {
@@ -45,7 +49,7 @@ export function accountRoutes(
         },
     }
     return async (app) => {
-        await app.register(rateLimit, { global: false })
+        await app.register(rateLimit, { ...options.rateLimit, global: false })
         app.addHook("preHandler", async (request, reply) => {
             reply.header("cache-control", "no-store")
             const user = await options.sessionUser(

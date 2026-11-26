@@ -1,33 +1,23 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
-import { drizzle } from "drizzle-orm/node-postgres"
-import { migrate } from "drizzle-orm/node-postgres/migrator"
 import { eq, getTableColumns } from "drizzle-orm"
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core"
-import { Pool } from "pg"
 import { User } from "../../domain/users/user.js"
 import {
     accountFixtureIds,
     accountFixtures,
     type AccountFixture,
 } from "../../test/support/accountDataFixtures.js"
+import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import type { Database } from "../db/database.js"
-import { DatabaseHandle } from "../db/databaseHandle.js"
-import { migrationsFolder } from "../db/migrationsFolder.js"
+import type { DatabaseHandle } from "../db/databaseHandle.js"
 import * as schema from "../db/schema.js"
 import { PostgresUserRepository } from "../users/postgresUserRepository.js"
 import { PostgresAccountDataStore } from "./postgresAccountDataStore.js"
 import { userDataInventory } from "./userDataInventory.js"
 
-if (
-    process.env.REQUIRE_DATABASE_TESTS === "1" &&
-    !process.env.TEST_DATABASE_URL
-) {
-    throw new Error("TEST_DATABASE_URL is required for PostgreSQL verification")
-}
-
-const skip = !process.env.TEST_DATABASE_URL
+const { skip, connect } = postgresTestDatabase()
 
 /*
  * Generic over the inventory: each table's expectations come from its seed fixture,
@@ -36,11 +26,23 @@ const skip = !process.env.TEST_DATABASE_URL
 
 /** The export format contract. Changing a column here is a format change. */
 const EXPORT_COLUMNS: Record<string, string[]> = {
-    profile: ["createdAt", "email", "id"],
+    profile: [
+        "createdAt",
+        "digestEmail",
+        "digestEnabled",
+        "digestFrequency",
+        "digestTime",
+        "digestWeekday",
+        "email",
+        "emailEnabled",
+        "id",
+        "timezone",
+    ],
     sources: ["imageUrl", "kind", "lastFetchAt", "rssLink", "title"],
     posts: [
         "content",
         "contentSnippet",
+        "discoveredAt",
         "id",
         "imageUrl",
         "link",
@@ -49,13 +51,41 @@ const EXPORT_COLUMNS: Record<string, string[]> = {
         "summary",
         "title",
     ],
-    subscriptions: ["removedAt", "rssLink", "subscribedAt", "userId"],
+    subscriptions: [
+        "notify",
+        "notifyEmail",
+        "removedAt",
+        "rssLink",
+        "subscribedAt",
+        "userId",
+    ],
     userPosts: [
         "favoriteAt",
         "laterAt",
         "postId",
         "readState",
         "rssLink",
+        "userId",
+    ],
+    digests: [
+        "createdAt",
+        "frequency",
+        "id",
+        "periodEnd",
+        "periodStart",
+        "userId",
+    ],
+    digestPosts: ["digestId", "position", "postId", "rssLink"],
+    notifications: [
+        "createdAt",
+        "dedupeKey",
+        "digestId",
+        "id",
+        "payload",
+        "postId",
+        "readAt",
+        "rssLink",
+        "type",
         "userId",
     ],
 }
@@ -90,40 +120,33 @@ async function withDatabase(
         other: User
     }) => Promise<void>,
 ) {
-    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL })
-    try {
-        const db = drizzle(pool, { schema })
-        await migrate(db, { migrationsFolder: migrationsFolder() })
-        const ids = accountFixtureIds(randomUUID())
-        const fixtures = accountFixtures(ids)
-        for (const entry of userDataInventory) {
-            const fixture = fixtures[tableName(entry.table)]!
-            const rows = [...fixture.owner, ...fixture.shared, ...fixture.other]
-            if (rows.length > 0) await db.insert(entry.table).values(rows)
-        }
-        const handle = new DatabaseHandle(db, pool)
-        const owner = new User({
-            id: ids.owner,
-            email: ids.ownerEmail,
-            createdAt: new Date(),
-        })
-        const other = new User({
-            id: ids.other,
-            email: ids.otherEmail,
-            createdAt: new Date(),
-        })
-        await work({
-            db,
-            handle,
-            store: new PostgresAccountDataStore(handle),
-            ids,
-            fixtures,
-            owner,
-            other,
-        })
-    } finally {
-        await pool.end()
+    const { db, handle } = await connect()
+    const ids = accountFixtureIds(randomUUID())
+    const fixtures = accountFixtures(ids)
+    for (const entry of userDataInventory) {
+        const fixture = fixtures[tableName(entry.table)]!
+        const rows = [...fixture.owner, ...fixture.shared, ...fixture.other]
+        if (rows.length > 0) await db.insert(entry.table).values(rows)
     }
+    const owner = new User({
+        id: ids.owner,
+        email: ids.ownerEmail,
+        createdAt: new Date(),
+    })
+    const other = new User({
+        id: ids.other,
+        email: ids.otherEmail,
+        createdAt: new Date(),
+    })
+    await work({
+        db,
+        handle,
+        store: new PostgresAccountDataStore(handle),
+        ids,
+        fixtures,
+        owner,
+        other,
+    })
 }
 
 /** Rows of a table that this run seeded and that are still present. */
@@ -223,6 +246,9 @@ test(
                     posts: [],
                     subscriptions: [],
                     userPosts: [],
+                    digests: [],
+                    digestPosts: [],
+                    notifications: [],
                 })
             },
         )

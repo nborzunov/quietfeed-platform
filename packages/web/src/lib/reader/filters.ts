@@ -31,9 +31,13 @@ export function createFilters(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
 	})
 	return {
 		subscribe: store.subscribe,
-		open(userId: string, view: string) {
+		/** Loads the view's saved filters; `unread` (from a link) turns the Unread filter on. */
+		open(userId: string, view: string, options: { unread?: boolean } = {}) {
 			const next = `reader:${userId}:${view}`
-			if (next === key) return
+			if (next === key) {
+				if (options.unread && !current.unread) this.set({ unread: true })
+				return
+			}
 			key = next
 			let value = defaults(view)
 			try {
@@ -48,6 +52,7 @@ export function createFilters(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
 				/* Storage is optional. */
 			}
 			store.set(value)
+			if (options.unread && !value.unread) this.set({ unread: true })
 		},
 		set(patch: Partial<Filters>) {
 			store.set({ ...current, ...patch })

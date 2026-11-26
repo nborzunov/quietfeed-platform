@@ -1,100 +1,39 @@
 # Media Crawler
 
-## Purpose and scope
+## Purpose
 
-A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. PRODUCT.md holds product context; DESIGN.md holds the implemented visual system.
+A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. See [PRODUCT.md](PRODUCT.md) for product context and [DESIGN.md](DESIGN.md) for the visual system.
 
-## Account export and deletion — 2026-11-23
+## Current handoff
 
-[Issue #15](https://github.com/nborzunov/media-crawler-app/issues/15) holds the owner-confirmed scope from a design session. Work is on branch `nborzunov/feat/export-delete-data`, started from `0b13842`.
+- **Working branch** is `nborzunov/feat/digests-and-notifications`. [Epic #16](https://github.com/nborzunov/media-crawler-app/issues/16) holds the feature decisions and [#28](https://github.com/nborzunov/media-crawler-app/issues/28) holds integration evidence. Review the local database and session changes with #28 before publication. [Handoff #2](https://github.com/nborzunov/media-crawler-app/issues/2) was verified Ready on 2026-11-24. Web push is in [backlog #17](https://github.com/nborzunov/media-crawler-app/issues/17).
+- **Database changes** batch Digest preview metadata, crawl Notifications and Email deliveries, unread counts, Digest scheduling, image registration and account erasure locks. Source feeds and collections use joined reads. Scoped updates enforce ownership, Notification writes preserve deduplication, and Subscription removal retains history. PostgreSQL session authentication uses one query on both the ID-only and full-user paths. The [API follow-ups](docs/api-query-follow-ups.md) also batch live Subscription audiences, join Digest detail and Subscription metadata, skip the erasure-only export lookup, and use one Notification feed refresh request. Manual refresh returns the Source state it already obtained.
+- **Local verification** used disposable PostgreSQL and Docker. `pnpm verify:checks` passed 333 API, 77 web and 122 tooling tests on the session change. The two-instance Redis and API outage scenario passed with single-query sessions. Before the session change, the query optimizations also passed the production build, 115 browser cases with one intentional viewport skip, and all eight real-stack E2E scenarios. The [query tests](packages/api/src/application/queryEfficiency.postgres.test.ts) and [session route test](packages/api/src/api/session.postgres.test.ts) verify counts and access rules.
+- **Follow-up verification** passed 377 API tests with PostgreSQL and Docker, plus focused checks for the final history cursor and overlapping refresh assertions. The isolated follow-up snapshot passed typechecks, 120 web tests, 122 tooling tests and the production build. Browser contracts passed 167 cases with five intentional viewport skips. Three real-stack browser scenarios passed for Notify delivery, cross-tab and cross-instance live updates, and Digest delivery and history. Notification feed captures were inspected on desktop and mobile in both themes. The shared worktree's typecheck encountered Settings errors from concurrent web changes.
+- **Open verification** includes production query plans and latency, the deployment mapping and backup schedule, deployment timezone, production email delivery, and remote CI. The timeline still parses publication dates in the API. Profile that scan on representative workloads before adding a date normalization migration. See [session history](docs/history/2026-11-24-project-handoff.md) for baseline measurements, prior feature checks and the earlier GitHub branch-protection limitation.
+- **Modern Web Guidance** synchronized the reader theme with the document's native color scheme and replaced five API copy-and-sort or copy-and-reverse patterns. The two remaining findings preserve Firefox 114 support in the web error sorter and Redis JSON payload behavior in the in-memory event bus. The production build, 136 web tests, 30 focused API tests, and four Appearance browser cases passed. The Appearance captures were inspected on desktop and mobile in both themes. On 2026-11-24, after the Settings fixes (through 4b29201), `pnpm check` passed and full `pnpm verify` passed: 377 API, 141 web and 122 tooling tests, design and localization checks, the production build and 193 browser cases with five intentional viewport skips. All nine real-stack E2E scenarios passed.
+- **Design alignment (2026-11-25)** brought the Unsubscribe menu onto the shared `menuClass`/`menuItemClass` (new `dangerMenuItemClass`, trash icon; its one-off shadow exception was removed from `design-policy.json`), set list dividers to `line` at 70%, moved icon buttons to the shared control timing and documented the item radius and border strengths in DESIGN.md. `pnpm design:check`, `pnpm check` and 94 browser cases (reader, notifications, cursor on `desktop-light` and `mobile-dark`; 2 intentional skips) passed; the menu was inspected on desktop and mobile in both themes. A matching Design System artifact was published separately (private, not linked from the repository). The cloud container's preinstalled Chromium differs from the pinned Playwright, so browser runs there need a local `executablePath` override.
+- **List rows (2026-11-25)** were redesigned: Subscription and Post rows share the rounded row treatment without dividers; Post rows mark unread with an accent dot (no Read/Unread words on screen), keep muted Favorite/Later marks and drop the artwork lane when no Post in the list has artwork; Subscription rows show caught-up state in the title weight and put the Notify bell and a plain unread count in one trailing group; the options button appears on hover/focus with a mouse and always on touch. DESIGN.md records the rules. `pnpm design:check`, `pnpm check`, 31 reader unit tests and 80 browser cases (reader, digests, cursor, motion on `desktop-light` and `mobile-dark`) passed; rows were inspected at rest, on hover and with a menu open in both themes on desktop and mobile. The fixture has no Post artwork, so the artwork lane and its quiet fallback were not captured.
 
-- **Data tab:** downloads active Subscriptions as OPML and all account data as versioned JSON.
-- **Account tab:** shows the email read-only. Delete… opens a dialog that requires the email to be typed.
-- **Erasure:** an immediate hard delete in one transaction. It removes the user, sessions, sign-in codes, all Subscriptions and UserPosts, plus Sources that only this user ever followed and their Posts. A deletion notice is emailed after commit; it never undoes the deletion. [ADR 0002](docs/adr/0002-erase-deleted-accounts.md) records this exception to ADR 0001.
-- **Shared inventory:** export and erasure share one user data inventory. Guard tests fail when a schema table is unclassified, when a user-linked table is not erased, or when an inventory table lacks seed fixtures. PostgreSQL tests check every section generically for two-user isolation, erasure, rollback, and re-registration.
-- **Shared dialog shell:** Unsubscribe and Delete account now share `ConfirmDialog`. The Unsubscribe title is a single catalog message.
-- **Settings layout (owner follow-up):** all tabs use described `SettingsRow` lists with explicitly named actions instead of a form grid.
-- **Dangerous Action Rule (owner request):** destructive actions are confirmed in `ConfirmDialog` and styled with new `danger`/`on-danger` tokens and `dangerButtonClass`. Recorded in DESIGN.md, AGENTS.md, CODING_STANDARDS.md, `.cursor/rules/dangerous-actions.mdc` and `.kiro/steering/dangerous-actions.md`. An app scan found two dangerous actions, Unsubscribe and Delete account; both comply.
-- **Review fixes:** an independent Standards and Spec review led to these changes:
-  - Erasure now takes the per-Source refresh advisory lock and row locks, and a scheduled refresh no longer re-creates an erased Source. A PostgreSQL test covers the lock wait.
-  - A fixture covers a Source shared only through another user's removed subscription.
-  - The guard now catches email and user-id columns that have no foreign key.
-  - The account routes reuse the auth constants, and OPML serialization moved to the API layer.
-  - Export errors use the shared API error policy.
-  - After deletion the client goes to Sign in.
-  - Settings defines its tab style once.
+## Phase and iteration
 
-Local verification is recorded in issue #15. Unverified: remote CI, the Railway deployment mapping and its backup schedule, and real delivery of the deletion notice through Resend. Next action: owner review of the local feature work; publish only if requested.
-
-## Localization guard — 2026-11-23
-
-[Issue #11](https://github.com/nborzunov/media-crawler-app/issues/11) tracks the owner-requested subagent migration review and localization enforcement. Work starts from clean `9322e35` on `feat/localization`. Independent review found and fixed the missed document title, toolbar phrases assembled from fragments/internal identifiers, generated catalog key names and unused entries. English wording and component geometry are preserved.
-
-The new `pnpm localization:check` parses supported frontend display sinks and follows local aliases, helper returns/imports and common expressions. Its staged mode scans the full Git index, including policy, and cannot be masked by unstaged source fixes. The active shared pre-commit hook chains the branch guard and scanner. The installer repairs stale paths while preserving custom hooks and migrates only recognized broken generated checkout hooks. CI adds Localization guardrails; `pnpm verify` includes the full scan. Read [the localization policy](docs/agents/localization.md) for exact coverage and dynamic-analysis limits. No exemptions are required by current source.
-
-Final verification passes: 93 scanner regressions, seven real-hook integration cases, and the full test run (58 API, 16 web, 118 tooling; one PostgreSQL integration skip). Full-source scan reports zero violations. Typecheck has zero warnings/errors; changed Svelte analysis, formatting, static design policy and production build with fixture DATABASE_URL pass. The detector has no primary findings and two existing advisory notes. Subagent Standards/Spec review findings were resolved and rechecked, including script-scope shadowing, local dataflow and hook-deletion bypasses. Browser run passed 71/76 with five element-appearance timeouts under concurrent load; all ten affected desktop light/dark cases then passed with one worker. Artifacts remain in `test-results/interaction/` and `test-results/localization-guard-retry/`; representative desktop/mobile captures were inspected. PostgreSQL integration and remote CI remain unverified. Existing application phase/milestone links below are preserved; issue #2 remains Ready, verified on the board 2026-11-23. Next action: owner review of the local feature work; publish only if requested. Final commit and reviewed range are recorded in issue #11.
-
-## Settings refinement — 2026-11-23
-
-Owner follow-up: add System theme, remove sidebar theme controls, put Settings and Sign out in the avatar dropdown, and remove explanatory Settings copy. Implemented on the same `feat/localization` branch from `0cc6314`; English remains the only language. System removes the stored override, follows live OS theme changes and survives reload. Desktop avatar and mobile avatar/More open the account menu. Settings now uses a compact heading/Back control and simple labeled fields.
-
-Twelve targeted reader/menu/settings browser checks pass across desktop/mobile light/dark, including logout, explicit theme persistence and live System theme changes. Screenshots in `test-results/settings-refinement/` were inspected. Typecheck passes without warnings; formatting, Svelte analysis, static policy and 95 unit/tooling tests pass, with one PostgreSQL skip. Detector has no primary findings and two existing advisories. All 76 browser cases pass; production build passes with a fixture DATABASE_URL. Direct Standards and Spec review found no issues; independent review could not complete because both reviewer agents hit a service usage limit. Earlier independent review evidence applies only to the original localization commit. Issue #10 records the accepted follow-up and verification. Next action: owner review of the local refinement; publish only if requested. Issue #2 remains Ready, verified 2026-11-23. Local web/API servers remain available at http://127.0.0.1:5173 and http://localhost:3000; readiness succeeded against the existing local database. No migration or infrastructure change was needed.
-
-## Localization and settings — 2026-11-20
-
-Branch `feat/localization` started clean at `d88b68d3b7c6dba3a8ae8f799c8138a20cede7f5`. [Issue #10](https://github.com/nborzunov/media-crawler-app/issues/10) records the owner-confirmed English localization and tabbed Settings scope. English interface messages now live in `packages/web/src/lib/i18n/en.ts`, including count/time formatting and accessible labels. Settings has General (English only) and Appearance (persisted light/dark), reachable from desktop Settings and mobile More. Existing theme controls remain synchronized.
-
-Local verification: `pnpm check` passes without warnings; changed-file formatting/Svelte analysis and static design policy pass. Full unit/tooling run passed 58 API, 16 web and 21 tooling tests, with one PostgreSQL integration skip (no TEST_DATABASE_URL). Production build passed using a fixture DATABASE_URL. Design detector has zero primary findings and two existing advisory notices. The full browser run passed 74/76; its two desktop failures identified a punctuation collision in the Saved for Later accessible label. That was corrected, and all eight affected reader/settings cases then passed across desktop/mobile light/dark. General/Appearance screenshots and surrounding reader captures were inspected; captures are under `test-results/interaction/` and `test-results/localization-settings/` (four final settings cases passed, including selected-tab styling). Manual Orca inspection confirmed tab selection styles and immediate theme changes. Independent Standards and Spec review findings were fixed; the final committed range is to be recorded in issue #10. Next action: publish/review the local feature commit if requested; #2 remains Ready (verified on the board). Physical devices, screen-reader audio, remote CI and PostgreSQL integration remain unverified. No deployment or PR publication requested. The API is unavailable in the manual browser session, so fixture browser checks provide authenticated navigation coverage. Other registered worktrees have stale Git metadata paths; their status commands fail and no reconciliation was attempted. Existing working state and phase/milestone links below are preserved.
-
-## Current working state
-
-Owner-confirmed portfolio state: **Active** (2026-11-18). [PR #7](https://github.com/nborzunov/media-crawler-app/pull/7) merged into main on 2026-11-19; this was verified through GitHub during the retrospective. Earlier architecture/management work is in [PR #1](https://github.com/nborzunov/media-crawler-app/pull/1) and [PR #4](https://github.com/nborzunov/media-crawler-app/pull/4).
-
-Local branch `nborzunov/design-improvements` contains reader/sign-in polish, product/design documentation, shared control extraction, frontend guardrails and environment setup. The latest reader follow-up is tracked in [issue #8](https://github.com/nborzunov/media-crawler-app/issues/8): explicit directional sort choices, Kind icons in tabs/rows, a compact Post header/actions, stable compact navigation references with legacy-link support, a URL → preview → save subscription wizard, and contextual illustrated empty states. The latest owner refinements replace the reverse toggle with a single sort menu, introduce distinct Subscriptions/Posts/Favorites/Later/search artwork, show only one empty state for genuinely empty libraries, and use a four-item mobile bar with account actions in More. Post controls sit to the right of the title, with overflow in narrow article panes. The owner restored Resend beside Change email below sign-in submission.
-
-Environment setup is active locally through the shared Git post-checkout hook and install prepare. This workspace’s API/web files were copied from the main checkout and verified ignored with owner-only permissions. Personal Impeccable reporting references were updated outside the repository. Publication and remote CI evidence are tracked on the PR linked from issue #8. No deployment or independent code-review pass has been performed for this local series.
-
-## Next action
-
-Review the feature PR linked from issue #8 and its CI, then resolve any review findings before merging. Acceptance criteria belong in repository issues. Do not resume the obsolete PR #7 review task: it is merged. [Issue #8](https://github.com/nborzunov/media-crawler-app/issues/8) tracks the current reader follow-up; closed [issue #6](https://github.com/nborzunov/media-crawler-app/issues/6) remains the earlier behavior specification. Its deployment-timezone limitation is still unresolved. [Handoff #2](https://github.com/nborzunov/media-crawler-app/issues/2) remains the unblocked Ready task, last verified 2026-11-19.
-
-## Current phase and iteration
-
-Application phase and outcome iteration: unconfirmed. Management milestone: [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1), with [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3). [Project board](https://github.com/users/nborzunov/projects/10) uses Backlog, Ready, In progress, Blocked, Done and Phase. Auto-add and closed-to-Done were verified in [issue #5](https://github.com/nborzunov/media-crawler-app/issues/5).
+Owner-confirmed portfolio state is **Active** (2026-11-18). Application phase and outcome iteration are unconfirmed. Management milestone [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1) has [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3). The [project board](https://github.com/users/nborzunov/projects/10) tracks Status and Phase. Its automation verification is in [#5](https://github.com/nborzunov/media-crawler-app/issues/5).
 
 ## Decisions and boundaries
 
-- Domain modules own business rules; client workflows/preferences belong in state modules or containers, separate from presentation. Shared Source/Post data is distinct from per-user UserPost and collections.
-- First subscriptions start existing Posts read. Resubscription preserves prior read state; Posts discovered while unsubscribed start read. Favorites/Later survive unsubscribe and remain independent of read state.
-- Title search is scoped to the current view; sorting/filter preferences persist per browser/user, while search stays local to the view.
-- Retained entities and unfollowed-Source behavior: [ADR 0001](docs/adr/0001-retain-removed-domain-entities.md). Account deletion is the exception and physically erases the account: [ADR 0002](docs/adr/0002-erase-deleted-accounts.md). Use its established vocabulary and DESIGN.md's components/tokens.
-- Environment-file setup is now explicitly requested: missing files copy from the main checkout, falling back to local examples, through the shared post-checkout hook and install prepare. Runtime pinning and database provisioning remain excluded. Preflight reports prerequisites without installing a runtime or provisioning a database.
+- Domain modules own business rules. Client workflows and preferences belong in state modules or containers. Shared Source and Post data is distinct from each user's state and collections.
+- [ADR 0001](docs/adr/0001-retain-removed-domain-entities.md) defines retained entities and unfollowed-Source behavior. [ADR 0002](docs/adr/0002-erase-deleted-accounts.md) defines the physical-erasure exception. [Issue #15](https://github.com/nborzunov/media-crawler-app/issues/15) covers account export and deletion.
+- Title search stays local to the current view. Sorting and filter preferences persist per browser and user. [Issue #8](https://github.com/nborzunov/media-crawler-app/issues/8) tracks the reader follow-up.
+- The latest Subscription stretch defines Digest eligibility. Global Email masks saved choices. Email stays editable while Notify is off. Signed Email unsubscribe uses the rules recorded in [#16](https://github.com/nborzunov/media-crawler-app/issues/16).
+- PostgreSQL keeps sessions and durable delivery state. Redis runs jobs, rate limits and live fan-out. Existing signed-in readers can keep reading during a Redis outage. Live clients fall back to polling, sign-in fails closed, and pending email is reconciled after recovery.
 
-## Verification and limitations
+## Working in this repository
 
-Latest completed application verification before this retrospective: 12 web tests, all 40 browser cases, typechecks/Svelte analysis, production build with fixture DATABASE_URL, and 20 reader screenshots identical before/after extraction. Guardrails then passed 58 API tests with one PostgreSQL skip and 10 tooling tests; malformed fixtures proved static exit 1 and detector exit 2. Historical full PostgreSQL/CI evidence and reviewed commit ranges are in the [session history](docs/history/2026-11-19-design-session.md).
+Follow the [development workflow](docs/agents/workflow.md), [coding standards](CODING_STANDARDS.md), [issue tracker](docs/agents/issue-tracker.md), and [design guardrails](docs/agents/design-guardrails.md) for UI changes. The workflow records setup and the verification commands. Use Node 24+ and a disposable PostgreSQL database for full verification. The [API README](packages/api/README.md) describes the test boundaries, crawl, and delivery paths.
 
-Retrospective verification passed: 58 API tests with one PostgreSQL skip, 12 web tests, 17 tooling tests, 44 browser cases, typechecks, formatting/Svelte analysis, detector/static policy, frozen install, and production build. The isolated visual review passed 16 cases and retained all 48 indexed captures after the later interaction run. New mobile public/sign-in captures were inspected. Regression tests prove committed formatting/Svelte defects fail in a clean checkout, a second side accent is not covered by the quotation waiver, and prerequisite failures stop early. The personal Impeccable skill validates; its original files are backed up in ~/.agents/skill-backups/impeccable/2026-11-19-reporting/. Physical-device gestures, screen-reader audio, deployment timezone and general PostgreSQL rollback remain unverified.
+Both the [older design session](docs/history/2026-11-19-design-session.md) and the [handoff history through 2026-11-24](docs/history/2026-11-24-project-handoff.md) preserve earlier decisions and evidence.
 
-Current reader follow-up verification: the earlier 58 API tests (one PostgreSQL skip) and 21 tooling tests passed; the latest frontend changes pass all 16 web tests, including migration from legacy reverse-sort preferences, and all 72 browser cases. Typechecks, changed-file formatting/Svelte analysis, static policy and production build with fixture DATABASE_URL passed. The detector has no primary findings and two advisory notices. A final visual run passed 16 cases, including the 900px narrow-desktop article check, and retained 46 indexed captures in test-results/review-2026-11-19T16-55-19-488Z-wUNEnu/. The latest captures inspect contextual artwork, the single full-width empty-library view, right-aligned article controls and four-item mobile navigation with More. The article HTML sanitization boundary was unchanged. The verification recorded in this section is local; consult the PR linked from issue #8 for remote CI and PostgreSQL results. No deployment is claimed. Physical-device gestures and screen-reader audio remain unverified.
-
-GitHub returned HTTP 403 for main branch protection on this private repository: plan upgrade or public visibility is required. Neither was changed. After access is available, require `verify` and `Design guardrails` while preserving existing protections. The feature PR contains the CI changes; consult its checks before merging. No repository-to-Railway deployment mapping is verified.
-
-## Navigation and commands
-
-Follow docs/agents/workflow.md before implementation; docs/agents/design-guardrails.md for UI work; CODING_STANDARDS.md and docs/agents/issue-tracker.md for review. Main files: packages/web/src/, scripts/, tests/ui/, DESIGN.md and .impeccable/design.json; refresh architecture: packages/api/README.md and packages/api/src/application/sources/refreshSource.ts.
-
-Install with pnpm install. Local PostgreSQL/migrations and API/web startup are described in workflow.md and justfile. pnpm check covers package/browser-tooling types. pnpm verify requires Node 24+ and a disposable TEST_DATABASE_URL. pnpm ui:review generates isolated, indexed fixture captures. Read command definitions in package.json rather than copying them here.
-
-## Last reviewed
-
-2026-11-23 — Account export and deletion (issue #15) recorded above.
-
-2026-11-23 — Settings follow-up and verification recorded above; earlier record follows.
-
-2026-11-20 — Localization and settings implementation/verification recorded above. Earlier project record follows.
-
-2026-11-19 — Consolidated the handoff and preserved the previous record in docs/history/. All retrospective improvements and the owner’s latest reader refinements are implemented. Issue #8 remains In progress for publication/review; the current verification evidence is above. The owner requested commit and PR publication; the next action is review of that PR, tracked through issue #8.
+**Last reviewed** 2026-11-25.
 
 ## Language
 
@@ -123,6 +62,18 @@ _Avoid_: Bookmark, saved post
 **Later**:
 A personal collection of Posts intended for future consumption, independent of Favorites and read state. Posts remain until explicitly removed, including after unsubscribing from their Source; represented by a clock.
 _Avoid_: Read later, queue, bookmark
+
+**Notify**:
+An on/off property of a Subscription, shown as a bell and off by default. When on, each new Post that starts unread creates a Notification; more than three in one crawl become one grouped Notification. Kept across unsubscribe and resubscribe. Its Email choice is saved even while the global Email channel is off.
+_Avoid_: Alert, watch, follow
+
+**Digest**:
+A fixed list of Posts covering one daily or weekly period for a user, delivered in-app and optionally by email. It holds every Post discovered while subscribed since the previous Digest, read or unread; empty periods produce no Digest. Read, Favorite and Later show their current state.
+_Avoid_: Newsletter, summary, roundup
+
+**Notification**:
+An in-app feed item: a Digest is ready, a new Post from a Notify Subscription, or several new Posts from one Source in one crawl. Kept forever; read by clicking it (or, for a single new Post, by opening the Post).
+_Avoid_: Alert, message, push
 
 **Sign-in challenge**:
 A single-use email code with an expiry, resend cooldown, and failed-attempt limit.

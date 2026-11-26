@@ -173,6 +173,21 @@
 				"name": "modal-close",
 				"value": "180ms cubic-bezier(0.4, 0, 1, 1)",
 				"purpose": "Panel closing; overlay closes in 150ms."
+			},
+			{
+				"name": "empty-state-enter",
+				"value": "520ms var(--ease-control); parts at 0/90/240/380ms; accent 560ms var(--ease-control) with a 1.05 scale keyframe at 70%",
+				"purpose": "Every EmptyState: the illustration builds in four staged parts (ground scale, surface rise, lines draw/wipe, accent pop), then title, description and action rise from 300ms. Disabled under reduced motion."
+			},
+			{
+				"name": "empty-state-exit",
+				"value": "220ms cubic-in; parts retreat 140-160ms cubic-bezier(0.4, 0, 1, 1) staggered accent, lines, surface",
+				"purpose": "EmptyState outro: leaves the layout at once and fades in place over the replacing content while the parts retreat in reverse. Duration 0 under reduced motion."
+			},
+			{
+				"name": "kind-in",
+				"value": "280ms var(--ease-control), 1.25rem toward the selected Kind tab",
+				"purpose": "Subscriptions Kind panel enters from the side of the newly selected tab. Disabled under reduced motion."
 			}
 		],
 		"breakpoints": [
@@ -248,7 +263,7 @@
 			"kind": "input",
 			"refersTo": "input",
 			"description": "General URL/email fields use the shared field style.",
-			"html": "<label>Link to subscribe <input class=\"ds-preview\" type=\"url\" placeholder=\"https://\u2026\" aria-label=\"Link to subscribe\"></label>",
+			"html": "<label>Link to subscribe <input class=\"ds-preview\" type=\"url\" placeholder=\"https://…\" aria-label=\"Link to subscribe\"></label>",
 			"css": ".ds-preview{font-family:var(--font-sans);font-size:1rem;line-height:1.5;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;cursor:pointer;transition:background-color var(--duration-control) var(--ease-control),transform var(--duration-control) var(--ease-control)}.ds-preview{display:block;box-sizing:border-box;width:100%;min-height:3rem;padding:.75rem 1rem;border:1px solid color-mix(in oklab,var(--color-line) 80%,transparent);border-radius:1rem;background:var(--color-reader);color:var(--color-ink);font-weight:400;line-height:1.5}.ds-preview::placeholder{color:var(--color-faint)}.ds-preview:focus{border-color:var(--color-accent);box-shadow:0 0 0 2px color-mix(in oklab,var(--color-accent) 25%,transparent)}.ds-preview:disabled{opacity:.55}.ds-preview:focus-visible{outline:3px solid var(--color-accent);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-preview{transition-duration:.01ms}}"
 		},
 		{
@@ -265,7 +280,7 @@
 			"refersTo": "icon-button",
 			"description": "Post options uses the shared icon action.",
 			"html": "<button class=\"ds-preview\" aria-label=\"Post options\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z\"/></svg></button>",
-			"css": ".ds-preview{font-family:var(--font-sans);font-size:1rem;line-height:1.5;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;cursor:pointer;transition:background-color var(--duration-control) var(--ease-control),transform var(--duration-control) var(--ease-control)}.ds-preview{width:2.5rem;height:2.5rem;padding:0;border:0;border-radius:.75rem;background:transparent;color:var(--color-muted);transition-duration:200ms}.ds-preview:hover{background:var(--color-hover);color:var(--color-ink)}.ds-preview:active{transform:scale(.95)}.ds-preview:disabled{opacity:.4}.ds-preview:focus-visible{outline:3px solid var(--color-accent);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-preview{transition-duration:.01ms}}"
+			"css": ".ds-preview{font-family:var(--font-sans);font-size:1rem;line-height:1.5;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;cursor:pointer;transition:background-color var(--duration-control) var(--ease-control),transform var(--duration-control) var(--ease-control)}.ds-preview{width:2.5rem;height:2.5rem;padding:0;border:0;border-radius:.75rem;background:transparent;color:var(--color-muted)}.ds-preview:hover{background:var(--color-hover);color:var(--color-ink)}.ds-preview:active{transform:scale(.95)}.ds-preview:disabled{opacity:.4}.ds-preview:focus-visible{outline:3px solid var(--color-accent);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-preview{transition-duration:.01ms}}"
 		},
 		{
 			"name": "Selected navigation",
@@ -286,7 +301,7 @@
 		{
 			"name": "Subscriptions empty view",
 			"kind": "empty-state",
-			"description": "EmptyState with the subscriptions media artwork. Posts use an open book; Favorites a heart collection; Later a clock; filtered results a magnifier. All artwork is in empty-illustration.svelte.",
+			"description": "EmptyState with the subscriptions media artwork. Posts use an open book; Favorites a heart collection; Later a clock; filtered results a magnifier. All artwork is in empty-illustration.svelte. Artwork is grouped into data-part ground/surface/lines/accent groups that EmptyState animates on enter and exit (DESIGN.md Empty states motion).",
 			"html": "<section class=\"ds-empty\"><svg\n\t\n\t\tviewBox=\"0 0 320 210\"\n\t\tfill=\"none\"\n\t\taria-hidden=\"true\"\n\t>\n\t\t<ellipse cx=\"160\" cy=\"181\" rx=\"112\" ry=\"13\" fill=\"var(--color-sunken)\" />\n\t\t<circle\n\t\t\tcx=\"158\"\n\t\t\tcy=\"104\"\n\t\t\tr=\"84\"\n\t\t\tfill=\"var(--color-accent-soft)\"\n\t\t\topacity=\".45\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"74\"\n\t\t\ty=\"34\"\n\t\t\twidth=\"172\"\n\t\t\theight=\"136\"\n\t\t\trx=\"19\"\n\t\t\tfill=\"var(--color-reader)\"\n\t\t\tstroke=\"var(--color-line)\"\n\t\t\tstroke-width=\"1.5\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"89\"\n\t\t\ty=\"49\"\n\t\t\twidth=\"142\"\n\t\t\theight=\"61\"\n\t\t\trx=\"12\"\n\t\t\tfill=\"var(--color-sunken)\"\n\t\t/>\n\t\t<circle cx=\"205\" cy=\"67\" r=\"8\" fill=\"var(--color-accent)\" opacity=\".78\" />\n\t\t<path\n\t\t\td=\"m89 101 35-34 27 25 20-18 30 36H89Z\"\n\t\t\tfill=\"var(--color-accent)\"\n\t\t\topacity=\".44\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"90\"\n\t\t\ty=\"123\"\n\t\t\twidth=\"91\"\n\t\t\theight=\"7\"\n\t\t\trx=\"3.5\"\n\t\t\tfill=\"var(--color-ink)\"\n\t\t\topacity=\".76\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"90\"\n\t\t\ty=\"139\"\n\t\t\twidth=\"119\"\n\t\t\theight=\"5\"\n\t\t\trx=\"2.5\"\n\t\t\tfill=\"var(--color-muted)\"\n\t\t\topacity=\".4\"\n\t\t/>\n\t\t<rect\n\t\t\tx=\"90\"\n\t\t\ty=\"151\"\n\t\t\twidth=\"78\"\n\t\t\theight=\"5\"\n\t\t\trx=\"2.5\"\n\t\t\tfill=\"var(--color-muted)\"\n\t\t\topacity=\".28\"\n\t\t/>\n\t\t<g transform=\"rotate(-7 57 98)\">\n\t\t\t<rect\n\t\t\t\tx=\"20\"\n\t\t\t\ty=\"69\"\n\t\t\t\twidth=\"72\"\n\t\t\t\theight=\"59\"\n\t\t\t\trx=\"14\"\n\t\t\t\tfill=\"var(--color-reader)\"\n\t\t\t\tstroke=\"var(--color-line)\"\n\t\t\t\tstroke-width=\"1.5\"\n\t\t\t/>\n\t\t\t<rect\n\t\t\t\tx=\"28\"\n\t\t\t\ty=\"77\"\n\t\t\t\twidth=\"56\"\n\t\t\t\theight=\"42\"\n\t\t\t\trx=\"9\"\n\t\t\t\tfill=\"var(--color-accent)\"\n\t\t\t\topacity=\".18\"\n\t\t\t/>\n\t\t\t<path d=\"m49 88 16 10-16 10V88Z\" fill=\"var(--color-accent)\" />\n\t\t</g>\n\t\t<g transform=\"rotate(6 267 76)\">\n\t\t\t<rect\n\t\t\t\tx=\"229\"\n\t\t\t\ty=\"49\"\n\t\t\t\twidth=\"72\"\n\t\t\t\theight=\"55\"\n\t\t\t\trx=\"14\"\n\t\t\t\tfill=\"var(--color-reader)\"\n\t\t\t\tstroke=\"var(--color-line)\"\n\t\t\t\tstroke-width=\"1.5\"\n\t\t\t/>\n\t\t\t<path\n\t\t\t\td=\"M241 77h3m5-8v16m6-12v8m6-14v20m6-13v6m6-10v14m6-7v2m6-12v10\"\n\t\t\t\tstroke=\"var(--color-accent)\"\n\t\t\t\tstroke-width=\"3\"\n\t\t\t\tstroke-linecap=\"round\"\n\t\t\t/>\n\t\t</g>\n\t\t<circle cx=\"251\" cy=\"148\" r=\"19\" fill=\"var(--color-ink)\" />\n\t\t<path d=\"m248 140 11 8-11 8v-16Z\" fill=\"var(--color-canvas)\" />\n\t</svg><h2>No subscriptions yet</h2><p>Add a Source to start reading.</p></section>",
 			"css": ".ds-empty{display:grid;justify-items:center;gap:.75rem;padding:2rem 1.25rem;text-align:center;font-family:var(--font-sans);color:var(--color-ink)}.ds-empty svg{width:11rem;max-width:100%;height:auto}.ds-empty h2{margin:0;font-size:1.125rem;font-weight:700;line-height:1.25}.ds-empty p{margin:0;font-size:1rem;line-height:1.65;color:var(--color-muted)}"
 		},
@@ -296,6 +311,22 @@
 			"description": "EmptyState with the open-book Post artwork, distinct from the subscription media composition.",
 			"html": "<section class=\"ds-empty\"><svg viewBox=\"0 0 320 210\" fill=\"none\" aria-hidden=\"true\"><ellipse cx=\"160\" cy=\"183\" rx=\"105\" ry=\"12\" fill=\"var(--color-sunken)\"/><circle cx=\"160\" cy=\"101\" r=\"80\" fill=\"var(--color-accent-soft)\" opacity=\".45\"/>\n\t\t\t<path\n\t\t\t\td=\"M160 58C133 39 97 38 65 46v116c33-8 65-5 95 12 30-17 62-20 95-12V46c-32-8-68-7-95 12Z\"\n\t\t\t\tfill=\"var(--color-reader)\"\n\t\t\t\tstroke=\"var(--color-line)\"\n\t\t\t\tstroke-width=\"2\"\n\t\t\t\tstroke-linejoin=\"round\"\n\t\t\t/>\n\t\t\t<path d=\"M160 58v116\" stroke=\"var(--color-line)\" stroke-width=\"2\" />\n\t\t\t<path\n\t\t\t\td=\"M84 69c20-3 37 0 56 8m-56 13c20-3 37 0 56 8m-56 13c20-3 37 0 56 8m40-42c19-8 36-11 56-8m-56 29c19-8 36-11 56-8m-56 29c19-8 36-11 56-8\"\n\t\t\t\tstroke=\"var(--color-muted)\"\n\t\t\t\tstroke-width=\"5\"\n\t\t\t\tstroke-linecap=\"round\"\n\t\t\t\topacity=\".45\"\n\t\t\t/>\n\t\t\t<path\n\t\t\t\td=\"M194 42v57l15-11 15 11V40\"\n\t\t\t\tfill=\"var(--color-accent)\"\n\t\t\t\topacity=\".85\"\n\t\t\t/>\n\t\t</svg><h2>No posts yet</h2><p>New Posts from this Source will appear here.</p></section>",
 			"css": ".ds-empty{display:grid;justify-items:center;gap:.75rem;padding:2rem 1.25rem;text-align:center;font-family:var(--font-sans);color:var(--color-ink)}.ds-empty svg{width:11rem;max-width:100%;height:auto}.ds-empty h2{margin:0;font-size:1.125rem;font-weight:700;line-height:1.25}.ds-empty p{margin:0;font-size:1rem;line-height:1.65;color:var(--color-muted)}"
+		},
+		{
+			"name": "Count badge",
+			"kind": "badge",
+			"refersTo": "count-badge",
+			"description": "Accent count on the Subscriptions nav item, the bell and the mobile More item; hidden at 0, 99+ above 99 with the exact count in a tooltip; preview is static.",
+			"html": "<span class=\"ds-preview\">12</span>",
+			"css": ".ds-preview{font-family:var(--font-sans);display:inline-flex;min-width:1.25rem;align-items:center;justify-content:center;border-radius:2147483647px;background:var(--color-accent);color:var(--color-canvas);padding:0 .375rem;font-size:.75rem;line-height:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}"
+		},
+		{
+			"name": "New Posts bar",
+			"kind": "button",
+			"refersTo": "new-posts-bar",
+			"description": "\"N new Posts\" above the open Source's list; loads them only when chosen, never inserting into the list while reading; preview is static.",
+			"html": "<button class=\"ds-preview\"><span>↑ 3 new Posts</span><span class=\"ds-show\">Show</span></button>",
+			"css": ".ds-preview{font-family:var(--font-sans);display:flex;width:20rem;min-height:2.5rem;align-items:center;justify-content:space-between;gap:.75rem;border:0;border-radius:.75rem;background:color-mix(in oklab,var(--color-accent-soft) 70%,transparent);color:var(--color-accent);padding:0 .75rem;font-size:.875rem;font-weight:600;cursor:pointer;transition:background-color var(--duration-control) var(--ease-control)}.ds-preview:hover{background:var(--color-accent-soft)}.ds-show{text-decoration:underline;text-underline-offset:2px}.ds-preview:focus-visible{outline:3px solid var(--color-accent);outline-offset:3px}"
 		}
 	],
 	"narrative": {

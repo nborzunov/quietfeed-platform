@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { messages as m } from '../i18n/en.ts'
 import { get } from 'svelte/store'
 import { ApiError, downloadAccountExport } from '../api.ts'
 import { confirmsEmail, createAccountState } from './state.ts'
@@ -17,12 +18,12 @@ function setup(options: { failDownload?: boolean; failErase?: boolean } = {}) {
 			deleted += 1
 		},
 		download: async (kind) => {
-			if (options.failDownload) throw new ApiError('Sign in required', 401)
+			if (options.failDownload) throw new ApiError(401, 'signed-out')
 			return { blob: new Blob([kind]), filename: `${kind}.file` }
 		},
 		erase: async (confirmation) => {
 			erased.push(confirmation)
-			if (options.failErase) throw new ApiError('Could not delete', 500)
+			if (options.failErase) throw new ApiError(500, 'internal')
 			return { ok: true }
 		},
 	})
@@ -33,6 +34,9 @@ test('confirmation matches the email ignoring case and surrounding space', () =>
 	assert.equal(confirmsEmail('  Reader@Example.com ', email), true)
 	assert.equal(confirmsEmail('reader@example.co', email), false)
 	assert.equal(confirmsEmail('', email), false)
+	// Nothing typed never confirms, even when the email isn't known yet.
+	assert.equal(confirmsEmail('', ''), false)
+	assert.equal(confirmsEmail('  ', ''), false)
 })
 
 test('downloads save the server file and report failures inline', async () => {
@@ -45,7 +49,7 @@ test('downloads save the server file and report failures inline', async () => {
 	const failing = setup({ failDownload: true })
 	await failing.account.download('all')
 	assert.deepEqual(failing.saved, [])
-	assert.equal(get(failing.account).exportMessage, 'Sign in required')
+	assert.equal(get(failing.account).exportMessage, m.errors.sessionEnded)
 	assert.equal(get(failing.account).downloading, undefined)
 })
 
@@ -69,7 +73,7 @@ test('a failed delete keeps the dialog open with the error and allows retry', as
 	const state = get(account)
 	assert.equal(state.deleteOpen, true)
 	assert.equal(state.deleting, false)
-	assert.equal(state.deleteMessage, 'Could not delete')
+	assert.equal(state.deleteMessage, m.errors.server)
 	assert.equal(deleted(), 0)
 })
 
@@ -83,16 +87,26 @@ test('closing the dialog clears the typed confirmation', () => {
 })
 
 test('export failures follow the shared API error policy', async () => {
-	const respond = (status: number, message: string) => async () =>
-		new Response(JSON.stringify({ message }), { status })
+	const respond = (status: number, body: unknown) => async () =>
+		new Response(JSON.stringify(body), { status })
 	await assert.rejects(
-		downloadAccountExport('all', respond(502, 'x'.repeat(400))),
+		downloadAccountExport('all', respond(500, { message: 'x'.repeat(400) })),
 		(error: ApiError) =>
-			error.status === 502 && !error.message.includes('xxxx'),
+			error.kind === 'unreachable' && !error.message.includes('xxxx'),
 	)
 	await assert.rejects(
-		downloadAccountExport('all', respond(401, 'Sign in required')),
-		(error: ApiError) => error.message === 'Sign in required',
+		downloadAccountExport(
+			'all',
+			respond(401, { error: 'signed-out', message: 'Sign in required' }),
+		),
+		(error: ApiError) => error.message === m.errors.sessionEnded,
+	)
+	await assert.rejects(
+		downloadAccountExport(
+			'all',
+			respond(429, { error: 'rate-limited', message: 'Too many' }),
+		),
+		(error: ApiError) => error.kind === 'rate-limited',
 	)
 })
 

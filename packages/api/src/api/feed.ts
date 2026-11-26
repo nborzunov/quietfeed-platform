@@ -1,4 +1,3 @@
-import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import { z } from "zod"
 import { toggleCollection } from "../application/userPosts/toggleCollection.js"
 import { getCollection } from "../application/feeds/getCollection.js"
@@ -10,25 +9,13 @@ import { unsubscribeFromSource } from "../application/subscriptions/unsubscribeF
 import { getTimeline } from "../application/timeline/getTimeline.js"
 import { getFeed } from "../application/feeds/getFeed.js"
 import { previewFeed } from "../application/feeds/previewFeed.js"
-import { refreshSource } from "../application/sources/refreshSource.js"
-import { InvalidRssLink } from "../application/sources/refreshSource.js"
+import { refreshPostsAndSource } from "../application/sources/refreshSource.js"
+import { getUnreadTotalContract } from "./contracts/index.js"
 import { toggleUserPostRead } from "../application/userPosts/toggleUserPostRead.js"
-import {
-    InvalidRawRssLink,
-    InvalidSpotifyShow,
-    InvalidYouTubeChannel,
-    MissingSource,
-    SourceNotLoaded,
-    UnreadableSpotifyShow,
-    UnreadableYouTubeChannel,
-} from "../domain/sources/source.js"
-import {
-    AlreadySubscribed,
-    InvalidSubscription,
-    NotSubscribed,
-} from "../domain/subscriptions/subscription.js"
-import { MissingUserPost } from "../domain/userPosts/userPost.js"
-import { MissingUser } from "../domain/users/user.js"
+import { NotSubscribed } from "../domain/subscriptions/subscription.js"
+import { failure } from "./contracts/common.js"
+import { FORBIDDEN, RATE_LIMITED, SIGNED_OUT } from "./errors.js"
+import { refreshStateView } from "../application/sources/refreshEvents.js"
 import type { UserRepository } from "../domain/users/userRepository.js"
 import type { SourceRepository } from "../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../domain/subscriptions/subscriptionRepository.js"
@@ -37,6 +24,13 @@ import type { UserPostRepository } from "../domain/userPosts/userPostRepository.
 import type { FeedFetcher } from "../application/feeds/feedFetcher.js"
 import type { Transaction } from "../application/transaction.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
+import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
+import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
+import type { NotificationReadDeps } from "../application/notifications/notificationFeed.js"
+import {
+    ownImageUrl,
+    type ArchivedImageReader,
+} from "../application/images/archivedImages.js"
 
 export type FeedDeps = {
     sources: SourceRepository
@@ -47,21 +41,25 @@ export type FeedDeps = {
     feeds: FeedFetcher
     transaction: Transaction
     sourceLinks: SourceLinkResolver
-}
+    /** Queues archiving of newly ingested images; absent means no archive. */
+    images?: ImageArchiveRequests
+    /** Ready archives for responses; absent means provider URLs. */
+    archivedImages?: ArchivedImageReader
+    /** Notifies readers of new Posts after a refresh; absent means no notifications. */
+    newPosts?: NewPostsHook
+} & Partial<NotificationReadDeps>
+
+/** Widths requested for Post thumbnails and Source artwork. */
+const POST_IMAGE_SIZE = 480
+const SOURCE_IMAGE_SIZE = 160
 
 const sourceKind = z.enum(["video", "podcast", "posts"])
 
-function rejectedLink(error: unknown): error is Error {
-    return (
-        error instanceof SourceUnavailable ||
-        error instanceof InvalidRawRssLink ||
-        error instanceof InvalidRssLink ||
-        error instanceof InvalidYouTubeChannel ||
-        error instanceof UnreadableYouTubeChannel ||
-        error instanceof InvalidSpotifyShow ||
-        error instanceof UnreadableSpotifyShow
-    )
-}
+/*
+ * Domain errors (invalid links, unreadable Sources, missing Posts, not
+ * subscribed…) propagate to `registerErrorHandling`, which maps each one to its
+ * status and `failure` code.
+ */
 
 const previewWindows = [
     { max: 50, timeWindow: "1 hour" },
@@ -105,7 +103,8 @@ async function limitPreview(
         .header("retry-after", String(retryAfterSeconds))
         .code(429)
         .send({
-            message: "You have previewed too many feeds. Try again later",
+            error: RATE_LIMITED.error,
+            message: "You've checked many links recently. Try again later.",
             retryAt: new Date(Date.now() + retryInMs).toISOString(),
         })
 }
@@ -118,8 +117,7 @@ export function feedRoutes(
         await app.register(rateLimit, { global: false })
         app.addHook("preHandler", async (request, reply) => {
             const userId = await sessionUserId(request.cookies.session)
-            if (!userId)
-                return reply.code(401).send({ message: "Sign in required" })
+            if (!userId) return reply.code(401).send(SIGNED_OUT)
             const input =
                 request.method === "GET" || request.method === "DELETE"
                     ? request.query
@@ -130,9 +128,7 @@ export function feedRoutes(
                 !("userId" in input) ||
                 input.userId !== userId
             ) {
-                return reply
-                    .code(403)
-                    .send({ message: "This reader belongs to another account" })
+                return reply.code(403).send(FORBIDDEN)
             }
             reply.header("cache-control", "no-store")
         })
@@ -154,7 +150,7 @@ export function feedRoutes(
                     }),
                 },
             },
-            async (request, reply) => {
+            async (request) => {
                 const rssLink = await deps.sourceLinks.resolve(
                     request.body.rawRssLink,
                 )
@@ -164,15 +160,18 @@ export function feedRoutes(
                         rssLink,
                     ))
                 )
-                    return reply
-                        .code(400)
-                        .send({ message: "Subscribe before refreshing" })
-                await refreshSource(rssLink, deps, "manual")
-                const source = await deps.sources.findByLink(rssLink)
+                    throw new NotSubscribed()
+                const { source } = await refreshPostsAndSource(
+                    rssLink,
+                    deps,
+                    "manual",
+                )
                 return {
                     ok: true,
                     lastFetchAt: source?.lastFetchAt,
-                    refresh: source?.refresh.state,
+                    refresh: source
+                        ? refreshStateView(source.refresh.state)
+                        : undefined,
                 }
             },
         )
@@ -187,10 +186,19 @@ export function feedRoutes(
                     }),
                 },
             },
-            async (request) => ({
-                ok: true,
-                userPosts: await getCollection(request.query, deps),
-            }),
+            async (request) => {
+                const userPosts = await getCollection(request.query, deps)
+                return {
+                    ok: true,
+                    userPosts: userPosts.map(({ archivedImage, ...post }) => {
+                        const imageUrl = ownImageUrl(
+                            { imageUrl: post.imageUrl, archivedImage },
+                            POST_IMAGE_SIZE,
+                        )
+                        return { ...post, ...(imageUrl ? { imageUrl } : {}) }
+                    }),
+                }
+            },
         )
 
         app.post(
@@ -204,19 +212,13 @@ export function feedRoutes(
                     }),
                 },
             },
-            async (request, reply) => {
-                try {
-                    const post = await toggleCollection(request.body, deps)
-                    return {
-                        ok: true,
-                        postId: post.postId,
-                        favoriteAt: post.favoriteAt,
-                        laterAt: post.laterAt,
-                    }
-                } catch (error) {
-                    if (error instanceof MissingUserPost)
-                        return reply.code(400).send({ message: error.message })
-                    throw error
+            async (request) => {
+                const post = await toggleCollection(request.body, deps)
+                return {
+                    ok: true,
+                    postId: post.postId,
+                    favoriteAt: post.favoriteAt,
+                    laterAt: post.laterAt,
                 }
             },
         )
@@ -234,30 +236,15 @@ export function feedRoutes(
                             ok: z.literal(true),
                             rssLink: z.string(),
                         }),
-                        400: z.object({
-                            message: z.string(),
-                        }),
+                        400: failure,
+                        409: failure,
+                        422: failure,
                     },
                 },
             },
-            async (request, reply) => {
-                try {
-                    const subscription = await subscribeToSource(
-                        request.body,
-                        deps,
-                    )
-                    return { ok: true as const, rssLink: subscription.rssLink }
-                } catch (error) {
-                    if (
-                        error instanceof AlreadySubscribed ||
-                        rejectedLink(error) ||
-                        error instanceof SourceNotLoaded ||
-                        error instanceof MissingUser
-                    ) {
-                        return reply.code(400).send({ message: error.message })
-                    }
-                    throw error
-                }
+            async (request) => {
+                const subscription = await subscribeToSource(request.body, deps)
+                return { ok: true as const, rssLink: subscription.rssLink }
             },
         )
 
@@ -289,35 +276,27 @@ export function feedRoutes(
                                 }),
                             ),
                         }),
-                        400: z.object({
-                            message: z.string(),
-                        }),
-                        429: z.object({
-                            message: z.string(),
-                            retryAt: z.string(),
-                        }),
+                        400: failure,
+                        422: failure,
+                        429: failure.extend({ retryAt: z.string() }),
                     },
                 },
             },
-            async (request, reply) => {
-                try {
-                    const preview = await previewFeed(request.body, deps)
-                    return {
-                        ok: true as const,
-                        rssLink: preview.rssLink,
-                        feedTitle: preview.title,
-                        kind: preview.kind,
-                        lastFetchAt: preview.lastFetchAt?.toISOString(),
-                        posts: preview.posts,
-                    }
-                } catch (error) {
-                    if (
-                        error instanceof InvalidSubscription ||
-                        rejectedLink(error)
-                    ) {
-                        return reply.code(400).send({ message: error.message })
-                    }
-                    throw error
+            async (request) => {
+                const preview = await previewFeed(request.body, deps)
+                return {
+                    ok: true as const,
+                    rssLink: preview.rssLink,
+                    feedTitle: preview.title,
+                    kind: preview.kind,
+                    lastFetchAt: preview.lastFetchAt?.toISOString(),
+                    posts: preview.posts.map(({ archivedImage, ...post }) => ({
+                        ...post,
+                        imageUrl: ownImageUrl(
+                            { imageUrl: post.imageUrl, archivedImage },
+                            POST_IMAGE_SIZE,
+                        ),
+                    })),
                 }
             },
         )
@@ -335,28 +314,19 @@ export function feedRoutes(
                             ok: z.literal(true),
                             rssLink: z.string(),
                         }),
-                        400: z.object({
-                            message: z.string(),
-                        }),
+                        400: failure,
                     },
                 },
             },
-            async (request, reply) => {
-                try {
-                    const subscription = await unsubscribeFromSource(
-                        {
-                            userId: request.query.userId,
-                            rawRssLink: request.query.rawRssLink,
-                        },
-                        deps,
-                    )
-                    return { ok: true as const, rssLink: subscription.rssLink }
-                } catch (error) {
-                    if (error instanceof NotSubscribed || rejectedLink(error)) {
-                        return reply.code(400).send({ message: error.message })
-                    }
-                    throw error
-                }
+            async (request) => {
+                const subscription = await unsubscribeFromSource(
+                    {
+                        userId: request.query.userId,
+                        rawRssLink: request.query.rawRssLink,
+                    },
+                    deps,
+                )
+                return { ok: true as const, rssLink: subscription.rssLink }
             },
         )
 
@@ -389,49 +359,38 @@ export function feedRoutes(
                                     subscribedAt: z.string().optional(),
                                     postCount: z.number(),
                                     unreadCount: z.number(),
+                                    notify: z.boolean(),
+                                    notifyEmail: z.boolean(),
                                 }),
                             ),
-                        }),
-                        500: z.object({
-                            message: z.string(),
                         }),
                     },
                 },
             },
-            async (request, reply) => {
-                try {
-                    const feeds = await getTimeline(
-                        { userId: request.query.userId },
-                        deps,
-                    )
-                    return {
-                        ok: true as const,
-                        feeds: feeds.map((item) => ({
-                            rssLink: item.rssLink,
-                            feedTitle: item.title,
-                            kind: item.kind,
-                            imageUrl: item.imageUrl,
-                            lastFetchAt: item.lastFetchAt?.toISOString(),
-                            refresh: item.refresh,
-                            latestPostAt: item.latestPostAt,
-                            subscribedAt: item.subscribedAt,
-                            postCount: item.postCount,
-                            unreadCount: item.unreadCount,
-                        })),
-                    }
-                } catch (error) {
-                    if (error instanceof MissingSource) {
-                        request.log.error(
-                            {
-                                err: error,
-                                userId: error.userId,
-                                rssLink: error.rssLink,
-                            },
-                            "subscription has no source",
-                        )
-                        return reply.code(500).send({ message: error.message })
-                    }
-                    throw error
+            // A Subscription without its Source (MissingSource) is a data fault: 500, logged.
+            async (request) => {
+                const feeds = await getTimeline(
+                    { userId: request.query.userId },
+                    deps,
+                )
+                return {
+                    ok: true as const,
+                    feeds: feeds.map((item) => ({
+                        rssLink: item.rssLink,
+                        feedTitle: item.title,
+                        kind: item.kind,
+                        imageUrl: ownImageUrl(item, SOURCE_IMAGE_SIZE),
+                        lastFetchAt: item.lastFetchAt?.toISOString(),
+                        refresh: item.refresh
+                            ? refreshStateView(item.refresh)
+                            : undefined,
+                        latestPostAt: item.latestPostAt,
+                        subscribedAt: item.subscribedAt,
+                        postCount: item.postCount,
+                        unreadCount: item.unreadCount,
+                        notify: item.notify,
+                        notifyEmail: item.notifyEmail,
+                    })),
                 }
             },
         )
@@ -463,61 +422,46 @@ export function feedRoutes(
                                 }),
                             ),
                         }),
-                        400: z.object({
-                            message: z.string(),
-                        }),
-                        500: z.object({
-                            message: z.string(),
-                        }),
+                        400: failure,
                     },
                 },
             },
-            async (request, reply) => {
-                try {
-                    const userPosts = await getFeed(
-                        {
-                            userId: request.query.userId,
-                            rawRssLink: request.query.rawRssLink,
-                        },
-                        deps,
-                    )
-                    return {
-                        ok: true as const,
-                        userPosts: userPosts.map((item) => ({
-                            postId: item.postId,
-                            rssLink: item.rssLink,
-                            title: item.title,
-                            link: item.link,
-                            pubDate: item.pubDate,
-                            content: item.content,
-                            contentSnippet: item.contentSnippet,
-                            ...(item.imageUrl
-                                ? { imageUrl: item.imageUrl }
-                                : {}),
-                            read: item.read,
-                            favoriteAt: item.favoriteAt?.toISOString(),
-                            laterAt: item.laterAt?.toISOString(),
-                        })),
-                    }
-                } catch (error) {
-                    if (rejectedLink(error) || error instanceof NotSubscribed) {
-                        return reply.code(400).send({ message: error.message })
-                    }
-                    if (error instanceof MissingSource) {
-                        request.log.error(
-                            {
-                                err: error,
-                                userId: error.userId,
-                                rssLink: error.rssLink,
-                            },
-                            "subscription has no source",
-                        )
-                        return reply.code(500).send({ message: error.message })
-                    }
-                    throw error
+            async (request) => {
+                const userPosts = await getFeed(
+                    {
+                        userId: request.query.userId,
+                        rawRssLink: request.query.rawRssLink,
+                    },
+                    deps,
+                )
+                return {
+                    ok: true as const,
+                    userPosts: userPosts.map((item) => ({
+                        postId: item.postId,
+                        rssLink: item.rssLink,
+                        title: item.title,
+                        link: item.link,
+                        pubDate: item.pubDate,
+                        content: item.content,
+                        contentSnippet: item.contentSnippet,
+                        imageUrl: ownImageUrl(item, POST_IMAGE_SIZE),
+                        read: item.read,
+                        favoriteAt: item.favoriteAt?.toISOString(),
+                        laterAt: item.laterAt?.toISOString(),
+                    })),
                 }
             },
         )
+
+        app.route({
+            ...getUnreadTotalContract,
+            handler: async (request) => ({
+                ok: true as const,
+                unreadTotal: await deps.userPosts.countUnreadTotal(
+                    request.query.userId,
+                ),
+            }),
+        })
 
         app.post(
             "/feed/items/read",
@@ -533,28 +477,17 @@ export function feedRoutes(
                             postId: z.string(),
                             read: z.boolean(),
                         }),
-                        400: z.object({
-                            message: z.string(),
-                        }),
+                        400: failure,
+                        404: failure,
                     },
                 },
             },
-            async (request, reply) => {
-                try {
-                    const userPost = await toggleUserPostRead(
-                        request.body,
-                        deps,
-                    )
-                    return {
-                        ok: true as const,
-                        postId: userPost.postId,
-                        read: userPost.readState === "read",
-                    }
-                } catch (error) {
-                    if (error instanceof MissingUserPost) {
-                        return reply.code(400).send({ message: error.message })
-                    }
-                    throw error
+            async (request) => {
+                const userPost = await toggleUserPostRead(request.body, deps)
+                return {
+                    ok: true as const,
+                    postId: userPost.postId,
+                    read: userPost.readState === "read",
                 }
             },
         )

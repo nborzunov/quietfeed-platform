@@ -1,3 +1,8 @@
+import {
+    applyNotifyChange,
+    type NotifyChange,
+    type NotifyPreference,
+} from "./notifyChange.js"
 export class InvalidSubscription extends Error {
     constructor(message: string) {
         super(message)
@@ -16,14 +21,40 @@ export class AlreadySubscribed extends Error {
     }
 }
 
+export type { NotifyPreference }
+
 export class Subscription {
     readonly removedAt?: Date
     readonly subscribedAt: Date
     readonly userId: string
     readonly rssLink: string
+    readonly notify: boolean
+    readonly notifyEmail: boolean
 
     remove(now = new Date()): Subscription {
         return new Subscription({ ...this, removedAt: now })
+    }
+
+    /** Applies a Notify change (`applyNotifyChange`, shared with the web client). */
+    changeNotify(
+        change: NotifyChange,
+        globalEmailEnabled: boolean,
+    ): Subscription {
+        const { notify, email } = applyNotifyChange(
+            this.notifyPreference,
+            change,
+            globalEmailEnabled,
+        )
+        return new Subscription({ ...this, notify, notifyEmail: email })
+    }
+
+    get notifyPreference(): NotifyPreference {
+        return { notify: this.notify, email: this.notifyEmail }
+    }
+
+    /** Whether a new-Post notification should also be emailed (global mask applied). */
+    emailsNotifications(globalEmailEnabled: boolean): boolean {
+        return this.notify && this.notifyEmail && globalEmailEnabled
     }
 
     constructor(input: {
@@ -31,6 +62,8 @@ export class Subscription {
         rssLink: string
         subscribedAt?: Date
         removedAt?: Date
+        notify?: boolean
+        notifyEmail?: boolean
     }) {
         const userId = input.userId.trim()
         const rssLink = input.rssLink.trim()
@@ -43,5 +76,7 @@ export class Subscription {
         this.subscribedAt = input.subscribedAt ?? new Date()
         this.userId = userId
         this.rssLink = rssLink
+        this.notify = input.notify ?? false
+        this.notifyEmail = input.notifyEmail ?? false
     }
 }

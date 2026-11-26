@@ -2,6 +2,11 @@ import fp from "fastify-plugin"
 import type { AccountDataStore } from "../../application/accounts/accountDeps.js"
 import { PostgresAccountDataStore } from "../accounts/postgresAccountDataStore.js"
 import type { Transaction } from "../../application/transaction.js"
+import type { DigestRepository } from "../../domain/digests/digestRepository.js"
+import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
+import type { EmailDeliveryRepository } from "../../domain/notifications/emailDeliveryRepository.js"
+import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
+import type { NotificationSettingsRepository } from "../../domain/notifications/notificationSettingsRepository.js"
 import type { SessionRepository } from "../../domain/auth/sessionRepository.js"
 import type { SignInCodeRepository } from "../../domain/auth/signInCodeRepository.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
@@ -9,6 +14,11 @@ import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
+import { PostgresDigestRepository } from "../digests/postgresDigestRepository.js"
+import { PostgresImageAssetRepository } from "../images/postgresImageAssetRepository.js"
+import { PostgresEmailDeliveryRepository } from "../notifications/postgresEmailDeliveryRepository.js"
+import { PostgresNotificationRepository } from "../notifications/postgresNotificationRepository.js"
+import { PostgresNotificationSettingsRepository } from "../notifications/postgresNotificationSettingsRepository.js"
 import { PostgresSessionRepository } from "../auth/postgresSessionRepository.js"
 import { PostgresSignInCodeRepository } from "../auth/postgresSignInCodeRepository.js"
 import { PostgresPostRepository } from "../posts/postgresPostRepository.js"
@@ -29,6 +39,11 @@ declare module "fastify" {
             signInCodes: SignInCodeRepository
             sessions: SessionRepository
             accountData: AccountDataStore
+            notificationSettings: NotificationSettingsRepository
+            notifications: NotificationRepository
+            digests: DigestRepository
+            emailDeliveries: EmailDeliveryRepository
+            imageAssets: ImageAssetRepository
         }
         transaction: Transaction
     }
@@ -46,6 +61,13 @@ export const repositoriesPlugin = fp(
             signInCodes: new PostgresSignInCodeRepository(database),
             sessions: new PostgresSessionRepository(database),
             accountData: new PostgresAccountDataStore(database),
+            notificationSettings: new PostgresNotificationSettingsRepository(
+                database,
+            ),
+            notifications: new PostgresNotificationRepository(database),
+            digests: new PostgresDigestRepository(database),
+            emailDeliveries: new PostgresEmailDeliveryRepository(database),
+            imageAssets: new PostgresImageAssetRepository(database),
         })
         fastify.decorate("transaction", (work) => database.transaction(work))
     },

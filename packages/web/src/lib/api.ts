@@ -1,11 +1,98 @@
-import { messages as m } from '#lib/i18n/en.ts'
-export class ApiError extends Error {
-	readonly status: number
+import { browserAccountSync } from '#lib/auth/account-sync.ts'
+import {
+	failureKind,
+	failureMessage,
+	type ApiFailure,
+	type FailureKind,
+} from '#lib/api-failure.ts'
+/**
+ * Every API request goes under `/api`. Page paths such as `/settings` and
+ * `/unsubscribe` are also API routes, so the prefix keeps them apart; the dev and
+ * preview proxy (vite.config.ts) and Caddy strip it before the API sees the path.
+ */
+export const API_PREFIX = '/api'
 
-	constructor(message: string, status: number) {
-		super(message)
+/** The browser URL of an API route path (as written in the API contracts). */
+export function apiUrl(path: string): string {
+	return `${API_PREFIX}${path}`
+}
+
+export type { FailureKind } from '#lib/api-failure.ts'
+
+/**
+ * A failed API request. `message` is catalog copy for the reader (see
+ * `failureMessage`), never the server's own text.
+ */
+export class ApiError extends Error implements ApiFailure {
+	readonly status: number
+	readonly code: string
+	readonly retryAfterSeconds?: number
+	readonly kind: FailureKind
+
+	constructor(status: number, code = '', retryAfterSeconds?: number) {
+		const failure = { status, code, retryAfterSeconds }
+		super(failureMessage(failure))
+		this.name = 'ApiError'
 		this.status = status
+		this.code = code
+		this.retryAfterSeconds = retryAfterSeconds
+		this.kind = failureKind(failure)
 	}
+}
+
+/** The session ended (a 401 `signed-out`); the app shell returns to Sign in. */
+const sessionExpiredListeners = new Set<() => void>()
+
+export function onSessionExpired(listener: () => void): () => void {
+	sessionExpiredListeners.add(listener)
+	return () => sessionExpiredListeners.delete(listener)
+}
+
+/** Why a request got no answer: the browser is offline, or the API or its proxy is down. */
+function noAnswer(): 'offline' | 'unreachable' {
+	if (typeof navigator !== 'undefined' && navigator.onLine === false)
+		return 'offline'
+	return 'unreachable'
+}
+
+function noResponse(): ApiError {
+	return new ApiError(0, noAnswer())
+}
+
+function retryAfterSeconds(
+	response: Response,
+	body: FailureBody | null,
+): number | undefined {
+	const header = response.headers.get('retry-after')
+	if (header && /^\d+$/.test(header)) return Number(header)
+	const at = header ? Date.parse(header) : Date.parse(body?.retryAt ?? '')
+	if (Number.isNaN(at)) return undefined
+	return Math.max(0, Math.round((at - Date.now()) / 1000))
+}
+
+/**
+ * The failure's code: the API's own, else `unreachable` for a 5xx without the
+ * API's failure body (a proxy answered: the API is not), else none.
+ */
+function failureCode(response: Response, body: FailureBody | null): string {
+	if (typeof body?.error === 'string') return body.error
+	if (response.status >= 500) return 'unreachable'
+	return ''
+}
+
+/** Maps a failed response to an ApiError and announces an ended session. */
+function failure(response: Response, body: FailureBody | null): ApiError {
+	const code = failureCode(response, body)
+	const error = new ApiError(
+		response.status,
+		code,
+		retryAfterSeconds(response, body),
+	)
+	if (error.kind === 'signed-out') {
+		forgetAccount()
+		for (const listener of [...sessionExpiredListeners]) listener()
+	}
+	return error
 }
 
 export type Account = {
@@ -31,6 +118,10 @@ export type TimelineFeed = {
 	lastFetchAt?: string
 	postCount: number
 	unreadCount: number
+	/** Notify (bell) is on for this Subscription. */
+	notify: boolean
+	/** Saved Email choice for Notify, even while the global Email channel masks it. */
+	notifyEmail: boolean
 }
 
 export type PreviewPost = {
@@ -69,35 +160,174 @@ export type FeedItem = {
 	read: boolean
 }
 
+/** The API's `failure` body; `retryAt` comes with the Source preview limit. */
 type FailureBody = {
-	message?: string
+	error?: unknown
+	retryAt?: string
 }
 
-/** One error policy for every API failure: long server errors become a generic message. */
-function failure(body: FailureBody | null, status: number): ApiError {
-	const message = body?.message ?? m.requestFailed
-	if (status >= 500 && message.length > 180)
-		return new ApiError(m.theAPIFailed, status)
-	return new ApiError(message, status)
-}
-
+/** Reader-facing copy for any thrown value. */
 export function errorMessage(error: unknown): string {
 	if (error instanceof ApiError) return error.message
-	return m.requestFailed
+	return failureMessage({ status: 500, code: '' })
 }
 
+/** Most actionable first: what the reader can fix, then what to wait out. */
+const actionableKinds: FailureKind[] = [
+	'invalid',
+	'not-found',
+	'forbidden',
+	'rate-limited',
+	'offline',
+	'unreachable',
+	'unavailable',
+	'server',
+	'signed-out',
+]
+
+/**
+ * One reason for several failed requests: each distinct reason once, the most
+ * actionable first.
+ */
+export function failuresMessage(errors: readonly unknown[]): string {
+	const rank = (error: unknown) =>
+		actionableKinds.indexOf(error instanceof ApiError ? error.kind : 'server')
+	const reasons = [...errors]
+		.sort((a, b) => rank(a) - rank(b))
+		.map(errorMessage)
+	return [...new Set(reasons)].join(' ')
+}
+
+/**
+ * Why the account could not be read; the app shell shows it and retries.
+ * `offline`, `unreachable` (no answer, or a proxy's page) and `unavailable` (the
+ * API failed: 5xx) are faults that say nothing about the session.
+ * `rate-limited` (429) and `refused` (404 or another 4xx) are answers that
+ * don't confirm the account either.
+ */
+export type Connection =
+	'offline' | 'unreachable' | 'unavailable' | 'rate-limited' | 'refused'
+
+/** The signed-in account, or why it could not be read. */
+export type AccountState = {
+	account: Account | null
+	connection: Connection | null
+	/** How long the API asked to wait (`rate-limited`). */
+	retryAfterSeconds?: number
+}
+
+const signedOutState: AccountState = { account: null, connection: null }
+
+/** A fault, not an answer: the last confirmed account may be kept through it. */
+function isFault(connection: Connection): boolean {
+	return (
+		connection === 'offline' ||
+		connection === 'unreachable' ||
+		connection === 'unavailable'
+	)
+}
+
+/** The account state an `/auth/me` answer other than 200 stands for. */
+async function accountFailure(response: Response): Promise<AccountState> {
+	const down = (connection: Connection): AccountState => ({
+		account: null,
+		connection,
+	})
+	// 401 (with or without a code) and 403: this session isn't accepted.
+	if (response.status === 401 || response.status === 403) return signedOutState
+	const body = (await response.json().catch(() => null)) as FailureBody | null
+	if (response.status === 429) {
+		const retryAfter = retryAfterSeconds(response, body)
+		if (retryAfter === undefined) return down('rate-limited')
+		return { ...down('rate-limited'), retryAfterSeconds: retryAfter }
+	}
+	if (response.status < 500) return down('refused')
+	if (failureCode(response, body) === 'unreachable') return down('unreachable')
+	return down('unavailable')
+}
+
+/**
+ * The signed-in account, or why it could not be read (see `Connection`). A
+ * 401 or 403 means signed out. A fault other than being offline is retried
+ * once after `retryDelayMs`, so a brief stall (e.g. a database pool timeout)
+ * never reaches the reader.
+ */
 export async function readAccount(
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ account: Account | null; apiDown: boolean }> {
-	try {
-		const response = await fetchImpl('/auth/me', { credentials: 'include' })
-		if (response.status === 401) return { account: null, apiDown: false }
-		if (!response.ok) return { account: null, apiDown: true }
-		const account = (await response.json()) as Account
-		return { account, apiDown: false }
-	} catch {
-		return { account: null, apiDown: true }
+	{ retryDelayMs = 400 }: { retryDelayMs?: number } = {},
+): Promise<AccountState> {
+	const attempt = async (): Promise<AccountState> => {
+		let response: Response
+		try {
+			response = await fetchImpl(apiUrl('/auth/me'), {
+				credentials: 'include',
+			})
+		} catch {
+			return { account: null, connection: noAnswer() }
+		}
+		if (!response.ok) return accountFailure(response)
+		const account = (await response.json().catch(() => null)) as Account | null
+		if (!account) return { account: null, connection: 'unreachable' }
+		return { account, connection: null }
 	}
+	const first = await attempt()
+	// Answers and being offline are final; any other fault gets one more try.
+	const { connection } = first
+	if (!connection || connection === 'offline' || !isFault(connection))
+		return first
+	await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
+	return attempt()
+}
+
+/** The last account the API confirmed; a 401/403, signing in or out, or another tab doing so clears it. */
+let knownAccount: Account | null = null
+
+/**
+ * The account for the app shell. Every confirmed account replaces the last
+ * one. A fault (offline, unreachable or a 5xx) keeps the account the API last
+ * confirmed, so it never drops a signed-in reader into the signed-out view; a
+ * 5xx then shows no banner, and the reader's own loads offer Try again. A 429
+ * or another refusal shows no account but keeps the session.
+ */
+export async function loadAccount(
+	fetchImpl: typeof fetch = fetch,
+	options?: { retryDelayMs?: number },
+): Promise<AccountState> {
+	const result = await readAccount(fetchImpl, options)
+	if (!result.connection) {
+		knownAccount = result.account
+		return result
+	}
+	if (!knownAccount || !isFault(result.connection)) return result
+	if (result.connection === 'unavailable')
+		return { account: knownAccount, connection: null }
+	return { account: knownAccount, connection: result.connection }
+}
+
+/** Signed out or deleted on purpose: the next account read starts fresh. */
+export function forgetAccount() {
+	knownAccount = null
+}
+
+/** Tabs tell each other when the account changes (see `createAccountSync`). */
+const accountSync = browserAccountSync()
+const accountChangeListeners = new Set<() => void>()
+accountSync.listen(() => {
+	forgetAccount()
+	for (const listener of [...accountChangeListeners]) listener()
+})
+
+/** Another tab signed in or out: the account here is no longer known. */
+export function onAccountChangedElsewhere(listener: () => void): () => void {
+	accountChangeListeners.add(listener)
+	return () => accountChangeListeners.delete(listener)
+}
+
+/** This tab changed the account: forget the old one here and tell the other tabs. */
+function accountChanged<T>(result: T): T {
+	forgetAccount()
+	accountSync.announce()
+	return result
 }
 
 export function requestSignInCode(
@@ -120,7 +350,7 @@ export function verifySignInCode(
 	code: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<Account> {
-	return request(
+	return request<Account>(
 		'/auth/sign-in/verify',
 		{
 			method: 'POST',
@@ -128,13 +358,17 @@ export function verifySignInCode(
 			body: JSON.stringify({ email, code }),
 		},
 		fetchImpl,
-	)
+	).then(accountChanged)
 }
 
 export function signOut(
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true }> {
-	return request('/auth/sign-out', { method: 'POST' }, fetchImpl)
+	return request<{ ok: true }>(
+		'/auth/sign-out',
+		{ method: 'POST' },
+		fetchImpl,
+	).then(accountChanged)
 }
 
 export function previewFeed(
@@ -235,13 +469,15 @@ export async function downloadAccountExport(
 ): Promise<{ blob: Blob; filename: string }> {
 	let response: Response
 	try {
-		response = await fetchImpl(exportPaths[kind], { credentials: 'include' })
+		response = await fetchImpl(apiUrl(exportPaths[kind]), {
+			credentials: 'include',
+		})
 	} catch {
-		throw new ApiError(m.theAPIIsNotRunning, 0)
+		throw noResponse()
 	}
 	if (!response.ok) {
 		const body = (await response.json().catch(() => null)) as FailureBody | null
-		throw failure(body, response.status)
+		throw failure(response, body)
 	}
 	const disposition = response.headers.get('content-disposition') ?? ''
 	const filename =
@@ -253,7 +489,7 @@ export function deleteAccount(
 	confirmation: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true }> {
-	return request(
+	return request<{ ok: true }>(
 		'/account',
 		{
 			method: 'DELETE',
@@ -261,7 +497,7 @@ export function deleteAccount(
 			body: JSON.stringify({ confirmation }),
 		},
 		fetchImpl,
-	)
+	).then(accountChanged)
 }
 
 async function request<T>(
@@ -271,19 +507,19 @@ async function request<T>(
 ): Promise<T> {
 	let response: Response
 	try {
-		response = await fetchImpl(path, {
+		response = await fetchImpl(apiUrl(path), {
 			...init,
 			credentials: 'include',
 		})
 	} catch {
-		throw new ApiError(m.theAPIIsNotRunning, 0)
+		throw noResponse()
 	}
 
-	const body = (await response.json().catch(() => null)) as
-		(T & FailureBody) | null
+	const body = (await response.json().catch(() => null)) as T | null
 	if (response.ok && body) return body
-	if (response.ok) throw new ApiError(m.emptyResponse, response.status)
-	throw failure(body, response.status)
+	// A 2xx without JSON did not come from the API (a captive portal, a proxy page).
+	if (response.ok) throw new ApiError(502, 'unreachable')
+	throw failure(response, body as FailureBody | null)
 }
 
 export async function getCollection(
@@ -325,4 +561,335 @@ export function refreshFeed(userId: string, rawRssLink: string) {
 		},
 		fetch,
 	)
+}
+
+/*
+ * Digests, notifications and their settings. These types mirror the API contracts in
+ * packages/api/src/api/contracts/; `api-contracts.check.ts` fails type-checking when
+ * they drift. These endpoints use the session cookie only (no userId parameter).
+ */
+
+export type DigestFrequency = 'daily' | 'weekly'
+
+export type DigestSettings = {
+	enabled: boolean
+	frequency: DigestFrequency
+	/** ISO weekday (1 = Monday … 7 = Sunday) for weekly Digests; defaults to Friday (5). */
+	weekday: number
+	/** `HH:MM`, 24-hour, in the user's time zone; defaults to `12:00`. */
+	time: string
+	/** Saved Digest Email choice; applies only while `channels.email` is on. */
+	email: boolean
+}
+
+export type NotificationSettings = {
+	/** IANA time zone; null until detected or chosen. */
+	timezone: string | null
+	/** Global channels; in-app is always on. */
+	channels: { email: boolean }
+	digest: DigestSettings
+}
+
+export type SubscriptionNotify = {
+	rssLink: string
+	feedTitle?: string
+	kind?: SourceKind
+	imageUrl?: string
+	notify: boolean
+	/** Saved Email choice, even while masked by the global Email channel. */
+	email: boolean
+}
+
+export type SourceRef = {
+	rssLink: string
+	feedTitle?: string
+	kind?: SourceKind
+	imageUrl?: string
+}
+
+export type NotificationType = 'digest' | 'new_post' | 'new_posts_burst'
+
+type NotificationBase = {
+	notificationId: string
+	createdAt: string
+	/** Null while unread. */
+	readAt: string | null
+}
+
+export type NewPostNotification = NotificationBase & {
+	type: 'new_post'
+	post: { postId: string; title?: string; link: string; imageUrl?: string }
+	source: SourceRef
+}
+
+export type NewPostsBurstNotification = NotificationBase & {
+	type: 'new_posts_burst'
+	source: SourceRef
+	postCount: number
+}
+
+export type DigestNotification = NotificationBase & {
+	type: 'digest'
+	digest: {
+		digestId: string
+		frequency: DigestFrequency
+		periodStart: string
+		periodEnd: string
+		postCount: number
+		/** First titles (at most 3); "+N more" is `postCount - titles.length`. */
+		titles: string[]
+	}
+}
+
+export type NotificationItem =
+	NewPostNotification | NewPostsBurstNotification | DigestNotification
+
+export type PageQuery = { cursor?: string; limit?: number }
+
+export type NotificationPage = {
+	notifications: NotificationItem[]
+	/** Included on the first page. */
+	unreadCount?: number
+	/** Null on the last page. */
+	nextCursor: string | null
+}
+
+export type DigestSummary = {
+	digestId: string
+	frequency: DigestFrequency
+	periodStart: string
+	periodEnd: string
+	createdAt: string
+	postCount: number
+}
+
+export type DigestPage = {
+	digests: DigestSummary[]
+	nextCursor: string | null
+}
+
+/** Same shape as `getFeedItems` entries so existing Post rows render it. */
+export type DigestPost = {
+	postId: string
+	rssLink: string
+	title?: string
+	link: string
+	pubDate: string
+	content: string
+	contentSnippet: string
+	imageUrl?: string
+	read: boolean
+	favoriteAt?: string
+	laterAt?: string
+}
+
+export type DigestSourceGroup = {
+	source: SourceRef
+	posts: DigestPost[]
+}
+
+export type DigestDetail = {
+	digest: DigestSummary
+	unreadCount: number
+	groups: DigestSourceGroup[]
+}
+
+export type UnsubscribePurpose = 'source_email' | 'digest_email'
+
+export type UnsubscribeResult = {
+	purpose: UnsubscribePurpose
+	rssLink?: string
+	feedTitle?: string
+}
+
+function jsonInit(method: string, body?: unknown): RequestInit {
+	if (body === undefined) return { method }
+	return {
+		method,
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(body),
+	}
+}
+
+function pageSearch(page: PageQuery): string {
+	const query = new URLSearchParams()
+	if (page.cursor) query.set('cursor', page.cursor)
+	if (page.limit !== undefined) query.set('limit', String(page.limit))
+	const text = query.toString()
+	return text ? `?${text}` : ''
+}
+
+export async function getNotificationSettings(
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings',
+		undefined,
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function updateTimezone(
+	timezone: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings/timezone',
+		jsonInit('PUT', { timezone }),
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function updateChannels(
+	channels: { email: boolean },
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings/channels',
+		jsonInit('PUT', channels),
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function updateDigestSettings(
+	change: Partial<DigestSettings>,
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings/digest',
+		jsonInit('PATCH', change),
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function listSubscriptionNotify(
+	fetchImpl: typeof fetch = fetch,
+): Promise<SubscriptionNotify[]> {
+	const body = await request<{ subscriptions: SubscriptionNotify[] }>(
+		'/settings/subscriptions',
+		undefined,
+		fetchImpl,
+	)
+	return body.subscriptions
+}
+
+/** Turning Notify on without `email` preselects the global Email channel. */
+export async function updateSubscriptionNotify(
+	change: { rssLink: string; notify?: boolean; email?: boolean },
+	fetchImpl: typeof fetch = fetch,
+): Promise<SubscriptionNotify> {
+	const body = await request<{ subscription: SubscriptionNotify }>(
+		'/settings/subscriptions/notify',
+		jsonInit('PATCH', change),
+		fetchImpl,
+	)
+	return body.subscription
+}
+
+export async function disableAllNotify(
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ disabled: number }> {
+	return request(
+		'/settings/subscriptions/notify/disable-all',
+		jsonInit('POST'),
+		fetchImpl,
+	)
+}
+
+export function listNotifications(
+	page: PageQuery = {},
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationPage> {
+	return request(`/notifications${pageSearch(page)}`, undefined, fetchImpl)
+}
+
+export async function getUnreadNotificationCount(
+	fetchImpl: typeof fetch = fetch,
+): Promise<number> {
+	const body = await request<{ unreadCount: number }>(
+		'/notifications/unread-count',
+		undefined,
+		fetchImpl,
+	)
+	return body.unreadCount
+}
+
+export function markNotificationRead(
+	notificationId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ notificationId: string; readAt: string; unreadCount: number }> {
+	return request(
+		`/notifications/${encodeURIComponent(notificationId)}/read`,
+		jsonInit('POST'),
+		fetchImpl,
+	)
+}
+
+/** The reader opened a Post: the server reads its single-Post Notification. */
+export function markPostNotificationRead(
+	postId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ marked: number; unreadCount: number }> {
+	return request(
+		'/notifications/read-by-post',
+		jsonInit('POST', { postId }),
+		fetchImpl,
+	)
+}
+
+export function markAllNotificationsRead(
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ marked: number; unreadCount: 0 }> {
+	return request('/notifications/read-all', jsonInit('POST'), fetchImpl)
+}
+
+export function listDigests(
+	page: PageQuery = {},
+	fetchImpl: typeof fetch = fetch,
+): Promise<DigestPage> {
+	return request(`/digests${pageSearch(page)}`, undefined, fetchImpl)
+}
+
+export function getDigest(
+	digestId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<DigestDetail> {
+	return request(
+		`/digests/${encodeURIComponent(digestId)}`,
+		undefined,
+		fetchImpl,
+	)
+}
+
+/** Unread Posts across active Subscriptions (Subscriptions badge). */
+export async function getUnreadTotal(
+	userId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<number> {
+	const query = new URLSearchParams({ userId })
+	const body = await request<{ unreadTotal: number }>(
+		`/feed/unread-total?${query}`,
+		undefined,
+		fetchImpl,
+	)
+	return body.unreadTotal
+}
+
+export function previewUnsubscribe(
+	token: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<UnsubscribeResult> {
+	const query = new URLSearchParams({ token })
+	return request(`/unsubscribe?${query}`, undefined, fetchImpl)
+}
+
+export function applyUnsubscribe(
+	token: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<UnsubscribeResult> {
+	return request('/unsubscribe', jsonInit('POST', { token }), fetchImpl)
 }

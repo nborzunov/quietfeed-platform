@@ -15,13 +15,18 @@ export const tooltipClass =
 	'z-50 rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-canvas shadow-[0_12px_32px_-18px_rgba(24,24,27,0.6)]'
 
 export const iconButtonClass =
-	'inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-ink active:scale-95 disabled:opacity-40'
+	'inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition-[background-color,color,transform] duration-(--duration-control) ease-control hover:bg-hover hover:text-ink active:scale-95 disabled:opacity-40'
 
 export const menuClass =
 	'z-50 min-w-56 max-w-[calc(100vw-2rem)] rounded-2xl border border-line/80 bg-reader p-1.5 text-sm shadow-[0_16px_48px_-16px_rgba(24,24,27,0.22)] outline-none'
 
-export const menuItemClass =
-	'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 font-semibold text-ink outline-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40'
+const menuItemBase =
+	'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 font-semibold outline-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40'
+
+export const menuItemClass = `${menuItemBase} text-ink`
+
+/** A menu item that opens a dangerous action's ConfirmDialog (DESIGN.md "Dangerous actions"). */
+export const dangerMenuItemClass = `${menuItemBase} text-danger`
 
 /** Matching introductory media examples; not the reader's Source/Post rows. */
 export const introFeatureClass =
@@ -30,3 +35,11 @@ export const introFeatureClass =
 /** Low-emphasis recovery actions beside a form's primary action. */
 export const textButtonClass =
 	'inline-flex min-h-11 items-center text-sm font-semibold text-muted underline underline-offset-4 transition-colors duration-(--duration-control) ease-control hover:text-ink disabled:pointer-events-none disabled:opacity-45'
+
+/** Selected-state treatment of segmented Tabs triggers (Kind tabs, Digest All/Unread) on a sunken group. */
+export const segmentTabClass =
+	'text-muted transition-[background-color,color,box-shadow,transform] duration-(--duration-control) ease-control hover:text-ink active:scale-[0.99] data-[state=active]:bg-reader data-[state=active]:text-ink data-[state=active]:shadow-[0_8px_20px_-14px_rgba(24,24,27,0.32)]'
+
+/** A Settings list: rows on the reader surface with hairline dividers (DESIGN.md "Settings"). */
+export const settingsListClass =
+	'divide-y divide-line/70 rounded-2xl border border-line/70 bg-reader'

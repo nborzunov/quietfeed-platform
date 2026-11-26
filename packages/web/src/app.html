@@ -4,14 +4,19 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<meta name="color-scheme" content="light dark" />
 		<script>
+			var stored
 			try {
-				var stored = localStorage.getItem('theme')
-				var dark =
-					stored === 'dark' ||
-					(stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
-				if (dark) document.documentElement.classList.add('dark')
+				stored = localStorage.getItem('theme')
 			} catch (e) {}
+			var explicit = stored === 'dark' || stored === 'light'
+			if (explicit)
+				document.querySelector('meta[name="color-scheme"]').content = stored
+			// Same rule as themeOf (lib/reader/theme-rule.ts); theme-rule.test.ts checks it.
+			var dark = stored === 'dark'
+			if (!explicit) dark = matchMedia('(prefers-color-scheme: dark)').matches
+			document.documentElement.classList.toggle('dark', dark)
 		</script>
 		%sveltekit.head%
 	</head>

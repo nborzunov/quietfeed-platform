@@ -1,13 +1,25 @@
 import type { Page } from '@playwright/test'
-import type { FeedItem, TimelineFeed } from '../../packages/web/src/lib/api.ts'
+import type {
+	FeedItem,
+	NotificationItem,
+	TimelineFeed,
+} from '../../packages/web/src/lib/api.ts'
 
-export const fixtureOrigin = 'http://127.0.0.1:5187'
+export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '5187'}`
 
+/** Browser API calls go under `/api` (see `API_PREFIX` in the web client). */
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
 		url.origin === origin &&
-		/^\/(?:auth\/|feed(?:\/|$)|account(?:\/|$))/.test(url.pathname)
+		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|events$)/.test(
+			url.pathname,
+		)
 	)
+}
+
+/** The API route path of an intercepted `/api/...` request URL. */
+export function apiRoutePath(url: URL): string {
+	return url.pathname.replace(/^\/api(?=\/|$)/, '')
 }
 
 export const source = 'https://increment.com/feed'
@@ -21,12 +33,23 @@ export async function readerFixture(
 		emptyFeeds?: boolean
 		emptyPosts?: boolean
 		urlPostIds?: boolean
+		/** Starts with the global Email channel off. */
+		emailOff?: boolean
+		/** Starts with these Source links on Notify (with Email). */
+		notifying?: string[]
 		noContent?: boolean
+		/** Fixed Subscriptions badge count instead of counting unread fixture Posts. */
+		unreadTotal?: number
 		/** Replaces every Post's article HTML, e.g. to exercise sanitization. */
 		articleContent?: string
+		/** The Notification feed, newest first; changed in place as items are read. Default: empty. */
+		notifications?: NotificationItem[]
 		origin?: string
 	} = {},
 ) {
+	const notifications = options.notifications ?? []
+	/** Notification API calls, as `METHOD /path?query` (without `/api`). */
+	const notificationRequests: string[] = []
 	await page.clock.setFixedTime(now)
 	const feeds: TimelineFeed[] = (
 		[
@@ -58,9 +81,11 @@ export async function readerFixture(
 				postCount: 1,
 				unreadCount: 0,
 			},
-		] satisfies TimelineFeed[]
+		] satisfies Omit<TimelineFeed, 'notify' | 'notifyEmail'>[]
 	).map((feed) => ({
 		...feed,
+		notify: false,
+		notifyEmail: false,
 		lastFetchAt: new Date(+now - 7 * 60000).toISOString(),
 		refresh: { manualAt: +now - 60000 },
 	}))
@@ -130,11 +155,94 @@ export async function readerFixture(
 			options.articleContent ??
 			'<p>Good tools make space for the work itself. The best interfaces help us stay with an idea.</p><h2>A little less friction</h2><p>Small details add up: a clear hierarchy, a considered rhythm, and controls that appear where they are needed.</p>',
 	}))
+	for (const feed of feeds)
+		if (options.notifying?.includes(feed.rssLink)) {
+			feed.notify = true
+			feed.notifyEmail = true
+		}
+	const settings = {
+		timezone: 'Europe/Berlin' as string | null,
+		channels: { email: !options.emailOff },
+		digest: {
+			enabled: false,
+			frequency: 'daily',
+			weekday: 5,
+			time: '12:00',
+			email: false,
+		},
+	}
 	let deleted = false
 	await page.route(
 		(url) => isFixtureApiUrl(url, options.origin),
 		async (route) => {
 			const url = new URL(route.request().url())
+			url.pathname = apiRoutePath(url)
+			// No live stream in fixtures: the client falls back to polling.
+			if (url.pathname === '/events') return route.abort()
+			if (url.pathname.startsWith('/notifications')) {
+				notificationRequests.push(
+					`${route.request().method()} ${url.pathname}${url.search}`,
+				)
+				return route.fulfill({
+					json: notificationResponse(
+						notifications,
+						url,
+						route.request().postDataJSON?.() ?? {},
+					),
+				})
+			}
+			if (url.pathname.startsWith('/settings')) {
+				const request = route.request()
+				const body = request.postDataJSON?.() ?? {}
+				if (url.pathname === '/settings/timezone')
+					settings.timezone = body.timezone
+				if (url.pathname === '/settings/channels')
+					settings.channels.email = body.email
+				if (url.pathname === '/settings/digest')
+					Object.assign(settings.digest, body)
+				if (url.pathname === '/settings/subscriptions')
+					return route.fulfill({
+						json: {
+							ok: true,
+							subscriptions: [...feeds]
+								.sort((a, b) => Number(b.notify) - Number(a.notify))
+								.map((feed) => ({
+									rssLink: feed.rssLink,
+									feedTitle: feed.feedTitle,
+									kind: feed.kind,
+									notify: feed.notify,
+									email: feed.notifyEmail,
+								})),
+						},
+					})
+				if (url.pathname === '/settings/subscriptions/notify') {
+					const feed = feeds.find((feed) => feed.rssLink === body.rssLink)!
+					if (body.notify !== undefined) {
+						if (body.notify && !feed.notify && body.email === undefined)
+							feed.notifyEmail = settings.channels.email
+						feed.notify = body.notify
+					}
+					if (body.email !== undefined) feed.notifyEmail = body.email
+					return route.fulfill({
+						json: {
+							ok: true,
+							subscription: {
+								rssLink: feed.rssLink,
+								feedTitle: feed.feedTitle,
+								kind: feed.kind,
+								notify: feed.notify,
+								email: feed.notifyEmail,
+							},
+						},
+					})
+				}
+				if (url.pathname === '/settings/subscriptions/notify/disable-all') {
+					const disabled = feeds.filter((feed) => feed.notify).length
+					for (const feed of feeds) feed.notify = false
+					return route.fulfill({ json: { ok: true, disabled } })
+				}
+				return route.fulfill({ json: { ok: true, settings } })
+			}
 			if (url.pathname === '/auth/sign-in/request')
 				return route.fulfill({ json: { ok: true } })
 			if (url.pathname === '/account/export/subscriptions')
@@ -152,7 +260,7 @@ export async function readerFixture(
 						'content-disposition':
 							'attachment; filename="media-crawler-export-2026-11-19.json"',
 					},
-					json: { formatVersion: 1, sections: {} },
+					json: { formatVersion: 2, sections: {} },
 				})
 			if (
 				url.pathname === '/account' &&
@@ -162,7 +270,10 @@ export async function readerFixture(
 				if (body.confirmation.trim().toLowerCase() !== 'reader@local.test')
 					return route.fulfill({
 						status: 400,
-						json: { message: 'Type your account email to confirm deletion' },
+						json: {
+							error: 'not-confirmed',
+							message: 'Type your account email to confirm deletion',
+						},
 					})
 				deleted = true
 				return route.fulfill({ json: { ok: true } })
@@ -176,7 +287,7 @@ export async function readerFixture(
 			if (url.pathname === '/feed/items' && options.failItems)
 				return route.fulfill({
 					status: 503,
-					json: { message: 'Could not load posts. Please try again.' },
+					json: { error: 'unavailable', message: 'Raw server text' },
 				})
 			if (
 				url.pathname === '/feed/items/read' ||
@@ -227,14 +338,75 @@ export async function readerFixture(
 					},
 				})
 			}
+			if (url.pathname === '/feed/unread-total')
+				return route.fulfill({
+					json: {
+						ok: true,
+						unreadTotal:
+							options.unreadTotal ??
+							(options.emptyPosts ? 0 : posts.filter((p) => !p.read).length),
+					},
+				})
 			if (url.pathname === '/feed')
 				return route.fulfill({
 					json: { feeds: options.emptyFeeds ? [] : feeds },
 				})
 			return route.fulfill({
 				status: 404,
-				json: { message: 'Unexpected fixture request' },
+				json: { error: 'not-found', message: 'Unexpected fixture request' },
 			})
 		},
 	)
+	return { notificationRequests }
+}
+
+/** The notification routes over `items`, which they mark read in place. */
+function notificationResponse(
+	items: NotificationItem[],
+	url: URL,
+	body: { postId?: string },
+) {
+	const readAt = now.toISOString()
+	const unreadCount = () => items.filter((item) => item.readAt === null).length
+	if (url.pathname === '/notifications/unread-count')
+		return { ok: true, unreadCount: unreadCount() }
+	if (url.pathname === '/notifications/read-by-post') {
+		let marked = 0
+		for (const item of items)
+			if (
+				item.type === 'new_post' &&
+				item.readAt === null &&
+				item.post.postId === body.postId
+			) {
+				item.readAt = readAt
+				marked++
+			}
+		return { ok: true, marked, unreadCount: unreadCount() }
+	}
+	if (url.pathname === '/notifications/read-all') {
+		const marked = items.filter((item) => item.readAt === null).length
+		for (const item of items) item.readAt ??= readAt
+		return { ok: true, marked, unreadCount: 0 }
+	}
+	const read = url.pathname.match(/^\/notifications\/([^/]+)\/read$/)
+	if (read) {
+		const item = items.find(
+			(item) => item.notificationId === decodeURIComponent(read[1]),
+		)!
+		item.readAt ??= readAt
+		return {
+			ok: true,
+			notificationId: item.notificationId,
+			readAt: item.readAt,
+			unreadCount: unreadCount(),
+		}
+	}
+	const start = Number(url.searchParams.get('cursor') ?? 0)
+	const end = start + Number(url.searchParams.get('limit') ?? 20)
+	return {
+		ok: true,
+		notifications: items.slice(start, end),
+		unreadCount: url.searchParams.has('cursor') ? undefined : unreadCount(),
+		nextCursor: end < items.length ? String(end) : null,
+	}
 }

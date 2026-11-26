@@ -1,0 +1,18 @@
+# Local load balancer in front of the API instances (see compose.yaml).
+:3000 {
+	# The web client calls the API under /api (page paths such as /settings
+	# are also API routes); strip the prefix. Unprefixed paths keep working.
+	@api path /api /api/*
+	uri @api strip_prefix /api
+
+	reverse_proxy api-1:3000 api-2:3000 {
+		lb_policy round_robin
+		# Retry another instance when one is down or restarting.
+		lb_try_duration 5s
+		fail_duration 10s
+		health_uri /health
+		health_interval 5s
+		# Stream responses (server-sent events) without buffering.
+		flush_interval -1
+	}
+}

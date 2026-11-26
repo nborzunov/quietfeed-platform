@@ -9,6 +9,12 @@ import type { UserPostRepository } from "../../domain/userPosts/userPostReposito
 import { refreshSource } from "../sources/refreshSource.js"
 import type { Transaction } from "../transaction.js"
 import type { FeedFetcher } from "./feedFetcher.js"
+import type { ArchivedImage } from "../../domain/images/imageUrl.js"
+import {
+    noArchivedImages,
+    withArchivedImages,
+    type ArchivedImageReader,
+} from "../images/archivedImages.js"
 
 export interface PreviewFeedInput {
     userId: string
@@ -23,6 +29,7 @@ export interface PreviewPost {
     pubDate: string
     contentSnippet: string
     imageUrl?: string
+    archivedImage?: ArchivedImage
 }
 
 export interface PreviewFeedResult {
@@ -38,7 +45,7 @@ function toPreview(
     title: string | undefined,
     kind: SourceKind | undefined,
     lastFetchAt: Date | undefined,
-    posts: Post[],
+    posts: (Post & { archivedImage?: ArchivedImage })[],
 ): PreviewFeedResult {
     return {
         rssLink,
@@ -52,6 +59,9 @@ function toPreview(
             pubDate: post.pubDate,
             contentSnippet: post.contentSnippet,
             ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
+            ...(post.archivedImage
+                ? { archivedImage: post.archivedImage }
+                : {}),
         })),
     }
 }
@@ -66,10 +76,12 @@ export async function previewFeed(
         feeds: FeedFetcher
         transaction: Transaction
         sourceLinks: SourceLinkResolver
+        archivedImages?: ArchivedImageReader
     },
 ): Promise<PreviewFeedResult> {
     const userId = input.userId.trim()
-    if (userId.length === 0) throw new InvalidSubscription("User id is required")
+    if (userId.length === 0)
+        throw new InvalidSubscription("User id is required")
 
     const now = input.now ?? new Date()
     const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
@@ -77,10 +89,26 @@ export async function previewFeed(
     if (!source || source.isStale(now)) {
         const posts = await refreshSource(rssLink, deps)
         const loaded = await deps.sources.findByLink(rssLink)
-        if (!loaded) throw new Error("Cannot preview a feed that was not stored")
-        return toPreview(rssLink, loaded.title, loaded.kind, loaded.lastFetchAt, posts)
+        if (!loaded)
+            throw new Error("Cannot preview a feed that was not stored")
+        return toPreview(
+            rssLink,
+            loaded.title,
+            loaded.kind,
+            loaded.lastFetchAt,
+            posts,
+        )
     }
 
-    const posts = await deps.posts.listByLink(rssLink)
-    return toPreview(rssLink, source.title, source.kind, source.lastFetchAt, posts)
+    const { posts } = await withArchivedImages(
+        deps.archivedImages ?? noArchivedImages,
+        { posts: await deps.posts.listByLink(rssLink) },
+    )
+    return toPreview(
+        rssLink,
+        source.title,
+        source.kind,
+        source.lastFetchAt,
+        posts,
+    )
 }

@@ -1,4 +1,15 @@
 import type { Transaction } from "../../application/transaction.js"
+import type { Digest, DigestSummary } from "../../domain/digests/digest.js"
+import type { DigestRepository } from "../../domain/digests/digestRepository.js"
+import type { ImageAsset } from "../../domain/images/imageAsset.js"
+import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
+import type { EmailDelivery } from "../../domain/notifications/emailDelivery.js"
+import type { EmailDeliveryRepository } from "../../domain/notifications/emailDeliveryRepository.js"
+import type { Notification } from "../../domain/notifications/notification.js"
+import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
+import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
+import type { NotificationSettingsRepository } from "../../domain/notifications/notificationSettingsRepository.js"
+import type { Page, PageRequest } from "../../domain/pagination.js"
 import type {
     SignInCode,
     SignInCodeRepository,
@@ -7,19 +18,23 @@ import type {
     Session,
     SessionRepository,
 } from "../../domain/auth/sessionRepository.js"
-import { newestFirst, Post } from "../../domain/posts/post.js"
+import {
+    newestFirst,
+    Post,
+    publicationsBySource,
+} from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { Source } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import {
     AlreadySubscribed,
     NotSubscribed,
-    type Subscription,
+    Subscription,
 } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
-import type { User } from "../../domain/users/user.js"
+import { MissingUser, type User } from "../../domain/users/user.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
 
 type Seed = {
@@ -28,14 +43,43 @@ type Seed = {
     subscriptions?: Subscription[]
     userPosts?: UserPost[]
     users?: User[]
+    notificationSettings?: NotificationSettings[]
+    notifications?: Notification[]
+    digests?: Digest[]
+    emailDeliveries?: EmailDelivery[]
+    imageAssets?: ImageAsset[]
+}
+
+/** Newest-first keyset page over an in-memory list; the cursor is the last item's index key. */
+function memoryPage<T>(
+    rows: T[],
+    key: (row: T) => string,
+    page: PageRequest,
+): Page<T> {
+    const start = page.cursor
+        ? rows.findIndex((row) => key(row) === page.cursor) + 1
+        : 0
+    const items = rows.slice(start, start + page.limit)
+    const last = items.at(-1)
+    return {
+        items,
+        nextCursor: start + page.limit < rows.length && last ? key(last) : null,
+    }
 }
 
 const userKey = (userId: string, id: string) => `${userId}\0${id}`
 
-/** Complete, stateful adapters; scenarios need not know which queries an implementation uses.
- * Transactions model sequential rollback, not Postgres concurrency or isolation.
+/**
+ * Complete, stateful adapters; scenarios need not know which queries an
+ * implementation uses. Transactions model sequential rollback, not Postgres
+ * concurrency or isolation. `clock` is the store's own clock (PostgreSQL's
+ * `now()`), used where a repository stamps time itself, such as claiming an
+ * email delivery.
  */
-export function memoryRepositories(seed: Seed = {}) {
+export function memoryRepositories(
+    seed: Seed = {},
+    clock: () => Date = () => new Date(),
+) {
     let sourceRows = new Map(
         (seed.sources ?? []).map((source) => [source.rssLink, source]),
     )
@@ -53,8 +97,36 @@ export function memoryRepositories(seed: Seed = {}) {
         ]),
     )
     let userRows = new Map((seed.users ?? []).map((user) => [user.id, user]))
+    let settingsRows = new Map(
+        (seed.notificationSettings ?? []).map((row) => [row.userId, row]),
+    )
+    let notificationRows = new Map(
+        (seed.notifications ?? []).map((row) => [row.id, row]),
+    )
+    let digestRows = new Map((seed.digests ?? []).map((row) => [row.id, row]))
+    let deliveryRows = new Map(
+        (seed.emailDeliveries ?? []).map((row) => [row.id, row]),
+    )
+    let imageRows = new Map(
+        (seed.imageAssets ?? []).map((row) => [row.originUrl, row]),
+    )
 
     const sources: SourceRepository = {
+        async listForCrawl() {
+            const activeLinks = new Set(
+                [...subscriptionRows.values()]
+                    .filter((subscription) => !subscription.removedAt)
+                    .map((subscription) => subscription.rssLink),
+            )
+            return [...sourceRows.values()].map((source) => ({
+                source,
+                hasActiveSubscribers: activeLinks.has(source.rssLink),
+            }))
+        },
+        // Sequential in memory: nothing interleaves with a subscribe.
+        async lockForSubscribe(rssLink) {
+            return sourceRows.get(rssLink) ?? null
+        },
         async list() {
             return [...sourceRows.values()]
         },
@@ -71,28 +143,18 @@ export function memoryRepositories(seed: Seed = {}) {
         },
     }
     const posts: PostRepository = {
-        async latestPublicationByLinks(links) {
-            const latest = new Map<string, string>()
-            for (const post of newestFirst(
-                [...postRows.values()].filter((post) =>
-                    links.includes(post.rssLink),
-                ),
-            )) {
-                if (!latest.has(post.rssLink))
-                    latest.set(post.rssLink, post.pubDate)
-            }
-            return latest
+        async storedIds(rssLink, ids) {
+            return new Set(
+                ids.filter((id) => postRows.get(id)?.rssLink === rssLink),
+            )
         },
-        async countByLinks(links) {
-            const result = new Map<string, number>()
-            for (const post of postRows.values()) {
-                if (links.includes(post.rssLink))
-                    result.set(
-                        post.rssLink,
-                        (result.get(post.rssLink) ?? 0) + 1,
-                    )
-            }
-            return result
+        async publicationsByLinks(links) {
+            const eligible = new Set(links)
+            return publicationsBySource(
+                [...postRows.values()].filter((row) =>
+                    eligible.has(row.rssLink),
+                ),
+            )
         },
         async listByLink(link) {
             return [...postRows.values()].filter((row) => row.rssLink === link)
@@ -100,14 +162,52 @@ export function memoryRepositories(seed: Seed = {}) {
         async listByIds(ids) {
             return [...postRows.values()].filter((row) => ids.includes(row.id))
         },
+        async listAfter(afterId, limit) {
+            return [...postRows.values()]
+                .filter((row) => afterId === undefined || row.id > afterId)
+                .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+                .slice(0, limit)
+        },
+        async listDiscoveredWhileSubscribed(userId, period) {
+            const within = (at: Date, start: Date, end?: Date) =>
+                at.getTime() >= start.getTime() &&
+                (!end || at.getTime() < end.getTime())
+            return [...postRows.values()]
+                .filter((post) => {
+                    const at = post.discoveredAt
+                    const subscription = subscriptionRows.get(
+                        userKey(userId, post.rssLink),
+                    )
+                    return (
+                        at !== undefined &&
+                        subscription !== undefined &&
+                        within(at, period.start, period.end) &&
+                        within(
+                            at,
+                            subscription.subscribedAt,
+                            subscription.removedAt,
+                        )
+                    )
+                })
+                .sort(
+                    (left, right) =>
+                        right.discoveredAt!.getTime() -
+                            left.discoveredAt!.getTime() ||
+                        (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
+                )
+        },
         async saveAll(input) {
             for (const post of input) {
                 const existing = postRows.get(post.id)
                 postRows.set(
                     post.id,
-                    existing?.imageUrl && !post.imageUrl
-                        ? new Post({ ...post, imageUrl: existing.imageUrl })
-                        : post,
+                    new Post({
+                        ...post,
+                        imageUrl: post.imageUrl ?? existing?.imageUrl,
+                        discoveredAt: existing
+                            ? existing.discoveredAt
+                            : (post.discoveredAt ?? new Date()),
+                    }),
                 )
             }
         },
@@ -118,9 +218,39 @@ export function memoryRepositories(seed: Seed = {}) {
                 (row) => row.userId === userId && !row.removedAt,
             )
         },
+        async listByUserWithSources(userId) {
+            return (await subscriptions.listByUser(userId)).map(
+                (subscription) => ({
+                    subscription,
+                    source: sourceRows.get(subscription.rssLink) ?? null,
+                }),
+            )
+        },
+        async listActiveLinks(userIds) {
+            return new Map(
+                await Promise.all(
+                    userIds.map(
+                        async (id) =>
+                            [
+                                id,
+                                new Set(
+                                    (await subscriptions.listByUser(id)).map(
+                                        (subscription) => subscription.rssLink,
+                                    ),
+                                ),
+                            ] as const,
+                    ),
+                ),
+            )
+        },
         async listByLink(link) {
             return [...subscriptionRows.values()].filter(
                 (row) => row.rssLink === link && !row.removedAt,
+            )
+        },
+        async listNotifyByLink(link) {
+            return [...subscriptionRows.values()].filter(
+                (row) => row.rssLink === link && row.notify && !row.removedAt,
             )
         },
         async find(userId, link) {
@@ -128,13 +258,64 @@ export function memoryRepositories(seed: Seed = {}) {
             return row?.removedAt ? null : (row ?? null)
         },
         async create(subscription) {
+            if (!userRows.has(subscription.userId))
+                throw new MissingUser(subscription.userId)
             const key = userKey(subscription.userId, subscription.rssLink)
-            if (
-                subscriptionRows.has(key) &&
-                !subscriptionRows.get(key)?.removedAt
+            const existing = subscriptionRows.get(key)
+            if (existing && !existing.removedAt) throw new AlreadySubscribed()
+            // Resubscribing keeps the saved Notify choice, like the PostgreSQL upsert.
+            subscriptionRows.set(
+                key,
+                existing
+                    ? new Subscription({
+                          ...existing,
+                          removedAt: undefined,
+                          subscribedAt: subscription.subscribedAt,
+                      })
+                    : subscription,
             )
-                throw new AlreadySubscribed()
-            subscriptionRows.set(key, subscription)
+        },
+        async saveNotify(userId, link, preference) {
+            const key = userKey(userId, link)
+            const existing = subscriptionRows.get(key)
+            if (!existing || existing.removedAt) throw new NotSubscribed()
+            const saved = new Subscription({
+                ...existing,
+                notify: preference.notify ?? existing.notify,
+                notifyEmail: preference.email ?? existing.notifyEmail,
+            })
+            subscriptionRows.set(key, saved)
+            return saved
+        },
+        async disableSourceEmail(userId, rssLink) {
+            const key = userKey(userId, rssLink)
+            const subscription = subscriptionRows.get(key)
+            if (
+                subscription &&
+                !subscription.removedAt &&
+                subscription.notifyEmail
+            )
+                subscriptionRows.set(
+                    key,
+                    subscription.changeNotify({ email: false }, false),
+                )
+        },
+        async countNotify(userId) {
+            return [...subscriptionRows.values()].filter(
+                (row) => row.userId === userId && row.notify && !row.removedAt,
+            ).length
+        },
+        async disableAllNotify(userId) {
+            let active = 0
+            for (const [key, row] of subscriptionRows) {
+                if (row.userId !== userId || !row.notify) continue
+                if (!row.removedAt) active++
+                subscriptionRows.set(
+                    key,
+                    new Subscription({ ...row, notify: false }),
+                )
+            }
+            return active
         },
         async delete(userId, link) {
             const key = userKey(userId, link)
@@ -146,15 +327,68 @@ export function memoryRepositories(seed: Seed = {}) {
         },
     }
     const userPosts: UserPostRepository = {
+        async unreadByUsersForSource(userIds, rssLink) {
+            const counts = new Map<string, { total: number; source: number }>()
+            const users = new Set(userIds)
+            for (const row of userPostRows.values()) {
+                if (row.readState !== "unread" || !users.has(row.userId))
+                    continue
+                const count = counts.get(row.userId) ?? { total: 0, source: 0 }
+                if (row.rssLink === rssLink) count.source++
+                const subscription = subscriptionRows.get(
+                    userKey(row.userId, row.rssLink),
+                )
+                if (subscription && !subscription.removedAt) count.total++
+                counts.set(row.userId, count)
+            }
+            return counts
+        },
+        async listInActiveSubscription(userId, rssLink) {
+            const subscription = subscriptionRows.get(userKey(userId, rssLink))
+            if (!subscription || subscription.removedAt)
+                return { subscribed: false }
+            const posts = [...userPostRows.values()].flatMap((userPost) => {
+                if (userPost.userId !== userId || userPost.rssLink !== rssLink)
+                    return []
+                const post = postRows.get(userPost.postId)
+                return post ? [{ userPost, post }] : []
+            })
+            return { subscribed: true, posts }
+        },
         async listCollection(userId, collection) {
-            return [...userPostRows.values()].filter(
-                (row) =>
-                    row.userId === userId &&
-                    (collection === "favorite" ? row.favoriteAt : row.laterAt),
-            )
+            return [...userPostRows.values()].flatMap((userPost) => {
+                if (
+                    userPost.userId !== userId ||
+                    !(collection === "favorite"
+                        ? userPost.favoriteAt
+                        : userPost.laterAt)
+                )
+                    return []
+                const post = postRows.get(userPost.postId)
+                if (!post) return []
+                const subscription = subscriptionRows.get(
+                    userKey(userId, post.rssLink),
+                )
+                return [
+                    {
+                        userPost,
+                        post,
+                        source: sourceRows.get(post.rssLink) ?? null,
+                        subscribed:
+                            subscription !== undefined &&
+                            !subscription.removedAt,
+                    },
+                ]
+            })
         },
         async find(userId, id) {
             return userPostRows.get(userKey(userId, id)) ?? null
+        },
+        async listByPostIds(userId, ids) {
+            return ids.flatMap((id) => {
+                const row = userPostRows.get(userKey(userId, id))
+                return row ? [row] : []
+            })
         },
         async listByUserAndLink(userId, link) {
             return [...userPostRows.values()].filter(
@@ -174,11 +408,58 @@ export function memoryRepositories(seed: Seed = {}) {
             }
             return result
         },
+        async countUnreadTotal(userId) {
+            let total = 0
+            for (const row of userPostRows.values()) {
+                const subscription = subscriptionRows.get(
+                    userKey(userId, row.rssLink),
+                )
+                if (
+                    row.userId === userId &&
+                    row.readState === "unread" &&
+                    subscription &&
+                    !subscription.removedAt
+                )
+                    total++
+            }
+            return total
+        },
         async addMissing(input) {
+            const inserted: UserPost[] = []
             for (const row of input) {
                 const key = userKey(row.userId, row.postId)
-                if (!userPostRows.has(key)) userPostRows.set(key, row)
+                if (userPostRows.has(key)) continue
+                userPostRows.set(key, row)
+                inserted.push(row)
             }
+            return inserted
+        },
+        async seedFromSource(userId, rssLink, readState) {
+            for (const post of postRows.values()) {
+                if (post.rssLink !== rssLink) continue
+                const key = userKey(userId, post.id)
+                if (!userPostRows.has(key))
+                    userPostRows.set(
+                        key,
+                        new UserPost({
+                            userId,
+                            postId: post.id,
+                            rssLink,
+                            readState,
+                        }),
+                    )
+            }
+        },
+        async toggle(userId, postId, field, at) {
+            const key = userKey(userId, postId)
+            const existing = userPostRows.get(key)
+            if (!existing) return null
+            const updated =
+                field === "read"
+                    ? existing.toggleRead()
+                    : existing.toggleCollection(field, at)
+            userPostRows.set(key, updated)
+            return updated
         },
         async update(row, collection) {
             const key = userKey(row.userId, row.postId)
@@ -214,6 +495,331 @@ export function memoryRepositories(seed: Seed = {}) {
             userRows.set(user.id, user)
         },
     }
+    const notificationSettings: NotificationSettingsRepository = {
+        async find(userId) {
+            if (!userRows.has(userId) && !settingsRows.has(userId)) return null
+            return (
+                settingsRows.get(userId) ??
+                NotificationSettings.defaults(userId)
+            )
+        },
+        async listByUserIds(userIds) {
+            return [...new Set(userIds)].flatMap((userId) =>
+                userRows.has(userId) || settingsRows.has(userId)
+                    ? [
+                          settingsRows.get(userId) ??
+                              NotificationSettings.defaults(userId),
+                      ]
+                    : [],
+            )
+        },
+        async patch(userId, patch) {
+            const current =
+                settingsRows.get(userId) ??
+                (userRows.has(userId)
+                    ? NotificationSettings.defaults(userId)
+                    : null)
+            if (!current) return null
+            const next = new NotificationSettings({
+                userId,
+                timezone:
+                    patch.timezone === undefined
+                        ? current.timezone
+                        : patch.timezone,
+                emailEnabled: patch.emailEnabled ?? current.emailEnabled,
+                digest: current.digest.with(patch.digest ?? {}),
+            })
+            settingsRows.set(userId, next)
+            return next
+        },
+        async save(settings) {
+            settingsRows.set(settings.userId, settings)
+        },
+        async listDigestCandidates() {
+            return [...settingsRows.values()]
+                .filter((settings) => settings.digest.enabled)
+                .map((settings) => ({
+                    settings,
+                    latestPeriodEnd:
+                        newestDigests(settings.userId)[0]?.periodEnd ?? null,
+                }))
+        },
+    }
+    const newestNotifications = (userId: string) =>
+        [...notificationRows.values()]
+            .filter((row) => row.userId === userId)
+            .sort(
+                (left, right) =>
+                    right.createdAt.getTime() - left.createdAt.getTime() ||
+                    (left.id < right.id ? 1 : -1),
+            )
+    const notifications: NotificationRepository = {
+        async create(notification) {
+            const existing = [...notificationRows.values()].find(
+                (row) =>
+                    row.userId === notification.userId &&
+                    row.dedupeKey === notification.dedupeKey,
+            )
+            if (existing) return { notification: existing, created: false }
+            notificationRows.set(notification.id, notification)
+            return { notification, created: true }
+        },
+        async createMany(input) {
+            const records = []
+            for (const notification of input)
+                records.push(await notifications.create(notification))
+            return records
+        },
+        async findById(userId, id) {
+            const row = notificationRows.get(id)
+            return row?.userId === userId ? row : null
+        },
+        async listByUser(userId, page) {
+            return memoryPage(
+                newestNotifications(userId),
+                (row) => row.id,
+                page,
+            )
+        },
+        async countUnread(userId) {
+            return newestNotifications(userId).filter((row) => !row.read).length
+        },
+        async countUnreadByUsers(userIds) {
+            const counts = new Map<string, number>()
+            const users = new Set(userIds)
+            for (const row of notificationRows.values())
+                if (!row.read && users.has(row.userId))
+                    counts.set(row.userId, (counts.get(row.userId) ?? 0) + 1)
+            return counts
+        },
+        async markRead(userId, id, at) {
+            const row = notificationRows.get(id)
+            if (row?.userId !== userId) return null
+            const read = row.markRead(at)
+            notificationRows.set(id, read)
+            return { notification: read, changed: !row.read }
+        },
+        async markPostRead(userId, postId, at) {
+            const row = newestNotifications(userId).find(
+                (row) => !row.read && row.isReadByOpeningPost(postId),
+            )
+            if (!row) return 0
+            notificationRows.set(row.id, row.markRead(at))
+            return 1
+        },
+        async markAllRead(userId, at) {
+            let changed = 0
+            for (const row of newestNotifications(userId)) {
+                if (row.read) continue
+                notificationRows.set(row.id, row.markRead(at))
+                changed++
+            }
+            return changed
+        },
+    }
+    const summary = (digest: Digest): DigestSummary => ({
+        id: digest.id,
+        userId: digest.userId,
+        frequency: digest.frequency,
+        periodStart: digest.periodStart,
+        periodEnd: digest.periodEnd,
+        createdAt: digest.createdAt,
+        postCount: digest.postCount,
+    })
+    const newestDigests = (userId: string) =>
+        [...digestRows.values()]
+            .filter((row) => row.userId === userId)
+            .sort(
+                (left, right) =>
+                    right.periodStart.getTime() - left.periodStart.getTime(),
+            )
+    const digests: DigestRepository = {
+        async create(digest) {
+            const duplicate = [...digestRows.values()].some(
+                (row) =>
+                    row.userId === digest.userId &&
+                    row.periodStart.getTime() === digest.periodStart.getTime(),
+            )
+            if (duplicate || digestRows.has(digest.id)) return false
+            digestRows.set(digest.id, digest)
+            return true
+        },
+        async findById(userId, id) {
+            const row = digestRows.get(id)
+            return row?.userId === userId ? row : null
+        },
+        async readContent(userId, id) {
+            const digest = await digests.findById(userId, id)
+            if (!digest) return null
+            return {
+                digest: summary(digest),
+                entries: digest.posts.flatMap(({ postId, rssLink }) => {
+                    const post = postRows.get(postId)
+                    return post
+                        ? [
+                              {
+                                  rssLink,
+                                  post,
+                                  source: sourceRows.get(rssLink) ?? null,
+                                  state:
+                                      userPostRows.get(
+                                          userKey(userId, postId),
+                                      ) ?? null,
+                              },
+                          ]
+                        : []
+                }),
+            }
+        },
+        async listPreviews(userId, ids) {
+            return ids.flatMap((id) => {
+                const digest = digestRows.get(id)
+                if (digest?.userId !== userId) return []
+                const { frequency, periodStart, periodEnd } = digest
+                return [{ id, frequency, periodStart, periodEnd }]
+            })
+        },
+        async findLatest(userId) {
+            const latest = newestDigests(userId)[0]
+            return latest ? summary(latest) : null
+        },
+        async listByUser(userId, page) {
+            return memoryPage(
+                newestDigests(userId).map(summary),
+                (row) => row.id,
+                page,
+            )
+        },
+    }
+    const sameTarget = (left: EmailDelivery, right: EmailDelivery) =>
+        JSON.stringify(left.target) === JSON.stringify(right.target)
+    const emailDeliveries: EmailDeliveryRepository = {
+        async enqueueMany(input) {
+            const deliveries = []
+            for (const delivery of input) {
+                const record = await emailDeliveries.enqueue(delivery)
+                if (!record.created)
+                    throw new Error(
+                        "A new Notification already has an Email delivery",
+                    )
+                deliveries.push(record.delivery)
+            }
+            return deliveries
+        },
+        async listByNotificationIds(notificationIds) {
+            const ids = new Set(notificationIds)
+            return [...deliveryRows.values()].filter(
+                ({ target }) =>
+                    target.kind === "notification" &&
+                    ids.has(target.notificationId),
+            )
+        },
+        async enqueue(delivery) {
+            const existing = [...deliveryRows.values()].find((row) =>
+                sameTarget(row, delivery),
+            )
+            if (existing) return { delivery: existing, created: false }
+            deliveryRows.set(delivery.id, delivery)
+            return { delivery, created: true }
+        },
+        async findById(id) {
+            return deliveryRows.get(id) ?? null
+        },
+        async findByTarget(target) {
+            return (
+                [...deliveryRows.values()].find(
+                    (row) =>
+                        JSON.stringify(row.target) === JSON.stringify(target),
+                ) ?? null
+            )
+        },
+        async transition(from, to) {
+            const stored = deliveryRows.get(from.id)
+            if (
+                stored?.status !== from.status ||
+                stored.attempts !== from.attempts ||
+                stored.updatedAt.getTime() !== from.updatedAt.getTime()
+            )
+                return false
+            deliveryRows.set(to.id, to)
+            return true
+        },
+        async claim(from, leaseMs) {
+            const stored = deliveryRows.get(from.id)
+            const now = clock()
+            if (
+                !stored ||
+                stored.done ||
+                stored.status !== from.status ||
+                stored.attempts !== from.attempts ||
+                stored.updatedAt.getTime() !== from.updatedAt.getTime() ||
+                (stored.status === "sending" &&
+                    now.getTime() - stored.updatedAt.getTime() < leaseMs)
+            )
+                return null
+            const claimed = stored.markSending(now)
+            deliveryRows.set(claimed.id, claimed)
+            return claimed
+        },
+        async listStuck({ olderThan, limit }) {
+            return [...deliveryRows.values()]
+                .filter(
+                    (row) =>
+                        (row.status === "pending" ||
+                            row.status === "sending") &&
+                        row.updatedAt.getTime() < olderThan.getTime(),
+                )
+                .sort(
+                    (left, right) =>
+                        left.updatedAt.getTime() - right.updatedAt.getTime(),
+                )
+                .slice(0, limit)
+        },
+    }
+    const imageAssets: ImageAssetRepository = {
+        async registerMany(input) {
+            const result = new Map<string, ImageAsset>()
+            for (const asset of input)
+                result.set(
+                    asset.originUrl,
+                    (await imageAssets.register(asset)).asset,
+                )
+            return result
+        },
+        async findByOriginUrl(url) {
+            return imageRows.get(url.trim()) ?? null
+        },
+        async findByOriginUrls(urls) {
+            const result = new Map<string, ImageAsset>()
+            for (const url of urls) {
+                const row = imageRows.get(url.trim())
+                if (row) result.set(row.originUrl, row)
+            }
+            return result
+        },
+        async register(asset) {
+            const existing = imageRows.get(asset.originUrl)
+            if (existing) return { asset: existing, created: false }
+            imageRows.set(asset.originUrl, asset)
+            return { asset, created: true }
+        },
+        async save(asset) {
+            imageRows.set(asset.originUrl, asset)
+        },
+        async listByStatus(status, { updatedBefore, limit }) {
+            return [...imageRows.values()]
+                .filter(
+                    (row) =>
+                        row.status === status &&
+                        row.updatedAt.getTime() < updatedBefore.getTime(),
+                )
+                .sort(
+                    (left, right) =>
+                        left.updatedAt.getTime() - right.updatedAt.getTime(),
+                )
+                .slice(0, limit)
+        },
+    }
     const transaction: Transaction = async (work) => {
         const snapshot = [
             new Map(sourceRows),
@@ -221,16 +827,43 @@ export function memoryRepositories(seed: Seed = {}) {
             new Map(subscriptionRows),
             new Map(userPostRows),
             new Map(userRows),
+            new Map(settingsRows),
+            new Map(notificationRows),
+            new Map(digestRows),
+            new Map(deliveryRows),
+            new Map(imageRows),
         ] as const
         try {
             return await work()
         } catch (error) {
-            ;[sourceRows, postRows, subscriptionRows, userPostRows, userRows] =
-                snapshot
+            ;[
+                sourceRows,
+                postRows,
+                subscriptionRows,
+                userPostRows,
+                userRows,
+                settingsRows,
+                notificationRows,
+                digestRows,
+                deliveryRows,
+                imageRows,
+            ] = snapshot
             throw error
         }
     }
-    return { sources, posts, subscriptions, userPosts, users, transaction }
+    return {
+        sources,
+        posts,
+        subscriptions,
+        userPosts,
+        users,
+        notificationSettings,
+        notifications,
+        digests,
+        emailDeliveries,
+        imageAssets,
+        transaction,
+    }
 }
 
 export function memoryAuthRepositories() {
@@ -290,6 +923,13 @@ export function memoryAuthRepositories() {
                         session.expiresAt.getTime() > now.getTime(),
                 )?.userId ?? null
             )
+        },
+        async findActiveUser(tokenHash, now) {
+            const userId = await sessionRepository.findActiveUserId(
+                tokenHash,
+                now,
+            )
+            return userId ? users.findById(userId) : null
         },
         async delete(tokenHash) {
             sessions = sessions.filter(

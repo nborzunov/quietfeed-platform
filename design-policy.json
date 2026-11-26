@@ -75,31 +75,31 @@
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/post-list.svelte",
+			"file": "packages/web/src/lib/components/post-row.svelte",
 			"rule": "arbitrary-utility",
 			"value": "grid-cols-[minmax(0,1fr)_auto]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/post-list.svelte",
+			"file": "packages/web/src/lib/components/post-row.svelte",
 			"rule": "arbitrary-utility",
 			"value": "transition-[background-color,box-shadow]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/post-list.svelte",
+			"file": "packages/web/src/lib/components/post-row.svelte",
 			"rule": "arbitrary-utility",
 			"value": "min-h-[5.5rem]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/post-list.svelte",
+			"file": "packages/web/src/lib/components/post-row.svelte",
 			"rule": "arbitrary-utility",
 			"value": "grid-cols-[3.5rem_minmax(0,1fr)]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/post-list.svelte",
+			"file": "packages/web/src/lib/components/post-row.svelte",
 			"rule": "arbitrary-utility",
 			"value": "text-[1.0625rem]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
@@ -171,31 +171,31 @@
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/source-column.svelte",
+			"file": "packages/web/src/lib/reader/styles.ts",
 			"rule": "arbitrary-utility",
 			"value": "transition-[background-color,color,box-shadow,transform]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/source-column.svelte",
+			"file": "packages/web/src/lib/reader/styles.ts",
 			"rule": "arbitrary-utility",
 			"value": "active:scale-[0.99]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/source-column.svelte",
+			"file": "packages/web/src/lib/reader/styles.ts",
 			"rule": "arbitrary-utility",
 			"value": "data-[state=active]:bg-reader",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/source-column.svelte",
+			"file": "packages/web/src/lib/reader/styles.ts",
 			"rule": "arbitrary-utility",
 			"value": "data-[state=active]:text-ink",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
-			"file": "packages/web/src/lib/components/source-column.svelte",
+			"file": "packages/web/src/lib/reader/styles.ts",
 			"rule": "arbitrary-utility",
 			"value": "data-[state=active]:shadow-[0_8px_20px_-14px_rgba(24,24,27,0.32)]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
@@ -222,12 +222,6 @@
 			"file": "packages/web/src/lib/components/source-column.svelte",
 			"rule": "arbitrary-utility",
 			"value": "active:scale-[0.98]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/lib/components/unsubscribe-menu.svelte",
-			"rule": "arbitrary-utility",
-			"value": "shadow-[0_18px_42px_-24px_rgba(24,24,27,0.38)]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{

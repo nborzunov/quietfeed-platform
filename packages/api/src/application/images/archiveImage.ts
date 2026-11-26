@@ -1,0 +1,75 @@
+import { createHash } from "node:crypto"
+import {
+    ImageAsset,
+    type ImageVariant,
+} from "../../domain/images/imageAsset.js"
+import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
+import {
+    imageObjectKey,
+    ImageRejected,
+    type ImageBucket,
+    type ImageFetcher,
+    type ImageProcessor,
+} from "./imageArchive.js"
+
+export interface ArchiveImageDeps {
+    imageAssets: ImageAssetRepository
+    fetcher: ImageFetcher
+    processor: ImageProcessor
+    bucket: ImageBucket
+    now: () => Date
+}
+
+function errorMessage(error: unknown): string {
+    const message = error instanceof Error ? error.message : String(error)
+    return message.slice(0, 500)
+}
+
+/**
+ * Fetches one provider image once, stores its variants under content-hash keys
+ * and marks the asset ready. Idempotent: a ready asset is returned untouched,
+ * and re-running after a crash rewrites the same objects.
+ *
+ * A permanent refusal (`ImageRejected`) marks the asset failed and resolves, so
+ * the job is not retried. Any other error also records the failure, then
+ * rethrows so the queue retries with backoff; readers use the provider URL
+ * until the asset is ready.
+ */
+export async function archiveImage(
+    originUrl: string,
+    deps: ArchiveImageDeps,
+    options: { signal?: AbortSignal } = {},
+): Promise<ImageAsset> {
+    const { asset } = await deps.imageAssets.register(
+        new ImageAsset({ originUrl, createdAt: deps.now() }),
+    )
+    if (asset.status === "ready") return asset
+
+    const attempt = asset.recordAttempt(deps.now())
+    await deps.imageAssets.save(attempt)
+    try {
+        const fetched = await deps.fetcher.fetch(attempt.originUrl, options)
+        const files = await deps.processor.process(fetched.bytes)
+        const contentHash = createHash("sha256")
+            .update(fetched.bytes)
+            .digest("hex")
+        const variants: Partial<Record<ImageVariant, string>> = {}
+        for (const file of files) {
+            const key = imageObjectKey(
+                contentHash,
+                file.variant,
+                file.extension,
+            )
+            await deps.bucket.put(key, file.bytes, file.contentType)
+            variants[file.variant] = key
+        }
+        const ready = attempt.markReady(deps.now(), { contentHash, variants })
+        await deps.imageAssets.save(ready)
+        return ready
+    } catch (error) {
+        const failed = attempt.markFailed(deps.now(), errorMessage(error))
+        await deps.imageAssets.save(failed)
+        if (error instanceof ImageRejected) return failed
+        throw error
+    }
+}

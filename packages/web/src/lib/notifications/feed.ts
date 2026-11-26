@@ -1,0 +1,237 @@
+import { writable } from 'svelte/store'
+import * as api from '../api.ts'
+import { messages as m } from '../i18n/en.ts'
+import type { NotificationItem } from '../api.ts'
+import type { Realtime } from '../realtime/state.ts'
+import { sharedRealtime } from '../realtime/state.ts'
+import {
+	appendPage,
+	isUnread,
+	markedRead,
+	mergeFirstPage,
+} from './feed-rules.ts'
+
+/** Notifications per request. */
+export const FEED_PAGE_SIZE = 20
+
+export type FeedStatus = 'idle' | 'loading' | 'ready' | 'error'
+
+export type NotificationFeedState = {
+	status: FeedStatus
+	items: NotificationItem[]
+	/** Null on the last page. */
+	nextCursor: string | null
+	unreadCount: number
+	loadingMore: boolean
+	/** The last "load more" failed; shown beside its retry. */
+	loadMoreFailed: boolean
+	markingAll: boolean
+	message: string
+}
+
+type Effects = {
+	list: typeof api.listNotifications
+	count: typeof api.getUnreadNotificationCount
+	markRead: typeof api.markNotificationRead
+	markPostRead: typeof api.markPostNotificationRead
+	markAllRead: typeof api.markAllNotificationsRead
+	realtime: Pick<Realtime, 'on' | 'onRefetch'>
+	now: () => string
+}
+
+const initial = (): NotificationFeedState => ({
+	status: 'idle',
+	items: [],
+	nextCursor: null,
+	unreadCount: 0,
+	loadingMore: false,
+	loadMoreFailed: false,
+	markingAll: false,
+	message: '',
+})
+
+/**
+ * The signed-in user's Notification feed: first page, paging, read state and the
+ * unread count behind the bell. Live updates arrive through the shared stream:
+ * `notification.created` refetches the first page, `unread.changed`
+ * (kind notifications) sets the count, and the fallback poll or focus refetch
+ * (`onRefetch`) reloads both. Whoever mounts the signed-in shell calls
+ * `start()` once and `stop()` on sign-out.
+ */
+export function createNotificationFeed(overrides: Partial<Effects> = {}) {
+	const deps: Effects = {
+		list: api.listNotifications,
+		count: api.getUnreadNotificationCount,
+		markRead: api.markNotificationRead,
+		markPostRead: api.markPostNotificationRead,
+		markAllRead: api.markAllNotificationsRead,
+		realtime: {
+			on: (...args) => sharedRealtime().on(...args),
+			onRefetch: (...args) => sharedRealtime().onRefetch(...args),
+		},
+		now: () => new Date().toISOString(),
+		...overrides,
+	}
+	const store = writable<NotificationFeedState>(initial())
+	let current = initial()
+	store.subscribe((value) => {
+		current = value
+	})
+	const patch = (next: Partial<NotificationFeedState>) =>
+		store.set({ ...current, ...next })
+
+	let running = false
+	let stopListening: Array<() => void> = []
+	/** Bumped by every refresh, count push and sign-out, so older responses are dropped. */
+	let revision = 0
+	let countRevision = 0
+
+	async function refresh() {
+		if (!running) return
+		const mine = ++revision
+		const mineCount = countRevision
+		if (current.status === 'idle') patch({ status: 'loading' })
+		try {
+			const page = await deps.list({ limit: FEED_PAGE_SIZE })
+			if (!running || mine !== revision) return
+			// Fall back while the web app is served with an older API.
+			const unreadCount = page.unreadCount ?? (await deps.count())
+			if (!running || mine !== revision) return
+			const items = mergeFirstPage(current.items, page.notifications)
+			const keepsOlder = items.length > page.notifications.length
+			patch({
+				status: 'ready',
+				items,
+				nextCursor: keepsOlder ? current.nextCursor : page.nextCursor,
+				// A newer pushed count wins over this fetch's.
+				unreadCount:
+					mineCount === countRevision ? unreadCount : current.unreadCount,
+				message: '',
+			})
+		} catch (error) {
+			if (!running || mine !== revision) return
+			if (current.status !== 'ready')
+				patch({ status: 'error', message: api.errorMessage(error) })
+		}
+	}
+
+	function setCount(unreadCount: number) {
+		countRevision += 1
+		patch({ unreadCount: Math.max(0, Math.floor(unreadCount)) })
+	}
+
+	return {
+		subscribe: store.subscribe,
+		start() {
+			if (running) return
+			running = true
+			stopListening = [
+				deps.realtime.on('notification.created', () => void refresh()),
+				deps.realtime.on('unread.changed', (payload) => {
+					if (payload.kind === 'notifications') setCount(payload.unreadCount)
+				}),
+				deps.realtime.onRefetch(refresh),
+			]
+			void refresh()
+		},
+		stop() {
+			running = false
+			revision += 1
+			countRevision += 1
+			for (const off of stopListening) off()
+			stopListening = []
+			store.set(initial())
+		},
+		refresh,
+		/** Retry after a failed first load. */
+		retry() {
+			patch({ status: 'idle', message: '' })
+			return refresh()
+		},
+		async loadMore() {
+			const cursor = current.nextCursor
+			if (!running || !cursor || current.loadingMore) return
+			const mine = revision
+			patch({ loadingMore: true, loadMoreFailed: false })
+			try {
+				const page = await deps.list({ cursor, limit: FEED_PAGE_SIZE })
+				if (!running || mine !== revision) return patch({ loadingMore: false })
+				patch({
+					items: appendPage(current.items, page.notifications),
+					nextCursor: page.nextCursor,
+					loadingMore: false,
+				})
+			} catch {
+				if (running) patch({ loadingMore: false, loadMoreFailed: true })
+			}
+		},
+		/** Mark one Notification read as the user opens it; the count follows the server's answer. */
+		async open(item: NotificationItem) {
+			if (!isUnread(item)) return
+			const id = item.notificationId
+			const readAt = deps.now()
+			patch({
+				items: markedRead(current.items, id, readAt),
+				unreadCount: Math.max(0, current.unreadCount - 1),
+			})
+			try {
+				const result = await deps.markRead(id)
+				if (running) setCount(result.unreadCount)
+			} catch {
+				// Navigation already happened; reload the truth rather than guess.
+				void refresh()
+			}
+		},
+		/**
+		 * The reader opened a Post. The server reads its single-Post Notification
+		 * every time, loaded here or not and whether or not the Post was already
+		 * read; a loaded one reads at once. Grouped Notifications are read only by
+		 * clicking them (the server decides; this only mirrors it for display).
+		 */
+		async openedPost(postId: string) {
+			const loaded = current.items.find(
+				(item) =>
+					item.type === 'new_post' &&
+					isUnread(item) &&
+					item.post.postId === postId,
+			)
+			if (loaded)
+				patch({
+					items: markedRead(current.items, loaded.notificationId, deps.now()),
+					unreadCount: Math.max(0, current.unreadCount - 1),
+				})
+			try {
+				const result = await deps.markPostRead(postId)
+				if (running) setCount(result.unreadCount)
+			} catch {
+				void refresh()
+			}
+		},
+		async markAllRead() {
+			if (!running || current.markingAll || current.unreadCount === 0) return
+			const before = current
+			patch({
+				markingAll: true,
+				items: markedRead(current.items, null, deps.now()),
+				unreadCount: 0,
+				message: '',
+			})
+			try {
+				await deps.markAllRead()
+				if (running) patch({ markingAll: false })
+			} catch (error) {
+				if (!running) return
+				patch({
+					markingAll: false,
+					items: before.items,
+					unreadCount: before.unreadCount,
+					message: m.notifyFeed.markAllFailed(api.errorMessage(error)),
+				})
+			}
+		},
+	}
+}
+
+export type NotificationFeed = ReturnType<typeof createNotificationFeed>
+
+export const notificationFeed = createNotificationFeed()

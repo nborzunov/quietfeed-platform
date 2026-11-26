@@ -24,6 +24,8 @@ test('explicit sort choices cover both directions and persist one selected order
 			feedTitle: 'Alpha',
 			postCount: 1,
 			unreadCount: 1,
+			notify: false,
+			notifyEmail: false,
 			latestPostAt: '2026-01-01',
 			subscribedAt: '2026-01-01',
 		},
@@ -32,6 +34,8 @@ test('explicit sort choices cover both directions and persist one selected order
 			feedTitle: 'Beta',
 			postCount: 2,
 			unreadCount: 2,
+			notify: false,
+			notifyEmail: false,
 			latestPostAt: '2026-02-01',
 			subscribedAt: '2026-02-01',
 		},
@@ -107,4 +111,26 @@ test('legacy reverse preferences become equivalent explicit choices', () => {
 		filters.open('reader', 'sources')
 		assert.equal(get(filters).sort, expected)
 	}
+})
+
+test('opening a view from an unread link turns the Unread filter on and keeps it', () => {
+	const saved = new Map<string, string>()
+	const storage = {
+		getItem: (key: string) => saved.get(key) ?? null,
+		setItem: (key: string, value: string) => {
+			saved.set(key, value)
+		},
+	}
+	const filters = createFilters(storage)
+	filters.open('reader', 'https://example.com/feed')
+	assert.equal(get(filters).unread, false)
+	filters.open('reader', 'https://example.com/feed', { unread: true })
+	assert.equal(get(filters).unread, true)
+
+	const other = createFilters(storage)
+	other.open('reader', 'https://example.com/other', { unread: true })
+	assert.equal(get(other).unread, true)
+	const reopened = createFilters(storage)
+	reopened.open('reader', 'https://example.com/other')
+	assert.equal(get(reopened).unread, true)
 })

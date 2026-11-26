@@ -1,24 +1,56 @@
 import { sql } from "drizzle-orm"
 import {
+    boolean,
     check,
     foreignKey,
     index,
     integer,
+    jsonb,
     pgTable,
     primaryKey,
+    smallint,
     text,
     timestamp,
     unique,
+    uniqueIndex,
 } from "drizzle-orm/pg-core"
 
-export const users = pgTable("users", {
-    id: text("id").primaryKey(),
-    email: text("email").notNull().unique(),
-    createdAt: timestamp("created_at", {
-        withTimezone: true,
-        mode: "date",
-    }).notNull(),
-})
+export const users = pgTable(
+    "users",
+    {
+        id: text("id").primaryKey(),
+        email: text("email").notNull().unique(),
+        createdAt: timestamp("created_at", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+        /** IANA time zone; null until the browser detects it or the user picks one. */
+        timezone: text("timezone"),
+        /** Global Email channel. Masks per-item email choices without changing them. */
+        emailEnabled: boolean("email_enabled").notNull().default(true),
+        digestEnabled: boolean("digest_enabled").notNull().default(false),
+        digestFrequency: text("digest_frequency").notNull().default("daily"),
+        /** ISO weekday for weekly Digests: 1 = Monday … 7 = Sunday. */
+        digestWeekday: smallint("digest_weekday").notNull().default(5),
+        /** Local delivery time, `HH:MM` in the user's time zone. */
+        digestTime: text("digest_time").notNull().default("12:00"),
+        digestEmail: boolean("digest_email").notNull().default(false),
+    },
+    (table) => [
+        check(
+            "users_digest_frequency_check",
+            sql`${table.digestFrequency} in ('daily', 'weekly')`,
+        ),
+        check(
+            "users_digest_weekday_check",
+            sql`${table.digestWeekday} between 1 and 7`,
+        ),
+        check(
+            "users_digest_time_check",
+            sql`${table.digestTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`,
+        ),
+    ],
+)
 
 export const signInCodes = pgTable(
     "sign_in_codes",
@@ -91,10 +123,19 @@ export const posts = pgTable(
         contentSnippet: text("content_snippet").notNull(),
         summary: text("summary").notNull(),
         imageUrl: text("image_url"),
+        /** When a crawl first stored the Post; null for Posts stored before tracking began. */
+        discoveredAt: timestamp("discovered_at", {
+            withTimezone: true,
+            mode: "date",
+        }).defaultNow(),
     },
     (table) => [
         unique("posts_id_rss_link_unique").on(table.id, table.rssLink),
         index("posts_rss_link_idx").on(table.rssLink),
+        index("posts_rss_link_discovered_at_idx").on(
+            table.rssLink,
+            table.discoveredAt,
+        ),
     ],
 )
 
@@ -117,8 +158,15 @@ export const subscriptions = pgTable(
         rssLink: text("rss_link")
             .notNull()
             .references(() => sources.rssLink),
+        /** Notify (bell): kept across unsubscribe and resubscribe. */
+        notify: boolean("notify").notNull().default(false),
+        /** Email choice for Notify; persisted even while the global Email channel masks it. */
+        notifyEmail: boolean("notify_email").notNull().default(false),
     },
     (table) => [
+        index("subscriptions_rss_link_notify_idx")
+            .on(table.rssLink)
+            .where(sql`${table.notify} and ${table.removedAt} is null`),
         primaryKey({
             name: "subscriptions_pkey",
             columns: [table.userId, table.rssLink],
@@ -160,5 +208,226 @@ export const userPosts = pgTable(
             table.userId,
             table.rssLink,
         ),
+    ],
+)
+
+export const digests = pgTable(
+    "digests",
+    {
+        id: text("id").primaryKey(),
+        userId: text("user_id")
+            .notNull()
+            .references(() => users.id),
+        frequency: text("frequency").notNull(),
+        periodStart: timestamp("period_start", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+        periodEnd: timestamp("period_end", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+        createdAt: timestamp("created_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
+    },
+    (table) => [
+        unique("digests_user_id_period_start_unique").on(
+            table.userId,
+            table.periodStart,
+        ),
+        check(
+            "digests_frequency_check",
+            sql`${table.frequency} in ('daily', 'weekly')`,
+        ),
+        check(
+            "digests_period_check",
+            sql`${table.periodEnd} > ${table.periodStart}`,
+        ),
+    ],
+)
+
+export const digestPosts = pgTable(
+    "digest_posts",
+    {
+        digestId: text("digest_id")
+            .notNull()
+            .references(() => digests.id),
+        postId: text("post_id").notNull(),
+        rssLink: text("rss_link").notNull(),
+        position: integer("position").notNull(),
+    },
+    (table) => [
+        primaryKey({
+            name: "digest_posts_pkey",
+            columns: [table.digestId, table.postId],
+        }),
+        unique("digest_posts_digest_id_position_unique").on(
+            table.digestId,
+            table.position,
+        ),
+        foreignKey({
+            name: "digest_posts_post_fk",
+            columns: [table.postId, table.rssLink],
+            foreignColumns: [posts.id, posts.rssLink],
+        }),
+        check("digest_posts_position_check", sql`${table.position} >= 0`),
+    ],
+)
+
+export const notifications = pgTable(
+    "notifications",
+    {
+        id: text("id").primaryKey(),
+        userId: text("user_id")
+            .notNull()
+            .references(() => users.id),
+        type: text("type").notNull(),
+        /** Idempotency key: one notification per (user, key). */
+        dedupeKey: text("dedupe_key").notNull(),
+        postId: text("post_id"),
+        rssLink: text("rss_link").references(() => sources.rssLink),
+        digestId: text("digest_id").references(() => digests.id),
+        payload: jsonb("payload").notNull().default({}),
+        readAt: timestamp("read_at", { withTimezone: true, mode: "date" }),
+        createdAt: timestamp("created_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
+    },
+    (table) => [
+        unique("notifications_user_id_dedupe_key_unique").on(
+            table.userId,
+            table.dedupeKey,
+        ),
+        // (user, post) is enough: `posts.id` is the primary key, so a Post id is
+        // globally unique, not only per Source (digestsNotificationsSchema.test.ts).
+        uniqueIndex("notifications_user_id_post_id_new_post_unique")
+            .on(table.userId, table.postId)
+            .where(sql`${table.type} = 'new_post'`),
+        uniqueIndex("notifications_user_id_digest_id_unique").on(
+            table.userId,
+            table.digestId,
+        ),
+        foreignKey({
+            name: "notifications_post_fk",
+            columns: [table.postId, table.rssLink],
+            foreignColumns: [posts.id, posts.rssLink],
+        }),
+        index("notifications_user_id_created_at_idx").on(
+            table.userId,
+            table.createdAt,
+            table.id,
+        ),
+        index("notifications_user_id_unread_idx")
+            .on(table.userId)
+            .where(sql`${table.readAt} is null`),
+        check(
+            "notifications_type_check",
+            sql`${table.type} in ('digest', 'new_post', 'new_posts_burst')`,
+        ),
+        check(
+            "notifications_target_check",
+            sql`(${table.type} = 'new_post' and ${table.postId} is not null and ${table.rssLink} is not null and ${table.digestId} is null)
+            or (${table.type} = 'new_posts_burst' and ${table.postId} is null and ${table.rssLink} is not null and ${table.digestId} is null)
+            or (${table.type} = 'digest' and ${table.postId} is null and ${table.rssLink} is null and ${table.digestId} is not null)`,
+        ),
+    ],
+)
+
+export const emailDeliveries = pgTable(
+    "email_deliveries",
+    {
+        id: text("id").primaryKey(),
+        userId: text("user_id")
+            .notNull()
+            .references(() => users.id),
+        notificationId: text("notification_id").references(
+            () => notifications.id,
+        ),
+        digestId: text("digest_id").references(() => digests.id),
+        status: text("status").notNull().default("pending"),
+        attempts: integer("attempts").notNull().default(0),
+        lastError: text("last_error"),
+        createdAt: timestamp("created_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
+        updatedAt: timestamp("updated_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
+        sentAt: timestamp("sent_at", { withTimezone: true, mode: "date" }),
+    },
+    (table) => [
+        unique("email_deliveries_notification_id_unique").on(
+            table.notificationId,
+        ),
+        unique("email_deliveries_digest_id_unique").on(table.digestId),
+        index("email_deliveries_status_updated_at_idx").on(
+            table.status,
+            table.updatedAt,
+        ),
+        check(
+            "email_deliveries_status_check",
+            sql`${table.status} in ('pending', 'sending', 'sent', 'skipped', 'failed')`,
+        ),
+        check(
+            "email_deliveries_target_check",
+            sql`(${table.notificationId} is null) <> (${table.digestId} is null)`,
+        ),
+        check("email_deliveries_attempts_check", sql`${table.attempts} >= 0`),
+    ],
+)
+
+export const imageAssets = pgTable(
+    "image_assets",
+    {
+        /** SHA-256 hex of the origin URL. */
+        originUrlHash: text("origin_url_hash").primaryKey(),
+        originUrl: text("origin_url").notNull(),
+        /** SHA-256 hex of the fetched bytes; the bucket keys derive from it. */
+        contentHash: text("content_hash"),
+        /** Bucket object keys by variant: `160`, `480`, `1200`, `original`. */
+        variants: jsonb("variants").notNull().default({}),
+        status: text("status").notNull().default("pending"),
+        attempts: integer("attempts").notNull().default(0),
+        lastError: text("last_error"),
+        createdAt: timestamp("created_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
+        updatedAt: timestamp("updated_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
+    },
+    (table) => [
+        index("image_assets_status_updated_at_idx").on(
+            table.status,
+            table.updatedAt,
+        ),
+        check(
+            "image_assets_status_check",
+            sql`${table.status} in ('pending', 'ready', 'failed')`,
+        ),
+        check(
+            "image_assets_ready_check",
+            sql`${table.status} <> 'ready' or ${table.contentHash} is not null`,
+        ),
+        check("image_assets_attempts_check", sql`${table.attempts} >= 0`),
     ],
 )

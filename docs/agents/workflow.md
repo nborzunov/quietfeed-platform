@@ -4,7 +4,7 @@
 
 Before edits, inspect `git status --short --branch` and `git worktree list --porcelain`. Check each relevant worktree's status before reconciling local changes. Keep existing feature work on its feature branch; when starting on main/master, create a feature branch before changing files.
 
-`pnpm hooks:install` copies the checked-in branch guard into the shared Git metadata directory and installs an absolute hooks path, so protection survives branch switches and applies to linked worktrees. It also runs during dependency installation, preserves active default hooks and an existing custom hooks path, and explains how to chain the guard there. The guard blocks main/master commits and detached HEAD commits. It is a local guardrail; server-side branch protection is separate and has not been configured by this workflow.
+`pnpm hooks:install` copies the checked-in branch guard into the shared Git metadata directory and installs an absolute hooks path, so protection survives branch switches and applies to linked worktrees. It also installs the `pre-push` gate described under [Before push](#before-push), runs during dependency installation, preserves active default hooks and an existing custom hooks path, and explains how to chain the guard there. The guard blocks main/master commits and detached HEAD commits. It is a local guardrail; server-side branch protection is separate and has not been configured by this workflow.
 
 ## Workspace environment setup
 
@@ -14,15 +14,82 @@ Run `pnpm setup` once to create missing environment files and install the shared
 
 Copies retain the main checkout's connection settings, including its database; this does not create a database per workspace. Changing a main-checkout file later does not update existing workspace copies. Runtime installation, database provisioning and migrations remain separate.
 
+## Local stack
+
+`just up` (or `docker compose up -d --build`) starts PostgreSQL, Redis with append-only persistence, MinIO for the image archive (bucket `media-crawler-images`, console on :9001), two API instances and a Caddy proxy on `localhost:3000`, then the web dev server, whose `/api` proxy already targets port 3000. The web client sends every API request under `/api` so API routes never clash with pages such as `/settings` or `/unsubscribe`; the Vite proxy and the Caddy proxy strip the prefix, and the API's own routes have none. The instances mount `packages/api/src` and reload on edits; `just api-logs` follows both and `just api-restart 2` restarts one to check that the other keeps serving. Each instance applies migrations at start under a PostgreSQL advisory lock.
+
+To run a single API on the host instead, use `just infra-up` (PostgreSQL, Redis and MinIO only) and `just api`. `REDIS_URL` defaults to `redis://localhost:6379`; Sentinel deployments use `redis+sentinel://host:26379,host2:26379/<master>`. `ADMIN_EMAILS` (comma-separated) lists who may open Bull Board at `/admin/queues`; everyone else gets 404. `/metrics` exposes Redis reachability and per-queue dead-letter counts in Prometheus format.
+
+## Choosing checks
+
+Run the narrowest check that covers what you changed. `pnpm verify` is slow and runs only in two places: the pre-push hook and CI. It is never a routine "did I break anything" step during work.
+
+| What changed                                                      | Run                                                                                                                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API domain or application code                                    | that feature's test files (`pnpm test:related <file>`)                                                                                                        |
+| API route, schema or repository                                   | its test file, plus `pnpm check`                                                                                                                              |
+| Migration (`packages/api/drizzle/`) or schema                     | the PostgreSQL tests with a disposable `TEST_DATABASE_URL`: `src/infrastructure/db/digestsNotificationsSchema.test.ts` and the feature's `*.postgres.test.ts` |
+| Web state or module (`lib/<feature>/*.ts`)                        | its unit test, plus `pnpm check`                                                                                                                              |
+| Svelte or UI                                                      | `pnpm check` and the feature's Playwright spec on `desktop-light` and `mobile-dark`                                                                           |
+| Interface copy or `en.ts`                                         | `pnpm localization:check`                                                                                                                                     |
+| Styles or components                                              | `pnpm design:check` (add the rendered check from design-guardrails.md)                                                                                        |
+| Build config, routes (`+page`, `+layout`), adapters, dependencies | `DATABASE_URL=postgres://fixture:fixture@127.0.0.1:1/unused pnpm build`                                                                                       |
+| Tooling scripts (`scripts/*.mjs`, hooks)                          | the matching `node --test scripts/<name>.test.mjs`                                                                                                            |
+| Docs only                                                         | `pnpm format:changed`                                                                                                                                         |
+
+Always finish with `pnpm format:changed`. Combine rows when a change spans them.
+
+### Feature-scoped tests
+
+`pnpm test:related <file...>` maps files to tests and runs them: the same-name `*.test.ts` (and `*.postgres.test.ts`), tests that import the file directly, and the feature's Playwright specs. `pnpm test:changed` does the same for the working tree (`--base <ref>` for a committed range, `--staged` for the index). It prints the other checks the files call for and says so when a file has no related test.
+
+- `--list` prints the plan and runs nothing. `--depth 2` also counts tests that import an importer; the default `1` keeps the set tight.
+- `--ui` also runs the related specs on `desktop-light` and `mobile-dark`; without it the command prints the Playwright line.
+- `-t <pattern>` filters by test name.
+
+The feature-to-spec map lives in `scripts/related-tests.mjs`; add new specs there (a test fails until you do).
+
+### Single files, names and specs
+
+Run from the repository root.
+
+```bash
+# one API test file / one web test file / one tooling test
+pnpm --filter api exec node --import tsx --test src/domain/digests/digest.test.ts
+pnpm --filter web exec node --experimental-strip-types --test src/lib/digests/state.test.ts
+node --test scripts/verify.test.mjs
+
+# by test name (works for all three runners)
+pnpm --filter api exec node --import tsx --test --test-name-pattern 'weekly' src/domain/digests/digest.test.ts
+
+# one Playwright spec, by title (-g), on one or two projects
+pnpm exec playwright test tests/ui/digests.spec.ts --project=desktop-light
+pnpm exec playwright test tests/ui/reader.spec.ts -g 'unread' --project=desktop-light --project=mobile-dark
+```
+
+Playwright projects are `desktop-light`, `desktop-dark`, `mobile-light` and `mobile-dark`; the dark desktop and light mobile projects run only `@visual` cases. Add `UI_SERVER=preview` after a build for a faster server.
+
+### Before push
+
+The installed `pre-push` hook (`pnpm hooks:install`, also run by `pnpm install`) is the verify gate:
+
+- With `TEST_DATABASE_URL` set it runs full `pnpm verify` (documentation-only pushes run only `check:changed`).
+- Without it, it runs every stage that needs no database for the pushed range, prints each skipped stage and why, and blocks a push that touches migrations or PostgreSQL tests, because nothing could verify them.
+- Branch deletions and tag-only pushes run nothing.
+- `SKIP_PRE_PUSH=1 git push` or `git push --no-verify` skips the gate in an emergency; the hook says so, and CI still runs everything.
+
+`scripts/pre-push.mjs` holds the logic. Branches that predate the script keep the hook as a no-op.
+
 ## Checks
 
 - `pnpm check`: typechecks API, web, and browser tooling.
-- `pnpm test`: discovers package unit/service tests plus tooling tests. The PostgreSQL test skips without `TEST_DATABASE_URL`.
-- `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: runs both typechecks, all tests with PostgreSQL required, the production web build, and browser tests against that build (`vite preview`). The PostgreSQL test applies migrations; use a disposable database.
+- `pnpm test`: discovers package unit/service tests plus tooling tests. The PostgreSQL test skips without `TEST_DATABASE_URL`. Redis tests start disposable `redis:7` containers on free ports and the bucket test a disposable MinIO container; both skip when Docker is unavailable; the two-instance failure test (`packages/api/src/test/twoInstances.test.ts`) also needs `TEST_DATABASE_URL`.
+- `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: the pre-push and CI gate, not a working check. It runs both typechecks, all tests with PostgreSQL required, the production web build, and browser tests against that build (`vite preview`). The PostgreSQL test applies migrations; use a disposable database.
 - `pnpm exec playwright install chromium`: installs the browser used by the UI suite; CI installs Linux system dependencies too.
-- `pnpm test:ui`: reader interaction contracts across desktop/mobile and light/dark themes using per-test API fixtures. On its own it uses the Vite dev server; `UI_SERVER=preview pnpm test:ui` serves an existing build instead, which is several times faster.
+- `pnpm test:ui`: reader interaction contracts on light desktop and dark mobile using per-test API fixtures. Cases tagged `@visual` also run on dark desktop and light mobile, so screenshot coverage spans both viewport sizes and themes. On its own it uses the Vite dev server; `UI_SERVER=preview pnpm test:ui` serves an existing build instead, which is several times faster. Set `UI_TEST_PORT` when another checkout is using port 5187.
+- `TEST_DATABASE_URL=<disposable-database-url> pnpm test:e2e`: end-to-end browser scenarios against the real stack (`playwright.e2e.config.ts`, `tests/e2e/`). It creates a scratch database next to `TEST_DATABASE_URL` (or `E2E_DATABASE_URL`), starts Redis in Docker, two API instances behind a round-robin proxy, the Vite dev server on a free port, a fixture RSS server and a file mail sink, and removes them afterwards. Scenarios: Notify → crawl → notification and email → opening the Post reads it; burst; cross-tab read/Favorite/Later sync and other readers' refreshes; Digest generation → feed → Digest page → history; global Email masking; turn off all; unsubscribe page and one-click; and a failure run that stops Redis and kills one API instance mid-run. It skips without Docker or PostgreSQL, takes about six minutes, needs no UI lock (it avoids port 5187) and is not part of `pnpm verify`. Scenarios time-travel through SQL (a Source made due, a cooldown cleared, Digest Posts backdated) instead of waiting for schedules.
 - `pnpm verify:checks` and `pnpm verify:ui`: individual stages of `pnpm verify` (stages are defined in `scripts/verify.mjs`). `verify:ui` needs no database.
-- `pnpm ui:review`: runs the existing reader, dialog, error, public and sign-in fixtures in all four viewport/theme projects. Each run writes `test-results/review-<timestamp>-<id>/index.json`, screenshot paths and a local HTML report; interaction tests use a separate output directory.
+- `pnpm ui:review`: runs the `@visual` cases in all four viewport/theme projects. Each run writes `test-results/review-<timestamp>-<id>/index.json`, screenshot paths and a local HTML report; interaction tests use a separate output directory.
 
 CI runs the same stages as parallel jobs: the static stage in `Design guardrails` and `Localization guardrails`, `verify:checks` with a PostgreSQL service, and `verify:ui` in the Playwright container that matches `@playwright/test`. A final `verify` job passes only when both of the last two pass. A newer push cancels a running verification. Inspect the actual run before claiming CI passed. `pnpm check` and browser contracts do not establish visual quality.
 

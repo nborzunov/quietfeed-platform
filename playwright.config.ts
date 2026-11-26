@@ -1,4 +1,7 @@
 import { defineConfig } from '@playwright/test'
+import { fixtureOrigin } from './tests/ui/fixtures.ts'
+
+const port = new URL(fixtureOrigin).port || '80'
 
 export default defineConfig({
 	testDir: './tests/ui',
@@ -22,7 +25,7 @@ export default defineConfig({
 		],
 	],
 	use: {
-		baseURL: 'http://127.0.0.1:5187',
+		baseURL: fixtureOrigin,
 		browserName: 'chromium',
 		locale: 'en-GB',
 		timezoneId: 'UTC',
@@ -30,6 +33,7 @@ export default defineConfig({
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
 	},
+	// Exercise desktop and mobile interactions once each. Run visual cases in both themes.
 	projects: [
 		{
 			name: 'desktop-light',
@@ -37,10 +41,12 @@ export default defineConfig({
 		},
 		{
 			name: 'desktop-dark',
+			grep: /@visual/,
 			use: { viewport: { width: 1440, height: 960 }, colorScheme: 'dark' },
 		},
 		{
 			name: 'mobile-light',
+			grep: /@visual/,
 			use: {
 				viewport: { width: 390, height: 844 },
 				isMobile: true,
@@ -63,8 +69,8 @@ export default defineConfig({
 		// several times faster than the dev server, which compiles modules on demand.
 		command: `pnpm --filter web exec vite ${
 			process.env.UI_SERVER === 'preview' ? 'preview ' : ''
-		}--host 127.0.0.1 --port 5187 --strictPort`,
-		url: 'http://127.0.0.1:5187',
+		}--host 127.0.0.1 --port ${port} --strictPort`,
+		url: fixtureOrigin,
 		reuseExistingServer: false,
 		env: { DATABASE_URL: 'postgres://fixture:fixture@127.0.0.1:1/unused' },
 	},

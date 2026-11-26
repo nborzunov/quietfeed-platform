@@ -1,0 +1,179 @@
+import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod"
+import { ownImageUrl } from "../application/images/archivedImages.js"
+import {
+    listNotificationFeed,
+    markAllNotificationsRead,
+    markNotificationRead,
+    markPostNotificationRead,
+    unreadNotificationCount,
+    type FeedSource,
+    type NotificationFeedDeps,
+    type NotificationFeedEntry,
+} from "../application/notifications/notificationFeed.js"
+import {
+    requireSignedIn,
+    signedInUserId,
+    type SessionUserId,
+} from "./session.js"
+import {
+    getUnreadNotificationCountContract,
+    listNotificationsContract,
+    markAllNotificationsReadContract,
+    markNotificationReadContract,
+    markPostNotificationReadContract,
+    type NotificationItem,
+    type SourceRef,
+} from "./contracts/index.js"
+
+export interface NotificationRouteOptions {
+    deps: NotificationFeedDeps
+    sessionUserId: SessionUserId
+}
+
+/** Widths requested for Post thumbnails and Source artwork, as in the feed routes. */
+const POST_IMAGE_SIZE = 480
+const SOURCE_IMAGE_SIZE = 160
+
+function sourceRef(source: FeedSource): SourceRef {
+    return {
+        rssLink: source.rssLink,
+        feedTitle: source.title,
+        kind: source.kind,
+        imageUrl: ownImageUrl(source, SOURCE_IMAGE_SIZE),
+    }
+}
+
+function item(entry: NotificationFeedEntry): NotificationItem {
+    const { notification } = entry
+    const base = {
+        notificationId: notification.id,
+        createdAt: notification.createdAt.toISOString(),
+        readAt: notification.readAt?.toISOString() ?? null,
+    }
+    switch (entry.type) {
+        case "new_post":
+            return {
+                ...base,
+                type: "new_post",
+                post: {
+                    postId: entry.post.id,
+                    title: entry.post.title,
+                    link: entry.post.link,
+                    imageUrl: ownImageUrl(entry.post, POST_IMAGE_SIZE),
+                },
+                source: sourceRef(entry.source),
+            }
+        case "new_posts_burst":
+            return {
+                ...base,
+                type: "new_posts_burst",
+                source: sourceRef(entry.source),
+                postCount: entry.postCount,
+            }
+        case "digest":
+            return {
+                ...base,
+                type: "digest",
+                digest: {
+                    digestId: entry.digest.id,
+                    frequency: entry.digest.frequency,
+                    periodStart: entry.digest.periodStart.toISOString(),
+                    periodEnd: entry.digest.periodEnd.toISOString(),
+                    postCount: entry.postCount,
+                    titles: entry.titles,
+                },
+            }
+    }
+}
+
+/** The in-app notification feed for the signed-in user (session cookie). */
+/** The unread count comes with the first page only. */
+async function firstPageUnreadCount(
+    deps: Parameters<typeof unreadNotificationCount>[0],
+    userId: string,
+    cursor: string | undefined,
+): Promise<number | undefined> {
+    if (cursor !== undefined) return undefined
+    return unreadNotificationCount(deps, userId)
+}
+
+export function notificationRoutes(
+    options: NotificationRouteOptions,
+): FastifyPluginAsyncZod {
+    const { deps } = options
+    return async (app) => {
+        app.addHook("preHandler", requireSignedIn(options.sessionUserId))
+
+        app.route({
+            ...listNotificationsContract,
+            // InvalidPageCursor answers 400 `invalid-cursor` (registerErrorHandling).
+            handler: async (request) => {
+                const userId = signedInUserId(request)
+                const [page, unreadCount] = await Promise.all([
+                    listNotificationFeed(deps, userId, request.query),
+                    firstPageUnreadCount(deps, userId, request.query.cursor),
+                ])
+                return {
+                    ok: true as const,
+                    notifications: page.items.map(item),
+                    nextCursor: page.nextCursor,
+                    unreadCount,
+                }
+            },
+        })
+
+        app.route({
+            ...getUnreadNotificationCountContract,
+            handler: async (request) => ({
+                ok: true as const,
+                unreadCount: await unreadNotificationCount(
+                    deps,
+                    signedInUserId(request),
+                ),
+            }),
+        })
+
+        app.route({
+            ...markAllNotificationsReadContract,
+            handler: async (request) => ({
+                ok: true as const,
+                marked: await markAllNotificationsRead(
+                    deps,
+                    signedInUserId(request),
+                ),
+                unreadCount: 0 as const,
+            }),
+        })
+
+        app.route({
+            ...markPostNotificationReadContract,
+            handler: async (request) => {
+                const { marked, unreadCount } = await markPostNotificationRead(
+                    deps,
+                    signedInUserId(request),
+                    request.body.postId,
+                )
+                return { ok: true as const, marked, unreadCount }
+            },
+        })
+
+        app.route({
+            ...markNotificationReadContract,
+            // MissingNotification answers 404 `notification-not-found`.
+            handler: async (request) => {
+                const { notification, unreadCount } =
+                    await markNotificationRead(
+                        deps,
+                        signedInUserId(request),
+                        request.params.notificationId,
+                    )
+                return {
+                    ok: true as const,
+                    notificationId: notification.id,
+                    readAt: notification.readAt!.toISOString(),
+                    unreadCount,
+                }
+            },
+        })
+    }
+}

@@ -103,69 +103,6 @@ test('installer repairs a missing configured hook directory without replacing an
 		git('commit', '--allow-empty', '-m', 'repaired hooks')
 	}))
 
-test('installed precommit invokes the staged localization check and blocks a violation', () =>
-	repository((cwd, git) => {
-		git('switch', '-c', 'feat/localization-hooks')
-		mkdirSync(join(cwd, 'scripts'))
-		// Fixture checker records invocation and simulates a staged-source violation.
-		writeFileSync(
-			join(cwd, 'scripts', 'localization-check.mjs'),
-			`
-   import { execFileSync } from 'node:child_process'
-   if (process.argv[2] !== '--staged') process.exit(9)
-   const staged = execFileSync('git', ['show', ':view.svelte'], { encoding: 'utf8' })
-   if (staged.includes('Inline text')) { console.error('localization fixture violation'); process.exit(1) }
-  `,
-		)
-		git('add', 'scripts/localization-check.mjs')
-		execFileSync(process.execPath, [installer], { cwd })
-		writeFileSync(join(cwd, 'view.svelte'), '<p>Inline text</p>')
-		git('add', 'view.svelte')
-		writeFileSync(join(cwd, 'view.svelte'), '<p>{messages.label}</p>')
-		const rejected = spawnSync('git', ['commit', '-m', 'reject staged copy'], {
-			cwd,
-			encoding: 'utf8',
-		})
-		assert.notEqual(rejected.status, 0)
-		assert.match(rejected.stderr, /localization fixture violation/)
-		git('add', 'view.svelte')
-		writeFileSync(join(cwd, 'view.svelte'), '<p>Inline text</p>')
-		git('commit', '-m', 'localized index accepted')
-		// Reinstallation must retain enforcement, not regress to the branch-only hook.
-		execFileSync(process.execPath, [installer], { cwd })
-		git('add', 'view.svelte')
-		const afterReinstall = spawnSync('git', ['commit', '-m', 'reject again'], {
-			cwd,
-			encoding: 'utf8',
-		})
-		assert.notEqual(afterReinstall.status, 0)
-		assert.match(afterReinstall.stderr, /localization fixture violation/)
-		// Deleting only the working copy must not skip a checker still in the index.
-		rmSync(join(cwd, 'scripts/localization-check.mjs'))
-		const missingChecker = spawnSync(
-			'git',
-			['commit', '-m', 'must not bypass missing checker'],
-			{ cwd, encoding: 'utf8' },
-		)
-		assert.notEqual(missingChecker.status, 0)
-		assert.match(
-			missingChecker.stderr,
-			/Localization checker is missing from the working tree/,
-		)
-		// A staged deletion must not disable enforcement on an already-guarded branch either.
-		git('add', '-u', 'scripts/localization-check.mjs')
-		const deletedChecker = spawnSync(
-			'git',
-			['commit', '-m', 'must not bypass deleted checker'],
-			{ cwd, encoding: 'utf8' },
-		)
-		assert.notEqual(deletedChecker.status, 0)
-		assert.match(
-			deletedChecker.stderr,
-			/Localization checker is missing from the working tree/,
-		)
-	}))
-
 test('installer migrates a stale generated checkout hook but preserves custom checkout code', () =>
 	repository((cwd, git) => {
 		const hooks = join(cwd, '.git/reader-hooks')
@@ -222,4 +159,143 @@ test('installed precommit runs the real checker against staged frontend contents
 		git('add', 'packages/web/src/routes/+page.svelte')
 		writeFileSync(view, '<p>Inline text</p>')
 		git('commit', '-m', 'localized staged frontend')
+		// Reinstallation must retain enforcement, not regress to the branch-only hook.
+		execFileSync(process.execPath, [installer], { cwd })
+		git('add', view)
+		const afterReinstall = spawnSync('git', ['commit', '-m', 'reject again'], {
+			cwd,
+			encoding: 'utf8',
+		})
+		assert.notEqual(afterReinstall.status, 0)
+		assert.match(afterReinstall.stderr, /inline-text/)
+		// Deleting only the working copy must not skip a checker still in the index.
+		rmSync(join(cwd, 'scripts/localization-check.mjs'))
+		const missingChecker = spawnSync(
+			'git',
+			['commit', '-m', 'must not bypass missing checker'],
+			{ cwd, encoding: 'utf8' },
+		)
+		assert.notEqual(missingChecker.status, 0)
+		assert.match(
+			missingChecker.stderr,
+			/Localization checker is missing from the working tree/,
+		)
+		// A staged deletion must not disable enforcement on an already-guarded branch either.
+		git('add', '-u', 'scripts/localization-check.mjs')
+		const deletedChecker = spawnSync(
+			'git',
+			['commit', '-m', 'must not bypass deleted checker'],
+			{ cwd, encoding: 'utf8' },
+		)
+		assert.notEqual(deletedChecker.status, 0)
+		assert.match(
+			deletedChecker.stderr,
+			/Localization checker is missing from the working tree/,
+		)
 	}))
+
+test('a custom hooks path without a pre-push gate is warned about, never overwritten', () =>
+	repository((cwd, git) => {
+		git('switch', '-c', 'feat/warn')
+		mkdirSync(join(cwd, 'custom-hooks'))
+		const own = '#!/bin/sh\necho mine\n'
+		writeFileSync(join(cwd, 'custom-hooks', 'pre-push'), own, { mode: 0o755 })
+		git('config', 'core.hooksPath', 'custom-hooks')
+		const status = (...a) =>
+			spawnSync(process.execPath, a, { cwd, encoding: 'utf8' })
+		const installed = status(installer)
+		assert.match(installed.stderr, /WARNING.*never runs scripts\/pre-push\.mjs/)
+		assert.equal(
+			readFileSync(join(cwd, 'custom-hooks', 'pre-push'), 'utf8'),
+			own,
+		)
+		const guard = status(resolve('scripts/branch-guard.mjs'))
+		assert.match(guard.stderr, /WARNING.*NOT verified/)
+		assert.equal(guard.status, 0)
+		const preflight = status(resolve('scripts/preflight.mjs'))
+		assert.match(preflight.stderr, /WARNING.*NOT verified/)
+		rmSync(join(cwd, 'custom-hooks', 'pre-push'))
+		assert.match(
+			status(resolve('scripts/branch-guard.mjs')).stderr,
+			/has no pre-push hook/,
+		)
+		writeFileSync(
+			join(cwd, 'custom-hooks', 'pre-push'),
+			'#!/bin/sh\nexec node scripts/pre-push.mjs "$@"\n',
+			{ mode: 0o755 },
+		)
+		assert.doesNotMatch(
+			status(resolve('scripts/branch-guard.mjs')).stderr,
+			/WARNING/,
+		)
+		assert.doesNotMatch(
+			status(resolve('scripts/preflight.mjs')).stderr,
+			/WARNING/,
+		)
+	}))
+
+test('gate script names match as exact, escaped tokens', async () => {
+	const { runsGate } = await import('./hooks-gate.mjs')
+	const dir = mkdtempSync(join(tmpdir(), 'reader gate '))
+	try {
+		writeFileSync(
+			join(dir, 'package.json'),
+			JSON.stringify({
+				scripts: {
+					'verify:push': 'node scripts/pre-push.mjs',
+					'gate+': 'node scripts/pre-push.mjs',
+				},
+			}),
+		)
+		assert.equal(runsGate('pnpm verify:push-dry\n', dir), false)
+		assert.equal(runsGate('pnpm verify:push --force\n', dir), true)
+		assert.equal(runsGate('pnpm gate+\n', dir), true)
+		assert.equal(runsGate('pnpm gate\n', dir), false)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test('a non-string script value does not hide the valid gate scripts', async () => {
+	const { runsGate } = await import('./hooks-gate.mjs')
+	const dir = mkdtempSync(join(tmpdir(), 'reader gate '))
+	try {
+		writeFileSync(
+			join(dir, 'package.json'),
+			JSON.stringify({
+				scripts: {
+					broken: 42,
+					nothing: null,
+					'verify:push': 'node scripts/pre-push.mjs',
+				},
+			}),
+		)
+		assert.equal(runsGate('pnpm verify:push\n', dir), true)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test('a commented-out gate does not count; a real package script does', async () => {
+	const { runsGate } = await import('./hooks-gate.mjs')
+	const dir = mkdtempSync(join(tmpdir(), 'reader gate '))
+	try {
+		assert.equal(runsGate('# node scripts/pre-push.mjs\nexit 0\n', dir), false)
+		assert.equal(runsGate('  node scripts/pre-push.mjs "$@"\n', dir), true)
+		assert.equal(runsGate('pnpm verify:push\n', dir), false)
+		writeFileSync(
+			join(dir, 'package.json'),
+			JSON.stringify({
+				scripts: {
+					'verify:push': 'node scripts/pre-push.mjs',
+					'verify:other': 'echo hi',
+				},
+			}),
+		)
+		assert.equal(runsGate('pnpm verify:push\n', dir), true)
+		assert.equal(runsGate('# pnpm verify:push\n', dir), false)
+		assert.equal(runsGate('pnpm verify:other\n', dir), false)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})

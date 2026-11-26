@@ -3,7 +3,11 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { Source } from "../../domain/sources/source.js"
-import { refreshSource, InvalidRssLink } from "./refreshSource.js"
+import {
+    refreshSource,
+    refreshPostsAndSource,
+    InvalidRssLink,
+} from "./refreshSource.js"
 const link = "https://example.com/feed"
 const now = new Date("2026-11-18T12:00:00Z")
 test("failed attempts consume shared manual cooldown and state survives a new service invocation", async () => {
@@ -63,9 +67,22 @@ test("concurrent automatic and manual requests fetch once", async () => {
         },
     }
     const first = refreshSource(link, { ...store, feeds }, "automatic", now)
-    const second = refreshSource(link, { ...store, feeds }, "manual", now)
+    const second = refreshPostsAndSource(
+        link,
+        { ...store, feeds },
+        "manual",
+        now,
+    )
     finish()
-    await Promise.all([first, second])
+    const [, overlap] = await Promise.all([first, second])
+    assert.deepEqual(overlap.source, await store.sources.findByLink(link))
+    const skipped = await refreshPostsAndSource(
+        link,
+        { ...store, feeds },
+        "manual",
+        now,
+    )
+    assert.deepEqual(skipped.source, overlap.source)
     assert.equal(calls, 1)
 })
 

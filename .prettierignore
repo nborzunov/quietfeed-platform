@@ -1,6 +1,5 @@
 node_modules
 pnpm-lock.yaml
-packages/api/pnpm-lock.yaml
 .svelte-kit
 build
 playwright-report

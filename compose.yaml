@@ -1,14 +1,116 @@
+# Local stack: PostgreSQL, Redis, MinIO and two API instances behind a proxy on :3000.
+# `just up` starts it; `just infra-up` starts only PostgreSQL, Redis and MinIO.
 services:
   db:
     image: postgres
     restart: always
     ports:
       - 5432:5432
-    environment: 
+    environment:
       POSTGRES_USER: root
       POSTGRES_PASSWORD: mysecretpassword
       POSTGRES_DB: local
     volumes:
       - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'root', '-d', 'local']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7
+    restart: always
+    # Append-only file: queued jobs and schedules survive a restart.
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - 6379:6379
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # S3-compatible image archive. MinIO no longer publishes images; pgsty builds the community fork.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    restart: always
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: media-crawler
+      MINIO_ROOT_PASSWORD: media-crawler-local-secret
+    ports:
+      - 9000:9000
+      - 9001:9001
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fs', 'http://localhost:9000/minio/health/live']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Creates the image bucket once and makes its objects publicly readable.
+  minio-init:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    entrypoint: ['sh', '-c']
+    command:
+      - >-
+        mc alias set local http://minio:9000 media-crawler media-crawler-local-secret &&
+        mc mb --ignore-existing local/media-crawler-images &&
+        mc anonymous set download local/media-crawler-images
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  api-1: &api
+    build:
+      context: .
+      dockerfile: packages/api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: packages/api/.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://root:mysecretpassword@db:5432/local
+      REDIS_URL: redis://redis:6379
+      IMAGE_BUCKET: media-crawler-images
+      IMAGE_BUCKET_ENDPOINT: http://minio:9000
+      IMAGE_BUCKET_ACCESS_KEY_ID: media-crawler
+      IMAGE_BUCKET_SECRET_ACCESS_KEY: media-crawler-local-secret
+      IMAGE_BUCKET_FORCE_PATH_STYLE: 'true'
+      # http, so readers keep provider URLs locally (they only load https images).
+      IMAGE_PUBLIC_BASE_URL: http://localhost:9000/media-crawler-images
+      HOST: 0.0.0.0
+      PORT: 3000
+      NODE_ENV: development
+    volumes:
+      - ./packages/api/src:/app/packages/api/src:ro
+      - ./packages/api/drizzle:/app/packages/api/drizzle:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  api-2: *api
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - 3000:3000
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api-1
+      - api-2
+
 volumes:
   pgdata:
+  redisdata:
+  miniodata:

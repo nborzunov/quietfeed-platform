@@ -2,6 +2,11 @@ import { eq, inArray, sql } from "drizzle-orm"
 import type { PgTable } from "drizzle-orm/pg-core"
 import type { Database } from "../db/database.js"
 import {
+    digestPosts,
+    digests,
+    emailDeliveries,
+    imageAssets,
+    notifications,
     posts,
     sessions,
     signInCodes,
@@ -12,23 +17,28 @@ import {
 } from "../db/schema.js"
 
 /** Everything an inventory entry may need to find one account's rows. */
-export type AccountScope = {
+export type AccountExportScope = {
     userId: string
     email: string
     /** Sources the user ever subscribed to, including removed Subscriptions. */
     sourceLinks: string[]
+}
+
+export type AccountEraseScope = AccountExportScope & {
     /** Sources nobody else ever subscribed to (domain `exclusiveSourceLinks`). */
     exclusiveSourceLinks: string[]
 }
 
-type Query = (db: Database, scope: AccountScope) => Promise<unknown>
+type Query<Scope> = (db: Database, scope: Scope) => Promise<unknown>
 
 export type InventoryEntry = {
     table: PgTable
     /** Section in the account export, or why the table is deliberately left out. */
-    export: { section: string; rows: Query } | { excluded: string }
+    export:
+        | { section: string; rows: Query<AccountExportScope> }
+        | { excluded: string }
     /** Removes the account's rows, or explains why a table with no user data is kept. */
-    erase: Query | { retained: string }
+    erase: Query<AccountEraseScope> | { retained: string }
 }
 
 /**
@@ -126,7 +136,84 @@ export const userDataInventory: InventoryEntry[] = [
         erase: (db, scope) =>
             db.delete(userPosts).where(eq(userPosts.userId, scope.userId)),
     },
+    {
+        table: digests,
+        export: {
+            section: "digests",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(digests)
+                    .where(eq(digests.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db.delete(digests).where(eq(digests.userId, scope.userId)),
+    },
+    {
+        table: digestPosts,
+        export: {
+            section: "digestPosts",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(digestPosts)
+                    .where(
+                        inArray(digestPosts.digestId, userDigestIds(db, scope)),
+                    ),
+        },
+        erase: (db, scope) =>
+            db
+                .delete(digestPosts)
+                .where(inArray(digestPosts.digestId, userDigestIds(db, scope))),
+    },
+    {
+        table: notifications,
+        export: {
+            section: "notifications",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(notifications)
+                    .where(eq(notifications.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db
+                .delete(notifications)
+                .where(eq(notifications.userId, scope.userId)),
+    },
+    {
+        table: emailDeliveries,
+        export: {
+            excluded:
+                "Send status of notification and Digest emails; the notifications and Digests themselves are exported",
+        },
+        erase: (db, scope) =>
+            db
+                .delete(emailDeliveries)
+                .where(eq(emailDeliveries.userId, scope.userId)),
+    },
+    {
+        table: imageAssets,
+        export: {
+            excluded:
+                "Archived provider images are a shared crawl cache keyed by image URL and hold no account data",
+        },
+        erase: {
+            retained:
+                "Archived provider images are shared by every reader of a Source and hold no account data",
+        },
+    },
 ]
+
+function userDigestIds(
+    db: Database,
+    scope: Pick<AccountExportScope, "userId">,
+) {
+    return db
+        .select({ id: digests.id })
+        .from(digests)
+        .where(eq(digests.userId, scope.userId))
+}
 
 function within(column: Parameters<typeof inArray>[0], values: string[]) {
     return values.length > 0 ? inArray(column, values) : sql`false`

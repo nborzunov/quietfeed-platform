@@ -1,4 +1,7 @@
-import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
+import {
+    canonicalizeRssLink,
+    type TrustedFeedHosts,
+} from "../../domain/sources/canonicalizeRssLink.js"
 import {
     channelIdFromLink,
     isSpotifyHost,
@@ -20,8 +23,12 @@ export interface SourceLinkResolver {
 
 const CHANNEL_FEED = /feeds\/videos\.xml\?channel_id=(UC[\w-]{22})/
 
-export async function resolveSourceLink(rawRssLink: string, fetchPage?: typeof fetch): Promise<string> {
-    const canonical = canonicalizeRssLink(rawRssLink)
+export async function resolveSourceLink(
+    rawRssLink: string,
+    fetchPage?: typeof fetch,
+    trustedHosts?: TrustedFeedHosts,
+): Promise<string> {
+    const canonical = canonicalizeRssLink(rawRssLink, trustedHosts)
     const channelId = channelIdFromLink(canonical)
     if (channelId) return youtubeFeedLink(channelId)
 
@@ -42,7 +49,10 @@ export async function resolveSourceLink(rawRssLink: string, fetchPage?: typeof f
     return canonical
 }
 
-async function readYoutubeChannelId(pageLink: string, fetchPage: typeof fetch): Promise<string> {
+async function readYoutubeChannelId(
+    pageLink: string,
+    fetchPage: typeof fetch,
+): Promise<string> {
     let response: Response
     try {
         response = await fetchPage(pageLink, {

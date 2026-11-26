@@ -2,6 +2,7 @@ import { routeKey } from './href.ts'
 import { createFilters, filterPosts } from './filters.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { messages as m } from '../i18n/en.ts'
 import { get } from 'svelte/store'
 import { ApiError, type FeedItem, type PreviewFeed } from '../api.ts'
 import { createReaderState } from './state.ts'
@@ -82,14 +83,14 @@ test('failed subscription can be retried with the valid preview', async () => {
 		subscribe: async (_user, rssLink) => {
 			if (!failed) {
 				failed = true
-				throw new ApiError('Please retry', 503)
+				throw new ApiError(422, 'source-unavailable')
 			}
 			return { rssLink }
 		},
 	})
 	await reader.previewSource()
 	await reader.subscribeToSource()
-	assert.equal(get(reader).add.message, 'Please retry')
+	assert.equal(get(reader).add.message, m.errors.sourceUnavailable)
 	assert.equal(get(reader).add.action, null)
 	await reader.subscribeToSource()
 	assert.equal(get(reader).add.open, false)
@@ -112,6 +113,8 @@ test('changing Kind keeps only a compatible Source and Post selection', async ()
 				kind: 'video' as const,
 				postCount: 1,
 				unreadCount: 1,
+				notify: false,
+				notifyEmail: false,
 			},
 		],
 	}
@@ -255,4 +258,31 @@ test('subscription wizard requires a preview and editing clears it before anothe
 	await reader.subscribeToSource()
 	assert.equal(calls, 1)
 	reader.dispose()
+})
+
+test('changing Notify saves the choice and reloads the feeds; failures surface', async () => {
+	const saved: unknown[] = []
+	let reloads = 0
+	const { reader } = harness({
+		reload: async () => {
+			reloads += 1
+		},
+		updateNotify: async (change) => {
+			saved.push(change)
+			return { ...change, notify: true, email: true }
+		},
+	})
+	await reader.changeNotify('https://example.com/feed', { notify: true })
+	assert.deepEqual(saved, [
+		{ rssLink: 'https://example.com/feed', notify: true },
+	])
+	assert.equal(reloads, 1)
+
+	const failing = harness({
+		updateNotify: async () => {
+			throw new ApiError(500, 'internal')
+		},
+	})
+	await failing.reader.changeNotify('x', { email: true })
+	assert.equal(get(failing.reader).message, m.errors.server)
 })

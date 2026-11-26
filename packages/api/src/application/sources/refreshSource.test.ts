@@ -298,3 +298,58 @@ test("resubscribing retains prior unread and collections; posts discovered while
         1,
     )
 })
+
+test("a refresh asks to archive the Source image and images of newly stored Posts only", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: before })],
+        subscriptions: [following("ada")],
+    })
+    const requested: string[][] = []
+    let items = [
+        new Post({
+            ...post("one"),
+            imageUrl: "https://cdn.example/one.png",
+            content: '<img src="/inline/one.jpg">',
+        }),
+    ]
+    const deps = {
+        ...store,
+        feeds: {
+            fetch: async () => ({
+                title: "Source",
+                imageUrl: "https://cdn.example/logo.png",
+                fetchedAt: now,
+                items,
+            }),
+        },
+        images: {
+            async request(urls: string[]) {
+                requested.push(urls)
+            },
+        },
+    }
+
+    await refreshSource(rssLink, deps, "manual", now)
+    assert.deepEqual(requested, [
+        [
+            "https://cdn.example/logo.png",
+            "https://cdn.example/one.png",
+            "https://example.com/inline/one.jpg",
+        ],
+    ])
+
+    items = [
+        ...items,
+        new Post({ ...post("two"), imageUrl: "https://cdn.example/two.png" }),
+    ]
+    await refreshSource(
+        rssLink,
+        deps,
+        "manual",
+        new Date(now.getTime() + 60 * 60 * 1000),
+    )
+    assert.deepEqual(requested[1], [
+        "https://cdn.example/logo.png",
+        "https://cdn.example/two.png",
+    ])
+})

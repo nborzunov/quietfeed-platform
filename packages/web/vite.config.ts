@@ -3,15 +3,17 @@ import adapter from '@sveltejs/adapter-auto'
 import { sveltekit } from '@sveltejs/kit/vite'
 import { defineConfig } from 'vite'
 
+/**
+ * The web client calls the API under `/api` (see `API_PREFIX` in src/lib/api.ts)
+ * so API routes never clash with page paths such as `/settings` or `/unsubscribe`.
+ * The proxy strips the prefix: the API itself serves `/settings`, `/events`, ….
+ * Server-sent events (`/api/events`) stream through unbuffered.
+ * `API_PROXY_TARGET` points the proxy at an API on another port.
+ */
 const apiProxy = {
-	'/auth': {
-		target: 'http://localhost:3000',
-	},
-	'/feed': {
-		target: 'http://localhost:3000',
-	},
-	'/account': {
-		target: 'http://localhost:3000',
+	'^/api(?=[/?]|$)': {
+		target: process.env.API_PROXY_TARGET ?? 'http://localhost:3000',
+		rewrite: (path: string) => path.replace(/^\/api(?=[/?]|$)/, '') || '/',
 	},
 }
 

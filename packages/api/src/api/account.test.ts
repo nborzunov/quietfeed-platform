@@ -1,12 +1,6 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
-import cookie from "@fastify/cookie"
-import {
-    serializerCompiler,
-    validatorCompiler,
-    type ZodTypeProvider,
-} from "@fastify/type-provider-zod"
-import Fastify from "fastify"
+import { test, type TestContext } from "node:test"
+import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { User } from "../domain/users/user.js"
@@ -16,7 +10,7 @@ import { accountRoutes } from "./account.js"
 const now = new Date("2026-11-23T12:00:00.000Z")
 const user = new User({ id: "u1", email: "reader@example.com", createdAt: now })
 
-async function start(options: { rateLimitMax?: number } = {}) {
+async function start(t: TestContext, options: { rateLimitMax?: number } = {}) {
     const erased: string[] = []
     const mailed: string[] = []
     const repositories = memoryRepositories({
@@ -34,11 +28,8 @@ async function start(options: { rateLimitMax?: number } = {}) {
             }),
         ],
     })
-    const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>()
-    app.setValidatorCompiler(validatorCompiler)
-    app.setSerializerCompiler(serializerCompiler)
-    await app.register(cookie)
-    await app.register(
+    const app = await createRouteTestApp(
+        t,
         accountRoutes({
             deps: {
                 ...repositories,
@@ -57,19 +48,19 @@ async function start(options: { rateLimitMax?: number } = {}) {
                 },
                 now: () => now,
             },
-            sessionUser: async (token) => (token === "valid" ? user : null),
+            sessionUser: async (token) =>
+                token === "valid" || token === "another" ? user : null,
             secureCookie: false,
             rateLimitMax: options.rateLimitMax,
         }),
     )
-    await app.ready()
     return { app, erased, mailed }
 }
 
 const signedIn = { cookie: "session=valid" }
 
-test("every account route requires a session", async () => {
-    const { app, erased } = await start()
+test("every account route requires a session", async (t) => {
+    const { app, erased } = await start(t)
     for (const [method, url] of [
         ["GET", "/account/export"],
         ["GET", "/account/export/subscriptions"],
@@ -85,11 +76,10 @@ test("every account route requires a session", async () => {
         assert.equal(response.statusCode, 401, url)
     }
     assert.deepEqual(erased, [])
-    await app.close()
 })
 
-test("the full export downloads as dated JSON", async () => {
-    const { app } = await start()
+test("the full export downloads as dated JSON", async (t) => {
+    const { app } = await start(t)
     const response = await app.inject({
         method: "GET",
         url: "/account/export",
@@ -106,15 +96,14 @@ test("the full export downloads as dated JSON", async () => {
     )
     assert.equal(response.headers["cache-control"], "no-store")
     assert.deepEqual(response.json(), {
-        formatVersion: 1,
+        formatVersion: 2,
         exportedAt: now.toISOString(),
         sections: { profile: [{ id: "u1" }] },
     })
-    await app.close()
 })
 
-test("the subscriptions export downloads as dated OPML", async () => {
-    const { app } = await start()
+test("the subscriptions export downloads as dated OPML", async (t) => {
+    const { app } = await start(t)
     const response = await app.inject({
         method: "GET",
         url: "/account/export/subscriptions",
@@ -127,11 +116,10 @@ test("the subscriptions export downloads as dated OPML", async () => {
         'attachment; filename="media-crawler-subscriptions-2026-11-23.opml"',
     )
     assert.match(response.body, /xmlUrl="https:\/\/example.com\/feed.xml"/)
-    await app.close()
 })
 
-test("deletion with a mismatched email is refused and keeps the session", async () => {
-    const { app, erased } = await start()
+test("deletion with a mismatched email is refused and keeps the session", async (t) => {
+    const { app, erased } = await start(t)
     const response = await app.inject({
         method: "DELETE",
         url: "/account",
@@ -142,11 +130,10 @@ test("deletion with a mismatched email is refused and keeps the session", async 
     assert.equal(response.json().error, "not-confirmed")
     assert.equal(response.headers["set-cookie"], undefined)
     assert.deepEqual(erased, [])
-    await app.close()
 })
 
-test("confirmed deletion erases, notifies and clears the session cookie", async () => {
-    const { app, erased, mailed } = await start()
+test("confirmed deletion erases, notifies and clears the session cookie", async (t) => {
+    const { app, erased, mailed } = await start(t)
     const response = await app.inject({
         method: "DELETE",
         url: "/account",
@@ -161,11 +148,10 @@ test("confirmed deletion erases, notifies and clears the session cookie", async 
         String(response.headers["set-cookie"]),
         /session=;.*Expires=Thu, 01 Jan 1970/,
     )
-    await app.close()
 })
 
-test("exports are throttled per session", async () => {
-    const { app } = await start({ rateLimitMax: 2 })
+test("exports are throttled per session", async (t) => {
+    const { app } = await start(t, { rateLimitMax: 2 })
     const statuses: number[] = []
     for (let attempt = 0; attempt < 3; attempt++) {
         const response = await app.inject({
@@ -176,5 +162,10 @@ test("exports are throttled per session", async () => {
         statuses.push(response.statusCode)
     }
     assert.deepEqual(statuses, [200, 200, 429])
-    await app.close()
+    const another = await app.inject({
+        method: "GET",
+        url: "/account/export",
+        headers: { cookie: "session=another" },
+    })
+    assert.equal(another.statusCode, 200)
 })

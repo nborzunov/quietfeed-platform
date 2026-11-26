@@ -3,6 +3,120 @@ export const locale = 'en-GB' as const
 export const languages = [{ code: 'en', label: 'English' }] as const
 export const messages = {
 	settings: 'Settings',
+	notify: {
+		tab: 'Notifications',
+		timezone: 'Time zone',
+		timezoneDescription: 'Your Digest arrives at its time in this zone.',
+		/** Section heading; its anchor stays `#channels` for email links. */
+		channels: 'Email',
+		emailChannel: 'Email me',
+		emailChannelDescription:
+			'Get notifications and Digests by email too. Turning this off pauses every email and keeps your choices.',
+		turnOffAll: 'Turn off all Subscription notifications',
+		turnOffAllDescription:
+			'Stop notifications about new Posts from every Subscription. Your Digest keeps coming.',
+		turnOffAllButton: 'Turn off all',
+		/** Why Turn off all is disabled while the tab has unsaved changes. */
+		turnOffAllUnsaved: 'Save or discard your changes first.',
+		turnOffAllTitle: (count: number) =>
+			`Turn off notifications for ${count} ${count === 1 ? 'Subscription' : 'Subscriptions'}?`,
+		turnOffAllConfirmDescription:
+			'You’ll stop hearing about their new Posts. This can’t be undone at once; turn each Subscription back on to get notifications again.',
+		keepNotifications: 'Keep notifications',
+		turningOff: 'Turning off…',
+		digest: 'Digest',
+		digestToggle: 'Send me a Digest',
+		digestDescription:
+			'A daily or weekly list of new Posts from your Subscriptions.',
+		frequency: 'How often',
+		daily: 'Daily',
+		weekly: 'Weekly',
+		weekday: 'Day of the week',
+		time: 'Time',
+		deliverTo: 'How to notify',
+		inAppAlways: 'In the app (always)',
+		emailOption: 'By email',
+		digestEmail: 'Email me my Digest',
+		emailOff: 'Emails are paused; your choices are kept.',
+		turnOnInChannels: 'Resume emails',
+		digestHistory: 'Digest history',
+		weekdays: [
+			'Monday',
+			'Tuesday',
+			'Wednesday',
+			'Thursday',
+			'Friday',
+			'Saturday',
+			'Sunday',
+		],
+		subscriptions: 'Subscriptions',
+		subscriptionsDescription:
+			'Get notified when these Subscriptions publish new Posts.',
+		searchSubscriptions: 'Search Subscriptions by title',
+		noSubscriptions:
+			'Subscribe to a Source to get notified about its new Posts.',
+		noMatches: 'No Subscription matches your search.',
+		notifyFor: (title: string) => `Notify me about new Posts from ${title}`,
+		emailFor: (title: string) => `Email me about new Posts from ${title}`,
+		notifyCaption: 'Notify',
+		emailCaption: 'Email',
+		loading: 'Loading notification settings…',
+		loadFailed: 'Your notification settings couldn’t load.',
+		bellOn: (title: string) => `Notifications on for ${title}`,
+		bellOff: (title: string) => `Notifications off for ${title}`,
+		notifyMe: 'Notify me about new Posts',
+		inAppLocked: 'In the app (always)',
+		emailMe: 'By email',
+		notificationsMenu: 'Notifications',
+		popoverTitle: 'Notifications',
+		notificationsOn: 'Notifications on',
+	},
+	/** Save and Discard on Settings tabs, and the unsaved-changes confirmation. */
+	saveBar: {
+		save: 'Save changes',
+		saving: 'Saving…',
+		saved: 'Changes saved',
+		unsaved: 'You have unsaved changes',
+		/** Every write of the Save failed. */
+		failedAll: (detail: string) => `Your changes weren’t saved. ${detail}`,
+		/** Some writes of the Save failed; the rest are saved. */
+		failedSome: (detail: string) => `Some changes weren’t saved. ${detail}`,
+		discard: 'Discard',
+		leaveTitle: 'Discard unsaved changes?',
+		leaveDescription:
+			'You changed some settings but haven’t saved them. If you leave now, those changes are lost.',
+		keepEditing: 'Keep editing',
+		discardChanges: 'Discard changes',
+	},
+	notifyFeed: {
+		title: 'Notifications',
+		/** Bell button name; the count is appended when there are unread ones. */
+		bell: (unread: number) =>
+			unread > 0 ? `Notifications, ${unread} unread` : 'Notifications',
+		openPanel: 'Open notifications',
+		markAllRead: 'Mark all read',
+		settings: 'Notification settings',
+		digestHistory: 'Digest history',
+		backToSubscriptions: 'Back to Subscriptions',
+		unread: 'Unread',
+		loading: 'Loading notifications',
+		markAllFailed: (reason: string) =>
+			`Notifications weren’t marked read. ${reason}`,
+		loadMore: 'Load more',
+		loadingMore: 'Loading…',
+		loadMoreFailed: 'Older notifications couldn’t load.',
+		emptyTitle: 'No notifications yet',
+		emptyDescription:
+			'Turn on the bell for a Subscription to hear about its new Posts here. Your Digests appear here too.',
+		newPost: (source: string) => `New Post in ${source}`,
+		burst: (source: string, count: number) => `${source}: ${count} new Posts`,
+		burstDescription: 'Open the unread Posts',
+		digest: (frequency: 'daily' | 'weekly') =>
+			frequency === 'daily' ? 'Your daily Digest' : 'Your weekly Digest',
+		digestSummary: (count: number) =>
+			`${count} new ${count === 1 ? 'Post' : 'Posts'} from your Subscriptions`,
+		more: (count: number) => `+${count} more`,
+	},
 	accountMenu: 'Account menu',
 	system: 'System',
 	backToSubscriptions: 'Back to Subscriptions',
@@ -54,8 +168,34 @@ export const messages = {
 	unsubscribeDescription:
 		'This subscription will be removed from your list. You can add it again later. Favorites and Later stay available, and your read history is kept.',
 	keepSubscription: 'Keep subscription',
+	// Email unsubscribe page (/unsubscribe, opened from email links)
+	emailUnsubscribePageTitle: 'Email preferences',
+	emailUnsubscribeChecking: 'Checking your link…',
+	emailUnsubscribeSourceQuestion: (title: string) =>
+		`Stop emails from ${title}?`,
+	emailUnsubscribeThisSourceQuestion: 'Stop emails from this Source?',
+	emailUnsubscribeSourceDescription:
+		'New Posts from this Source will still appear in your notifications. Your other emails stay as they are.',
+	emailUnsubscribeStopEmails: 'Stop emails',
+	emailUnsubscribeDigestQuestion: 'Stop Digest emails?',
+	emailUnsubscribeDigestDescription:
+		'Digests will still appear in the app. Your other emails stay as they are.',
+	emailUnsubscribeStopDigestEmails: 'Stop Digest emails',
+	emailUnsubscribeStopping: 'Stopping…',
+	emailUnsubscribeSourceDone: 'Emails stopped',
+	emailUnsubscribeSourceDoneDescription: (title: string) =>
+		`You won’t get emails about new Posts from ${title}.`,
+	emailUnsubscribeThisSourceDoneDescription:
+		'You won’t get emails about new Posts from this Source.',
+	emailUnsubscribeDigestDone: 'Digest emails stopped',
+	emailUnsubscribeDigestDoneDescription:
+		'You won’t get Digest emails. Digests still appear in the app.',
+	emailUnsubscribeChangeLater: 'You can turn emails back on in Settings.',
+	emailUnsubscribeInvalid: 'This link doesn’t work',
+	emailUnsubscribeInvalidDescription:
+		'It may be incomplete or no longer valid. You can choose which emails you get in Settings.',
+	emailUnsubscribeManageNotifications: 'Manage notifications',
 	skipToContent: 'Skip to content',
-	theAPIIsNotRunning: 'The API is not running.',
 	mediaCrawler: 'Media crawler',
 	yourReadingSpace: 'Your reading space',
 	everythingYouFollowInOneReader: 'Everything you follow, in one reader.',
@@ -70,6 +210,135 @@ export const messages = {
 	spotifyShows: 'Spotify shows',
 	loadingPosts: 'Loading posts',
 	postUnavailable: 'Post unavailable',
+	/** Digest pages (`/digests`, `/digests/[id]`) and the feed footer link. */
+	digests: {
+		history: 'Digest history',
+		digest: 'Digest',
+		daily: 'Daily Digest',
+		weekly: 'Weekly Digest',
+		unreadOf: (unread: number, total: number) => `${unread} of ${total} unread`,
+		filterLabel: 'Show Posts',
+		backToHistory: 'Back to Digest history',
+		loadingHistory: 'Loading Digests…',
+		loadingDigest: 'Loading Digest…',
+		emptyTitle: 'No Digests yet',
+		emptyDescription:
+			'Turn on Digests to get a daily or weekly list of new Posts. Every Digest is kept here.',
+		digestSettings: 'Digest settings',
+		showOlder: 'Show older Digests',
+		loadingOlder: 'Loading older Digests…',
+		allReadTitle: 'All caught up',
+		allReadDescription: 'Every Post in this Digest is read.',
+		missingTitle: 'Digest unavailable',
+		missingDescription:
+			'This Digest isn’t available. It may belong to another account.',
+		openDigest: (title: string, date: string, posts: string) =>
+			`Open ${title}, ${date}, ${posts}`,
+	},
+	/**
+	 * What a failed request means for the reader (see `lib/api-failure.ts`): what
+	 * happened, then what to do. Never show the API's own message.
+	 */
+	errors: {
+		offline: 'You’re offline. Check your connection, then try again.',
+		unreachable:
+			'Media Crawler can’t be reached right now. Check your connection, then try again.',
+		unavailable:
+			'Media Crawler is unavailable for a moment. Try again shortly.',
+		server: 'Something went wrong on our side. Try again in a moment.',
+		rateLimited: (wait: string) =>
+			`You’ve done that many times in a short while. Try again ${wait}.`,
+		sessionEnded: 'Your session has ended. Sign in again to keep reading.',
+		forbidden:
+			'This belongs to a different account. Sign in with that account to see it.',
+		notFound: 'This isn’t available anymore. It may have been removed.',
+		invalidRequest: 'That didn’t go through. Reload the page, then try again.',
+		invalidLink: 'Enter a public link that starts with https:// or http://.',
+		invalidYouTubeLink: 'Paste a link to a YouTube channel.',
+		invalidSpotifyLink: 'Paste a link to a Spotify show.',
+		notAFeed:
+			'This link doesn’t lead to a feed. Try the Source’s RSS link instead.',
+		youtubeUnreadable:
+			'This YouTube channel couldn’t be read. Check the link, then try again.',
+		spotifyUnreadable:
+			'This Spotify show couldn’t be read. Check the link, then try again.',
+		sourceUnavailable:
+			'This Source isn’t responding right now. Try again later.',
+		sourceRemoved:
+			'This Source is no longer at its link. It may have moved or closed.',
+		previewRequired: 'Check the link first, then subscribe.',
+		alreadySubscribed: 'You already follow this Source.',
+		notSubscribed:
+			'You no longer follow this Source. Subscribe again to see its Posts.',
+		postNotFound: 'This Post is no longer available. Reload to see the latest.',
+		notificationNotFound: 'This notification is no longer available.',
+		digestNotFound:
+			'This Digest isn’t available. It may belong to another account.',
+		listChanged: 'This list has changed. Try again to load the latest.',
+		invalidTimezone: 'Choose a time zone from the list.',
+		invalidDigestSettings: 'Choose a day and time for your Digest.',
+		invalidSettings:
+			'Some of these settings aren’t valid. Check them, then save again.',
+		notConfirmed: 'Type your account email exactly as shown to confirm.',
+		invalidUnsubscribeLink:
+			'This link doesn’t work. You can choose which emails you get in Settings.',
+		invalidEmail: 'Enter a valid email address, like name@example.com.',
+		invalidCode:
+			'That code didn’t work. Check the six digits, or ask for a new code.',
+		codeTooSoon: (wait: string) =>
+			`A code was just sent. You can ask for another ${wait}.`,
+		emailNotSent: 'The sign-in email couldn’t be sent. Try again in a moment.',
+		refreshFailed:
+			'The last check for new Posts didn’t work. We’ll keep trying.',
+		waitMoment: 'in a moment',
+		waitSeconds: (count: number) =>
+			`in ${count} ${count === 1 ? 'second' : 'seconds'}`,
+		waitMinutes: (count: number) =>
+			`in about ${count} ${count === 1 ? 'minute' : 'minutes'}`,
+		waitHours: (count: number) =>
+			`in about ${count} ${count === 1 ? 'hour' : 'hours'}`,
+		/** Global banner while the account can't be read; the shell retries on its own (backoff, focus, back online). */
+		connectionOffline:
+			'You’re offline. Your reader will reconnect when you’re back online.',
+		connectionUnreachable:
+			'Media Crawler can’t be reached right now. Your reading list will be back soon.',
+		connectionUnavailable:
+			'Media Crawler is unavailable for a moment. Your reading list will be back soon.',
+		connectionRateLimited: (wait: string) =>
+			`Media Crawler is busy right now. Your reader tries again ${wait}.`,
+		connectionRefused:
+			'Your account couldn’t be loaded right now. Your reader keeps trying.',
+		/** The reader while the account can't be read yet: never the signed-out intro. */
+		readerWaitingTitle: 'Your reader is on its way',
+		readerWaitingDescription:
+			'We keep trying, and your Subscriptions open as soon as Media Crawler answers.',
+		/** Settings while the account can't be read yet: never the signed-out tabs. */
+		settingsWaitingTitle: 'Your settings are on their way',
+		settingsWaitingDescription:
+			'We keep trying, and your settings open as soon as Media Crawler answers.',
+		/** The error route (`+error.svelte`). */
+		pageNotFoundTitle: 'Page not found',
+		pageNotFoundDescription:
+			'This page doesn’t exist or has moved. Your Subscriptions are one click away.',
+		pageErrorTitle: 'This page didn’t open',
+		pageErrorDescription:
+			'Something went wrong while opening it. Try again, or go back to your Subscriptions.',
+	},
+	live: {
+		/** Bar above the open Source's Posts; the Posts are not inserted until shown. */
+		newPosts: (count: number) =>
+			count === 1 ? '1 new Post' : `${count} new Posts`,
+		show: 'Show',
+		showNewPosts: (count: number) =>
+			count === 1 ? 'Show 1 new Post' : `Show ${count} new Posts`,
+		refreshing: 'Refreshing…',
+		refreshingSource: 'Checking this Source for new Posts',
+		/** Mobile More button when Notifications are unread. */
+		more: (unread: number) =>
+			unread > 0 ? `More, ${unread} unread notifications` : 'More',
+		unreadNotifications: (unread: number) =>
+			unread === 1 ? '1 unread notification' : `${unread} unread notifications`,
+	},
 	pageTitleSuffix: '· Media Crawler',
 	signInDescription: 'We’ll email you a sign-in code. No password needed.',
 	enterTheSixDigitCodeSentTo: 'Enter the six-digit code sent to',
@@ -79,9 +348,6 @@ export const messages = {
 	sixDigitCode: 'Six-digit code',
 	changeEmail: 'Change email',
 	resendCode: 'Resend code',
-	requestFailed: 'Request failed',
-	emptyResponse: 'Empty response',
-	theAPIFailed: 'The API failed',
 	sourceUnavailable: 'Source unavailable',
 	chooseASourceToStartReading: 'Choose a Source to start reading',
 	whatWouldYouLikeToCatchUpOn: 'What would you like to catch up on?',
@@ -126,7 +392,7 @@ export const messages = {
 	youNoLongerFollowThisSource: 'You no longer follow this source',
 	thisSourceDidNotProvideWrittenContent:
 		'This Source did not provide written content.',
-	retry: 'Retry',
+	retry: 'Try again',
 	noMatchingPosts: 'No matching posts',
 	noFavoritesYet: 'No Favorites yet',
 	nothingSavedForLater: 'Nothing saved for Later',
@@ -175,6 +441,7 @@ export const messages = {
 	unreadCount: (label: string, count: number) => `${label}, ${count} unread`,
 	filteredCount: (count: number, total: string) => `${count} of ${total}`,
 	openPost: (title: string) => `Open post: ${title}`,
+	postActions: 'Post actions',
 	postOptions: (title: string) => `Post options: ${title}`,
 	availableAt: (date: string) => `Available ${date}`,
 	refreshIn: (minutes: number) => `Refresh in ${minutes} min`,
@@ -215,4 +482,5 @@ export const messages = {
 	keepAccount: 'Keep account',
 	deletePermanently: 'Delete permanently',
 	deleting: 'Deleting…',
+	unreadPosts: (count: number) => `${count} unread`,
 } as const
