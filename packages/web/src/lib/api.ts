@@ -509,13 +509,17 @@ export async function getPost(
 	return body.post
 }
 
-/** Mark all as read; returns the Posts it changed, which Undo marks unread. */
+/** Mark all as read; returns the batch Undo names and how many Posts it changed. */
 export async function markListRead(
 	userId: string,
 	query: Omit<PostListQuery, 'unread'> & { foundBefore: string },
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ postIds: string[] }> {
-	const { ok: _ok, ...body } = await request<{ ok: true; postIds: string[] }>(
+): Promise<{ batchId: string; count: number }> {
+	const { ok: _ok, ...body } = await request<{
+		ok: true
+		batchId: string
+		count: number
+	}>(
 		'/feed/posts/read',
 		{
 			method: 'POST',
@@ -527,22 +531,40 @@ export async function markListRead(
 	return body
 }
 
-/** Undo of Mark all as read: exactly these Posts become unread again. */
+/** Undo of Mark all as read: the Posts of that batch become unread again. */
 export async function markPostsUnread(
 	userId: string,
-	postIds: string[],
+	batchId: string,
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ postIds: string[] }> {
-	const { ok: _ok, ...body } = await request<{ ok: true; postIds: string[] }>(
+): Promise<{ count: number }> {
+	const { ok: _ok, ...body } = await request<{ ok: true; count: number }>(
 		'/feed/posts/unread',
 		{
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ userId, postIds }),
+			body: JSON.stringify({ userId, batchId }),
 		},
 		fetchImpl,
 	)
 	return body
+}
+
+/** Sets a Post's read state (closing an article reads it, whatever another tab did). */
+export function setPostRead(
+	userId: string,
+	postId: string,
+	read: boolean,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ postId: string; read: boolean }> {
+	return request(
+		'/feed/items/read',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ userId, postId, read }),
+		},
+		fetchImpl,
+	)
 }
 
 export function toggleRead(

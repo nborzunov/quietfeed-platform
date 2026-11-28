@@ -5,9 +5,11 @@ import type {
 	PostListQuery,
 	PostSummary,
 	SourceKind,
+	TimelineFeed,
 } from '../api.ts'
 import type { Filters } from './filters.ts'
 import { rememberPostKeys, type KindFilter } from './href.ts'
+import { sourceKind } from './text.ts'
 
 /** The view key of New posts: unread Posts from every active Subscription. */
 export const NEW_POSTS = ''
@@ -91,7 +93,7 @@ export type PostListState = {
 	focusPostId: string
 	markingAll: boolean
 	/** The last Mark all as read, until Undo, dismissal or its time runs out. */
-	undo: { postIds: string[]; paused: boolean } | null
+	undo: { batchId: string; count: number; paused: boolean } | null
 	message: string
 }
 
@@ -105,7 +107,7 @@ type Effects = {
 	listPosts: typeof api.listPosts
 	markListRead: typeof api.markListRead
 	markPostsUnread: typeof api.markPostsUnread
-	toggleRead: typeof api.toggleRead
+	setRead: typeof api.setPostRead
 	/** Read state changed on the server: refresh counts that depend on it. */
 	onChanged: () => void
 	timers: Timers
@@ -160,7 +162,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		listPosts: api.listPosts,
 		markListRead: api.markListRead,
 		markPostsUnread: api.markPostsUnread,
-		toggleRead: api.toggleRead,
+		setRead: api.setPostRead,
 		onChanged: () => {},
 		timers: browserTimers,
 		...effects,
@@ -176,6 +178,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	let shown: Shown | null = null
 	let revision = 0
 	let searchTimer: unknown
+	/** Settles a `show` waiting on the search delay when a newer one replaces it. */
+	let searchDone: (() => void) | undefined
 	let opened: Opened | null = null
 	let undoTimer: unknown
 	let undoLeft = 0
@@ -186,6 +190,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		if (searchTimer !== undefined)
 			deps.timers.clearTimeout(searchTimer as never)
 		searchTimer = undefined
+		searchDone?.()
+		searchDone = undefined
 	}
 
 	async function loadFirst(target: Shown) {
@@ -310,8 +316,10 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			}
 			if (searchOnly) {
 				await new Promise<void>((done) => {
+					searchDone = done
 					searchTimer = deps.timers.setTimeout(() => {
 						searchTimer = undefined
+						searchDone = undefined
 						done()
 					}, SEARCH_DELAY_MS)
 				})
@@ -392,7 +400,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				const userId = shown?.userId
 				if (!userId) return
 				try {
-					read = (await deps.toggleRead(userId, left.postId)).read
+					read = (await deps.setRead(userId, left.postId, true)).read
 				} catch (error) {
 					update({ message: api.errorMessage(error) })
 					return
@@ -417,25 +425,18 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			update({ markingAll: true, message: '' })
 			try {
 				const { unread: _unread, ...query } = target.query
-				const { postIds } = await deps.markListRead(target.userId, {
+				const { batchId, count } = await deps.markListRead(target.userId, {
 					...query,
 					foundBefore,
 				})
 				if (disposed || shown !== target) return
-				const marked = new Set(postIds)
-				if (target.view === NEW_POSTS) removeItems(marked)
-				else
-					update({
-						items: current.items.map((item) =>
-							marked.has(item.postId) ? { ...item, read: true } : item,
-						),
-					})
 				deps.onChanged()
-				if (postIds.length === 0) return
-				update({ undo: { postIds, paused: false } })
-				startUndoTimer(UNDO_MS)
-				if (current.items.length === 0 && current.nextCursor)
-					await loadFirst(target)
+				if (count > 0) {
+					update({ undo: { batchId, count, paused: false } })
+					startUndoTimer(UNDO_MS)
+				}
+				// The server knows exactly what changed (and what arrived since): list it again.
+				await loadFirst(target)
 			} catch (error) {
 				if (!disposed) update({ message: api.errorMessage(error) })
 			} finally {
@@ -450,20 +451,10 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			stopUndoTimer()
 			update({ undo: null })
 			try {
-				const { postIds } = await deps.markPostsUnread(
-					target.userId,
-					undo.postIds,
-				)
+				await deps.markPostsUnread(target.userId, undo.batchId)
 				if (disposed) return
 				deps.onChanged()
-				if (shown !== target) return
-				if (target.view === NEW_POSTS) return await loadFirst(target)
-				const restored = new Set(postIds)
-				update({
-					items: current.items.map((item) =>
-						restored.has(item.postId) ? { ...item, read: false } : item,
-					),
-				})
+				if (shown === target) await loadFirst(target)
 			} catch (error) {
 				if (!disposed) update({ message: api.errorMessage(error) })
 			}
@@ -494,3 +485,75 @@ export function createPostList(effects: Partial<Effects> = {}) {
 }
 
 export type PostList = ReturnType<typeof createPostList>
+
+export type ListSummary = {
+	/** A search or toolbar filter narrows the list. */
+	filtered: boolean
+	/** Posts the list shows with its filters (New posts: unread Posts). */
+	count: number
+	/** Posts in the list without its filters. */
+	listCount: number
+	/** Mark all as read has something it could mark. */
+	canMarkAll: boolean
+	/** New Posts would show at the top of this list, so the "N new Posts" bar may offer them. */
+	offersNewPosts: boolean
+}
+
+/**
+ * What the open list's header says and allows. New posts counts stay live from
+ * the Subscriptions' unread counts; an unfiltered New posts list that loaded
+ * empty is caught up even while those counts lag.
+ */
+export function listSummary(input: {
+	view: string
+	state: PostListState
+	filters: Filters
+	kind: KindFilter
+	/** The Subscriptions with live unread counts. */
+	feeds: TimelineFeed[]
+	/** The shown Posts with live read state. */
+	items: Pick<PostSummary, 'read'>[]
+}): ListSummary {
+	const { view, state, filters, kind, feeds, items } = input
+	const collection = isCollection(view)
+	const filtered =
+		!!filters.search.trim() ||
+		(!collection && filters.favorites) ||
+		(!collection && view !== NEW_POSTS && filters.unread) ||
+		(collection && (filters.kind !== 'all' || !!filters.source))
+	const loaded = state.view === view && !state.loading
+	const anyUnreadShown = items.some((item) => !item.read)
+	const offersNewPosts =
+		!collection && !filtered && listOrder(view, filters.sort) === 'newest'
+	if (view === NEW_POSTS) {
+		const unread = feeds
+			.filter((feed) => kind === 'all' || sourceKind(feed.kind) === kind)
+			.reduce((total, feed) => total + feed.unreadCount, 0)
+		const caughtUp =
+			!filtered && loaded && !state.nextCursor && state.items.length === 0
+		const count = caughtUp ? 0 : filtered ? state.count : unread
+		return {
+			filtered,
+			count,
+			listCount: caughtUp ? 0 : unread,
+			canMarkAll:
+				loaded && !!state.foundBefore && (anyUnreadShown || count > 0),
+			offersNewPosts,
+		}
+	}
+	const feedUnread =
+		feeds.find((feed) => feed.rssLink === view)?.unreadCount ?? 0
+	return {
+		filtered,
+		count: state.count,
+		listCount: state.listCount,
+		canMarkAll:
+			!collection &&
+			loaded &&
+			!!state.foundBefore &&
+			feedUnread > 0 &&
+			// With filters on, only when the list shows (or may still hold) an unread Post.
+			(!filtered || anyUnreadShown || (!!state.nextCursor && state.count > 0)),
+		offersNewPosts,
+	}
+}

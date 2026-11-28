@@ -233,7 +233,10 @@ export class PostgresUserPostRepository implements UserPostRepository {
         }
     }
 
-    async markAllRead(marking: MarkAllAsRead): Promise<UserPost[]> {
+    async markAllRead(
+        marking: MarkAllAsRead,
+        batchId: string,
+    ): Promise<UserPost[]> {
         const covered = this.database.current
             .select({ postId: userPosts.postId })
             .from(userPosts)
@@ -251,7 +254,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
             )
         const rows = await this.database.current
             .update(userPosts)
-            .set({ readState: "read" })
+            .set({ readState: "read", readBatch: batchId })
             .where(
                 and(
                     eq(userPosts.userId, marking.list.userId),
@@ -263,23 +266,41 @@ export class PostgresUserPostRepository implements UserPostRepository {
         return rows.map(toUserPost)
     }
 
-    async markUnread(userId: string, postIds: string[]): Promise<UserPost[]> {
-        const changed: UserPost[] = []
-        for (const ids of batches([...new Set(postIds)])) {
-            const rows = await this.database.current
-                .update(userPosts)
-                .set({ readState: "unread" })
-                .where(
-                    and(
-                        eq(userPosts.userId, userId),
-                        eq(userPosts.readState, "read"),
-                        inArray(userPosts.postId, ids),
-                    ),
-                )
-                .returning()
-            changed.push(...rows.map(toUserPost))
-        }
-        return changed
+    async markUnread(userId: string, batchId: string): Promise<UserPost[]> {
+        const rows = await this.database.current
+            .update(userPosts)
+            .set({ readState: "unread", readBatch: null })
+            .where(
+                and(
+                    eq(userPosts.userId, userId),
+                    eq(userPosts.readState, "read"),
+                    eq(userPosts.readBatch, batchId),
+                ),
+            )
+            .returning()
+        return rows.map(toUserPost)
+    }
+
+    async setRead(
+        userId: string,
+        postId: string,
+        read: boolean,
+    ): Promise<UserPost | null> {
+        const [row] = await this.database.current
+            .update(userPosts)
+            .set({ readState: read ? "read" : "unread", readBatch: null })
+            .where(
+                and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)),
+            )
+            .returning()
+        return row ? toUserPost(row) : null
+    }
+
+    async currentTime(): Promise<Date> {
+        const result = await this.database.current.execute<{ now: Date }>(
+            sql`select now() as now`,
+        )
+        return new Date(result.rows[0]!.now)
     }
 
     async find(userId: string, postId: string): Promise<UserPost | null> {
@@ -451,6 +472,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                         playbackPosition: sql`null`.as("playback_position"),
                         playbackDuration: sql`null`.as("playback_duration"),
                         playbackUpdatedAt: sql`null`.as("playback_updated_at"),
+                        readBatch: sql`null`.as("read_batch"),
                     })
                     .from(posts)
                     .where(eq(posts.rssLink, rssLink)),
@@ -469,6 +491,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
         const values = {
             read: {
                 readState: sql`case when ${userPosts.readState} = 'read' then 'unread' else 'read' end`,
+                readBatch: null,
             },
             favorite: {
                 favoriteAt: sql`case when ${userPosts.favoriteAt} is null then ${at.toISOString()}::timestamptz end`,

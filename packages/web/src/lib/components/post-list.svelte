@@ -100,18 +100,23 @@
 		newPosts ? m.unreadPostCount(value) : postCountLabel(value)
 	let listHref = $derived(readerHref({ kind, source: SUBSCRIPTIONS_VIEW }))
 
-	/** Loads the next page when the end of the list comes into view. */
-	const nearEnd: Attachment<HTMLElement> = (node) => {
-		const root = node.closest('[data-scroll-viewport]')
-		const observer = new IntersectionObserver(
-			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting)) onLoadMore()
-			},
-			{ root, rootMargin: '0px 0px 600px 0px' },
-		)
-		observer.observe(node)
-		return () => observer.disconnect()
-	}
+	/**
+	 * Loads the next page when the end of the list comes into view. It observes
+	 * again after each page and load, so a sentinel that stays in view still asks.
+	 */
+	const nearEnd =
+		(..._watched: unknown[]): Attachment<HTMLElement> =>
+		(node) => {
+			const root = node.closest('[data-scroll-viewport]')
+			const observer = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((entry) => entry.isIntersecting)) onLoadMore()
+				},
+				{ root, rootMargin: '0px 0px 600px 0px' },
+			)
+			observer.observe(node)
+			return () => observer.disconnect()
+		}
 
 	/** After leaving a Post, its row (or the next unread one) is selected and in view. */
 	function revealSelected(postId: string): Attachment<HTMLElement> {
@@ -287,7 +292,10 @@
 						/>
 					{/each}
 					{#if hasMore || loadingMore || moreError}
-						<li class="grid min-h-16 place-items-center py-3" {@attach nearEnd}>
+						<li
+							class="grid min-h-16 place-items-center py-3"
+							{@attach nearEnd(items.length, loading, loadingMore)}
+						>
 							{#if moreError}
 								<div class="grid justify-items-center gap-2">
 									<p class="text-sm text-accent" role="status">

@@ -70,6 +70,7 @@ const EXPORT_COLUMNS: Record<string, string[]> = {
         "playbackPosition",
         "playbackUpdatedAt",
         "postId",
+        "readBatch",
         "readState",
         "rssLink",
         "userId",

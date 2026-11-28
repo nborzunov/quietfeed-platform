@@ -109,7 +109,9 @@ test("New posts pages unread Posts of active Subscriptions, newest first, withou
     assert.equal("content" in page.items[0]!, false)
     assert.equal(page.items[1]?.kind, "video")
     assert.equal(page.items[1]?.sourceTitle, "Videos")
-    assert.deepEqual(page.first, { foundBefore: now, count: 2, listCount: 2 })
+    assert.equal(page.first?.count, 2)
+    assert.equal(page.first?.listCount, 2)
+    assert.ok(page.first?.foundBefore instanceof Date)
     assert.equal(page.nextCursor, null)
 })
 
@@ -167,7 +169,8 @@ test("filters narrow a list and the first page counts both", async () => {
         page.items.map((item) => item.postId),
         ["a1"],
     )
-    assert.deepEqual(page.first, { foundBefore: now, count: 1, listCount: 2 })
+    assert.equal(page.first?.count, 1)
+    assert.equal(page.first?.listCount, 2)
     const oldest = await listPosts(
         {
             userId: "ada",
@@ -240,7 +243,8 @@ test("Mark all as read marks the filtered list found before it loaded, and Undo 
         },
         deps,
     )
-    assert.deepEqual(marked.postIds, ["a1"])
+    assert.equal(marked.count, 1)
+    assert.equal((await deps.userPosts.find("ada", "a1"))?.readState, "read")
     assert.equal((await deps.userPosts.find("ada", "a3"))?.readState, "unread")
     assert.equal((await deps.userPosts.find("ada", "v1"))?.readState, "unread")
     assert.deepEqual(
@@ -250,7 +254,8 @@ test("Mark all as read marks the filtered list found before it loaded, and Undo 
     assert.deepEqual(events.published[0]?.payload, {
         userId: "ada",
         read: true,
-        postIds: ["a1"],
+        rssLinks: [articles],
+        count: 1,
     })
     assert.deepEqual(events.published[1]?.payload, {
         userId: "ada",
@@ -260,11 +265,21 @@ test("Mark all as read marks the filtered list found before it loaded, and Undo 
     })
 
     const undone = await markPostsUnread(
-        { userId: "ada", postIds: ["a1", "a2-not-marked"] },
+        { userId: "ada", batchId: marked.batchId },
         deps,
     )
-    assert.deepEqual(undone.postIds, ["a1"])
+    assert.equal(undone.count, 1)
     assert.equal((await deps.userPosts.find("ada", "a1"))?.readState, "unread")
+    assert.equal(
+        (
+            await markPostsUnread(
+                { userId: "ada", batchId: marked.batchId },
+                deps,
+            )
+        ).count,
+        0,
+        "an Undo applies once",
+    )
     assert.equal(
         (await deps.userPosts.find("ada", "a2"))?.readState,
         "read",
@@ -282,7 +297,7 @@ test("Mark all as read works for a Subscription, never for a collection, and pub
         },
         deps,
     )
-    assert.deepEqual(marked.postIds, ["v1"])
+    assert.equal(marked.count, 1)
     const again = await markListRead(
         {
             userId: "ada",
@@ -291,7 +306,7 @@ test("Mark all as read works for a Subscription, never for a collection, and pub
         },
         deps,
     )
-    assert.deepEqual(again.postIds, [])
+    assert.equal(again.count, 0)
     assert.equal(events.published.length, 2)
     await assert.rejects(
         markListRead(
@@ -333,4 +348,23 @@ test("a row without a feed image shows the first image of its content", async ()
         page.items.find((item) => item.postId === "pic")?.imageUrl,
         "https://example.com/media/lead.png",
     )
+})
+
+test("Undo leaves a Post the reader changed since Mark all as read", async () => {
+    const { deps } = world()
+    const marked = await markListRead(
+        { userId: "ada", scope: { list: "new" }, foundBefore: now },
+        deps,
+    )
+    assert.equal(marked.count, 2)
+    // Read again by hand (unread, then read): no longer the batch's.
+    await deps.userPosts.toggle("ada", "a1", "read")
+    await deps.userPosts.toggle("ada", "a1", "read")
+    const undone = await markPostsUnread(
+        { userId: "ada", batchId: marked.batchId },
+        deps,
+    )
+    assert.equal(undone.count, 1)
+    assert.equal((await deps.userPosts.find("ada", "a1"))?.readState, "read")
+    assert.equal((await deps.userPosts.find("ada", "v1"))?.readState, "unread")
 })

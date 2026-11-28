@@ -18,7 +18,12 @@
 		type Filters,
 	} from '#lib/reader/filters.ts'
 	import { createReaderState } from '#lib/reader/state.ts'
-	import { createPostList, NEW_POSTS, UNDO_MS } from '#lib/reader/post-list.ts'
+	import {
+		createPostList,
+		listSummary,
+		NEW_POSTS,
+		UNDO_MS,
+	} from '#lib/reader/post-list.ts'
 	import AddSourceDialog from '#lib/components/add-source-dialog.svelte'
 	import ReaderToolbar from '#lib/components/reader-toolbar.svelte'
 	import RefreshStatus from '#lib/components/refresh-status.svelte'
@@ -52,7 +57,7 @@
 		introFeatureClass,
 		textButtonClass,
 	} from '#lib/reader/styles.ts'
-	import { sourceHost, sourceKind, sourceTitle } from '#lib/reader/text.ts'
+	import { sourceHost, sourceTitle } from '#lib/reader/text.ts'
 	import type { OpenedPost } from '#lib/api.ts'
 	import type { PageProps } from './$types'
 
@@ -94,6 +99,7 @@
 			kind: data.kind,
 			request: postList.request,
 		}),
+		onBulkRead: () => void postList.reload(),
 	})
 	let accountId = $derived(data.account?.id)
 	/** Keeps the Subscriptions badge and the reader live while signed in. */
@@ -221,43 +227,16 @@
 		const nextSource = next.url.searchParams.get('source') ?? ''
 		return nextSource !== data.source && nextSource !== routeKey(data.source)
 	})
-	let filtered = $derived(
-		!!$filters.search.trim() ||
-			(listView !== 'favorite' && listView !== 'later' && $filters.favorites) ||
-			(listView !== NEW_POSTS && $filters.unread),
-	)
-	/** New posts' unread total in the Kind tab, kept live. */
-	let newPostsUnread = $derived(
-		liveFeeds
-			.filter(
-				(feed) => data.kind === 'all' || sourceKind(feed.kind) === data.kind,
-			)
-			.reduce((total, feed) => total + feed.unreadCount, 0),
-	)
-	/** An unfiltered New posts list that loaded empty is caught up, whatever counts lag. */
-	let caughtUp = $derived(
-		listView === NEW_POSTS &&
-			!filtered &&
-			$postList.view === listView &&
-			!$postList.loading &&
-			!$postList.nextCursor &&
-			$postList.items.length === 0,
-	)
-	let listCounts = $derived(
-		listView === NEW_POSTS
-			? caughtUp
-				? { count: 0, listCount: 0 }
-				: {
-						count: filtered ? $postList.count : newPostsUnread,
-						listCount: newPostsUnread,
-					}
-			: { count: $postList.count, listCount: $postList.listCount },
-	)
-	let canMarkAll = $derived(
-		!!$postList.foundBefore &&
-			(listView === NEW_POSTS
-				? liveItems.some((item) => !item.read) || listCounts.count > 0
-				: (selectedFeed?.unreadCount ?? 0) > 0),
+	/** The open list's counts and what its header allows. */
+	let summary = $derived(
+		listSummary({
+			view: listView,
+			state: $postList,
+			filters: $filters,
+			kind: data.kind,
+			feeds: liveFeeds,
+			items: liveItems,
+		}),
 	)
 	let backHref = $derived(readerHref({ kind: data.kind, source: data.source }))
 	/** Esc leaves the open Post, unless a dialog, menu or field has it. */
@@ -497,8 +476,8 @@
 									view={listView}
 									onRetry={() => void postList.reload()}
 									items={liveItems}
-									count={listCounts.count}
-									listCount={listCounts.listCount}
+									count={summary.count}
+									listCount={summary.listCount}
 									podcastArtwork={$reader.artwork}
 									sourceName={openTitle}
 									sourceKind={selectedFeed?.kind}
@@ -511,7 +490,7 @@
 									loadingMore={$postList.loadingMore}
 									moreError={$postList.moreError}
 									onLoadMore={() => void postList.loadMore()}
-									{canMarkAll}
+									canMarkAll={summary.canMarkAll}
 									markingAll={$postList.markingAll}
 									onMarkAll={() => void postList.markAllRead()}
 									heading={data.post ? 'h2' : 'h1'}
@@ -551,7 +530,7 @@
 												refreshing={isRefreshing($live, listView)}
 												onRefresh={reader.refresh}
 											/>{/if}{#if selectedFeed || listView === NEW_POSTS}<NewPostsBar
-												count={newPostCount}
+												count={summary.offersNewPosts ? newPostCount : 0}
 												busy={$reader.busy || $postList.loading}
 												onShow={async () => {
 													await postList.reload()
@@ -607,9 +586,9 @@
 						<div
 							class="pointer-events-none absolute inset-x-3 bottom-3 z-20 mx-auto max-w-120"
 						>
-							{#key $postList.undo.postIds}
+							{#key $postList.undo.batchId}
 								<UndoToast
-									message={m.postsMarkedRead($postList.undo.postIds.length)}
+									message={m.postsMarkedRead($postList.undo.count)}
 									durationMs={UNDO_MS}
 									paused={$postList.undo.paused}
 									onUndo={() => void postList.undo()}
@@ -624,6 +603,10 @@
 			</div>
 		</main>
 	</div>
+	<!-- Always present, so screen readers announce the Undo toast's message. -->
+	<p class="sr-only" aria-live="polite" data-undo-announcement>
+		{$postList.undo ? m.postsMarkedRead($postList.undo.count) : ''}
+	</p>
 	<AddSourceDialog
 		state={$reader.add}
 		onOpenChange={reader.setAddOpen}

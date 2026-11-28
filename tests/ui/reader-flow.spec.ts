@@ -7,6 +7,7 @@ const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
 const posts = (page: Page) => page.getByRole('region', { name: 'Posts' })
 const rows = (page: Page) =>
 	posts(page).getByRole('link', { name: /^Open post:/ })
+const toast = (page: Page) => page.locator('[data-undo-toast]')
 const row = (page: Page, title: string) =>
 	posts(page).getByRole('link', { name: `Open post: ${title}`, exact: true })
 const unreadDot = (page: Page, title: string) =>
@@ -229,13 +230,16 @@ test('Mark all as read in a Subscription marks the list, and Undo marks exactly 
 	await page.goto(sourceUrl)
 	await expect(unreadDot(page, 'Making room for the long view')).toHaveCount(1)
 	await posts(page).getByRole('button', { name: 'Mark all as read' }).click()
-	const toast = page.getByRole('status').filter({ hasText: 'marked as read' })
-	await expect(toast).toHaveText(/2 Posts marked as read/)
+	await expect(toast(page)).toContainText('2 Posts marked as read')
+	// Screen readers hear it from a live region that stays mounted.
+	await expect(page.locator('[data-undo-announcement]')).toHaveText(
+		'2 Posts marked as read',
+	)
 	await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(0)
 	// Not a dangerous action: no confirmation.
 	await expect(page.getByRole('alertdialog')).toHaveCount(0)
-	await toast.getByRole('button', { name: 'Undo' }).click()
-	await expect(toast).toHaveCount(0)
+	await toast(page).getByRole('button', { name: 'Undo' }).click()
+	await expect(toast(page)).toHaveCount(0)
 	await expect(unreadDot(page, 'Making room for the long view')).toHaveCount(1)
 	await expect(
 		unreadDot(page, 'The quiet craft of maintaining software'),
@@ -253,7 +257,7 @@ test('Mark all as read in New posts covers only the filtered list and Undo bring
 		.fill('the')
 	await expect(rows(page)).toHaveCount(3)
 	await posts(page).getByRole('button', { name: 'Mark all as read' }).click()
-	await expect(page.getByText('3 Posts marked as read')).toBeVisible()
+	await expect(toast(page).getByText('3 Posts marked as read')).toBeVisible()
 	await posts(page)
 		.getByRole('searchbox', { name: 'Search post titles' })
 		.fill('')
@@ -273,11 +277,11 @@ test('the Undo toast leaves after about 8 seconds and a caught-up New posts says
 	await expect(
 		posts(page).getByRole('heading', { name: 'You’re all caught up' }),
 	).toBeVisible()
-	await expect(page.getByText('4 Posts marked as read')).toBeVisible()
+	await expect(toast(page).getByText('4 Posts marked as read')).toBeVisible()
 	await expect(
 		posts(page).getByRole('button', { name: 'Mark all as read' }),
 	).toBeDisabled()
-	await expect(page.getByText('4 Posts marked as read')).toHaveCount(0, {
+	await expect(toast(page).getByText('4 Posts marked as read')).toHaveCount(0, {
 		timeout: 12_000,
 	})
 })
@@ -291,7 +295,7 @@ test(
 		await expect(rows(page)).toHaveCount(4)
 		await page.screenshot({ path: info.outputPath('new-posts.png') })
 		await posts(page).getByRole('button', { name: 'Mark all as read' }).click()
-		await expect(page.getByText('4 Posts marked as read')).toBeVisible()
+		await expect(toast(page).getByText('4 Posts marked as read')).toBeVisible()
 		await page.screenshot({ path: info.outputPath('undo-toast.png') })
 		await page.getByRole('button', { name: 'Undo' }).click()
 		await page.goto(sourceUrl)

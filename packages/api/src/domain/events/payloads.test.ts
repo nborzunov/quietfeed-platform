@@ -35,7 +35,12 @@ const samples: EventPayloads = {
         favoriteAt: null,
         laterAt: "2026-11-23T12:00:00.000Z",
     },
-    "userPosts.readChanged": { userId: "u", read: true, postIds: ["p", "q"] },
+    "userPosts.readChanged": {
+        userId: "u",
+        read: true,
+        rssLinks: ["s"],
+        count: 2,
+    },
 }
 
 test("every event has a schema, and samples round-trip", () => {

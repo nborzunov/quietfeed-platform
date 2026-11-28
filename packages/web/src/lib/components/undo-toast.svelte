@@ -5,7 +5,8 @@
 
 	/**
 	 * Transient feedback with Undo (Mark all as read). The owner decides how
-	 * long it stays; hover and focus ask it to wait (`onHold`).
+	 * long it stays; hover and focus ask it to wait (`onHold`). The owner also
+	 * announces the message in a live region that stays mounted.
 	 */
 	let {
 		message,
@@ -34,7 +35,8 @@
 
 <div
 	class="{toastClass} pointer-events-auto relative flex min-h-14 w-full items-center gap-3 overflow-hidden py-2 pr-2 pl-4"
-	role="status"
+	role="group"
+	aria-label={message}
 	onpointerenter={() => {
 		hovered = true
 		hold()

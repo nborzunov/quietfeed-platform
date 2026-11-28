@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
 import { postSummary } from "../../domain/posts/post.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
@@ -31,7 +32,6 @@ export interface PostListDeps {
     userPosts: UserPostRepository
     subscriptions: Pick<SubscriptionRepository, "find">
     archivedImages?: ArchivedImageReader
-    now?: () => Date
 }
 
 export type PostListRequest = {
@@ -120,7 +120,10 @@ export async function listPosts(
 ): Promise<PostListPage> {
     await requireSubscription(deps, input.userId, input.scope)
     const list = postList(input)
-    const foundBefore = deps.now?.() ?? new Date()
+    // The database's clock, which also stamps when crawls found Posts.
+    const foundBefore = input.page.cursor
+        ? undefined
+        : await deps.userPosts.currentTime()
     const [page, counts] = await Promise.all([
         deps.userPosts.listPage(list, input.page),
         input.page.cursor
@@ -140,7 +143,13 @@ export async function listPosts(
         items: posts.map(({ content: _content, ...item }) => item),
         nextCursor: page.nextCursor,
         ...(counts
-            ? { first: { foundBefore, count: counts[0], listCount: counts[1] } }
+            ? {
+                  first: {
+                      foundBefore: foundBefore!,
+                      count: counts[0],
+                      listCount: counts[1],
+                  },
+              }
             : {}),
     }
 }
@@ -188,26 +197,27 @@ async function announce(
 
 /**
  * Marks read the unread Posts of New posts or a Subscription after its filters,
- * found before `foundBefore` (the list's first page). Returns the Posts it
- * changed, which Undo marks unread again.
+ * found before `foundBefore` (the list's first page). Returns the batch that
+ * Undo names and how many Posts it changed.
  */
 export async function markListRead(
     input: PostListRequest & { foundBefore: Date },
     deps: ReadChangeDeps,
-): Promise<{ postIds: string[] }> {
+): Promise<{ batchId: string; count: number }> {
     await requireSubscription(deps, input.userId, input.scope)
     const marking = markAllAsRead(postList(input), input.foundBefore)
-    const changed = await deps.userPosts.markAllRead(marking)
+    const batchId = randomUUID()
+    const changed = await deps.userPosts.markAllRead(marking, batchId)
     await announce(deps, input.userId, changed)
-    return { postIds: changed.map((userPost) => userPost.postId) }
+    return { batchId, count: changed.length }
 }
 
-/** Undo of Mark all as read: exactly the given Posts become unread again. */
+/** Undo of Mark all as read: exactly the Posts that batch marked (and nothing changed since) become unread. */
 export async function markPostsUnread(
-    input: { userId: string; postIds: string[] },
+    input: { userId: string; batchId: string },
     deps: ReadChangeDeps,
-): Promise<{ postIds: string[] }> {
-    const changed = await deps.userPosts.markUnread(input.userId, input.postIds)
+): Promise<{ count: number }> {
+    const changed = await deps.userPosts.markUnread(input.userId, input.batchId)
     await announce(deps, input.userId, changed)
-    return { postIds: changed.map((userPost) => userPost.postId) }
+    return { count: changed.length }
 }

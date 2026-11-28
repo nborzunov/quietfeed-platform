@@ -7,8 +7,10 @@ import {
 	createPostList,
 	listOrder,
 	listQuery,
+	listSummary,
 	NEW_POSTS,
 	UNDO_MS,
+	type PostListState,
 } from './post-list.ts'
 
 const filters = (patch: Partial<Filters> = {}): Filters => ({
@@ -75,15 +77,20 @@ function harness(pages: Record<string, PostPage>) {
 		},
 		markListRead: async (_user, query) => {
 			calls.push(`read:${query.list}:${query.foundBefore}`)
-			return { postIds: ['a', 'b'] }
+			for (const page of Object.values(pages))
+				for (const post of page.posts) post.read = true
+			return { batchId: 'batch-1', count: 2 }
 		},
-		markPostsUnread: async (_user, postIds) => {
-			calls.push(`unread:${postIds.join(',')}`)
-			return { postIds }
+		markPostsUnread: async (_user, batchId) => {
+			calls.push(`unread:${batchId}`)
+			for (const page of Object.values(pages))
+				for (const post of page.posts)
+					if (post.postId === 'a' || post.postId === 'b') post.read = false
+			return { count: 2 }
 		},
-		toggleRead: async (_user, postId) => {
-			calls.push(`toggle:${postId}`)
-			return { postId, read: true }
+		setRead: async (_user, postId, read) => {
+			calls.push(`setRead:${postId}:${read}`)
+			return { postId, read }
 		},
 		onChanged: () => {
 			changed++
@@ -199,7 +206,7 @@ test('an article becomes read when the reader leaves it, and leaves New posts wi
 	})
 	list.open(row('b'))
 	await list.leave()
-	assert.deepEqual(calls.slice(-1), ['toggle:b'])
+	assert.deepEqual(calls.slice(-1), ['setRead:b:true'])
 	assert.deepEqual(
 		get(list).items.map((item) => item.postId),
 		['a', 'c', 'd'],
@@ -224,7 +231,7 @@ test('a video stays unread on leave, and a Post the reader marked unread while o
 	list.open(row('a'))
 	list.touch('a')
 	await list.leave()
-	assert.equal(calls.filter((call) => call.startsWith('toggle')).length, 0)
+	assert.equal(calls.filter((call) => call.startsWith('setRead')).length, 0)
 	assert.deepEqual(
 		get(list).items.map((item) => item.postId),
 		['v', 'a'],
@@ -267,10 +274,10 @@ test('a read Post leaves New posts on leave even when it was read before opening
 		['a', 'b'],
 	)
 	assert.equal(get(list).items[1]?.read, true)
-	assert.ok(calls.includes('toggle:b'))
+	assert.ok(calls.includes('setRead:b:true'))
 })
 
-test('Mark all as read sends the cutoff from the first page, and Undo marks exactly those Posts unread', async () => {
+test('Mark all as read sends the cutoff from the first page, lists again, and Undo names its batch', async () => {
 	const { list, calls, timers } = harness({
 		'subscription:https://example.com/feed:::newest:': firstPage([
 			row('a'),
@@ -290,9 +297,13 @@ test('Mark all as read sends the cutoff from the first page, and Undo marks exac
 		get(list).items.map((item) => item.read),
 		[true, true, true],
 	)
-	assert.deepEqual(get(list).undo, { postIds: ['a', 'b'], paused: false })
+	assert.deepEqual(get(list).undo, {
+		batchId: 'batch-1',
+		count: 2,
+		paused: false,
+	})
 	await list.undo()
-	assert.deepEqual(calls.slice(-1), ['unread:a,b'])
+	assert.ok(calls.includes('unread:batch-1'))
 	assert.deepEqual(
 		get(list).items.map((item) => item.read),
 		[false, false, true],
@@ -312,7 +323,7 @@ test('the Undo toast stays about 8 seconds, longer while it has hover or focus',
 		kind: 'all',
 	})
 	await list.markAllRead()
-	assert.deepEqual(get(list).items, [], 'New posts drops the Posts it marked')
+	assert.ok(get(list).undo)
 	timers.advance(5000)
 	list.pauseUndo()
 	timers.advance(10_000)
@@ -345,4 +356,179 @@ test('removing a Post from the open collection takes it out of the list', async 
 	assert.equal(get(list).count, 1)
 	list.patch('b', { laterAt: 'z' })
 	assert.equal(get(list).items[0]?.laterAt, 'z')
+})
+
+test('a newer search settles the one it replaced', async () => {
+	const { list } = harness({
+		'new::::newest:': firstPage([row('a')]),
+		'new:::b:newest:': firstPage([row('b')]),
+	})
+	await list.show({
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters(),
+		kind: 'all',
+	})
+	const first = list.show({
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters({ search: 'a' }),
+		kind: 'all',
+	})
+	const second = list.show({
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters({ search: 'b' }),
+		kind: 'all',
+	})
+	await first
+	assert.deepEqual(
+		get(list).items.map((item) => item.postId),
+		['a'],
+	)
+	void second
+})
+
+const state = (patch: Partial<PostListState> = {}): PostListState => ({
+	view: NEW_POSTS,
+	items: [],
+	nextCursor: null,
+	foundBefore: '2026-11-28T12:00:00.000Z',
+	count: 0,
+	listCount: 0,
+	loading: false,
+	loadingMore: false,
+	error: null,
+	moreError: null,
+	focusPostId: '',
+	markingAll: false,
+	undo: null,
+	message: '',
+	...patch,
+})
+const feeds = [
+	{
+		rssLink: 'a',
+		kind: 'posts' as const,
+		unreadCount: 3,
+		postCount: 9,
+		notify: false,
+		notifyEmail: false,
+	},
+	{
+		rssLink: 'v',
+		kind: 'video' as const,
+		unreadCount: 2,
+		postCount: 5,
+		notify: false,
+		notifyEmail: false,
+	},
+]
+
+test('New posts counts its unread Posts live, per Kind tab, and is caught up once it loads empty', () => {
+	const items = [row('a')]
+	const summary = listSummary({
+		view: NEW_POSTS,
+		state: state({ items, count: 5 }),
+		filters: filters(),
+		kind: 'all',
+		feeds,
+		items,
+	})
+	assert.deepEqual(summary, {
+		filtered: false,
+		count: 5,
+		listCount: 5,
+		canMarkAll: true,
+		offersNewPosts: true,
+	})
+	assert.equal(
+		listSummary({
+			view: NEW_POSTS,
+			state: state({ items, count: 5 }),
+			filters: filters(),
+			kind: 'video',
+			feeds,
+			items,
+		}).count,
+		2,
+	)
+	const caughtUp = listSummary({
+		view: NEW_POSTS,
+		state: state(),
+		filters: filters(),
+		kind: 'all',
+		feeds,
+		items: [],
+	})
+	assert.deepEqual(
+		[caughtUp.count, caughtUp.listCount, caughtUp.canMarkAll],
+		[0, 0, false],
+	)
+	const searched = listSummary({
+		view: NEW_POSTS,
+		state: state({ items, count: 1 }),
+		filters: filters({ search: 'x', sort: 'publication-asc' }),
+		kind: 'all',
+		feeds,
+		items,
+	})
+	assert.deepEqual(
+		[
+			searched.filtered,
+			searched.count,
+			searched.listCount,
+			searched.offersNewPosts,
+		],
+		[true, 1, 5, false],
+	)
+})
+
+test('a filtered Subscription offers Mark all as read only while it shows an unread Post', () => {
+	const view = 'a'
+	const read = [row('r', { read: true })]
+	const base = {
+		view,
+		filters: filters({ search: 'go' }),
+		kind: 'all' as const,
+		feeds,
+	}
+	assert.equal(
+		listSummary({
+			...base,
+			state: state({ view, items: read, count: 1 }),
+			items: read,
+		}).canMarkAll,
+		false,
+	)
+	const unread = [row('u')]
+	assert.equal(
+		listSummary({
+			...base,
+			state: state({ view, items: unread, count: 1 }),
+			items: unread,
+		}).canMarkAll,
+		true,
+	)
+	assert.equal(
+		listSummary({
+			...base,
+			filters: filters(),
+			state: state({ view, items: read, count: 1 }),
+			items: read,
+		}).canMarkAll,
+		true,
+		'unfiltered: the Subscription’s unread count decides',
+	)
+	assert.equal(
+		listSummary({
+			...base,
+			view: 'favorite',
+			filters: filters(),
+			state: state({ view: 'favorite', items: unread }),
+			items: unread,
+		}).canMarkAll,
+		false,
+		'never in a collection',
+	)
 })

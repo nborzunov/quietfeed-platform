@@ -184,10 +184,11 @@ test('browser preferences survive reopening per user and view, while search stay
 	assert.equal(get(reopened).search, '')
 	reopened.open('grace', 'sources')
 	assert.equal(get(reopened).kind, 'all')
+	// Collections page by publication time until the reader picks another order.
 	reopened.open('ada', 'later')
-	assert.equal(get(reopened).sort, 'oldest')
+	assert.equal(get(reopened).sort, 'publication')
 	reopened.open('ada', 'favorite')
-	assert.equal(get(reopened).sort, 'favorite')
+	assert.equal(get(reopened).sort, 'publication')
 })
 test('restoring Source Kind retains an open personal collection and Post', async () => {
 	const visited: string[] = []

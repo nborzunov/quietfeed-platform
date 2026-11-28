@@ -12,6 +12,8 @@ import { announceUserPostChange } from "./userPostEvents.js"
 export interface ToggleUserPostReadInput {
     userId: string
     postId: string
+    /** Sets this read state (idempotent, as closing an article does); without it, toggles. */
+    read?: boolean
 }
 
 export async function toggleUserPostRead(
@@ -20,11 +22,14 @@ export async function toggleUserPostRead(
         userPosts: UserPostRepository
     } & Partial<NotificationReadDeps>,
 ): Promise<UserPost> {
-    const toggled = await deps.userPosts.toggle(
-        input.userId,
-        input.postId,
-        "read",
-    )
+    const toggled =
+        input.read === undefined
+            ? await deps.userPosts.toggle(input.userId, input.postId, "read")
+            : await deps.userPosts.setRead(
+                  input.userId,
+                  input.postId,
+                  input.read,
+              )
     if (!toggled) throw new MissingUserPost(input.userId, input.postId)
     // Reading a Post is how the reader records opening it.
     if (

@@ -65,8 +65,8 @@ test("collections keep Posts after unsubscribing", () => {
     assert.equal(isInPostList(favorites, kept), true)
     assert.equal(isInPostList(later, kept), true)
     assert.equal(isInPostList(favorites, entry({ id: "plain" })), false)
-    assert.equal(favorites.order, "favorited-newest")
-    assert.equal(later.order, "added-oldest")
+    assert.equal(favorites.order, "newest", "publication time by default")
+    assert.equal(later.order, "newest")
 })
 
 test("Kind, title search and Favorites only filter a list", () => {

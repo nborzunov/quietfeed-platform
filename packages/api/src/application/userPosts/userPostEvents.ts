@@ -69,12 +69,13 @@ export async function announceReadChanges(
         deps.log,
         "user post read events failed",
         async () => {
+            const links = [...new Set(changed.map((row) => row.rssLink))]
             await deps.events.publish("userPosts.readChanged", {
                 userId,
                 read: first.readState === "read",
-                postIds: changed.map((userPost) => userPost.postId),
+                rssLinks: links,
+                count: changed.length,
             })
-            const links = [...new Set(changed.map((row) => row.rssLink))]
             const [counts, unreadTotal] = await Promise.all([
                 deps.userPosts.countUnreadByLinks(userId, links),
                 deps.userPosts.countUnreadTotal(userId),

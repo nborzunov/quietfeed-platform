@@ -149,6 +149,8 @@ export function memoryRepositories(
             sourceRows.set(source.rssLink, source)
         },
     }
+    /** The Mark all as read batch of each UserPost it made read (by user key). */
+    const readBatches = new Map<string, string>()
     /** Every UserPost of a user with what list rules read. */
     function listedPosts(userId: string) {
         return [...userPostRows.values()].flatMap((userPost) => {
@@ -448,7 +450,7 @@ export function memoryRepositories(
                     subscription !== undefined && !subscription.removedAt,
             }
         },
-        async markAllRead(marking) {
+        async markAllRead(marking, batchId) {
             const changed: UserPost[] = []
             for (const { entry, listed } of listedPosts(marking.list.userId)) {
                 if (!marking.covers(entry)) continue
@@ -456,22 +458,40 @@ export function memoryRepositories(
                     ...listed.userPost,
                     readState: "read",
                 })
-                userPostRows.set(userKey(read.userId, read.postId), read)
+                const key = userKey(read.userId, read.postId)
+                userPostRows.set(key, read)
+                readBatches.set(key, batchId)
                 changed.push(read)
             }
             return changed
         },
-        async markUnread(userId, postIds) {
+        async markUnread(userId, batchId) {
             const changed: UserPost[] = []
-            for (const postId of new Set(postIds)) {
-                const key = userKey(userId, postId)
+            for (const [key, batch] of readBatches) {
                 const row = userPostRows.get(key)
-                if (!row || row.readState !== "read") continue
+                if (batch !== batchId || row?.userId !== userId) continue
+                readBatches.delete(key)
+                if (row.readState !== "read") continue
                 const unread = new UserPost({ ...row, readState: "unread" })
                 userPostRows.set(key, unread)
                 changed.push(unread)
             }
             return changed
+        },
+        async setRead(userId, postId, read) {
+            const key = userKey(userId, postId)
+            const row = userPostRows.get(key)
+            if (!row) return null
+            readBatches.delete(key)
+            const next = new UserPost({
+                ...row,
+                readState: read ? "read" : "unread",
+            })
+            userPostRows.set(key, next)
+            return next
+        },
+        async currentTime() {
+            return new Date()
         },
         async find(userId, id) {
             return userPostRows.get(userKey(userId, id)) ?? null
@@ -544,6 +564,7 @@ export function memoryRepositories(
         },
         async toggle(userId, postId, field, at) {
             const key = userKey(userId, postId)
+            if (field === "read") readBatches.delete(key)
             const existing = userPostRows.get(key)
             if (!existing) return null
             const updated =

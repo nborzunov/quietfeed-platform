@@ -148,6 +148,8 @@ type Options = {
 	realtime?: Pick<Realtime, 'on' | 'onRefetch'>
 	unread?: Pick<typeof unreadTotal, 'set' | 'refresh'>
 	fetchTimeline?: (userId: string) => Promise<TimelineFeed[]>
+	/** Many Posts' read state changed in these Sources: the open list should load again. */
+	onBulkRead?: (rssLinks: string[]) => void
 	fetchPage?: (
 		userId: string,
 		query: PostListQuery,
@@ -263,13 +265,9 @@ export function createReaderLive(options: Options) {
 				realtime.on('posts.discovered', (event) => {
 					discover(event.rssLink, event.postIds)
 				}),
+				// Many Posts changed at once (Mark all as read or its Undo, maybe in another tab).
 				realtime.on('userPosts.readChanged', (event) => {
-					patch((live) => {
-						const userPosts = { ...live.userPosts }
-						for (const postId of event.postIds)
-							userPosts[postId] = { ...userPosts[postId], read: event.read }
-						return { ...live, userPosts }
-					})
+					options.onBulkRead?.(event.rssLinks)
 				}),
 				realtime.on('userPost.changed', (event) => {
 					patch((live) => ({

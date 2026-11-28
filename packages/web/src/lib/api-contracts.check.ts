@@ -37,14 +37,20 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<
-			{ postIds: string[] },
+			{ batchId: string; count: number },
 			Ok<C.ContractResponse<typeof C.markListReadContract>>
 		>
 	>,
 	Expect<
 		Same<
-			{ postIds: string[] },
+			{ count: number },
 			Ok<C.ContractResponse<typeof C.markPostsUnreadContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ userId: string; batchId: string },
+			C.ContractBody<typeof C.markPostsUnreadContract>
 		>
 	>,
 	Expect<

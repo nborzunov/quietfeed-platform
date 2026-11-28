@@ -270,6 +270,8 @@ export const userPosts = pgTable(
             withTimezone: true,
             mode: "date",
         }),
+        /** The Mark all as read that made this Post read, so its Undo can find it; cleared by any other read change. */
+        readBatch: text("read_batch"),
     },
     (table) => [
         primaryKey({

@@ -18,7 +18,11 @@
 		sourceKind,
 		sourceTitle,
 	} from '#lib/reader/text.ts'
-	import { primaryButtonClass, segmentTabClass } from '#lib/reader/styles.ts'
+	import {
+		iconButtonClass,
+		primaryButtonClass,
+		segmentTabClass,
+	} from '#lib/reader/styles.ts'
 	import LoadError from '#lib/components/load-error.svelte'
 	import { sourceArtworkUrl } from '#lib/reader/media.ts'
 	import { formatCount } from '#lib/reader/count.ts'
@@ -261,10 +265,10 @@
 							{...props}
 							href={readerHref({ kind })}
 							class={[
-								'relative grid size-11 place-items-center rounded-xl transition-[background-color,color,transform] duration-(--duration-control) ease-control active:scale-[0.98]',
-								newPostsOpen
-									? 'bg-accent-soft text-accent'
-									: 'text-muted hover:bg-hover hover:text-ink',
+								iconButtonClass,
+								'relative',
+								newPostsOpen &&
+									'bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent',
 							]}
 							aria-label={unreadTotal > 0
 								? m.newPostsWithUnread(unreadTotal)

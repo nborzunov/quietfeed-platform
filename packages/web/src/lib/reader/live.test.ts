@@ -210,22 +210,30 @@ test('New posts counts new Posts of every Subscription in the Kind tab', () => {
 	assert.equal(pendingPostCount(get(h.live), NEW_POSTS, [], feeds, 'all'), 0)
 })
 
-test('userPosts.readChanged (Mark all as read elsewhere) changes only read state', () => {
-	const h = setup()
-	h.live.start()
-	h.realtime.emit('userPosts.readChanged', {
+test('userPosts.readChanged (Mark all as read in any tab) asks the open list to load again', () => {
+	const reloads: string[][] = []
+	const realtime = fakeRealtime()
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [],
+			feeds: [],
+			kind: 'all',
+			request: () => null,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		onBulkRead: (links) => reloads.push(links),
+	})
+	live.start()
+	realtime.emit('userPosts.readChanged', {
 		userId: 'u1',
 		read: true,
-		postIds: ['a'],
+		rssLinks: [link],
+		count: 4,
 	})
-	const [a, b] = applyLiveItems(
-		[item('a', { favoriteAt: 'f', laterAt: 'l' }), item('b')],
-		get(h.live),
-	)
-	assert.equal(a!.read, true)
-	assert.equal(a!.favoriteAt, 'f')
-	assert.equal(a!.laterAt, 'l')
-	assert.equal(b!.read, false)
+	assert.deepEqual(reloads, [[link]])
 })
 
 test('userPost.changed syncs read, Favorite and Later from other tabs', () => {

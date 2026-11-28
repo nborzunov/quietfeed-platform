@@ -480,7 +480,7 @@ export function feedRoutes(
                     { ...list, foundBefore: new Date(foundBefore) },
                     deps,
                 )
-                return { ok: true as const, postIds: marked.postIds }
+                return { ok: true as const, ...marked }
             },
         })
 
@@ -488,7 +488,7 @@ export function feedRoutes(
             ...markPostsUnreadContract,
             handler: async (request) => {
                 const marked = await markPostsUnread(request.body, deps)
-                return { ok: true as const, postIds: marked.postIds }
+                return { ok: true as const, count: marked.count }
             },
         })
 
@@ -509,6 +509,8 @@ export function feedRoutes(
                     body: z.object({
                         userId: z.string(),
                         postId: z.string(),
+                        /** Sets this read state; without it, the state toggles. */
+                        read: z.boolean().optional(),
                     }),
                     response: {
                         200: z.object({

@@ -44,6 +44,7 @@ ALTER TABLE "subscriptions" ADD COLUMN "position" integer DEFAULT 0 NOT NULL;-->
 ALTER TABLE "user_posts" ADD COLUMN "playback_position" integer;--> statement-breakpoint
 ALTER TABLE "user_posts" ADD COLUMN "playback_duration" integer;--> statement-breakpoint
 ALTER TABLE "user_posts" ADD COLUMN "playback_updated_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "user_posts" ADD COLUMN "read_batch" text;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "shortcuts" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
 ALTER TABLE "topics" ADD CONSTRAINT "topics_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "topics" ADD CONSTRAINT "topics_parent_fk" FOREIGN KEY ("parent_id","user_id") REFERENCES "public"."topics"("id","user_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

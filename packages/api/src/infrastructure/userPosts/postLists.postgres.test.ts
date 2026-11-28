@@ -245,20 +245,27 @@ test(
             ),
             "the seed has Posts found after the cutoff",
         )
-        const changed = await repository.markAllRead(marking)
+        const changed = await repository.markAllRead(marking, "batch-1")
         assert.deepEqual(
             changed.map((row) => row.postId).sort(),
             expected.map((entry) => entry.id).sort(),
         )
         assert.ok(changed.every((row) => row.readState === "read"))
-        assert.deepEqual(await repository.markAllRead(marking), [])
+        assert.deepEqual(await repository.markAllRead(marking, "batch-2"), [])
 
-        const restored = await repository.markUnread(userId, [
-            ...changed.map((row) => row.postId),
-            "not-a-post",
-        ])
-        assert.equal(restored.length, changed.length)
-        for (const row of changed)
+        // Read again by hand since: no longer part of the batch.
+        const [kept] = changed
+        await repository.toggle(userId, kept!.postId, "read")
+        await repository.setRead(userId, kept!.postId, true)
+        assert.deepEqual(await repository.markUnread(userId, "other"), [])
+        const restored = await repository.markUnread(userId, "batch-1")
+        assert.equal(restored.length, changed.length - 1)
+        assert.equal(
+            (await repository.find(userId, kept!.postId))?.readState,
+            "read",
+        )
+        assert.deepEqual(await repository.markUnread(userId, "batch-1"), [])
+        for (const row of changed.slice(1))
             assert.equal(
                 (await repository.find(userId, row.postId))?.readState,
                 "unread",

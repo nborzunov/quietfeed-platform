@@ -108,8 +108,8 @@ export const getPostContract = {
 
 /**
  * Mark all as read: the unread Posts of New posts or a Subscription, after its
- * filters, found before `foundBefore` (from the first page). Returns the Posts
- * it changed, for Undo.
+ * filters, found before `foundBefore` (from the first page). Returns the batch
+ * Undo names and how many Posts it changed.
  */
 export const markListReadContract = {
     method: "POST",
@@ -122,26 +122,27 @@ export const markListReadContract = {
         response: {
             200: z.object({
                 ok: z.literal(true),
-                postIds: z.array(z.string()),
+                batchId: z.string(),
+                count: z.number().int().nonnegative(),
             }),
             400: failure,
         },
     },
 } as const
 
-/** Undo of Mark all as read: exactly these Posts become unread again. */
+/** Undo of Mark all as read: the Posts of that batch become unread again. */
 export const markPostsUnreadContract = {
     method: "POST",
     url: "/feed/posts/unread",
     schema: {
         body: z.object({
             userId: z.string(),
-            postIds: z.array(z.string().min(1)).min(1).max(20_000),
+            batchId: z.string().min(1).max(100),
         }),
         response: {
             200: z.object({
                 ok: z.literal(true),
-                postIds: z.array(z.string()),
+                count: z.number().int().nonnegative(),
             }),
             400: failure,
         },

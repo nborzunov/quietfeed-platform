@@ -194,6 +194,8 @@ export async function readerFixture(
 		},
 	}
 	let deleted = false
+	/** Post ids of each Mark all as read, for its Undo. */
+	const batches = new Map<string, string[]>()
 	await page.route(
 		(url) => isFixtureApiUrl(url, options.origin),
 		async (route) => {
@@ -318,7 +320,7 @@ export async function readerFixture(
 				const body = route.request().postDataJSON()
 				const post = posts.find((post) => post.postId === body.postId)!
 				if (url.pathname.endsWith('/read')) {
-					post.read = !post.read
+					post.read = typeof body.read === 'boolean' ? body.read : !post.read
 					return route.fulfill({
 						json: { postId: post.postId, read: post.read },
 					})
@@ -392,18 +394,25 @@ export async function readerFixture(
 				)
 				const marked = posts.filter((post) => marking.covers(entryOf(post)))
 				for (const post of marked) post.read = true
+				const batchId = `batch-${batches.size + 1}`
+				batches.set(
+					batchId,
+					marked.map((post) => post.postId),
+				)
 				return route.fulfill({
-					json: { ok: true, postIds: marked.map((post) => post.postId) },
+					json: { ok: true, batchId, count: marked.length },
 				})
 			}
 			if (url.pathname === '/feed/posts/unread') {
 				const body = route.request().postDataJSON()
+				const ids = batches.get(body.batchId) ?? []
+				batches.delete(body.batchId)
 				const restored = posts.filter(
-					(post) => body.postIds.includes(post.postId) && post.read,
+					(post) => ids.includes(post.postId) && post.read,
 				)
 				for (const post of restored) post.read = false
 				return route.fulfill({
-					json: { ok: true, postIds: restored.map((post) => post.postId) },
+					json: { ok: true, count: restored.length },
 				})
 			}
 			if (url.pathname === '/feed/unread-total')

@@ -75,11 +75,8 @@ export class CannotMarkListRead extends Error {
     }
 }
 
-function defaultOrder(scope: PostListScope): PostListOrder {
-    if (scope.list === "favorite") return "favorited-newest"
-    if (scope.list === "later") return "added-oldest"
-    return "newest"
-}
+/** Every list pages by publication time, newest first, unless an order says otherwise. */
+const DEFAULT_ORDER: PostListOrder = "newest"
 
 function orderFits(order: PostListOrder, scope: PostListScope): boolean {
     if (order.startsWith("favorited-")) return scope.list === "favorite"
@@ -93,7 +90,7 @@ export function postList(input: {
     filters?: Partial<PostListFilters>
     order?: PostListOrder
 }): PostList {
-    const order = input.order ?? defaultOrder(input.scope)
+    const order = input.order ?? DEFAULT_ORDER
     if (!orderFits(order, input.scope))
         throw new InvalidPostList(`"${order}" does not sort this list`)
     const search = input.filters?.search

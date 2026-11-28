@@ -29,9 +29,20 @@ export interface UserPostRepository {
     /** One of the user's Posts with its content, Source and Subscription state. */
     findWithPost(userId: string, postId: string): Promise<CollectionPost | null>
     /** Marks read the unread Posts the marking covers; returns exactly the changed UserPosts. */
-    markAllRead(marking: MarkAllAsRead): Promise<UserPost[]>
-    /** Marks the user's given Posts unread; returns exactly the changed UserPosts. */
-    markUnread(userId: string, postIds: string[]): Promise<UserPost[]>
+    markAllRead(marking: MarkAllAsRead, batchId: string): Promise<UserPost[]>
+    /**
+     * Undo of one Mark all as read: its Posts that are still read from it (no
+     * read change since) become unread; returns exactly the changed UserPosts.
+     */
+    markUnread(userId: string, batchId: string): Promise<UserPost[]>
+    /** Sets read state (idempotent). Null when this user has no such UserPost. */
+    setRead(
+        userId: string,
+        postId: string,
+        read: boolean,
+    ): Promise<UserPost | null>
+    /** The repository's clock: what "now" means for discovery times. */
+    currentTime(): Promise<Date>
     find(userId: string, postId: string): Promise<UserPost | null>
     /** The user's states for the given Posts; Posts without one are left out. */
     listByPostIds(userId: string, postIds: string[]): Promise<UserPost[]>

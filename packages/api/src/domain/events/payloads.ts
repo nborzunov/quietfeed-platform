@@ -76,12 +76,14 @@ export const userPostChangedPayload = z.object({
 
 /**
  * Many of a user's Posts became read or unread at once (Mark all as read and its
- * Undo). Counts follow in `unread.changed`.
+ * Undo), in these Sources. It names no Posts (there may be thousands): other
+ * tabs load their open list again. Counts follow in `unread.changed`.
  */
 export const userPostsReadChangedPayload = z.object({
     userId: z.string().min(1),
     read: z.boolean(),
-    postIds: z.array(z.string().min(1)).min(1),
+    rssLinks: z.array(z.string().min(1)).min(1),
+    count: z.number().int().positive(),
 })
 
 export const eventPayloadSchemas = {

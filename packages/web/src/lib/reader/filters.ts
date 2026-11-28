@@ -15,12 +15,8 @@ const defaults = (view: string): Filters => ({
 	favorites: false,
 	kind: 'all',
 	source: '',
-	sort:
-		view === 'later'
-			? 'oldest'
-			: view === 'favorite'
-				? 'favorite'
-				: 'publication',
+	// Every list pages by publication time unless the reader picks another order.
+	sort: 'publication',
 })
 export function createFilters(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
 	const store = writable(defaults('sources'))

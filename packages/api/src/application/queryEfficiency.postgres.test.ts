@@ -294,8 +294,9 @@ test(
         queries.length = 0
         const firstPage = await listPosts(feed, deps)
         assert.equal(firstPage.items.length, 1)
-        // The Subscription check, the page, and the two counts of a first page.
-        assert.equal(queries.length, 4)
+        // The Subscription check, the database clock (the Mark all as read
+        // cutoff), the page and the two counts of a first page.
+        assert.equal(queries.length, 5)
 
         queries.length = 0
         const toggled = await Promise.all([
@@ -328,7 +329,7 @@ test(
             )
         queries.length = 0
         const favorites = (await favoritesOf(w.userId)).items
-        assert.equal(queries.length, 3)
+        assert.equal(queries.length, 4)
         assert.equal(favorites[0]?.postId, w.postId)
         assert.equal(favorites[0]?.subscribed, false)
         assert.deepEqual((await favoritesOf(w.otherId)).items, [])
