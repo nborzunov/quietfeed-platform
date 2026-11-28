@@ -417,7 +417,17 @@ export async function readerFixture(
 				})
 			if (url.pathname === '/feed')
 				return route.fulfill({
-					json: { feeds: options.emptyFeeds ? [] : feeds },
+					json: {
+						feeds: options.emptyFeeds
+							? []
+							: feeds.map((feed) => ({
+									...feed,
+									// Counts follow read state, as the API's do.
+									unreadCount: posts.filter(
+										(post) => post.rssLink === feed.rssLink && !post.read,
+									).length,
+								})),
+					},
 				})
 			return route.fulfill({
 				status: 404,

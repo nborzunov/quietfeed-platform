@@ -151,7 +151,7 @@ test('the Notification feed footer links to Digest history, once', async ({
 	page,
 }, testInfo) => {
 	await digestFixture(page)
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	// The Subscriptions column no longer repeats the link.
 	await expect(
 		page

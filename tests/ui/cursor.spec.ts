@@ -206,7 +206,7 @@ test('notifications panel and digest pages show a pointer', async ({
 }) => {
 	await readerFixture(page, { notifications: [notification] })
 	await digestRoutes(page)
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	if ((page.viewportSize()?.width ?? 0) < 768)
 		await page.locator('[data-mobile-bell]').click()
 	else await page.locator('[data-feed-bell]').click()

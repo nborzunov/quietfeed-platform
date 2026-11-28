@@ -132,7 +132,7 @@ test('collection filters, sorting and empty results stay inside the Posts region
 })
 
 test('subscription unread filter composes with search', async ({ page }) => {
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	const subscriptions = page.getByRole('complementary', {
 		name: 'Subscriptions',
 		exact: true,
@@ -500,7 +500,7 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 test('one explicit sort menu, Kind icons and compact post header', async ({
 	page,
 }) => {
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	const subscriptions = page.getByRole('complementary', {
 		name: 'Subscriptions',
 		exact: true,
@@ -768,7 +768,7 @@ test(
 test('filtered subscriptions retain their controls instead of entering the new-account layout', async ({
 	page,
 }) => {
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	const subscriptions = page.getByRole('complementary', {
 		name: 'Subscriptions',
 		exact: true,

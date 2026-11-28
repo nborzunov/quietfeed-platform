@@ -237,12 +237,23 @@
 			)
 			.reduce((total, feed) => total + feed.unreadCount, 0),
 	)
+	/** An unfiltered New posts list that loaded empty is caught up, whatever counts lag. */
+	let caughtUp = $derived(
+		listView === NEW_POSTS &&
+			!filtered &&
+			$postList.view === listView &&
+			!$postList.loading &&
+			!$postList.nextCursor &&
+			$postList.items.length === 0,
+	)
 	let listCounts = $derived(
 		listView === NEW_POSTS
-			? {
-					count: filtered ? $postList.count : newPostsUnread,
-					listCount: newPostsUnread,
-				}
+			? caughtUp
+				? { count: 0, listCount: 0 }
+				: {
+						count: filtered ? $postList.count : newPostsUnread,
+						listCount: newPostsUnread,
+					}
 			: { count: $postList.count, listCount: $postList.listCount },
 	)
 	let canMarkAll = $derived(
@@ -498,7 +509,7 @@
 									selectedPostId={data.post || $postList.focusPostId}
 									error={data.itemsError ?? $postList.error}
 									busy={$reader.busy}
-									loading={$postList.loading}
+									loading={$postList.loading || $postList.view !== listView}
 									hasMore={!!$postList.nextCursor}
 									loadingMore={$postList.loadingMore}
 									moreError={$postList.moreError}
