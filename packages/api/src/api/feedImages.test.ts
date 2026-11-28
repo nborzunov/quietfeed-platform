@@ -130,9 +130,13 @@ test("ingested Post, inline and Source images are archived and returned by the A
     }
 
     const items = await get(
-        `/feed/items?userId=${userId}&rawRssLink=${encodeURIComponent(rssLink)}`,
+        `/feed/posts?userId=${userId}&list=subscription&rssLink=${encodeURIComponent(rssLink)}`,
     )
-    const item = items.userPosts[0]
+    assert.equal("content" in items.posts[0], false)
+    const { post: item } = await get(
+        `/feed/post?userId=${userId}&postId=post-1`,
+    )
+    assert.equal(item.imageUrl, items.posts[0].imageUrl)
     const [inline, broken] = [
         ...(item.content as string).matchAll(/<img src="([^"]+)"/g),
     ]
@@ -154,10 +158,7 @@ test("ingested Post, inline and Source images are archived and returned by the A
         payload: { userId, postId: "post-1", collection: "favorite" },
     })
     assert.equal(toggled.statusCode, 200, toggled.body)
-    const favorites = await get(
-        `/feed/collection?userId=${userId}&collection=favorite`,
-    )
-    assert.equal(favorites.userPosts[0].imageUrl, item.imageUrl)
-    assert.equal("archivedImage" in favorites.userPosts[0], false)
-    assert.equal(favorites.userPosts[0].content, item.content)
+    const favorites = await get(`/feed/posts?userId=${userId}&list=favorite`)
+    assert.equal(favorites.posts[0].imageUrl, item.imageUrl)
+    assert.equal("archivedImage" in favorites.posts[0], false)
 })

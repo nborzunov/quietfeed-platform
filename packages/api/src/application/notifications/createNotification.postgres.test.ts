@@ -54,7 +54,7 @@ test(
                 rssLink,
                 title: "T",
                 link: "https://example.com/p",
-                pubDate: now.toISOString(),
+                pubDate: now,
                 content: "",
                 contentSnippet: "",
                 summary: "",

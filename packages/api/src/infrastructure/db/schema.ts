@@ -35,6 +35,15 @@ export const users = pgTable(
         /** Local delivery time, `HH:MM` in the user's time zone. */
         digestTime: text("digest_time").notNull().default("12:00"),
         digestEmail: boolean("digest_email").notNull().default(false),
+        /**
+         * Keyboard shortcut overrides: a JSON object mapping an action id to its
+         * key binding (for example `{"post.next": "j", "nav.newPosts": "g n"}`).
+         * Actions not listed keep their default key.
+         */
+        shortcuts: jsonb("shortcuts")
+            .$type<Record<string, string>>()
+            .notNull()
+            .default({}),
     },
     (table) => [
         check(
@@ -48,6 +57,10 @@ export const users = pgTable(
         check(
             "users_digest_time_check",
             sql`${table.digestTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`,
+        ),
+        check(
+            "users_shortcuts_check",
+            sql`jsonb_typeof(${table.shortcuts}) = 'object'`,
         ),
     ],
 )
@@ -118,7 +131,8 @@ export const posts = pgTable(
             .references(() => sources.rssLink),
         title: text("title").notNull(),
         link: text("link").notNull(),
-        pubDate: text("pub_date").notNull(),
+        /** When the Source says the Post was published; null when it gives no readable date. */
+        pubDate: timestamp("pub_date", { withTimezone: true, mode: "date" }),
         content: text("content").notNull(),
         contentSnippet: text("content_snippet").notNull(),
         summary: text("summary").notNull(),
@@ -136,6 +150,50 @@ export const posts = pgTable(
             table.rssLink,
             table.discoveredAt,
         ),
+        // Post list pages: (publication time, id) keyset within one Source.
+        index("posts_rss_link_published_idx").on(
+            table.rssLink,
+            sql`coalesce(${table.pubDate}, '-infinity'::timestamptz)`,
+            table.id,
+        ),
+    ],
+)
+
+/** A user's own folder of Subscriptions; Topics nest through `parent_id`. */
+export const topics = pgTable(
+    "topics",
+    {
+        id: text("id").primaryKey(),
+        userId: text("user_id")
+            .notNull()
+            .references(() => users.id),
+        /** Null for a Topic at the root. */
+        parentId: text("parent_id"),
+        name: text("name").notNull(),
+        /** Order among its siblings in the organized list. */
+        position: integer("position").notNull().default(0),
+        createdAt: timestamp("created_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
+    },
+    (table) => [
+        unique("topics_id_user_id_unique").on(table.id, table.userId),
+        // A parent Topic belongs to the same user.
+        foreignKey({
+            name: "topics_parent_fk",
+            columns: [table.parentId, table.userId],
+            foreignColumns: [table.id, table.userId],
+        }),
+        index("topics_user_id_parent_id_idx").on(table.userId, table.parentId),
+        check("topics_parent_check", sql`${table.parentId} <> ${table.id}`),
+        check(
+            "topics_name_check",
+            sql`char_length(btrim(${table.name})) between 1 and 200`,
+        ),
+        check("topics_position_check", sql`${table.position} >= 0`),
     ],
 )
 
@@ -162,8 +220,23 @@ export const subscriptions = pgTable(
         notify: boolean("notify").notNull().default(false),
         /** Email choice for Notify; persisted even while the global Email channel masks it. */
         notifyEmail: boolean("notify_email").notNull().default(false),
+        /** The Topic that holds this Subscription; null at the root. */
+        topicId: text("topic_id"),
+        /** Order among its siblings in the organized list. */
+        position: integer("position").notNull().default(0),
     },
     (table) => [
+        // The Topic belongs to the Subscription's user.
+        foreignKey({
+            name: "subscriptions_topic_fk",
+            columns: [table.topicId, table.userId],
+            foreignColumns: [topics.id, topics.userId],
+        }),
+        index("subscriptions_user_id_topic_id_idx").on(
+            table.userId,
+            table.topicId,
+        ),
+        check("subscriptions_position_check", sql`${table.position} >= 0`),
         index("subscriptions_rss_link_notify_idx")
             .on(table.rssLink)
             .where(sql`${table.notify} and ${table.removedAt} is null`),
@@ -189,6 +262,14 @@ export const userPosts = pgTable(
         postId: text("post_id").notNull(),
         rssLink: text("rss_link").notNull(),
         readState: text("read_state").notNull(),
+        /** Saved playback position of a video or podcast, in seconds. */
+        playbackPosition: integer("playback_position"),
+        /** Media length reported by the player, in seconds. */
+        playbackDuration: integer("playback_duration"),
+        playbackUpdatedAt: timestamp("playback_updated_at", {
+            withTimezone: true,
+            mode: "date",
+        }),
     },
     (table) => [
         primaryKey({
@@ -207,6 +288,21 @@ export const userPosts = pgTable(
         index("user_posts_user_id_rss_link_idx").on(
             table.userId,
             table.rssLink,
+        ),
+        // New posts: the user's unread Posts.
+        index("user_posts_user_id_unread_idx")
+            .on(table.userId, table.rssLink)
+            .where(sql`${table.readState} = 'unread'`),
+        index("user_posts_user_id_favorite_at_idx")
+            .on(table.userId, table.favoriteAt)
+            .where(sql`${table.favoriteAt} is not null`),
+        index("user_posts_user_id_later_at_idx")
+            .on(table.userId, table.laterAt)
+            .where(sql`${table.laterAt} is not null`),
+        check(
+            "user_posts_playback_check",
+            sql`(${table.playbackPosition} is null or ${table.playbackPosition} >= 0)
+            and (${table.playbackDuration} is null or ${table.playbackDuration} > 0)`,
         ),
     ],
 )

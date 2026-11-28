@@ -23,8 +23,7 @@ import { PostgresUserPostRepository } from "../infrastructure/userPosts/postgres
 import { postgresTestDatabase } from "../test/support/postgresTestDatabase.js"
 import { readDigest } from "./digests/readDigests.js"
 import { getTimeline } from "./timeline/getTimeline.js"
-import { getCollection } from "./feeds/getCollection.js"
-import { getFeed } from "./feeds/getFeed.js"
+import { listPosts } from "./posts/postLists.js"
 import {
     changeChannels,
     changeDigest,
@@ -65,7 +64,7 @@ async function seed() {
         rssLink,
         title: "Post",
         link: rssLink,
-        pubDate: "",
+        pubDate: null,
         content: "",
         contentSnippet: "",
         summary: "",
@@ -287,10 +286,16 @@ test(
         )
         assert.equal(await w.userPosts.find(w.otherId, w.postId), null)
 
-        const feed = { userId: w.userId, rawRssLink: w.rssLink }
+        const feed = {
+            userId: w.userId,
+            scope: { list: "subscription" as const, rssLink: w.rssLink },
+            page: { limit: 50 },
+        }
         queries.length = 0
-        assert.equal((await getFeed(feed, deps)).length, 1)
-        assert.equal(queries.length, 1)
+        const firstPage = await listPosts(feed, deps)
+        assert.equal(firstPage.items.length, 1)
+        // The Subscription check, the page, and the two counts of a first page.
+        assert.equal(queries.length, 4)
 
         queries.length = 0
         const toggled = await Promise.all([
@@ -315,22 +320,18 @@ test(
         assert.deepEqual(final?.laterAt, now)
 
         await w.subscriptions.delete(w.userId, w.rssLink)
-        await assert.rejects(getFeed(feed, deps), NotSubscribed)
+        await assert.rejects(listPosts(feed, deps), NotSubscribed)
+        const favoritesOf = (userId: string) =>
+            listPosts(
+                { userId, scope: { list: "favorite" }, page: { limit: 50 } },
+                deps,
+            )
         queries.length = 0
-        const favorites = await getCollection(
-            { userId: w.userId, collection: "favorite" },
-            deps,
-        )
-        assert.equal(queries.length, 1)
+        const favorites = (await favoritesOf(w.userId)).items
+        assert.equal(queries.length, 3)
         assert.equal(favorites[0]?.postId, w.postId)
         assert.equal(favorites[0]?.subscribed, false)
-        assert.deepEqual(
-            await getCollection(
-                { userId: w.otherId, collection: "favorite" },
-                deps,
-            ),
-            [],
-        )
+        assert.deepEqual((await favoritesOf(w.otherId)).items, [])
     },
 )
 
@@ -451,7 +452,7 @@ test(
                 rssLink: w.rssLink,
                 title: "Undecorated",
                 link: w.rssLink,
-                pubDate: "",
+                pubDate: null,
                 content: "",
                 contentSnippet: "",
                 summary: "",
@@ -571,7 +572,8 @@ test(
                 createdAt: now,
             }),
         )
-        assert.equal(queries.length, 9)
+        // One query per exported section (Topics made it ten).
+        assert.equal(queries.length, 10)
         assert.equal(exported.subscriptions?.length, 2)
         assert.equal(exported.sources?.length, 2)
     },

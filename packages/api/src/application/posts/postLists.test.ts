@@ -1,0 +1,303 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import type { EventPayloads } from "../../domain/events/payloads.js"
+import { InvalidPageCursor } from "../../domain/pagination.js"
+import { CannotMarkListRead } from "../../domain/posts/postList.js"
+import { Post } from "../../domain/posts/post.js"
+import { Source } from "../../domain/sources/source.js"
+import {
+    NotSubscribed,
+    Subscription,
+} from "../../domain/subscriptions/subscription.js"
+import { MissingUserPost, UserPost } from "../../domain/userPosts/userPost.js"
+import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
+import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import {
+    listPosts,
+    markListRead,
+    markPostsUnread,
+    openPost,
+} from "./postLists.js"
+
+const articles = "https://example.com/articles.xml"
+const videos = "https://example.com/videos.xml"
+const gone = "https://example.com/gone.xml"
+const now = new Date("2026-11-28T12:00:00Z")
+const hour = 60 * 60 * 1000
+
+function post(
+    id: string,
+    rssLink: string,
+    hoursAgo: number,
+    discovered?: Date,
+) {
+    return new Post({
+        id,
+        rssLink,
+        title: `Title ${id}`,
+        link: `https://example.com/${id}`,
+        publishedAt: new Date(now.getTime() - hoursAgo * hour),
+        content: `<p>Content ${id}</p>`,
+        contentSnippet: `Snippet ${id}`,
+        summary: "",
+        discoveredAt: discovered,
+    })
+}
+
+function world(extraPosts = 0) {
+    const posts = [
+        post("a1", articles, 1),
+        post("a2", articles, 2),
+        post("v1", videos, 3),
+        post("g1", gone, 4),
+        ...Array.from({ length: extraPosts }, (_, index) =>
+            post(`x${String(index).padStart(3, "0")}`, articles, 10 + index),
+        ),
+    ]
+    const events = new MemoryEventBus<EventPayloads>()
+    const repositories = memoryRepositories({
+        sources: [
+            new Source({
+                rssLink: articles,
+                title: "Articles",
+                kind: "posts",
+                lastFetchAt: now,
+            }),
+            new Source({
+                rssLink: videos,
+                title: "Videos",
+                kind: "video",
+                lastFetchAt: now,
+            }),
+            new Source({
+                rssLink: gone,
+                title: "Gone",
+                kind: "posts",
+                lastFetchAt: now,
+            }),
+        ],
+        posts,
+        subscriptions: [
+            new Subscription({ userId: "ada", rssLink: articles }),
+            new Subscription({ userId: "ada", rssLink: videos }),
+            new Subscription({ userId: "ada", rssLink: gone, removedAt: now }),
+        ],
+        userPosts: posts.map(
+            (item) =>
+                new UserPost({
+                    userId: "ada",
+                    postId: item.id,
+                    rssLink: item.rssLink,
+                    readState: item.id === "a2" ? "read" : "unread",
+                    ...(item.id === "g1" ? { laterAt: now } : {}),
+                }),
+        ),
+    })
+    return { deps: { ...repositories, events, now: () => now }, events }
+}
+
+test("New posts pages unread Posts of active Subscriptions, newest first, without content", async () => {
+    const { deps } = world()
+    const page = await listPosts(
+        { userId: "ada", scope: { list: "new" }, page: { limit: 50 } },
+        deps,
+    )
+    assert.deepEqual(
+        page.items.map((item) => item.postId),
+        ["a1", "v1"],
+    )
+    assert.equal("content" in page.items[0]!, false)
+    assert.equal(page.items[1]?.kind, "video")
+    assert.equal(page.items[1]?.sourceTitle, "Videos")
+    assert.deepEqual(page.first, { foundBefore: now, count: 2, listCount: 2 })
+    assert.equal(page.nextCursor, null)
+})
+
+test("pages follow the cursor and only the first page counts", async () => {
+    const { deps } = world(60)
+    const first = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "subscription", rssLink: articles },
+            page: { limit: 50 },
+        },
+        deps,
+    )
+    assert.equal(first.items.length, 50)
+    assert.equal(first.first?.count, 62)
+    assert.ok(first.nextCursor)
+    const second = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "subscription", rssLink: articles },
+            page: { limit: 50, cursor: first.nextCursor },
+        },
+        deps,
+    )
+    assert.equal(second.items.length, 12)
+    assert.equal(second.first, undefined)
+    assert.equal(second.nextCursor, null)
+    const ids = [...first.items, ...second.items].map((item) => item.postId)
+    assert.equal(new Set(ids).size, 62, "no Post twice")
+    await assert.rejects(
+        listPosts(
+            {
+                userId: "ada",
+                scope: { list: "new" },
+                page: { limit: 50, cursor: "not-a-cursor" },
+            },
+            deps,
+        ),
+        InvalidPageCursor,
+    )
+})
+
+test("filters narrow a list and the first page counts both", async () => {
+    const { deps } = world()
+    const page = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "new" },
+            filters: { kind: "posts", search: "a1" },
+            page: { limit: 50 },
+        },
+        deps,
+    )
+    assert.deepEqual(
+        page.items.map((item) => item.postId),
+        ["a1"],
+    )
+    assert.deepEqual(page.first, { foundBefore: now, count: 1, listCount: 2 })
+    const oldest = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "new" },
+            order: "oldest",
+            page: { limit: 50 },
+        },
+        deps,
+    )
+    assert.deepEqual(
+        oldest.items.map((item) => item.postId),
+        ["v1", "a1"],
+    )
+})
+
+test("a Subscription list needs an active Subscription; Later keeps unfollowed Posts", async () => {
+    const { deps } = world()
+    await assert.rejects(
+        listPosts(
+            {
+                userId: "ada",
+                scope: { list: "subscription", rssLink: gone },
+                page: { limit: 50 },
+            },
+            deps,
+        ),
+        NotSubscribed,
+    )
+    const later = await listPosts(
+        { userId: "ada", scope: { list: "later" }, page: { limit: 50 } },
+        deps,
+    )
+    assert.deepEqual(
+        later.items.map((item) => item.postId),
+        ["g1"],
+    )
+    assert.equal(later.items[0]?.subscribed, false)
+})
+
+test("opening a Post loads its content", async () => {
+    const { deps } = world()
+    const opened = await openPost({ userId: "ada", postId: "a1" }, deps)
+    assert.equal(opened.content, "<p>Content a1</p>")
+    assert.equal(opened.read, false)
+    await assert.rejects(
+        openPost({ userId: "bob", postId: "a1" }, deps),
+        MissingUserPost,
+    )
+})
+
+test("Mark all as read marks the filtered list found before it loaded, and Undo restores exactly those", async () => {
+    const { deps, events } = world()
+    const fresh = post("a3", articles, 0, new Date(now.getTime() + 1))
+    await deps.posts.saveAll([fresh])
+    await deps.userPosts.addMissing([
+        new UserPost({
+            userId: "ada",
+            postId: "a3",
+            rssLink: articles,
+            readState: "unread",
+        }),
+    ])
+
+    const marked = await markListRead(
+        {
+            userId: "ada",
+            scope: { list: "new" },
+            filters: { kind: "posts" },
+            foundBefore: now,
+        },
+        deps,
+    )
+    assert.deepEqual(marked.postIds, ["a1"])
+    assert.equal((await deps.userPosts.find("ada", "a3"))?.readState, "unread")
+    assert.equal((await deps.userPosts.find("ada", "v1"))?.readState, "unread")
+    assert.deepEqual(
+        events.published.map((event) => event.name),
+        ["userPosts.readChanged", "unread.changed"],
+    )
+    assert.deepEqual(events.published[0]?.payload, {
+        userId: "ada",
+        read: true,
+        postIds: ["a1"],
+    })
+    assert.deepEqual(events.published[1]?.payload, {
+        userId: "ada",
+        kind: "posts",
+        unreadTotal: 2,
+        sources: [{ rssLink: articles, unreadCount: 1 }],
+    })
+
+    const undone = await markPostsUnread(
+        { userId: "ada", postIds: ["a1", "a2-not-marked"] },
+        deps,
+    )
+    assert.deepEqual(undone.postIds, ["a1"])
+    assert.equal((await deps.userPosts.find("ada", "a1"))?.readState, "unread")
+    assert.equal(
+        (await deps.userPosts.find("ada", "a2"))?.readState,
+        "read",
+        "a Post read before stays read",
+    )
+})
+
+test("Mark all as read works for a Subscription, never for a collection, and publishes nothing when nothing changed", async () => {
+    const { deps, events } = world()
+    const marked = await markListRead(
+        {
+            userId: "ada",
+            scope: { list: "subscription", rssLink: videos },
+            foundBefore: now,
+        },
+        deps,
+    )
+    assert.deepEqual(marked.postIds, ["v1"])
+    const again = await markListRead(
+        {
+            userId: "ada",
+            scope: { list: "subscription", rssLink: videos },
+            foundBefore: now,
+        },
+        deps,
+    )
+    assert.deepEqual(again.postIds, [])
+    assert.equal(events.published.length, 2)
+    await assert.rejects(
+        markListRead(
+            { userId: "ada", scope: { list: "later" }, foundBefore: now },
+            deps,
+        ),
+        CannotMarkListRead,
+    )
+})

@@ -2,7 +2,7 @@ import {
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
-import { Post } from "../../domain/posts/post.js"
+import { parsePublicationDate, Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     Source,
@@ -71,7 +71,7 @@ async function fetchAndStoreSource(
                 rssLink,
                 title: item.title,
                 link: item.link,
-                pubDate: item.pubDate,
+                publishedAt: parsePublicationDate(item.pubDate),
                 content: item.content,
                 contentSnippet: item.contentSnippet,
                 summary: item.summary,

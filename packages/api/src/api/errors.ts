@@ -6,6 +6,10 @@ import { MissingNotification } from "../domain/notifications/notification.js"
 import { InvalidNotificationSettings } from "../domain/notifications/notificationSettings.js"
 import { InvalidUnsubscribeToken } from "../domain/notifications/unsubscribeToken.js"
 import { InvalidPageCursor } from "../domain/pagination.js"
+import {
+    CannotMarkListRead,
+    InvalidPostList,
+} from "../domain/posts/postList.js"
 import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import {
     InvalidRawRssLink,
@@ -203,6 +207,8 @@ export const domainFailures: ReadonlyArray<
             message: "This list has changed. Load it again.",
         },
     ],
+    [InvalidPostList, 400, INVALID_REQUEST],
+    [CannotMarkListRead, 400, INVALID_REQUEST],
     // Settings and account
     [
         InvalidNotificationSettings,

@@ -52,7 +52,7 @@ function post(id: string, rssLink: string) {
         rssLink,
         title: `Post ${id}`,
         link: `https://example.com/posts/${id}`,
-        pubDate: at.toISOString(),
+        pubDate: at,
         content: `<p>${id}</p>`,
         contentSnippet: id,
         summary: id,
@@ -67,7 +67,14 @@ export function accountFixtures(
     const p = (name: string) => `${ids.owner}-${name}`
     return {
         users: {
-            owner: [{ id: ids.owner, email: ids.ownerEmail, createdAt: at }],
+            owner: [
+                {
+                    id: ids.owner,
+                    email: ids.ownerEmail,
+                    createdAt: at,
+                    shortcuts: { "post.next": "n", "nav.newPosts": "g n" },
+                },
+            ],
             shared: [],
             other: [{ id: ids.other, email: ids.otherEmail, createdAt: at }],
         },
@@ -109,6 +116,19 @@ export function accountFixtures(
             ],
             other: [post(p("other-only-post"), ids.otherOnlySource)],
         },
+        topics: {
+            owner: [
+                topic(p("owner-tech"), ids.owner, null, "Tech"),
+                topic(
+                    p("owner-code"),
+                    ids.owner,
+                    p("owner-tech"),
+                    "Programming",
+                ),
+            ],
+            shared: [],
+            other: [topic(p("other-tech"), ids.other, null, "Tech")],
+        },
         subscriptions: {
             owner: [
                 {
@@ -122,6 +142,8 @@ export function accountFixtures(
                     rssLink: ids.sharedSource,
                     subscribedAt: at,
                     removedAt: null,
+                    topicId: p("owner-code"),
+                    position: 1,
                 },
                 {
                     userId: ids.owner,
@@ -137,6 +159,8 @@ export function accountFixtures(
                     rssLink: ids.sharedSource,
                     subscribedAt: at,
                     removedAt: null,
+                    topicId: p("other-tech"),
+                    position: 0,
                 },
                 {
                     userId: ids.other,
@@ -169,6 +193,9 @@ export function accountFixtures(
                     readState: "unread",
                     favoriteAt: null,
                     laterAt: later,
+                    playbackPosition: 95,
+                    playbackDuration: 1800,
+                    playbackUpdatedAt: later,
                 },
             ],
             shared: [],
@@ -285,6 +312,15 @@ export function accountFixtures(
             other: [],
         },
     }
+}
+
+function topic(
+    id: string,
+    userId: string,
+    parentId: string | null,
+    name: string,
+) {
+    return { id, userId, parentId, name, position: 0, createdAt: at }
 }
 
 function digest(id: string, userId: string) {

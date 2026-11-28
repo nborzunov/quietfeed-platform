@@ -18,11 +18,18 @@ import type {
     Session,
     SessionRepository,
 } from "../../domain/auth/sessionRepository.js"
+import { newestFirst, Post } from "../../domain/posts/post.js"
 import {
-    newestFirst,
-    Post,
-    publicationsBySource,
-} from "../../domain/posts/post.js"
+    decodeNullablePageCursor,
+    encodePageCursor,
+} from "../../infrastructure/db/pageCursor.js"
+import {
+    comparePostListEntries,
+    comparePostListPositions,
+    isInPostList,
+    positionOf,
+    type PostListEntry,
+} from "../../domain/posts/postList.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { Source } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
@@ -142,6 +149,37 @@ export function memoryRepositories(
             sourceRows.set(source.rssLink, source)
         },
     }
+    /** Every UserPost of a user with what list rules read. */
+    function listedPosts(userId: string) {
+        return [...userPostRows.values()].flatMap((userPost) => {
+            if (userPost.userId !== userId) return []
+            const post = postRows.get(userPost.postId)
+            if (!post) return []
+            const source = sourceRows.get(post.rssLink) ?? null
+            const subscription = subscriptionRows.get(
+                userKey(userId, post.rssLink),
+            )
+            const subscribed =
+                subscription !== undefined && !subscription.removedAt
+            const entry: PostListEntry = {
+                id: post.id,
+                rssLink: post.rssLink,
+                title: post.title,
+                ...(source?.kind ? { kind: source.kind } : {}),
+                ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
+                ...(post.discoveredAt
+                    ? { discoveredAt: post.discoveredAt }
+                    : {}),
+                read: userPost.readState === "read",
+                ...(userPost.favoriteAt
+                    ? { favoriteAt: userPost.favoriteAt }
+                    : {}),
+                ...(userPost.laterAt ? { laterAt: userPost.laterAt } : {}),
+                subscribed,
+            }
+            return [{ entry, listed: { userPost, post, source, subscribed } }]
+        })
+    }
     const posts: PostRepository = {
         async storedIds(rssLink, ids) {
             return new Set(
@@ -150,11 +188,20 @@ export function memoryRepositories(
         },
         async publicationsByLinks(links) {
             const eligible = new Set(links)
-            return publicationsBySource(
-                [...postRows.values()].filter((row) =>
-                    eligible.has(row.rssLink),
-                ),
-            )
+            const byLink = new Map<string, { count: number; latestAt?: Date }>()
+            for (const row of newestFirst([...postRows.values()])) {
+                if (!eligible.has(row.rssLink)) continue
+                const stats = byLink.get(row.rssLink)
+                if (stats) stats.count++
+                else
+                    byLink.set(row.rssLink, {
+                        count: 1,
+                        ...(row.publishedAt
+                            ? { latestAt: row.publishedAt }
+                            : {}),
+                    })
+            }
+            return byLink
         },
         async listByLink(link) {
             return [...postRows.values()].filter((row) => row.rssLink === link)
@@ -343,43 +390,78 @@ export function memoryRepositories(
             }
             return counts
         },
-        async listInActiveSubscription(userId, rssLink) {
-            const subscription = subscriptionRows.get(userKey(userId, rssLink))
-            if (!subscription || subscription.removedAt)
-                return { subscribed: false }
-            const posts = [...userPostRows.values()].flatMap((userPost) => {
-                if (userPost.userId !== userId || userPost.rssLink !== rssLink)
-                    return []
-                const post = postRows.get(userPost.postId)
-                return post ? [{ userPost, post }] : []
-            })
-            return { subscribed: true, posts }
+        async listPage(list, page) {
+            const after = page.cursor
+                ? decodeNullablePageCursor(page.cursor)
+                : undefined
+            const rows = listedPosts(list.userId)
+                .filter(({ entry }) => isInPostList(list, entry))
+                .sort((left, right) =>
+                    comparePostListEntries(list.order)(left.entry, right.entry),
+                )
+                .filter(
+                    ({ entry }) =>
+                        !after ||
+                        comparePostListPositions(
+                            list.order,
+                            positionOf(list.order, entry),
+                            after,
+                        ) > 0,
+                )
+            const items = rows.slice(0, page.limit)
+            const last = items.at(-1)?.entry
+            return {
+                items: items.map(({ listed }) => listed),
+                nextCursor:
+                    rows.length > page.limit && last
+                        ? encodePageCursor(positionOf(list.order, last))
+                        : null,
+            }
         },
-        async listCollection(userId, collection) {
-            return [...userPostRows.values()].flatMap((userPost) => {
-                if (
-                    userPost.userId !== userId ||
-                    !(collection === "favorite"
-                        ? userPost.favoriteAt
-                        : userPost.laterAt)
-                )
-                    return []
-                const post = postRows.get(userPost.postId)
-                if (!post) return []
-                const subscription = subscriptionRows.get(
-                    userKey(userId, post.rssLink),
-                )
-                return [
-                    {
-                        userPost,
-                        post,
-                        source: sourceRows.get(post.rssLink) ?? null,
-                        subscribed:
-                            subscription !== undefined &&
-                            !subscription.removedAt,
-                    },
-                ]
-            })
+        async countList(list) {
+            return listedPosts(list.userId).filter(({ entry }) =>
+                isInPostList(list, entry),
+            ).length
+        },
+        async findWithPost(userId, postId) {
+            const userPost = userPostRows.get(userKey(userId, postId))
+            const post = userPost && postRows.get(userPost.postId)
+            if (!userPost || !post) return null
+            const subscription = subscriptionRows.get(
+                userKey(userId, post.rssLink),
+            )
+            return {
+                userPost,
+                post,
+                source: sourceRows.get(post.rssLink) ?? null,
+                subscribed:
+                    subscription !== undefined && !subscription.removedAt,
+            }
+        },
+        async markAllRead(marking) {
+            const changed: UserPost[] = []
+            for (const { entry, listed } of listedPosts(marking.list.userId)) {
+                if (!marking.covers(entry)) continue
+                const read = new UserPost({
+                    ...listed.userPost,
+                    readState: "read",
+                })
+                userPostRows.set(userKey(read.userId, read.postId), read)
+                changed.push(read)
+            }
+            return changed
+        },
+        async markUnread(userId, postIds) {
+            const changed: UserPost[] = []
+            for (const postId of new Set(postIds)) {
+                const key = userKey(userId, postId)
+                const row = userPostRows.get(key)
+                if (!row || row.readState !== "read") continue
+                const unread = new UserPost({ ...row, readState: "unread" })
+                userPostRows.set(key, unread)
+                changed.push(unread)
+            }
+            return changed
         },
         async find(userId, id) {
             return userPostRows.get(userKey(userId, id)) ?? null

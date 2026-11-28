@@ -12,6 +12,7 @@ import {
     signInCodes,
     sources,
     subscriptions,
+    topics,
     userPosts,
     users,
 } from "../db/schema.js"
@@ -107,6 +108,18 @@ export const userDataInventory: InventoryEntry[] = [
             db
                 .delete(posts)
                 .where(within(posts.rssLink, scope.exclusiveSourceLinks)),
+    },
+    {
+        // Before Subscriptions, which reference Topics; nested Topics are erased
+        // in one statement, so their parent references never block it.
+        table: topics,
+        export: {
+            section: "topics",
+            rows: (db, scope) =>
+                db.select().from(topics).where(eq(topics.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db.delete(topics).where(eq(topics.userId, scope.userId)),
     },
     {
         table: subscriptions,

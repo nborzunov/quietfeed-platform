@@ -11,11 +11,7 @@ import {
     or,
     sql,
 } from "drizzle-orm"
-import {
-    newestFirst,
-    publicationsBySource,
-    Post,
-} from "../../domain/posts/post.js"
+import { newestFirst, Post, type PostSummary } from "../../domain/posts/post.js"
 import type {
     DiscoveryPeriod,
     PostRepository,
@@ -29,13 +25,38 @@ export function toPost(row: typeof posts.$inferSelect): Post {
         rssLink: row.rssLink,
         title: row.title,
         link: row.link,
-        pubDate: row.pubDate,
+        publishedAt: row.pubDate ?? undefined,
         content: row.content,
         contentSnippet: row.contentSnippet,
         summary: row.summary,
         imageUrl: row.imageUrl ?? undefined,
         discoveredAt: row.discoveredAt ?? undefined,
     })
+}
+
+export function toPostSummary(
+    row: Pick<
+        typeof posts.$inferSelect,
+        | "id"
+        | "rssLink"
+        | "title"
+        | "link"
+        | "pubDate"
+        | "contentSnippet"
+        | "imageUrl"
+        | "discoveredAt"
+    >,
+): PostSummary {
+    return {
+        id: row.id,
+        rssLink: row.rssLink,
+        title: row.title,
+        link: row.link,
+        ...(row.pubDate ? { publishedAt: row.pubDate } : {}),
+        contentSnippet: row.contentSnippet,
+        ...(row.imageUrl ? { imageUrl: row.imageUrl } : {}),
+        ...(row.discoveredAt ? { discoveredAt: row.discoveredAt } : {}),
+    }
 }
 
 export class PostgresPostRepository implements PostRepository {
@@ -45,13 +66,24 @@ export class PostgresPostRepository implements PostRepository {
         if (rssLinks.length === 0) return new Map()
         const rows = await this.database.current
             .select({
-                id: posts.id,
                 rssLink: posts.rssLink,
-                pubDate: posts.pubDate,
+                count: sql<number>`cast(count(*) as int)`,
+                latestAt: sql<Date | null>`max(${posts.pubDate})`.mapWith(
+                    posts.pubDate,
+                ),
             })
             .from(posts)
             .where(inArray(posts.rssLink, rssLinks))
-        return publicationsBySource(rows)
+            .groupBy(posts.rssLink)
+        return new Map(
+            rows.map((row) => [
+                row.rssLink,
+                {
+                    count: row.count,
+                    ...(row.latestAt ? { latestAt: row.latestAt } : {}),
+                },
+            ]),
+        )
     }
 
     async listByLink(rssLink: string): Promise<Post[]> {
@@ -143,7 +175,7 @@ export class PostgresPostRepository implements PostRepository {
                     rssLink: post.rssLink,
                     title: post.title,
                     link: post.link,
-                    pubDate: post.pubDate,
+                    pubDate: post.publishedAt ?? null,
                     content: post.content,
                     contentSnippet: post.contentSnippet,
                     summary: post.summary,

@@ -29,7 +29,7 @@ function post(id: string, rssLink: string, discoveredAt?: string): Post {
         rssLink,
         title: `Title ${id}`,
         link: `https://example.com/${id}`,
-        pubDate: "2026-11-20T00:00:00.000Z",
+        publishedAt: new Date("2026-11-20T00:00:00.000Z"),
         content: "",
         contentSnippet: "",
         summary: "",

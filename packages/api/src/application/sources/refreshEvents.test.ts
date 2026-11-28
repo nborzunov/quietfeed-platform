@@ -9,6 +9,7 @@ import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { refreshSource } from "./refreshSource.js"
 import { refreshStateView } from "./refreshEvents.js"
+import { fetchedItems } from "../../test/support/fetchedItems.js"
 
 const rssLink = "https://example.com/feed"
 const now = new Date("2026-11-08T12:00:00Z")
@@ -37,18 +38,17 @@ test("a refresh announces refreshing, then succeeded with the stored state, to t
     const { deps, events } = world(async () => ({
         title: "Source",
         fetchedAt: now,
-        items: [
+        items: fetchedItems([
             new Post({
                 id: "p",
                 rssLink,
                 title: "p",
                 link: "https://example.com/p",
-                pubDate: "",
                 content: "",
                 contentSnippet: "",
                 summary: "",
             }),
-        ],
+        ]),
     }))
     await refreshSource(rssLink, deps, "manual", now)
     const states = events.published.filter(

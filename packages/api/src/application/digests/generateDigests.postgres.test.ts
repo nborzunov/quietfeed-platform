@@ -83,7 +83,7 @@ test(
                 rssLink,
                 title: ` Title ${id} `,
                 link: `https://example.com/${id}`,
-                pubDate: "2026-11-22T00:00:00.000Z",
+                pubDate: new Date("2026-11-22T00:00:00.000Z"),
                 content: "",
                 contentSnippet: "",
                 summary: "",

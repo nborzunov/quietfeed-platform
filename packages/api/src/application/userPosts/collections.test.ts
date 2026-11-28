@@ -4,7 +4,16 @@ import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { UserPost, MissingUserPost } from "../../domain/userPosts/userPost.js"
 import { Post } from "../../domain/posts/post.js"
 import { toggleCollection } from "./toggleCollection.js"
-import { getCollection } from "../feeds/getCollection.js"
+import { listPosts, openPost } from "../posts/postLists.js"
+
+const collection = (
+    deps: Parameters<typeof listPosts>[1],
+    userId: string,
+    list: "favorite" | "later",
+) =>
+    listPosts({ userId, scope: { list }, page: { limit: 50 } }, deps).then(
+        (page) => page.items,
+    )
 
 test("collections retain readable posts after unsubscribe and isolate personal marks", async () => {
     const deps = memoryRepositories({
@@ -14,7 +23,6 @@ test("collections retain readable posts after unsubscribe and isolate personal m
                 rssLink: "https://example.com/feed",
                 title: "Saved post",
                 link: "https://example.com/p",
-                pubDate: "",
                 content: "Still readable",
                 contentSnippet: "",
                 summary: "",
@@ -37,18 +45,15 @@ test("collections retain readable posts after unsubscribe and isolate personal m
         { userId: "owner", postId: "p", collection: "favorite" },
         deps,
     )
-    const items = await getCollection(
-        { userId: "owner", collection: "later" },
-        deps,
+    const items = await collection(deps, "owner", "later")
+    assert.equal(
+        (await openPost({ userId: "owner", postId: "p" }, deps)).content,
+        "Still readable",
     )
-    assert.equal(items[0]?.content, "Still readable")
     assert.equal(items[0]?.subscribed, false)
     assert.equal(items[0]?.read, false)
     assert.ok(items[0]?.favoriteAt)
-    assert.deepEqual(
-        await getCollection({ userId: "other", collection: "later" }, deps),
-        [],
-    )
+    assert.deepEqual(await collection(deps, "other", "later"), [])
     await assert.rejects(
         toggleCollection(
             { userId: "other", postId: "p", collection: "favorite" },
@@ -60,13 +65,6 @@ test("collections retain readable posts after unsubscribe and isolate personal m
         { userId: "owner", postId: "p", collection: "later" },
         deps,
     )
-    assert.deepEqual(
-        await getCollection({ userId: "owner", collection: "later" }, deps),
-        [],
-    )
-    assert.equal(
-        (await getCollection({ userId: "owner", collection: "favorite" }, deps))
-            .length,
-        1,
-    )
+    assert.deepEqual(await collection(deps, "owner", "later"), [])
+    assert.equal((await collection(deps, "owner", "favorite")).length, 1)
 })

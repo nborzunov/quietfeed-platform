@@ -1,8 +1,14 @@
 import { createSourceFetch } from "./sourceTransport.js"
 import Parser from "rss-parser"
-import type { FetchedFeed, FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
+import type {
+    FetchedFeed,
+    FetchedFeedItem,
+} from "../../application/feeds/feedFetcher.js"
 import { UnreadableYouTubeChannel } from "../../domain/sources/source.js"
-import { channelIdFromLink, isYoutubeHost } from "../../domain/sources/sourceLink.js"
+import {
+    channelIdFromLink,
+    isYoutubeHost,
+} from "../../domain/sources/sourceLink.js"
 import { feedText } from "./feedText.js"
 
 const LEGACY_YOUTUBE_FAVICON_URL = "https://www.youtube.com/favicon.ico"
@@ -37,7 +43,9 @@ export async function fetchYoutubeFeed(
     let feed
     try {
         const response = await fetchPage(rssLink, {
-            headers: { accept: "application/atom+xml, application/xml, text/xml" },
+            headers: {
+                accept: "application/atom+xml, application/xml, text/xml",
+            },
             signal: AbortSignal.timeout(15_000),
         })
         if (!response.ok) throw new UnreadableYouTubeChannel()
@@ -59,7 +67,8 @@ function toYoutubeFeed(
     const items: FetchedFeedItem[] = []
     for (const item of feed.items) {
         const videoId = text(item.videoId)
-        const id = videoId || text(item.guid) || text(item.id) || text(item.link)
+        const id =
+            videoId || text(item.guid) || text(item.id) || text(item.link)
         if (id.length === 0) continue
 
         const description = firstText(item.mediaGroup?.["media:description"])
@@ -67,11 +76,17 @@ function toYoutubeFeed(
         items.push({
             id,
             title: text(item.title),
-            link: text(item.link) || (videoId.length > 0 ? `https://www.youtube.com/watch?v=${videoId}` : ""),
+            link:
+                text(item.link) ||
+                (videoId.length > 0
+                    ? `https://www.youtube.com/watch?v=${videoId}`
+                    : ""),
             pubDate: text(item.isoDate) || text(item.pubDate),
             ...textFields,
-            ...( /^[A-Za-z0-9_-]{11}$/.test(videoId)
-                ? { imageUrl: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }
+            ...(/^[A-Za-z0-9_-]{11}$/.test(videoId)
+                ? {
+                      imageUrl: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+                  }
                 : {}),
         })
     }
@@ -86,7 +101,10 @@ function toYoutubeFeed(
     }
 }
 
-async function fetchChannelAvatar(rssLink: string, fetchPage: typeof fetch): Promise<string | undefined> {
+async function fetchChannelAvatar(
+    rssLink: string,
+    fetchPage: typeof fetch,
+): Promise<string | undefined> {
     const channelId = channelIdFromLink(rssLink)
     if (!channelId) return undefined
 
@@ -113,7 +131,8 @@ async function fetchChannelAvatar(rssLink: string, fetchPage: typeof fetch): Pro
 
 function openGraphImage(html: string): string | undefined {
     for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
-        const property = htmlAttribute(tag, "property") ?? htmlAttribute(tag, "name")
+        const property =
+            htmlAttribute(tag, "property") ?? htmlAttribute(tag, "name")
         if (property?.toLowerCase() !== "og:image") continue
         const value = htmlAttribute(tag, "content")?.replaceAll("&amp;", "&")
         const imageUrl = secureImageUrl(value)
@@ -124,7 +143,12 @@ function openGraphImage(html: string): string | undefined {
 
 function htmlAttribute(tag: string, attribute: string): string | undefined {
     const escaped = attribute.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    const match = tag.match(new RegExp(`\\b${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"))
+    const match = tag.match(
+        new RegExp(
+            `\\b${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+            "i",
+        ),
+    )
     return match?.[1] ?? match?.[2] ?? match?.[3]
 }
 
@@ -141,14 +165,21 @@ function secureImageUrl(value: string | undefined): string | undefined {
 function isYoutubeVideoThumbnail(value: string): boolean {
     try {
         const url = new URL(value)
-        return url.hostname === "i.ytimg.com" && /\/(?:vi|vi_webp)\//.test(url.pathname)
+        return (
+            url.hostname === "i.ytimg.com" &&
+            /\/(?:vi|vi_webp)\//.test(url.pathname)
+        )
     } catch {
         return false
     }
 }
 
 function isChannelAvatar(value: string | undefined): value is string {
-    return Boolean(value && value !== LEGACY_YOUTUBE_FAVICON_URL && !isYoutubeVideoThumbnail(value))
+    return Boolean(
+        value &&
+        value !== LEGACY_YOUTUBE_FAVICON_URL &&
+        !isYoutubeVideoThumbnail(value),
+    )
 }
 
 function text(value: unknown): string {

@@ -1,14 +1,36 @@
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
+import {
+    and,
+    asc,
+    desc,
+    eq,
+    ilike,
+    inArray,
+    isNotNull,
+    isNull,
+    lte,
+    or,
+    sql,
+    type SQL,
+} from "drizzle-orm"
+import type { Page, PageRequest } from "../../domain/pagination.js"
+import {
+    positionOf,
+    postListSort,
+    type MarkAllAsRead,
+    type PostList,
+    type PostListPosition,
+} from "../../domain/posts/postList.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import type {
     CollectionPost,
-    SubscriptionPosts,
+    ListedPost,
     UserPostRepository,
 } from "../../domain/userPosts/userPostRepository.js"
 import { batches } from "../db/batches.js"
+import { decodeNullablePageCursor, encodePageCursor } from "../db/pageCursor.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { posts, sources, subscriptions, userPosts } from "../db/schema.js"
-import { toPost } from "../posts/postgresPostRepository.js"
+import { toPost, toPostSummary } from "../posts/postgresPostRepository.js"
 import { toSource } from "../sources/postgresSourceRepository.js"
 
 // Drizzle uses the first selected column to detect a missing left-joined row.
@@ -26,7 +48,12 @@ function toReadState(value: string): "read" | "unread" {
     throw new Error(`Unexpected read state "${value}"`)
 }
 
-export function toUserPost(row: typeof userPosts.$inferSelect): UserPost {
+export function toUserPost(
+    row: Pick<
+        typeof userPosts.$inferSelect,
+        "userId" | "postId" | "rssLink" | "readState" | "favoriteAt" | "laterAt"
+    >,
+): UserPost {
     return new UserPost({
         userId: row.userId,
         postId: row.postId,
@@ -46,49 +73,141 @@ const sameSubscription = and(
 /** The Subscription is active: not removed. */
 const isActiveSubscription = isNull(subscriptions.removedAt)
 
-/** Joins a UserPost to its owner's active Subscription. */
+/**
+ * Joins a UserPost to its owner's active Subscription. Post list queries join
+ * the Post, its Source (always present: a foreign key) and this Subscription
+ * (absent when unsubscribed).
+ */
 const activeSubscription = and(sameSubscription, isActiveSubscription)
+
+/** `%`, `_` and `\` match themselves in a title search. */
+function containing(text: string): string {
+    return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`
+}
+
+/** SQL form of the domain rule `isInPostList` (domain/posts/postList.ts). */
+function inPostList(list: PostList): SQL | undefined {
+    const { scope, filters } = list
+    const subscribed = isNotNull(subscriptions.userId)
+    return and(
+        eq(userPosts.userId, list.userId),
+        scope.list === "new"
+            ? subscribed
+            : scope.list === "subscription"
+              ? and(subscribed, eq(userPosts.rssLink, scope.rssLink))
+              : scope.list === "favorite"
+                ? isNotNull(userPosts.favoriteAt)
+                : isNotNull(userPosts.laterAt),
+        filters.unreadOnly ? eq(userPosts.readState, "unread") : undefined,
+        filters.favoritesOnly ? isNotNull(userPosts.favoriteAt) : undefined,
+        filters.kind === "posts"
+            ? or(isNull(sources.kind), eq(sources.kind, "posts"))
+            : filters.kind
+              ? eq(sources.kind, filters.kind)
+              : undefined,
+        filters.rssLink ? eq(userPosts.rssLink, filters.rssLink) : undefined,
+        filters.search
+            ? ilike(posts.title, containing(filters.search))
+            : undefined,
+    )
+}
+
+/** The sort time of a list; an undated Post sorts as the oldest. */
+function sortTime(list: PostList): SQL {
+    const { by } = postListSort(list.order)
+    if (by === "favorited") return sql`${userPosts.favoriteAt}`
+    if (by === "added") return sql`${userPosts.laterAt}`
+    return sql`coalesce(${posts.pubDate}, '-infinity'::timestamptz)`
+}
+
+function afterPosition(list: PostList, position: PostListPosition): SQL {
+    const at = position.at?.toISOString() ?? "-infinity"
+    const later = postListSort(list.order).direction === "asc"
+    return later
+        ? sql`(${sortTime(list)}, ${posts.id}) > (${at}::timestamptz, ${position.id})`
+        : sql`(${sortTime(list)}, ${posts.id}) < (${at}::timestamptz, ${position.id})`
+}
 
 export class PostgresUserPostRepository implements UserPostRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
-    async listInActiveSubscription(
-        userId: string,
-        rssLink: string,
-    ): Promise<SubscriptionPosts> {
+    async listPage(
+        list: PostList,
+        page: PageRequest,
+    ): Promise<Page<ListedPost>> {
+        const after = page.cursor
+            ? decodeNullablePageCursor(page.cursor)
+            : undefined
+        const direction =
+            postListSort(list.order).direction === "asc" ? asc : desc
         const rows = await this.database.current
             .select({
                 userPost: joinedUserPostColumns,
-                post: posts,
+                post: {
+                    id: posts.id,
+                    rssLink: posts.rssLink,
+                    title: posts.title,
+                    link: posts.link,
+                    pubDate: posts.pubDate,
+                    contentSnippet: posts.contentSnippet,
+                    imageUrl: posts.imageUrl,
+                    discoveredAt: posts.discoveredAt,
+                },
+                source: sources,
+                subscribed: sql<boolean>`${subscriptions.userId} is not null`,
             })
-            .from(subscriptions)
-            .leftJoin(userPosts, sameSubscription)
-            .leftJoin(posts, eq(posts.id, userPosts.postId))
-            .where(
-                and(
-                    eq(subscriptions.userId, userId),
-                    eq(subscriptions.rssLink, rssLink),
-                    isActiveSubscription,
-                ),
-            )
-        if (rows.length === 0) return { subscribed: false }
-        const found = rows.flatMap(({ userPost, post }) =>
-            userPost && post
-                ? [{ userPost: toUserPost(userPost), post: toPost(post) }]
-                : [],
-        )
-        return { subscribed: true, posts: found }
+            .from(userPosts)
+            .innerJoin(posts, eq(posts.id, userPosts.postId))
+            .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
+            .leftJoin(subscriptions, activeSubscription)
+            .where(and(inPostList(list), after && afterPosition(list, after)))
+            .orderBy(direction(sortTime(list)), direction(posts.id))
+            .limit(page.limit + 1)
+        const items = rows
+            .slice(0, page.limit)
+            .map(({ userPost, post, source, subscribed }) => ({
+                userPost: toUserPost(userPost),
+                post: toPostSummary(post),
+                source: source ? toSource(source) : null,
+                subscribed,
+            }))
+        const last = items.at(-1)
+        return {
+            items,
+            nextCursor:
+                rows.length > page.limit && last
+                    ? encodePageCursor(
+                          positionOf(list.order, {
+                              id: last.post.id,
+                              publishedAt: last.post.publishedAt,
+                              favoriteAt: last.userPost.favoriteAt,
+                              laterAt: last.userPost.laterAt,
+                          }),
+                      )
+                    : null,
+        }
     }
 
-    async listCollection(
-        userId: string,
-        collection: "favorite" | "later",
-    ): Promise<CollectionPost[]> {
-        const column =
-            collection === "favorite" ? userPosts.favoriteAt : userPosts.laterAt
-        const rows = await this.database.current
+    async countList(list: PostList): Promise<number> {
+        const [row] = await this.database.current
             .select({
-                userPost: userPosts,
+                count: sql<number>`cast(count(*) as int)`,
+            })
+            .from(userPosts)
+            .innerJoin(posts, eq(posts.id, userPosts.postId))
+            .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
+            .leftJoin(subscriptions, activeSubscription)
+            .where(inPostList(list))
+        return row?.count ?? 0
+    }
+
+    async findWithPost(
+        userId: string,
+        postId: string,
+    ): Promise<CollectionPost | null> {
+        const [row] = await this.database.current
+            .select({
+                userPost: joinedUserPostColumns,
                 post: posts,
                 source: sources,
                 subscribed: sql<boolean>`${subscriptions.userId} is not null`,
@@ -97,13 +216,66 @@ export class PostgresUserPostRepository implements UserPostRepository {
             .innerJoin(posts, eq(posts.id, userPosts.postId))
             .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
             .leftJoin(subscriptions, activeSubscription)
-            .where(and(eq(userPosts.userId, userId), isNotNull(column)))
-        return rows.map(({ userPost, post, source, subscribed }) => ({
-            userPost: toUserPost(userPost),
-            post: toPost(post),
-            source: toSource(source),
-            subscribed,
-        }))
+            .where(
+                and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)),
+            )
+            .limit(1)
+        if (!row) return null
+        return {
+            userPost: toUserPost(row.userPost),
+            post: toPost(row.post),
+            source: row.source ? toSource(row.source) : null,
+            subscribed: row.subscribed,
+        }
+    }
+
+    async markAllRead(marking: MarkAllAsRead): Promise<UserPost[]> {
+        const covered = this.database.current
+            .select({ postId: userPosts.postId })
+            .from(userPosts)
+            .innerJoin(posts, eq(posts.id, userPosts.postId))
+            .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
+            .leftJoin(subscriptions, activeSubscription)
+            .where(
+                and(
+                    inPostList(marking.list),
+                    or(
+                        isNull(posts.discoveredAt),
+                        lte(posts.discoveredAt, marking.foundBefore),
+                    ),
+                ),
+            )
+        const rows = await this.database.current
+            .update(userPosts)
+            .set({ readState: "read" })
+            .where(
+                and(
+                    eq(userPosts.userId, marking.list.userId),
+                    eq(userPosts.readState, "unread"),
+                    inArray(userPosts.postId, covered),
+                ),
+            )
+            .returning()
+        return rows.map(toUserPost)
+    }
+
+    async markUnread(userId: string, postIds: string[]): Promise<UserPost[]> {
+        const changed: UserPost[] = []
+        for (const ids of batches([...new Set(postIds)])) {
+            const rows = await this.database.current
+                .update(userPosts)
+                .set({ readState: "unread" })
+                .where(
+                    and(
+                        eq(userPosts.userId, userId),
+                        eq(userPosts.readState, "read"),
+                        inArray(userPosts.postId, ids),
+                    ),
+                )
+                .returning()
+            changed.push(...rows.map(toUserPost))
+        }
+        return changed
     }
 
     async find(userId: string, postId: string): Promise<UserPost | null> {
@@ -272,6 +444,9 @@ export class PostgresUserPostRepository implements UserPostRepository {
                         postId: posts.id,
                         rssLink: posts.rssLink,
                         readState: sql`${readState}::text`.as("read_state"),
+                        playbackPosition: sql`null`.as("playback_position"),
+                        playbackDuration: sql`null`.as("playback_duration"),
+                        playbackUpdatedAt: sql`null`.as("playback_updated_at"),
                     })
                     .from(posts)
                     .where(eq(posts.rssLink, rssLink)),

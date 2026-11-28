@@ -4,9 +4,10 @@ import type { Post } from "./post.js"
 export type DiscoveryPeriod = { start: Date; end: Date }
 
 export interface PostRepository {
+    /** Post count and newest publication time per Source; undated Posts count but never are the newest. */
     publicationsByLinks(
         rssLinks: string[],
-    ): Promise<Map<string, { count: number; latest: { pubDate: string } }>>
+    ): Promise<Map<string, { count: number; latestAt?: Date }>>
     listByLink(rssLink: string): Promise<Post[]>
     listByIds(ids: string[]): Promise<Post[]>
     storedIds(rssLink: string, postIds: string[]): Promise<Set<string>>
