@@ -27,6 +27,8 @@ export type ReaderShortcutView = {
 	 * posts, the next unread Post. Empty when nothing is selected.
 	 */
 	focusPostId: string
+	/** The selected row follows a Post that left the list, so j opens the row itself. */
+	focusIsNext: boolean
 	/** The Post list as shown (filters, search and sort applied). */
 	items: PostSummary[]
 	/** The open Post, even after it left the list (a read Post leaves New posts). */
@@ -77,12 +79,15 @@ export function readerShortcuts(
 ): ShortcutHandlers {
 	const openPost = () => view().openPost
 	const movePost = (by: 1 | -1) => {
-		const { items, post, focusPostId, kind, source, hasMore } = view()
+		const { items, post, focusPostId, focusIsNext, kind, source, hasMore } =
+			view()
 		const selected = post || focusPostId
 		const index = items.findIndex((item) => item.postId === selected)
-		// With no Post open, the selected row already stands for "next": j opens it.
+		// The Post just left departed New posts: the selected row is already the next one.
 		const next =
-			!post && index >= 0 && by === 1 ? items[index] : step(items, index, by)
+			!post && focusIsNext && index >= 0 && by === 1
+				? items[index]
+				: step(items, index, by)
 		if (next) {
 			actions.navigate(readerHref({ kind, source, post: next.postId }))
 			return

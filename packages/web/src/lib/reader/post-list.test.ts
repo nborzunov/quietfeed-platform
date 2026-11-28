@@ -260,6 +260,7 @@ test('a read Post leaves New posts on leave even when it was read before opening
 		['b'],
 	)
 	assert.equal(get(list).focusPostId, 'b')
+	assert.equal(get(list).focusIsNext, true)
 
 	await list.show({
 		userId: 'u',
@@ -401,6 +402,7 @@ const state = (patch: Partial<PostListState> = {}): PostListState => ({
 	error: null,
 	moreError: null,
 	focusPostId: '',
+	focusIsNext: false,
 	markingAll: false,
 	undo: null,
 	message: '',

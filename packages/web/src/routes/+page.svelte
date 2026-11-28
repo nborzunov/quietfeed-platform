@@ -199,6 +199,7 @@
 					source: listView,
 					post: data.post,
 					focusPostId: $postList.focusPostId,
+					focusIsNext: $postList.focusIsNext,
 					items: liveItems,
 					openPost: selectedPost,
 					hasMore: !!$postList.nextCursor,

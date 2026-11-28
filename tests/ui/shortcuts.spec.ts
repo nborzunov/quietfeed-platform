@@ -68,6 +68,11 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await expect(
 			posts(page).getByRole('heading', { level: 1, name: 'Increment' }),
 		).toBeVisible()
+		// The Post stays in its Subscription: j goes on to the next one, k back.
+		await page.keyboard.press('j')
+		await expect(postHeading(page, 'Building tools that last')).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(page).not.toHaveURL(/post=/)
 
 		await page.keyboard.press('p')
 		await expect(page).toHaveURL(/source=/)
