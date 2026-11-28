@@ -260,7 +260,7 @@
 						class="absolute top-0 right-0 ring-2 ring-canvas"
 					/>
 				</a>
-				<Tip content={m.newPosts} side="bottom">
+				<Tip content={m.newPosts} side="bottom" shortcut="go.newPosts">
 					{#snippet trigger({ props })}<a
 							{...props}
 							href={readerHref({ kind })}
@@ -289,7 +289,7 @@
 							/>
 						</a>{/snippet}
 				</Tip>
-				<Tip content={m.addASubscription} side="bottom">
+				<Tip content={m.addASubscription} side="bottom" shortcut="source.add">
 					{#snippet trigger({ props })}<button
 							{...props}
 							type="button"

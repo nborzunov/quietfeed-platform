@@ -57,7 +57,7 @@
 	class="@container motion-rise h-full overflow-y-auto px-4 py-4 sm:px-6 md:px-8 2xl:px-12"
 >
 	<header class="flex items-start gap-3">
-		<Tip content={m.backToPosts} side="bottom">
+		<Tip content={m.backToPosts} side="bottom" shortcut="post.close">
 			{#snippet trigger({ props })}<a
 					{...props}
 					href={backHref}
@@ -76,6 +76,7 @@
 			<Tip
 				content={post.favoriteAt ? m.removeFromFavorites : m.addToFavorites}
 				side="bottom"
+				shortcut="post.favorite"
 			>
 				{#snippet trigger({ props })}<button
 						{...props}
@@ -95,6 +96,7 @@
 			<Tip
 				content={post.laterAt ? m.removeFromLater : m.saveForLater}
 				side="bottom"
+				shortcut="post.later"
 			>
 				{#snippet trigger({ props })}<button
 						{...props}
@@ -111,7 +113,11 @@
 						/>
 					</button>{/snippet}
 			</Tip>
-			<Tip content={post.read ? m.markUnread : m.markRead} side="bottom">
+			<Tip
+				content={post.read ? m.markUnread : m.markRead}
+				side="bottom"
+				shortcut="post.toggleRead"
+			>
 				{#snippet trigger({ props })}<button
 						{...props}
 						type="button"
@@ -128,7 +134,11 @@
 					</button>{/snippet}
 			</Tip>
 			{#if original}
-				<Tip content={m.openOriginal} side="bottom">
+				<Tip
+					content={m.openOriginal}
+					side="bottom"
+					shortcut="post.openOriginal"
+				>
 					{#snippet trigger({ props })}<a
 							{...props}
 							class={iconButtonClass}

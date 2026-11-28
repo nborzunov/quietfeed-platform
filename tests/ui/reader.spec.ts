@@ -1136,7 +1136,8 @@ test(
 		})
 		await page.mouse.move(0, 0)
 		await markRead.focus()
-		await expect(tooltip).toHaveText(/^Mark (un)?read$/)
+		// The label, then its key hint (m).
+		await expect(tooltip).toHaveText(/^Mark (un)?read\s*m$/)
 		await page.screenshot({
 			path: info.outputPath('tooltip-reader-focus.png'),
 		})
@@ -1198,7 +1199,8 @@ test(
 			.getByRole('navigation', { name: 'Main navigation' })
 			.getByRole('link', { name: 'Later', exact: true })
 		await later.focus()
-		await expect(tooltip).toHaveText('Later')
+		// The label, then its key hint (g then l).
+		await expect(tooltip).toHaveText(/^Later\s*g\s*then\s*l$/)
 		await expect(later).not.toHaveAttribute('aria-describedby', /.+/)
 		await page.screenshot({ path: info.outputPath('tooltip-rail-focus.png') })
 	},

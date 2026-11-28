@@ -2,6 +2,7 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { DropdownMenu } from 'bits-ui'
 	import Tip from '#lib/components/tip.svelte'
+	import KeyHint from '#lib/components/key-hint.svelte'
 	import {
 		CheckCircleIcon,
 		CircleIcon,
@@ -59,7 +60,8 @@
 						size={19}
 						aria-hidden="true"
 					/>{:else}<CheckCircleIcon size={19} aria-hidden="true" />{/if}
-				{read ? m.markUnread : m.markRead}
+				<span class="flex-1">{read ? m.markUnread : m.markRead}</span>
+				<KeyHint action="post.toggleRead" variant="surface" />
 			</DropdownMenu.Item>
 			<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 			<DropdownMenu.CheckboxItem
@@ -74,7 +76,10 @@
 					class={favorite ? 'text-accent' : ''}
 					aria-hidden="true"
 				/>
-				{favorite ? m.removeFromFavorites : m.addToFavorites}
+				<span class="flex-1">
+					{favorite ? m.removeFromFavorites : m.addToFavorites}
+				</span>
+				<KeyHint action="post.favorite" variant="surface" />
 			</DropdownMenu.CheckboxItem>
 			<DropdownMenu.CheckboxItem
 				class={menuItemClass}
@@ -88,7 +93,8 @@
 					class={later ? 'text-accent' : ''}
 					aria-hidden="true"
 				/>
-				{later ? m.removeFromLater : m.saveForLater}
+				<span class="flex-1">{later ? m.removeFromLater : m.saveForLater}</span>
+				<KeyHint action="post.later" variant="surface" />
 			</DropdownMenu.CheckboxItem>
 			{#if original}<DropdownMenu.Separator
 					class="my-1 h-px bg-line/70"
@@ -100,10 +106,11 @@
 							target="_blank"
 							rel="noopener noreferrer"
 						>
-							<ArrowSquareOutIcon
-								size={19}
-								aria-hidden="true"
-							/>{m.openOriginal}
+							<ArrowSquareOutIcon size={19} aria-hidden="true" /><span
+								class="flex-1"
+							>
+								{m.openOriginal}
+							</span><KeyHint action="post.openOriginal" variant="surface" />
 						</a>{/snippet}
 				</DropdownMenu.Item>{/if}
 		</DropdownMenu.Content>

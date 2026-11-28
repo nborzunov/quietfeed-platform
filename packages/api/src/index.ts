@@ -26,6 +26,7 @@ import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens
 import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
 import { emailTemplates } from "./infrastructure/mail/templates/index.js"
 import { settingsRoutes } from "./api/settings.js"
+import { shortcutRoutes } from "./api/shortcuts.js"
 import { notificationRoutes } from "./api/notifications.js"
 import { newPostsHook } from "./application/notifications/newPostNotifications.js"
 import { digestRoutes } from "./api/digests.js"
@@ -294,6 +295,12 @@ await app.register(
             subscriptions: app.repositories.subscriptions,
             sources: app.repositories.sources,
         },
+        sessionUserId,
+    }),
+)
+await app.register(
+    shortcutRoutes({
+        deps: { shortcuts: app.repositories.shortcuts },
         sessionUserId,
     }),
 )

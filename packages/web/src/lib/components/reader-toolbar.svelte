@@ -64,6 +64,7 @@
 					? m.searchSubscriptions
 					: m.searchPosts}
 				value={value.search}
+				data-search={scope}
 				oninput={(event) => onChange({ search: event.currentTarget.value })}
 			/>
 		</label>

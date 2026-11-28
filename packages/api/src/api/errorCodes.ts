@@ -37,6 +37,9 @@ export const ERROR_CODES = [
     "invalid-timezone",
     "invalid-digest-settings",
     "invalid-settings",
+    "invalid-shortcut",
+    "shortcut-reserved",
+    "shortcut-conflict",
     "not-confirmed",
     "invalid-token",
     // Sign-in

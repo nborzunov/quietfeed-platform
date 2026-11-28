@@ -10,7 +10,7 @@
 		primaryButtonClass,
 		settingsListClass as listClass,
 	} from '#lib/reader/styles.ts'
-	import { beforeNavigate, goto } from '$app/navigation'
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation'
 	import { onDestroy, onMount, untrack } from 'svelte'
 	import { page } from '$app/state'
 	import { createAccountState, confirmsEmail } from '#lib/account/state.ts'
@@ -22,6 +22,10 @@
 	import SettingsRow from '#lib/components/settings-row.svelte'
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte'
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
+	import ShortcutsTab from '#lib/components/shortcuts-tab.svelte'
+	import { shortcutSettingsGroups } from '#lib/shortcuts/list.ts'
+	import { finePointer } from '#lib/shortcuts/pointer.ts'
+	import { shortcuts } from '#lib/shortcuts/state.ts'
 	import {
 		isForcedNavigation,
 		navigateForced,
@@ -56,16 +60,31 @@
 	onMount(() => {
 		if (untrack(() => signedIn)) void notifications.load()
 	})
-	const tabs = ['general', 'notifications', 'appearance', 'data', 'account']
-	const initialTab = untrack(() => {
+	const tabs = [
+		'general',
+		'notifications',
+		'appearance',
+		'shortcuts',
+		'data',
+		'account',
+	]
+	/** Shortcuts needs a keyboard-and-mouse device; touch-only devices never see the tab. */
+	const available = (tab: string) =>
+		tabs.includes(tab) &&
+		(signedIn || tab === 'appearance') &&
+		(tab !== 'shortcuts' || $finePointer)
+	const tabFromUrl = () => {
 		const tab = page.url.searchParams.get('tab') ?? ''
-		return tabs.includes(tab) && (signedIn || tab === 'appearance')
-			? tab
-			: 'general'
-	})
+		return available(tab) ? tab : 'general'
+	}
 	// Drafts live in the state module, so switching tabs keeps them: only
 	// leaving the Settings page asks about unsaved changes.
-	let tab = $state(initialTab)
+	let tab = $state(untrack(tabFromUrl))
+	// A link to another tab (the shortcut list's "Settings → Shortcuts") while Settings is open.
+	afterNavigate(({ type }) => {
+		if (type !== 'enter') tab = tabFromUrl()
+	})
+	onDestroy(shortcuts.cancelRecording)
 
 	beforeNavigate((navigation) => {
 		if (!notifications.hasUnsaved()) return
@@ -112,6 +131,11 @@
 			<Tabs.Trigger value="appearance" class={tabClass}>
 				{m.appearance}
 			</Tabs.Trigger>
+			{#if signedIn && $finePointer}
+				<Tabs.Trigger value="shortcuts" class={tabClass}>
+					{m.shortcuts.tab}
+				</Tabs.Trigger>
+			{/if}
 			{#if signedIn}
 				<Tabs.Trigger value="data" class={tabClass}>
 					{m.data}
@@ -179,6 +203,23 @@
 				</select>
 			</SettingsRow>
 		</Tabs.Content>
+		{#if signedIn && $finePointer}
+			<Tabs.Content value="shortcuts">
+				<ShortcutsTab
+					view={$shortcuts}
+					groups={shortcutSettingsGroups(
+						$shortcuts.bindings,
+						$shortcuts.custom,
+					)}
+					onStartRecording={shortcuts.startRecording}
+					onCancelRecording={shortcuts.cancelRecording}
+					onRecordKey={shortcuts.recordKey}
+					onReset={(action) => void shortcuts.reset(action)}
+					onResetAllOpen={shortcuts.setResetAllOpen}
+					onResetAllConfirm={() => void shortcuts.confirmResetAll()}
+				/>
+			</Tabs.Content>
+		{/if}
 		{#if signedIn}
 			<Tabs.Content value="data" class="mt-6">
 				<div class={listClass}>

@@ -43,6 +43,8 @@ import { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import { MissingUser, type User } from "../../domain/users/user.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
+import { ShortcutSettings } from "../../domain/shortcuts/shortcutSettings.js"
+import type { ShortcutSettingsRepository } from "../../domain/shortcuts/shortcutSettingsRepository.js"
 
 type Seed = {
     sources?: Source[]
@@ -608,6 +610,19 @@ export function memoryRepositories(
             userRows.set(user.id, user)
         },
     }
+    // Kept outside the transaction snapshot: no workflow writes shortcuts in a transaction.
+    const shortcutRows = new Map<string, ShortcutSettings>()
+    const shortcuts: ShortcutSettingsRepository = {
+        async find(userId) {
+            if (!userRows.has(userId)) return null
+            return shortcutRows.get(userId) ?? ShortcutSettings.defaults(userId)
+        },
+        async save(settings) {
+            if (!userRows.has(settings.userId)) return false
+            shortcutRows.set(settings.userId, settings)
+            return true
+        },
+    }
     const notificationSettings: NotificationSettingsRepository = {
         async find(userId) {
             if (!userRows.has(userId) && !settingsRows.has(userId)) return null
@@ -971,6 +986,7 @@ export function memoryRepositories(
         userPosts,
         users,
         notificationSettings,
+        shortcuts,
         notifications,
         digests,
         emailDeliveries,

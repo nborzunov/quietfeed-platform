@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { effectiveBindings } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
+import { createShortcutDispatcher, type ShortcutKeyEvent } from './dispatch.ts'
+
+function setup(custom = {}) {
+	let time = 0
+	let blocked = false
+	const dispatcher = createShortcutDispatcher({
+		bindings: () => effectiveBindings(custom),
+		blocked: () => blocked,
+		now: () => time,
+	})
+	const fired: string[] = []
+	const press = (
+		key: string,
+		extra: Partial<ShortcutKeyEvent> = {},
+	): { handled: boolean; prevented: boolean } => {
+		let prevented = false
+		const handled = dispatcher.handle({
+			key,
+			code: '',
+			ctrlKey: false,
+			altKey: false,
+			shiftKey: key.length === 1 && key !== key.toLowerCase(),
+			metaKey: false,
+			isComposing: false,
+			repeat: false,
+			target: { tagName: 'BODY', isContentEditable: false },
+			preventDefault: () => {
+				prevented = true
+			},
+			...extra,
+		})
+		return { handled, prevented }
+	}
+	return {
+		dispatcher,
+		fired,
+		press,
+		advance: (ms: number) => {
+			time += ms
+		},
+		block: (value: boolean) => {
+			blocked = value
+		},
+		record: (id: string) => () => fired.push(id),
+	}
+}
+
+test('a single key runs its action and keeps the browser from acting on it', () => {
+	const { dispatcher, fired, press, record } = setup()
+	dispatcher.use({ 'post.next': record('post.next') })
+	assert.deepEqual(press('j'), { handled: true, prevented: true })
+	assert.deepEqual(fired, ['post.next'])
+})
+
+test('a key with no handler here is left to the browser', () => {
+	const { press } = setup()
+	assert.deepEqual(press('j'), { handled: false, prevented: false })
+})
+
+test('two keys within a second run a sequence; later than that they do not', () => {
+	const { dispatcher, fired, press, advance, record } = setup()
+	dispatcher.use({
+		'go.favorites': record('go.favorites'),
+		'post.favorite': record('post.favorite'),
+	})
+	press('g')
+	advance(900)
+	press('f')
+	assert.deepEqual(fired, ['go.favorites'])
+	press('g')
+	advance(1100)
+	press('f')
+	assert.deepEqual(fired, ['go.favorites', 'post.favorite'])
+})
+
+test('chords match with their modifiers', () => {
+	const { dispatcher, fired, press, record } = setup({
+		'subscription.refresh': 'shift+r',
+	})
+	dispatcher.use({ 'subscription.refresh': record('refresh') })
+	press('r')
+	assert.deepEqual(fired, [])
+	press('R', { shiftKey: true })
+	assert.deepEqual(fired, ['refresh'])
+})
+
+test('typing in a field, held keys and blocked moments never fire', () => {
+	const { dispatcher, fired, press, block, record } = setup()
+	dispatcher.use({ 'post.next': record('post.next') })
+	press('j', {
+		target: { tagName: 'INPUT', type: 'search', isContentEditable: false },
+	})
+	press('j', { target: { tagName: 'TEXTAREA', isContentEditable: false } })
+	press('j', { repeat: true })
+	block(true)
+	press('j')
+	assert.deepEqual(fired, [])
+})
+
+test('the latest registration wins and unregistering restores the earlier one', () => {
+	const { dispatcher, fired, press, record } = setup()
+	dispatcher.use({ 'post.next': record('page') })
+	const stop = dispatcher.use({ 'post.next': record('dialog') })
+	press('j')
+	stop()
+	press('j')
+	assert.deepEqual(fired, ['dialog', 'page'])
+})
+
+test('Space and the arrows are never taken by the reader shortcuts', () => {
+	const { dispatcher, fired, press, record } = setup()
+	dispatcher.use({ 'post.next': record('post.next') })
+	assert.deepEqual(press(' '), { handled: false, prevented: false })
+	assert.deepEqual(press('ArrowLeft'), { handled: false, prevented: false })
+	assert.deepEqual(fired, [])
+})

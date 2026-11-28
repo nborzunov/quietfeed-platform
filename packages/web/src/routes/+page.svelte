@@ -60,6 +60,11 @@
 	} from '#lib/reader/styles.ts'
 	import { sourceHost, sourceTitle } from '#lib/reader/text.ts'
 	import type { OpenedPost } from '#lib/api.ts'
+	import { readerShortcuts } from '#lib/reader/shortcuts.ts'
+	import { focusVisibleSearch } from '#lib/shortcuts/focus.ts'
+	import { finePointer } from '#lib/shortcuts/pointer.ts'
+	import { shortcuts, useShortcuts } from '#lib/shortcuts/state.ts'
+	import type { KindFilter } from '#lib/reader/href.ts'
 	import type { PageProps } from './$types'
 
 	let { data }: PageProps = $props()
@@ -181,6 +186,49 @@
 		reader.dispose()
 		postList.dispose()
 	})
+	const selectKind = (kind: string) => {
+		sourceFilters.set({ kind })
+		void reader.selectKind(kind)
+	}
+	/** The reader's keyboard shortcuts; each reads the view when its key is pressed. */
+	const readerKeys: Attachment = () =>
+		useShortcuts(
+			readerShortcuts(
+				() => ({
+					kind: data.kind,
+					source: listView,
+					post: data.post,
+					focusPostId: $postList.focusPostId,
+					focusIsNext: $postList.focusIsNext,
+					items: liveItems,
+					openPost: selectedPost,
+					hasMore: !!$postList.nextCursor,
+					feeds: visibleFeeds,
+					openFeed: selectedFeed,
+					canMarkAll: summary.canMarkAll && !$postList.markingAll,
+					// The toast shows only beside the list, not over an open Post.
+					canUndo: !!$postList.undo && !data.post,
+					busy: $reader.busy,
+					refreshing: isRefreshing($live, listView),
+					now: $reader.now,
+				}),
+				{
+					navigate: (href) => void goto(href),
+					toggleRead: (postId) => void reader.toggleRead(postId),
+					toggleCollection: (postId, collection) =>
+						void reader.toggleCollection(postId, collection),
+					refresh: () => void reader.refresh(),
+					addSource: () => reader.setAddOpen(true),
+					selectKind: (kind: KindFilter) => selectKind(kind),
+					focusSearch: focusVisibleSearch,
+					openOriginal: (url) =>
+						void window.open(url, '_blank', 'noopener,noreferrer'),
+					markAllRead: () => void postList.markAllRead(),
+					undo: () => void postList.undo(),
+					loadMore: () => void postList.loadMore(),
+				},
+			),
+		)
 
 	let selectedFeed = $derived(
 		liveFeeds.find((feed) => feed.rssLink === listView) ?? null,
@@ -243,22 +291,11 @@
 		}),
 	)
 	let backHref = $derived(readerHref({ kind: data.kind, source: data.source }))
-	/** Esc leaves the open Post, unless a dialog, menu or field has it. */
-	function closeOnEscape(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || event.defaultPrevented || !data.post) return
-		const target = event.target as HTMLElement | null
-		if (target?.closest('input, textarea, select, [contenteditable="true"]'))
-			return
-		if (document.querySelector('[role="dialog"], [role="menu"]')) return
-		void goto(backHref)
-	}
 </script>
 
 <svelte:head>
 	<title>{documentTitle}</title>
 </svelte:head>
-
-<svelte:window onkeydown={closeOnEscape} />
 
 {#if !data.account && data.connection}
 	<!-- The account couldn't be read (the banner above says why and retries):
@@ -363,6 +400,7 @@
 {:else}
 	<div
 		{@attach trackUnread}
+		{@attach readerKeys}
 		class="mobile-app-shell grid h-[100dvh] min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_4.5rem] overflow-hidden md:grid-cols-[4.25rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
 	>
 		<Rail
@@ -372,6 +410,8 @@
 			unread={$unreadTotal}
 			notificationUnread={$notificationFeed.unreadCount}
 			signingOut={$reader.signingOut}
+			shortcutsAvailable={$finePointer}
+			onShortcuts={() => shortcuts.setListOpen(true)}
 			onAdd={() => reader.setAddOpen(true)}
 			onSignOut={reader.signOut}
 		/>
@@ -420,10 +460,7 @@
 							primary={listIsMain}
 							kind={data.kind}
 							source={listView}
-							onSelectKind={(kind) => {
-								sourceFilters.set({ kind })
-								void reader.selectKind(kind)
-							}}
+							onSelectKind={selectKind}
 							error={data.error}
 							busy={$reader.busy}
 							onRetry={reader.retryPosts}

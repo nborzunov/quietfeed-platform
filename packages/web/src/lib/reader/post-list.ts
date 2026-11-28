@@ -91,6 +91,11 @@ export type PostListState = {
 	moreError: string | null
 	/** The row selected after the reader leaves a Post: the next unread one in New posts. */
 	focusPostId: string
+	/**
+	 * The selected row is the one after the Post the reader left (it departed
+	 * New posts), not that Post itself: the next-Post shortcut opens it.
+	 */
+	focusIsNext: boolean
 	markingAll: boolean
 	/** The last Mark all as read, until Undo, dismissal or its time runs out. */
 	undo: { batchId: string; count: number; paused: boolean } | null
@@ -131,6 +136,7 @@ const emptyState = (): PostListState => ({
 	error: null,
 	moreError: null,
 	focusPostId: '',
+	focusIsNext: false,
 	markingAll: false,
 	undo: null,
 	message: '',
@@ -239,7 +245,9 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		const after = current.items.slice(index + 1).find((item) => !item.read)
 		const before = current.items.slice(0, index).findLast((item) => !item.read)
 		removeItems(new Set([postId]))
-		update({ focusPostId: (after ?? before)?.postId ?? '' })
+		// Another Post opened while this one was being marked read: it keeps the selection.
+		if (opened) return
+		update({ focusPostId: (after ?? before)?.postId ?? '', focusIsNext: true })
 	}
 
 	/** A Post's personal state changed; leaving the open collection removes it. */
@@ -311,7 +319,12 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			shown = target
 			clearSearchTimer()
 			if (shown.view !== current.view) {
-				update({ focusPostId: '', undo: null, message: '' })
+				update({
+					focusPostId: '',
+					focusIsNext: false,
+					undo: null,
+					message: '',
+				})
 				stopUndoTimer()
 			}
 			if (searchOnly) {
@@ -384,7 +397,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				wasUnread: !post.read,
 				touched: false,
 			}
-			update({ focusPostId: post.postId })
+			update({ focusPostId: post.postId, focusIsNext: false })
 		},
 		/** The reader changed the open Post's read state itself. */
 		touch(postId: string) {

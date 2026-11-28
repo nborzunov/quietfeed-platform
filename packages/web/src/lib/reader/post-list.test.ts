@@ -260,6 +260,7 @@ test('a read Post leaves New posts on leave even when it was read before opening
 		['b'],
 	)
 	assert.equal(get(list).focusPostId, 'b')
+	assert.equal(get(list).focusIsNext, true)
 
 	await list.show({
 		userId: 'u',
@@ -401,6 +402,7 @@ const state = (patch: Partial<PostListState> = {}): PostListState => ({
 	error: null,
 	moreError: null,
 	focusPostId: '',
+	focusIsNext: false,
 	markingAll: false,
 	undo: null,
 	message: '',
@@ -563,4 +565,26 @@ test('a failed next page waits for Try again instead of retrying by itself', asy
 		get(list).items.map((item) => item.postId),
 		['a', 'b'],
 	)
+})
+
+test('a Post opened while the last one is still being marked read keeps the selection', async () => {
+	const { list } = harness({
+		'new::::newest:': firstPage([row('a'), row('b'), row('d')]),
+	})
+	await list.show({
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters(),
+		kind: 'all',
+	})
+	list.open(row('b'))
+	const leaving = list.leave()
+	list.open(row('d'))
+	await leaving
+	assert.deepEqual(
+		get(list).items.map((item) => item.postId),
+		['a', 'd'],
+	)
+	assert.equal(get(list).focusPostId, 'd')
+	assert.equal(get(list).focusIsNext, false)
 })

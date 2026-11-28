@@ -3,9 +3,11 @@
 	import CountBadge from '#lib/components/count-badge.svelte'
 	import FeedBell from '#lib/components/notifications/feed-bell.svelte'
 	import Tip from '#lib/components/tip.svelte'
+	import KeyHint from '#lib/components/key-hint.svelte'
 	import { DropdownMenu } from 'bits-ui'
 	import {
 		GearIcon,
+		KeyboardIcon,
 		HeartIcon,
 		ClockIcon,
 		BooksIcon,
@@ -22,7 +24,9 @@
 		unread,
 		notificationUnread,
 		signingOut,
+		shortcutsAvailable,
 		onAdd,
+		onShortcuts,
 		onSignOut,
 	}: {
 		view: string
@@ -32,13 +36,31 @@
 		/** Unread Notifications: the mobile More badge and its Notifications item. */
 		notificationUnread: number
 		signingOut: boolean
+		/** A fine pointer that hovers: the device can use keyboard shortcuts. */
+		shortcutsAvailable: boolean
 		onAdd: () => void
+		/** Opens the shortcut list. */
+		onShortcuts: () => void
 		onSignOut: () => void
 	} = $props()
 	const iconButton =
 		'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-muted transition-colors hover:text-ink aria-[current=page]:text-accent disabled:opacity-45 md:grid md:size-11 md:min-h-0 md:flex-none md:place-items-center md:p-0 md:hover:bg-hover'
 	const navLabel = 'text-xs font-semibold leading-none md:sr-only'
 </script>
+
+{#snippet shortcutsItem()}
+	{#if shortcutsAvailable}
+		<DropdownMenu.Item
+			class={menuItemClass}
+			onSelect={onShortcuts}
+			data-shortcuts-menu-item
+		>
+			<KeyboardIcon size={20} aria-hidden="true" /><span class="flex-1">
+				{m.shortcuts.title}
+			</span><KeyHint action="help.shortcuts" variant="surface" />
+		</DropdownMenu.Item>
+	{/if}
+{/snippet}
 
 <nav
 	class="mobile-nav order-2 flex h-full w-full items-center border-t border-line/80 bg-reader px-2 pb-1 md:order-1 md:w-[4.25rem] md:flex-col md:justify-between md:border-t-0 md:border-r md:py-4"
@@ -51,6 +73,7 @@
 			content={unread > 0
 				? m.unreadCount(m.subscriptions, unread)
 				: m.subscriptions}
+			shortcut="go.newPosts"
 		>
 			{#snippet trigger({ props })}<a
 					{...props}
@@ -80,7 +103,7 @@
 					/>
 				</a>{/snippet}
 		</Tip>
-		<Tip content={m.favorites}>
+		<Tip content={m.favorites} shortcut="go.favorites">
 			{#snippet trigger({ props })}<a
 					{...props}
 					href="/?source=favorite"
@@ -95,7 +118,7 @@
 					/><span class={navLabel}>{m.favorites}</span>
 				</a>{/snippet}
 		</Tip>
-		<Tip content={m.later}>
+		<Tip content={m.later} shortcut="go.later">
 			{#snippet trigger({ props })}<a
 					{...props}
 					href="/?source=later"
@@ -111,7 +134,7 @@
 				</a>{/snippet}
 		</Tip>
 		<div class="hidden md:block">
-			<Tip content={m.addASubscription}>
+			<Tip content={m.addASubscription} shortcut="source.add">
 				{#snippet trigger({ props })}<button
 						{...props}
 						type="button"
@@ -182,13 +205,20 @@
 									</a>{/snippet}
 							</DropdownMenu.Item>
 							<DropdownMenu.Item class={menuItemClass} onSelect={onAdd}>
-								<PlusIcon size={20} aria-hidden="true" />{m.addASubscription}
+								<PlusIcon size={20} aria-hidden="true" /><span class="flex-1">
+									{m.addASubscription}
+								</span><KeyHint action="source.add" variant="surface" />
 							</DropdownMenu.Item>
 							<DropdownMenu.Item class={menuItemClass}>
 								{#snippet child({ props })}<a {...props} href="/settings">
-										<GearIcon size={20} aria-hidden="true" />{m.settings}
+										<GearIcon size={20} aria-hidden="true" /><span
+											class="flex-1"
+										>
+											{m.settings}
+										</span><KeyHint action="go.settings" variant="surface" />
 									</a>{/snippet}
 							</DropdownMenu.Item>
+							{@render shortcutsItem()}
 							<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 							<DropdownMenu.Item
 								class={menuItemClass}
@@ -231,9 +261,12 @@
 						</DropdownMenu.GroupHeading>
 						<DropdownMenu.Item class={menuItemClass}>
 							{#snippet child({ props })}<a {...props} href="/settings">
-									<GearIcon size={20} aria-hidden="true" />{m.settings}
+									<GearIcon size={20} aria-hidden="true" /><span class="flex-1">
+										{m.settings}
+									</span><KeyHint action="go.settings" variant="surface" />
 								</a>{/snippet}
 						</DropdownMenu.Item>
+						{@render shortcutsItem()}
 						<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 						<DropdownMenu.Item
 							class={menuItemClass}
