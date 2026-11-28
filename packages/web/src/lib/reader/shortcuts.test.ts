@@ -32,6 +32,7 @@ function setup(patch: Partial<ReaderShortcutView> = {}) {
 		],
 		openFeed: feed('https://a.example/feed', 'posts'),
 		openPost: null,
+		focusPostId: '',
 		hasMore: false,
 		canMarkAll: true,
 		canUndo: false,
@@ -171,4 +172,11 @@ test('Shift+A marks all as read while the list allows it; u undoes it while the 
 	set({ canUndo: true })
 	run('list.undo')
 	assert.deepEqual(calls, ['mark all', 'undo'])
+})
+
+test('after a Post leaves New posts, j opens the selected next Post and k the one before it', () => {
+	const { calls, run } = setup({ source: '', post: '', focusPostId: 'two' })
+	run('post.next')
+	run('post.previous')
+	assert.deepEqual(calls, ['go /?post=two', 'go /?post=one'])
 })

@@ -146,6 +146,10 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await expect(toast).toContainText('2 Posts marked as read')
 		await expect(page.getByRole('alertdialog')).toHaveCount(0)
 		await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(0)
+		await expect(toast.getByRole('button', { name: 'Undo' })).toHaveAttribute(
+			'aria-keyshortcuts',
+			'U',
+		)
 		await page.keyboard.press('u')
 		await expect(toast).toHaveCount(0)
 		await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(2)
@@ -159,9 +163,22 @@ test.describe('on a keyboard-and-mouse device', () => {
 			page.locator('article').getByRole('heading', { level: 1 }),
 		).toBeVisible()
 		await expect(page).toHaveURL(/post=/)
+		await expect(
+			postHeading(page, 'The quiet craft of maintaining software'),
+		).toBeVisible()
 		await page.keyboard.press('Escape')
 		await expect(page).not.toHaveURL(/post=/)
 		await expect(list('New posts')).toBeVisible()
+		// The read article left New posts; j goes on from where it was.
+		await expect(
+			posts(page).getByRole('link', {
+				name: 'Open post: The quiet craft of maintaining software',
+			}),
+		).toHaveCount(0)
+		await page.keyboard.press('j')
+		await expect(
+			postHeading(page, 'The patient work of building a city'),
+		).toBeVisible()
 	})
 
 	test('tooltips end with the current key and controls announce it', async ({
