@@ -1,3 +1,5 @@
+import { inlineImageUrls } from "../images/imageOrigins.js"
+
 export class InvalidPost extends Error {
     constructor(message: string) {
         super(message)
@@ -9,7 +11,8 @@ export class Post {
     readonly rssLink: string
     readonly title: string
     readonly link: string
-    readonly pubDate: string
+    /** When the Source says it was published; unknown when it gave no readable date. */
+    readonly publishedAt?: Date
     readonly content: string
     readonly contentSnippet: string
     readonly summary: string
@@ -22,7 +25,7 @@ export class Post {
         rssLink: string
         title: string
         link: string
-        pubDate: string
+        publishedAt?: Date
         content: string
         contentSnippet: string
         summary: string
@@ -39,7 +42,7 @@ export class Post {
         this.rssLink = rssLink
         this.title = input.title
         this.link = input.link
-        this.pubDate = input.pubDate
+        if (input.publishedAt) this.publishedAt = input.publishedAt
         this.content = input.content
         this.contentSnippet = input.contentSnippet
         this.summary = input.summary
@@ -48,16 +51,74 @@ export class Post {
     }
 }
 
-type Publication = { id: string; pubDate: string }
+/** What a Post list row shows: everything but the content. */
+export type PostSummary = Pick<
+    Post,
+    | "id"
+    | "rssLink"
+    | "title"
+    | "link"
+    | "publishedAt"
+    | "contentSnippet"
+    | "imageUrl"
+    | "discoveredAt"
+> & {
+    /** The first image in the content, for a row thumbnail when the feed gave none. */
+    leadImageUrl?: string
+}
 
+/** The lead image of HTML that starts at its first `<img>` tag. */
+export function leadImageUrl(html: string, link: string): string | undefined {
+    return inlineImageUrls(html, link)[0]
+}
+
+export function postSummary(post: Post): PostSummary {
+    const lead = leadImageUrl(post.content, post.link)
+    return {
+        id: post.id,
+        rssLink: post.rssLink,
+        title: post.title,
+        link: post.link,
+        ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
+        contentSnippet: post.contentSnippet,
+        ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
+        ...(post.discoveredAt ? { discoveredAt: post.discoveredAt } : {}),
+        ...(lead ? { leadImageUrl: lead } : {}),
+    }
+}
+
+/**
+ * Reads the publication date a feed sent: RFC 822/1123, RFC 850 or ISO 8601
+ * text, as the 0011 migration read the dates stored before it. Undefined when
+ * the text is empty or no format reads it.
+ */
+export function parsePublicationDate(text: string): Date | undefined {
+    const trimmed = text.trim()
+    if (trimmed.length === 0) return undefined
+    const direct = Date.parse(trimmed)
+    if (!Number.isNaN(direct)) return new Date(direct)
+    const cleaned = trimmed
+        .replace(/\s*\([^)]*\)\s*$/, "")
+        .replace(/^[A-Za-z]+,\s*/, "")
+        .replace(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})/, "$1 $2 $3")
+    const parsed = Date.parse(cleaned)
+    return Number.isNaN(parsed) ? undefined : new Date(parsed)
+}
+
+type Publication = { id: string; publishedAt?: Date }
+
+/** Newest publication first; undated Posts last; ties by id. */
 function comparePublication(left: Publication, right: Publication): number {
-    const leftTime = Date.parse(left.pubDate)
-    const rightTime = Date.parse(right.pubDate)
-    const leftKnown = !Number.isNaN(leftTime)
-    const rightKnown = !Number.isNaN(rightTime)
-    if (leftKnown && rightKnown && leftTime !== rightTime)
+    const leftTime = left.publishedAt?.getTime()
+    const rightTime = right.publishedAt?.getTime()
+    if (
+        leftTime !== undefined &&
+        rightTime !== undefined &&
+        leftTime !== rightTime
+    )
         return rightTime - leftTime
-    if (leftKnown !== rightKnown) return leftKnown ? -1 : 1
+    if ((leftTime === undefined) !== (rightTime === undefined))
+        return leftTime === undefined ? 1 : -1
     if (left.id < right.id) return -1
     if (left.id > right.id) return 1
     return 0
@@ -65,21 +126,4 @@ function comparePublication(left: Publication, right: Publication): number {
 
 export function newestFirst<T extends Publication>(items: readonly T[]): T[] {
     return items.toSorted(comparePublication)
-}
-
-/** One pass over legacy RFC, ISO and undated Post publications. */
-export function publicationsBySource(
-    rows: Iterable<Publication & { rssLink: string }>,
-) {
-    const byLink = new Map<string, { count: number; latest: Publication }>()
-    for (const row of rows) {
-        const stats = byLink.get(row.rssLink)
-        if (!stats) {
-            byLink.set(row.rssLink, { count: 1, latest: row })
-            continue
-        }
-        stats.count++
-        if (comparePublication(row, stats.latest) < 0) stats.latest = row
-    }
-    return byLink
 }

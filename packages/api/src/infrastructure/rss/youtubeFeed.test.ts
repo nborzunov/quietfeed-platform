@@ -19,13 +19,20 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
 
 test("a youtube feed is a video source", async () => {
     const reader = new RssFeedFetcher(async () => new Response(xml))
-    const feed = await reader.fetch("https://www.youtube.com/feeds/videos.xml?channel_id=UCQXaIyeRqHjK9EK41b8J3yQ", {
-        existingSourceImageUrl: "https://yt3.googleusercontent.com/channel-avatar",
-    })
+    const feed = await reader.fetch(
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UCQXaIyeRqHjK9EK41b8J3yQ",
+        {
+            existingSourceImageUrl:
+                "https://yt3.googleusercontent.com/channel-avatar",
+        },
+    )
     assert.equal(feed.kind, "video")
     assert.equal(feed.title, "Brett Codes")
     assert.equal(feed.items.length, 1)
-    assert.equal(feed.imageUrl, "https://yt3.googleusercontent.com/channel-avatar")
+    assert.equal(
+        feed.imageUrl,
+        "https://yt3.googleusercontent.com/channel-avatar",
+    )
     const expected = {
         id: "C0GdnnJ7uTs",
         title: "How to reconnect with coding if you're feeling disillusioned",

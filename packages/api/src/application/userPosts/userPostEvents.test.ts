@@ -20,7 +20,6 @@ function world() {
                 rssLink,
                 title: id,
                 link: `https://example.com/${id}`,
-                pubDate: "",
                 content: "",
                 contentSnippet: "",
                 summary: "",

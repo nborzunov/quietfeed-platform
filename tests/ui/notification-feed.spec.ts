@@ -78,7 +78,7 @@ const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
 
 /** Opens the feed: the rail bell panel on desktop, the full page on mobile. */
 async function openFeed(page: Page) {
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	if (isMobile(page)) {
 		await page.locator('[data-mobile-bell]').click()
 		await expect(page).toHaveURL(/\/notifications$/)
@@ -93,7 +93,7 @@ test(
 	{ tag: '@visual' },
 	async ({ page }, info) => {
 		await readerFixture(page, { notifications: mixedItems() })
-		await page.goto('/')
+		await page.goto('/?source=subscriptions')
 		await expect(
 			page
 				.getByRole('button', { name: 'Notifications, 3 unread' })

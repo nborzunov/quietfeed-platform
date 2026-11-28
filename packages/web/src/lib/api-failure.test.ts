@@ -13,7 +13,7 @@ import {
 import {
 	ApiError,
 	errorMessage,
-	getFeedItems,
+	getPost,
 	forgetAccount,
 	loadAccount,
 	onAccountChangedElsewhere,
@@ -200,7 +200,7 @@ const json =
 
 test('requests never show the server message', async () => {
 	await assert.rejects(
-		getFeedItems(
+		getPost(
 			'u',
 			'https://a.test/feed',
 			json(500, { error: 'internal', message: 'relation "users" missing' }),
@@ -209,39 +209,31 @@ test('requests never show the server message', async () => {
 			error.kind === 'server' && error.message === m.errors.server,
 	)
 	await assert.rejects(
-		getFeedItems(
-			'u',
-			'https://a.test/feed',
-			json(400, { message: 'Raw text' }),
-		),
+		getPost('u', 'https://a.test/feed', json(400, { message: 'Raw text' })),
 		(error: ApiError) => error.message === m.errors.invalidRequest,
 	)
 })
 
 test('a failed fetch is unreachable; a 5xx without the API body came from the proxy', async () => {
 	await assert.rejects(
-		getFeedItems('u', 'x', async () => {
+		getPost('u', 'x', async () => {
 			throw new TypeError('Failed to fetch')
 		}),
 		(error: ApiError) => error.status === 0 && error.kind === 'unreachable',
 	)
 	await assert.rejects(
-		getFeedItems(
-			'u',
-			'x',
-			async () => new Response('Bad Gateway', { status: 502 }),
-		),
+		getPost('u', 'x', async () => new Response('Bad Gateway', { status: 502 })),
 		(error: ApiError) => error.kind === 'unreachable',
 	)
 	await assert.rejects(
-		getFeedItems('u', 'x', async () => new Response('<html>', { status: 200 })),
+		getPost('u', 'x', async () => new Response('<html>', { status: 200 })),
 		(error: ApiError) => error.kind === 'unreachable',
 	)
 })
 
 test('retry-after reaches the message, from the header or the body', async () => {
 	await assert.rejects(
-		getFeedItems(
+		getPost(
 			'u',
 			'x',
 			json(
@@ -256,7 +248,7 @@ test('retry-after reaches the message, from the header or the body', async () =>
 	)
 	const retryAt = new Date(Date.now() + 10 * 60_000).toISOString()
 	await assert.rejects(
-		getFeedItems(
+		getPost(
 			'u',
 			'x',
 			json(429, { error: 'rate-limited', message: 'x', retryAt }),
@@ -280,14 +272,14 @@ test('a 401 signed-out announces the ended session; a wrong sign-in code does no
 		)
 		assert.equal(expired, 0)
 		await assert.rejects(
-			getFeedItems('u', 'x', json(401, { error: 'signed-out', message: 'x' })),
+			getPost('u', 'x', json(401, { error: 'signed-out', message: 'x' })),
 			(error: ApiError) => error.kind === 'signed-out',
 		)
 		assert.equal(expired, 1)
 	} finally {
 		off()
 	}
-	await getFeedItems(
+	await getPost(
 		'u',
 		'x',
 		json(401, { error: 'signed-out', message: 'x' }),
@@ -392,9 +384,7 @@ test('signing out, or a request answered 401, forgets the confirmed account', as
 	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
 
 	await loadAccount(json(200, me), noWait)
-	await getFeedItems('u1', 'x', json(401, { error: 'signed-out' })).catch(
-		() => {},
-	)
+	await getPost('u1', 'x', json(401, { error: 'signed-out' })).catch(() => {})
 	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
 	forgetAccount()
 })
@@ -442,7 +432,7 @@ test('a 401 without a code also ends the session', async () => {
 	const off = onSessionExpired(() => expired++)
 	try {
 		await assert.rejects(
-			getFeedItems('u', 'x', async () => new Response('', { status: 401 })),
+			getPost('u', 'x', async () => new Response('', { status: 401 })),
 			(error: ApiError) => error.kind === 'signed-out',
 		)
 		assert.equal(expired, 1)

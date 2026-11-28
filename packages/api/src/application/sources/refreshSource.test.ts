@@ -9,6 +9,8 @@ import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
 import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
 import { InvalidRssLink, refreshSource } from "./refreshSource.js"
+import { fetchedItems } from "../../test/support/fetchedItems.js"
+import { postList } from "../../domain/posts/postList.js"
 
 const rssLink = "https://example.com/feed"
 const before = new Date("2026-11-08T10:00:00Z")
@@ -20,7 +22,7 @@ function post(id: string): Post {
         rssLink,
         title: id,
         link: `https://example.com/${id}`,
-        pubDate: now.toISOString(),
+        publishedAt: now,
         content: "",
         contentSnippet: "",
         summary: "",
@@ -36,7 +38,7 @@ function fetched(posts: Post[]): FeedFetcher {
         fetch: async () => ({
             title: "Updated Source",
             fetchedAt: now,
-            items: posts,
+            items: fetchedItems(posts),
         }),
     }
 }
@@ -289,14 +291,13 @@ test("resubscribing retains prior unread and collections; posts discovered while
         (await store.userPosts.find("ada", "while-away"))?.readState,
         "read",
     )
-    assert.equal(
-        (await store.userPosts.listCollection("ada", "favorite")).length,
-        1,
-    )
-    assert.equal(
-        (await store.userPosts.listCollection("ada", "later")).length,
-        1,
-    )
+    for (const list of ["favorite", "later"] as const)
+        assert.equal(
+            await store.userPosts.countList(
+                postList({ userId: "ada", scope: { list } }),
+            ),
+            1,
+        )
 })
 
 test("a refresh asks to archive the Source image and images of newly stored Posts only", async () => {
@@ -319,7 +320,7 @@ test("a refresh asks to archive the Source image and images of newly stored Post
                 title: "Source",
                 imageUrl: "https://cdn.example/logo.png",
                 fetchedAt: now,
-                items,
+                items: fetchedItems(items),
             }),
         },
         images: {

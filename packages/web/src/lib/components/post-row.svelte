@@ -7,7 +7,8 @@
 		title?: string
 		link: string
 		pubDate: string
-		content: string
+		/** The article HTML, when loaded; rows show without it. */
+		content?: string
 		contentSnippet: string
 		imageUrl?: string
 		read: boolean
@@ -68,6 +69,7 @@
 		selected ? 'bg-accent-soft/65' : 'hover:bg-hover',
 	]}
 	style:--i={index}
+	data-post-id={item.postId}
 >
 	<a
 		class="absolute inset-0 z-0 rounded-2xl"

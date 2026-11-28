@@ -19,7 +19,7 @@ function post(id: string, extra: Partial<Post> = {}): Post {
         rssLink: RSS_LINK,
         title: `Title ${id}`,
         link: `https://example.com/${id}`,
-        pubDate: "2026-11-23T10:00:00.000Z",
+        publishedAt: new Date("2026-11-23T10:00:00.000Z"),
         content: "",
         contentSnippet: `Snippet of ${id}`,
         summary: "",

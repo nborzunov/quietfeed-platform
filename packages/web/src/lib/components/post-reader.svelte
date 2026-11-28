@@ -7,7 +7,7 @@
 		ClockIcon,
 		CheckCircleIcon,
 	} from 'phosphor-svelte'
-	import type { FeedItem, SourceKind } from '#lib/api.ts'
+	import type { OpenedPost, SourceKind } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import PostActions from '#lib/components/post-actions.svelte'
 	import Tip from '#lib/components/tip.svelte'
@@ -33,7 +33,7 @@
 		onCollection,
 		onSubscribe,
 	}: {
-		post: FeedItem
+		post: OpenedPost
 		sourceName: string
 		sourceKind: SourceKind | undefined
 		backHref: string

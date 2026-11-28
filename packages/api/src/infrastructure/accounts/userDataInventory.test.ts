@@ -133,6 +133,9 @@ test("parents precede children so reverse-order erasure satisfies foreign keys",
     for (const [index, entry] of userDataInventory.entries()) {
         for (const key of getTableConfig(entry.table).foreignKeys) {
             const parent = tableName(key.reference().foreignTable)
+            // A table that references itself (nested Topics) erases its rows in
+            // one statement, where PostgreSQL checks the reference at its end.
+            if (parent === tableName(entry.table)) continue
             assert.ok(
                 inventoryNames.indexOf(parent) < index,
                 `${tableName(entry.table)} must come after ${parent}`,

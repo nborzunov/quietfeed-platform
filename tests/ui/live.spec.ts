@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import type {
-	FeedItem,
 	NotificationItem,
+	PostSummary,
 } from '../../packages/web/src/lib/api.ts'
 import { readerFixture, source, now } from './fixtures'
 
@@ -14,17 +14,22 @@ const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
  * stream would. A new Post on the server then shows as the "N new Posts" bar.
  */
 async function serverGetsNewPost(page: Page) {
-	let base: FeedItem[] | undefined
+	let base: PostSummary[] | undefined
 	let arrived = false
 	page.on('response', async (response) => {
-		if (!base && new URL(response.url()).pathname === '/api/feed/items')
-			base = ((await response.json()) as { userPosts: FeedItem[] }).userPosts
+		if (!base && new URL(response.url()).pathname === '/api/feed/posts')
+			base = ((await response.json()) as { posts: PostSummary[] }).posts
 	})
-	await page.route('**/api/feed/items?*', async (route) => {
+	await page.route('**/api/feed/posts?*', async (route) => {
 		if (!arrived || !base) return route.fallback()
 		await route.fulfill({
 			json: {
-				userPosts: [
+				ok: true,
+				nextCursor: null,
+				foundBefore: now.toISOString(),
+				count: base.length + 1,
+				listCount: base.length + 1,
+				posts: [
 					{
 						...base[0]!,
 						postId: 'fresh',

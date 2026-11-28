@@ -16,6 +16,10 @@ import { MissingNotification } from "../domain/notifications/notification.js"
 import { InvalidNotificationSettings } from "../domain/notifications/notificationSettings.js"
 import { InvalidUnsubscribeToken } from "../domain/notifications/unsubscribeToken.js"
 import { InvalidPageCursor } from "../domain/pagination.js"
+import {
+    CannotMarkListRead,
+    InvalidPostList,
+} from "../domain/posts/postList.js"
 import { InvalidPost } from "../domain/posts/post.js"
 import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import {
@@ -119,6 +123,8 @@ const userTriggerable: Array<[string, Error, number, string]> = [
     ],
     ["MissingDigest", new MissingDigest("u", "d"), 404, "digest-not-found"],
     ["InvalidPageCursor", new InvalidPageCursor(), 400, "invalid-cursor"],
+    ["InvalidPostList", new InvalidPostList("order"), 400, "invalid-request"],
+    ["CannotMarkListRead", new CannotMarkListRead(), 400, "invalid-request"],
     [
         "InvalidNotificationSettings",
         new InvalidNotificationSettings("Time zone is invalid"),

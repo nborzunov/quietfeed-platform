@@ -122,7 +122,7 @@ test("a failed erasure sends no notice", async () => {
 test("the full export wraps every collected section in a versioned envelope", async () => {
     const { deps } = harness()
     assert.deepEqual(await exportAccountData(user, deps), {
-        formatVersion: 2,
+        formatVersion: 3,
         exportedAt: "2026-11-23T12:00:00.000Z",
         sections: { profile: [{ id: "u1" }], notes: [] },
     })

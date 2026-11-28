@@ -1,27 +1,30 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
-import type { FeedItem, TimelineFeed } from '../api.ts'
+import type { PostSummary, TimelineFeed } from '../api.ts'
 import type { RealtimeEventName, RealtimeEvents } from '../realtime/events.ts'
 import {
 	applyLiveFeeds,
 	applyLiveItems,
 	createReaderLive,
 	isRefreshing,
+	listShowsSources,
 	pendingPostCount,
 } from './live.ts'
+import { NEW_POSTS } from './post-list.ts'
 
 const link = 'https://example.com/feed'
 
-function item(postId: string, patch: Partial<FeedItem> = {}): FeedItem {
+function item(postId: string, patch: Partial<PostSummary> = {}): PostSummary {
 	return {
 		postId,
 		rssLink: link,
 		link: `https://example.com/${postId}`,
 		pubDate: '',
-		content: '',
 		contentSnippet: '',
 		read: false,
+		canSubscribe: false,
+		subscribed: true,
 		...patch,
 	}
 }
@@ -66,7 +69,12 @@ function fakeRealtime() {
 	}
 }
 
-function setup(context = { source: link, items: [item('a'), item('b')] }) {
+function setup(
+	context: { source: string; items: PostSummary[] } = {
+		source: link,
+		items: [item('a'), item('b')],
+	},
+) {
 	const realtime = fakeRealtime()
 	const totals: number[] = []
 	let server = {
@@ -74,15 +82,27 @@ function setup(context = { source: link, items: [item('a'), item('b')] }) {
 		items: context.items,
 	}
 	const live = createReaderLive({
-		context: () => ({ account: { id: 'u1' }, ...context }),
+		context: () => ({
+			account: { id: 'u1' },
+			feeds: [
+				feed(),
+				feed({ rssLink: 'https://example.com/video', kind: 'video' }),
+			],
+			kind: 'all' as const,
+			request: () => ({
+				userId: 'u1',
+				query: { list: 'subscription' as const, rssLink: link },
+				order: 'newest' as const,
+			}),
+			...context,
+		}),
 		realtime,
 		unread: {
 			set: (n) => totals.push(n),
 			refresh: async () => {},
 		},
 		fetchTimeline: async () => server.feeds,
-		fetchItems: async () => server.items,
-		fetchCollection: async () => server.items,
+		fetchPage: async () => ({ posts: server.items, nextCursor: null }),
 	})
 	return {
 		live,
@@ -150,10 +170,115 @@ test('posts.discovered counts new Posts for the open Source without inserting th
 	})
 	assert.equal(pendingPostCount(get(h.live), link, h.context.items), 2)
 	assert.equal(pendingPostCount(get(h.live), 'other', h.context.items), 0)
-	// Showing them reloads the page; the reloaded list now has them.
+	// Showing them reloads the list; the reloaded list now has them.
 	h.context.items = [item('a'), item('b'), item('c'), item('d')]
-	h.live.loaded()
+	h.live.listReloaded()
 	assert.equal(pendingPostCount(get(h.live), link, h.context.items), 0)
+})
+
+test('New posts counts new Posts of every Subscription in the Kind tab', () => {
+	const h = setup({ source: NEW_POSTS, items: [item('a')] })
+	h.live.start()
+	const feeds = [
+		feed(),
+		feed({ rssLink: 'https://example.com/video', kind: 'video' }),
+	]
+	h.realtime.emit('posts.discovered', {
+		userId: 'u1',
+		rssLink: link,
+		postIds: ['c'],
+	})
+	h.realtime.emit('posts.discovered', {
+		userId: 'u1',
+		rssLink: 'https://example.com/video',
+		postIds: ['v', 'a'],
+	})
+	const live = get(h.live)
+	assert.equal(
+		pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'all'),
+		2,
+	)
+	assert.equal(
+		pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'video'),
+		1,
+	)
+	assert.equal(
+		pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'podcast'),
+		0,
+	)
+	assert.equal(pendingPostCount(live, 'favorite', h.context.items, feeds), 0)
+	h.live.listReloaded()
+	assert.equal(pendingPostCount(get(h.live), NEW_POSTS, [], feeds, 'all'), 0)
+})
+
+test('userPosts.readChanged (Mark all as read in any tab) asks the open list to load again', () => {
+	const reloads: string[][] = []
+	const realtime = fakeRealtime()
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [],
+			feeds: [],
+			kind: 'all',
+			request: () => null,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		onBulkRead: (links) => reloads.push(links),
+	})
+	live.start()
+	realtime.emit('userPost.changed', {
+		userId: 'u1',
+		postId: 'a',
+		rssLink: link,
+		read: false,
+		favoriteAt: 'f',
+		laterAt: null,
+	})
+	realtime.emit('userPosts.readChanged', {
+		userId: 'u1',
+		read: true,
+		rssLinks: [link],
+		count: 4,
+	})
+	assert.deepEqual(reloads, [[link]])
+	// The reloaded list's read state wins; other marks stay.
+	const [a] = applyLiveItems([item('a', { read: true })], get(live))
+	assert.equal(a!.read, true)
+	assert.equal(a!.favoriteAt, 'f')
+	// A bulk change in another Source keeps this Source's overrides.
+	realtime.emit('userPost.changed', {
+		userId: 'u1',
+		postId: 'b',
+		rssLink: link,
+		read: true,
+		favoriteAt: null,
+		laterAt: null,
+	})
+	realtime.emit('userPosts.readChanged', {
+		userId: 'u1',
+		read: true,
+		rssLinks: ['https://example.com/other'],
+		count: 1,
+	})
+	const [b] = applyLiveItems([item('b', { read: false })], get(live))
+	assert.equal(b!.read, true)
+})
+
+test('a bulk change reloads only a list that can show it', () => {
+	const feeds = [
+		feed(),
+		feed({ rssLink: 'https://example.com/video', kind: 'video' }),
+	]
+	assert.equal(listShowsSources(link, feeds, 'all', [link]), true)
+	assert.equal(
+		listShowsSources('https://example.com/video', feeds, 'all', [link]),
+		false,
+	)
+	assert.equal(listShowsSources(NEW_POSTS, feeds, 'video', [link]), false)
+	assert.equal(listShowsSources(NEW_POSTS, feeds, 'all', [link]), true)
+	assert.equal(listShowsSources('later', feeds, 'all', [link]), true)
 })
 
 test('userPost.changed syncs read, Favorite and Later from other tabs', () => {

@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm"
+import { eq, getTableColumns, inArray, sql } from "drizzle-orm"
 import type { PgTable } from "drizzle-orm/pg-core"
 import type { Database } from "../db/database.js"
 import {
@@ -12,6 +12,7 @@ import {
     signInCodes,
     sources,
     subscriptions,
+    topics,
     userPosts,
     users,
 } from "../db/schema.js"
@@ -109,6 +110,18 @@ export const userDataInventory: InventoryEntry[] = [
                 .where(within(posts.rssLink, scope.exclusiveSourceLinks)),
     },
     {
+        // Before Subscriptions, which reference Topics; nested Topics are erased
+        // in one statement, so their parent references never block it.
+        table: topics,
+        export: {
+            section: "topics",
+            rows: (db, scope) =>
+                db.select().from(topics).where(eq(topics.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db.delete(topics).where(eq(topics.userId, scope.userId)),
+    },
+    {
         table: subscriptions,
         export: {
             section: "subscriptions",
@@ -129,7 +142,7 @@ export const userDataInventory: InventoryEntry[] = [
             section: "userPosts",
             rows: (db, scope) =>
                 db
-                    .select()
+                    .select(exportedUserPostColumns)
                     .from(userPosts)
                     .where(eq(userPosts.userId, scope.userId)),
         },
@@ -204,6 +217,10 @@ export const userDataInventory: InventoryEntry[] = [
         },
     },
 ]
+
+/** Every UserPost column but `read_batch`, an internal Undo token with no meaning to the reader. */
+const { readBatch: _readBatch, ...exportedUserPostColumns } =
+    getTableColumns(userPosts)
 
 function userDigestIds(
     db: Database,

@@ -1,7 +1,7 @@
 import { normalizeEmail, type User } from "../users/user.js"
 
 /** Bump when an existing export section changes shape; adding a section does not. */
-export const ACCOUNT_EXPORT_FORMAT_VERSION = 2
+export const ACCOUNT_EXPORT_FORMAT_VERSION = 3
 
 export type AccountExportSections = Record<string, unknown[]>
 

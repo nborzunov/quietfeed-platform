@@ -103,6 +103,17 @@ test('collection filters, sorting and empty results stay inside the Posts region
 }) => {
 	await page.goto('/?source=later')
 	const region = page.getByRole('region', { name: 'Posts' })
+	// Collections page by publication time by default (#37 §3).
+	await expect(
+		region.getByRole('link', { name: /^Open post:/ }).first(),
+	).toHaveAttribute(
+		'aria-label',
+		'Open post: The quiet craft of maintaining software',
+	)
+	await region.getByRole('button', { name: 'Sort posts' }).click()
+	await page
+		.getByRole('menuitemradio', { name: 'Oldest added', exact: true })
+		.click()
 	await expect(
 		region.getByRole('link', { name: /^Open post:/ }).first(),
 	).toHaveAttribute('aria-label', 'Open post: A conversation about making')
@@ -132,7 +143,7 @@ test('collection filters, sorting and empty results stay inside the Posts region
 })
 
 test('subscription unread filter composes with search', async ({ page }) => {
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	const subscriptions = page.getByRole('complementary', {
 		name: 'Subscriptions',
 		exact: true,
@@ -500,7 +511,7 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 test('one explicit sort menu, Kind icons and compact post header', async ({
 	page,
 }) => {
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	const subscriptions = page.getByRole('complementary', {
 		name: 'Subscriptions',
 		exact: true,
@@ -768,7 +779,7 @@ test(
 test('filtered subscriptions retain their controls instead of entering the new-account layout', async ({
 	page,
 }) => {
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	const subscriptions = page.getByRole('complementary', {
 		name: 'Subscriptions',
 		exact: true,

@@ -38,7 +38,7 @@ function seed() {
                 rssLink,
                 title: "First Post",
                 link: "https://example.com/p1",
-                pubDate: at(0).toISOString(),
+                publishedAt: at(0),
                 content: "",
                 contentSnippet: "",
                 summary: "",

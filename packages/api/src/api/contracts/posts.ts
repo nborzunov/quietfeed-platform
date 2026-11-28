@@ -1,0 +1,150 @@
+import { z } from "zod"
+import { failure, isoDateTime, sourceKind } from "./common.js"
+
+/*
+ * Post lists: New posts, a Subscription, Favorites and Later. They live with the
+ * `/feed` routes and follow their convention: `userId` (query or body) must match
+ * the session user (401 without a session, 403 otherwise).
+ */
+
+export const postListName = z.enum(["new", "subscription", "favorite", "later"])
+
+export const postListOrder = z.enum([
+    "newest",
+    "oldest",
+    "favorited-newest",
+    "favorited-oldest",
+    "added-newest",
+    "added-oldest",
+])
+
+/** Query flags arrive as text; only "1" turns one on. */
+const flag = z
+    .enum(["0", "1"])
+    .optional()
+    .transform((value) => value === "1")
+
+/** Which list, and the filters that narrow it (Kind tab, title search, toolbar filters). */
+export const postListQuery = z.object({
+    userId: z.string(),
+    list: postListName,
+    /** The Subscription's Source, for `list=subscription`. */
+    rssLink: z.string().min(1).optional(),
+    kind: sourceKind.optional(),
+    search: z.string().max(500).optional(),
+    unread: flag,
+    favorites: flag,
+    /** One Source within a collection. */
+    source: z.string().min(1).optional(),
+})
+
+/** A Post list row; the list never sends Post content. */
+export const postSummary = z.object({
+    postId: z.string(),
+    rssLink: z.string(),
+    title: z.string().optional(),
+    link: z.string(),
+    /** ISO time, or "" when the Source gave no readable date. */
+    pubDate: z.string(),
+    contentSnippet: z.string(),
+    imageUrl: z.string().optional(),
+    read: z.boolean(),
+    favoriteAt: z.string().optional(),
+    laterAt: z.string().optional(),
+    sourceTitle: z.string().optional(),
+    kind: sourceKind.optional(),
+    sourceUnavailable: z.string().optional(),
+    canSubscribe: z.boolean(),
+    subscribed: z.boolean(),
+})
+
+export const openedPost = postSummary.extend({ content: z.string() })
+
+export type PostSummaryView = z.infer<typeof postSummary>
+export type OpenedPostView = z.infer<typeof openedPost>
+export type PostListName = z.infer<typeof postListName>
+export type PostListOrderName = z.infer<typeof postListOrder>
+
+export const POST_LIST_PAGE_SIZE = 50
+
+/** One page of 50, newest first by default; pass `nextCursor` back as `cursor`. */
+export const listPostsContract = {
+    method: "GET",
+    url: "/feed/posts",
+    schema: {
+        querystring: postListQuery.extend({
+            order: postListOrder.optional(),
+            cursor: z.string().min(1).optional(),
+        }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                posts: z.array(postSummary),
+                nextCursor: z.string().nullable(),
+                /** First page only: when the list loaded, for Mark all as read. */
+                foundBefore: isoDateTime.optional(),
+                /** First page only: Posts in the list with its filters. */
+                count: z.number().int().nonnegative().optional(),
+                /** First page only: Posts in the list without its filters. */
+                listCount: z.number().int().nonnegative().optional(),
+            }),
+            400: failure,
+        },
+    },
+} as const
+
+/** Opening a Post loads its content. */
+export const getPostContract = {
+    method: "GET",
+    url: "/feed/post",
+    schema: {
+        querystring: z.object({ userId: z.string(), postId: z.string() }),
+        response: {
+            200: z.object({ ok: z.literal(true), post: openedPost }),
+            404: failure,
+        },
+    },
+} as const
+
+/**
+ * Mark all as read: the unread Posts of New posts or a Subscription, after its
+ * filters, found before `foundBefore` (from the first page). Returns the batch
+ * Undo names and how many Posts it changed.
+ */
+export const markListReadContract = {
+    method: "POST",
+    url: "/feed/posts/read",
+    schema: {
+        body: postListQuery.omit({ unread: true, favorites: true }).extend({
+            favorites: z.boolean().optional(),
+            foundBefore: isoDateTime,
+        }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                batchId: z.string(),
+                count: z.number().int().nonnegative(),
+            }),
+            400: failure,
+        },
+    },
+} as const
+
+/** Undo of Mark all as read: the Posts of that batch become unread again. */
+export const markPostsUnreadContract = {
+    method: "POST",
+    url: "/feed/posts/unread",
+    schema: {
+        body: z.object({
+            userId: z.string(),
+            batchId: z.string().min(1).max(100),
+        }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                count: z.number().int().nonnegative(),
+            }),
+            400: failure,
+        },
+    },
+} as const

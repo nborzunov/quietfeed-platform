@@ -5,7 +5,7 @@
 	import type { Snippet } from 'svelte'
 	import { ScrollArea, Tabs } from 'bits-ui'
 	import CountBadge from '#lib/components/count-badge.svelte'
-	import { BellIcon, PlusIcon } from 'phosphor-svelte'
+	import { BellIcon, PlusIcon, TrayIcon } from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
@@ -18,7 +18,11 @@
 		sourceKind,
 		sourceTitle,
 	} from '#lib/reader/text.ts'
-	import { primaryButtonClass, segmentTabClass } from '#lib/reader/styles.ts'
+	import {
+		iconButtonClass,
+		primaryButtonClass,
+		segmentTabClass,
+	} from '#lib/reader/styles.ts'
 	import LoadError from '#lib/components/load-error.svelte'
 	import { sourceArtworkUrl } from '#lib/reader/media.ts'
 	import { formatCount } from '#lib/reader/count.ts'
@@ -38,7 +42,16 @@
 		toolbar,
 		totalCount,
 		notificationUnread,
+		unreadTotal,
+		newPostsOpen,
+		primary,
 	}: {
+		/** Unread Posts across active Subscriptions, on the New posts control. */
+		unreadTotal: number
+		/** New posts is the open Post list: its control looks selected. */
+		newPostsOpen: boolean
+		/** The column is the page's main view (mobile Subscriptions list, empty library). */
+		primary: boolean
 		/** Unread Notifications; shown on the mobile header bell. */
 		notificationUnread: number
 		toolbar: Snippet
@@ -227,10 +240,10 @@
 >
 	<header class="shrink-0 border-b border-line/70 px-4 pt-5 pb-3">
 		<div class="flex items-center justify-between gap-3">
-			{#if source}
-				<p class="text-xl font-bold text-ink">{m.subscriptions}</p>
-			{:else}
+			{#if primary}
 				<h1 class="text-xl font-bold text-ink">{m.subscriptions}</h1>
+			{:else}
+				<p class="text-xl font-bold text-ink">{m.subscriptions}</p>
 			{/if}
 			<div class="flex items-center gap-1">
 				<a
@@ -247,6 +260,35 @@
 						class="absolute top-0 right-0 ring-2 ring-canvas"
 					/>
 				</a>
+				<Tip content={m.newPosts} side="bottom">
+					{#snippet trigger({ props })}<a
+							{...props}
+							href={readerHref({ kind })}
+							class={[
+								iconButtonClass,
+								'relative',
+								newPostsOpen &&
+									'bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent',
+							]}
+							aria-label={unreadTotal > 0
+								? m.newPostsWithUnread(unreadTotal)
+								: m.newPosts}
+							aria-current={newPostsOpen ? 'page' : undefined}
+							data-new-posts-control
+						>
+							<TrayIcon
+								size={21}
+								weight={newPostsOpen ? 'fill' : 'regular'}
+								aria-hidden="true"
+							/>
+							<CountBadge
+								count={unreadTotal}
+								label={m.unreadPosts(unreadTotal)}
+								tooltip={false}
+								class="absolute top-0 right-0 ring-2 ring-canvas"
+							/>
+						</a>{/snippet}
+				</Tip>
 				<Tip content={m.addASubscription} side="bottom">
 					{#snippet trigger({ props })}<button
 							{...props}

@@ -28,7 +28,6 @@ import { PostgresUserRepository } from "../users/postgresUserRepository.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import type { Database } from "./database.js"
 import type { DatabaseHandle } from "./databaseHandle.js"
-import { migrateWithLock } from "./migrateWithLock.js"
 import { migrationsFolder } from "./migrationsFolder.js"
 import * as schema from "./schema.js"
 
@@ -77,7 +76,7 @@ async function withSeed(
                     rssLink,
                     title: `Title ${id}`,
                     link: `https://example.com/${id}`,
-                    pubDate: at.toISOString(),
+                    publishedAt: at,
                     content: "",
                     contentSnippet: "",
                     summary: "",
@@ -156,7 +155,18 @@ test(
                     `insert into subscriptions (user_id, rss_link) values ('old', 'https://example.com/old.xml')`,
                 )
 
-                await migrateWithLock(pool)
+                // Then 0009 and 0010; 0011 turns `pub_date` into a timestamp.
+                const through = entries.findIndex(
+                    (entry) => entry.tag === "0010_email_delivery_sending",
+                )
+                await writeFile(
+                    journalPath,
+                    JSON.stringify({
+                        ...journal,
+                        entries: entries.slice(0, through + 1),
+                    }),
+                )
+                await migrate(db, { migrationsFolder: folder })
                 await pool.query(
                     `insert into posts (id, rss_link, title, link, pub_date, content, content_snippet, summary)
                      values ('new-post', 'https://example.com/old.xml', 't', 'l', 'p', 'c', 's', 's')`,
@@ -404,7 +414,7 @@ test(
                     rssLink,
                     title: "x",
                     link: "x",
-                    pubDate: "x",
+                    pubDate: null,
                     content: "",
                     contentSnippet: "",
                     summary: "",
@@ -962,7 +972,7 @@ test(
                         rssLink: otherSource,
                         title: "Same id, other Source",
                         link: "https://example.com/other",
-                        pubDate: at.toISOString(),
+                        pubDate: at,
                         content: "",
                         contentSnippet: "",
                         summary: "",

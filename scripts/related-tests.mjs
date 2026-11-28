@@ -24,6 +24,7 @@ const ROOTS = ['packages/api/src/', 'packages/web/src/', 'scripts/', 'tests/']
 export const featureSpecs = {
 	reader: [
 		'reader.spec.ts',
+		'reader-flow.spec.ts',
 		'cursor.spec.ts',
 		'errors.spec.ts',
 		'live.spec.ts',
