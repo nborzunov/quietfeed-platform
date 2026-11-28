@@ -247,6 +247,23 @@ test('userPosts.readChanged (Mark all as read in any tab) asks the open list to 
 	const [a] = applyLiveItems([item('a', { read: true })], get(live))
 	assert.equal(a!.read, true)
 	assert.equal(a!.favoriteAt, 'f')
+	// A bulk change in another Source keeps this Source's overrides.
+	realtime.emit('userPost.changed', {
+		userId: 'u1',
+		postId: 'b',
+		rssLink: link,
+		read: true,
+		favoriteAt: null,
+		laterAt: null,
+	})
+	realtime.emit('userPosts.readChanged', {
+		userId: 'u1',
+		read: true,
+		rssLinks: ['https://example.com/other'],
+		count: 1,
+	})
+	const [b] = applyLiveItems([item('b', { read: false })], get(live))
+	assert.equal(b!.read, true)
 })
 
 test('a bulk change reloads only a list that can show it', () => {

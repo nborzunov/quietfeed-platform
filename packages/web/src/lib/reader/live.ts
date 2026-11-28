@@ -18,6 +18,8 @@ import { unreadTotal } from './unread.ts'
  * A missing field is unchanged; null means the mark was removed.
  */
 export type LiveUserPost = {
+	/** The Post's Source, so a bulk change in it can drop the read override. */
+	rssLink?: string
 	read?: boolean
 	favoriteAt?: string | null
 	laterAt?: string | null
@@ -194,6 +196,7 @@ export function createReaderLive(options: Options) {
 			const userPosts = { ...live.userPosts }
 			for (const post of posts)
 				userPosts[post.postId] = {
+					rssLink: post.rssLink,
 					read: post.read,
 					favoriteAt: post.favoriteAt ?? null,
 					laterAt: post.laterAt ?? null,
@@ -279,11 +282,14 @@ export function createReaderLive(options: Options) {
 				}),
 				// Many Posts changed at once (Mark all as read or its Undo, maybe in another tab).
 				realtime.on('userPosts.readChanged', (event) => {
-					// Earlier read overrides would hide the change on reloaded rows.
+					// Earlier read overrides in these Sources would hide the change.
+					const changed = new Set(event.rssLinks)
 					patch((live) => ({
 						...live,
 						userPosts: Object.fromEntries(
 							Object.entries(live.userPosts).map(([postId, state]) => {
+								if (!state.rssLink || !changed.has(state.rssLink))
+									return [postId, state]
 								const { read: _read, ...marks } = state
 								return [postId, marks]
 							}),
@@ -297,6 +303,7 @@ export function createReaderLive(options: Options) {
 						userPosts: {
 							...live.userPosts,
 							[event.postId]: {
+								rssLink: event.rssLink,
 								read: event.read,
 								favoriteAt: event.favoriteAt,
 								laterAt: event.laterAt,
