@@ -141,23 +141,63 @@ export type PreviewFeed = {
 	posts: PreviewPost[]
 }
 
-export type FeedItem = {
-	canSubscribe?: boolean
-	sourceUnavailable?: string
-	favoriteAt?: string
-	laterAt?: string
-	subscribed?: boolean
-	sourceTitle?: string
-	kind?: SourceKind
+/** A Post list row; lists never send Post content (`getPost` loads it). */
+export type PostSummary = {
 	postId: string
 	rssLink: string
 	title?: string
 	link: string
+	/** ISO time, or "" when the Source gave no readable date. */
 	pubDate: string
-	content: string
 	contentSnippet: string
 	imageUrl?: string
 	read: boolean
+	favoriteAt?: string
+	laterAt?: string
+	sourceTitle?: string
+	kind?: SourceKind
+	sourceUnavailable?: string
+	canSubscribe: boolean
+	subscribed: boolean
+}
+
+/** An opened Post: its row plus its article HTML. */
+export type OpenedPost = PostSummary & { content: string }
+
+/** A Post as a row or as the opened Post (with `content`). */
+export type FeedItem = PostSummary & { content?: string }
+
+export type PostListName = 'new' | 'subscription' | 'favorite' | 'later'
+
+export type PostListOrder =
+	| 'newest'
+	| 'oldest'
+	| 'favorited-newest'
+	| 'favorited-oldest'
+	| 'added-newest'
+	| 'added-oldest'
+
+/** Which Post list, and the filters that narrow it. */
+export type PostListQuery = {
+	list: PostListName
+	rssLink?: string
+	kind?: SourceKind
+	search?: string
+	unread?: boolean
+	favorites?: boolean
+	/** One Source within a collection. */
+	source?: string
+}
+
+export type PostPage = {
+	posts: PostSummary[]
+	nextCursor: string | null
+	/** First page only: when the list loaded, for Mark all as read. */
+	foundBefore?: string
+	/** First page only: Posts in the list with its filters. */
+	count?: number
+	/** First page only: Posts in the list without its filters. */
+	listCount?: number
 }
 
 /** The API's `failure` body; `retryAt` comes with the Source preview limit. */
@@ -425,18 +465,84 @@ export async function getTimeline(
 	return body.feeds
 }
 
-export async function getFeedItems(
+function postListParams(userId: string, query: PostListQuery) {
+	const params = new URLSearchParams({ userId, list: query.list })
+	if (query.rssLink) params.set('rssLink', query.rssLink)
+	if (query.kind) params.set('kind', query.kind)
+	if (query.search?.trim()) params.set('search', query.search.trim())
+	if (query.unread) params.set('unread', '1')
+	if (query.favorites) params.set('favorites', '1')
+	if (query.source) params.set('source', query.source)
+	return params
+}
+
+/** One page of 50 Posts; pass the previous page's `nextCursor` as `cursor`. */
+export async function listPosts(
 	userId: string,
-	rawRssLink: string,
+	query: PostListQuery,
+	page: { order?: PostListOrder; cursor?: string } = {},
 	fetchImpl: typeof fetch = fetch,
-): Promise<FeedItem[]> {
-	const query = new URLSearchParams({ userId, rawRssLink })
-	const body = await request<{ userPosts: FeedItem[] }>(
-		`/feed/items?${query}`,
+): Promise<PostPage> {
+	const params = postListParams(userId, query)
+	if (page.order) params.set('order', page.order)
+	if (page.cursor) params.set('cursor', page.cursor)
+	const { ok: _ok, ...body } = await request<PostPage & { ok: true }>(
+		`/feed/posts?${params}`,
 		undefined,
 		fetchImpl,
 	)
-	return body.userPosts
+	return body
+}
+
+/** Opening a Post loads its content. */
+export async function getPost(
+	userId: string,
+	postId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<OpenedPost> {
+	const params = new URLSearchParams({ userId, postId })
+	const body = await request<{ post: OpenedPost }>(
+		`/feed/post?${params}`,
+		undefined,
+		fetchImpl,
+	)
+	return body.post
+}
+
+/** Mark all as read; returns the Posts it changed, which Undo marks unread. */
+export async function markListRead(
+	userId: string,
+	query: Omit<PostListQuery, 'unread'> & { foundBefore: string },
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ postIds: string[] }> {
+	const { ok: _ok, ...body } = await request<{ ok: true; postIds: string[] }>(
+		'/feed/posts/read',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ userId, ...query }),
+		},
+		fetchImpl,
+	)
+	return body
+}
+
+/** Undo of Mark all as read: exactly these Posts become unread again. */
+export async function markPostsUnread(
+	userId: string,
+	postIds: string[],
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ postIds: string[] }> {
+	const { ok: _ok, ...body } = await request<{ ok: true; postIds: string[] }>(
+		'/feed/posts/unread',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ userId, postIds }),
+		},
+		fetchImpl,
+	)
+	return body
 }
 
 export function toggleRead(
@@ -522,24 +628,11 @@ async function request<T>(
 	throw failure(response, body as FailureBody | null)
 }
 
-export async function getCollection(
-	userId: string,
-	collection: 'favorite' | 'later',
-	fetchImpl: typeof fetch = fetch,
-): Promise<FeedItem[]> {
-	const query = new URLSearchParams({ userId, collection })
-	const body = await request<{ userPosts: FeedItem[] }>(
-		`/feed/collection?${query}`,
-		undefined,
-		fetchImpl,
-	)
-	return body.userPosts
-}
 export function toggleCollection(
 	userId: string,
 	postId: string,
 	collection: 'favorite' | 'later',
-) {
+): Promise<{ postId: string; favoriteAt?: string; laterAt?: string }> {
 	return request(
 		'/feed/items/collection',
 		{

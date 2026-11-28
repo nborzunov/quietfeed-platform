@@ -8,6 +8,9 @@ export function kindFromParam(value: string | null): KindFilter {
 	return 'all'
 }
 
+/** The mobile Subscriptions list; desktop shows it beside New posts. */
+export const SUBSCRIPTIONS_VIEW = 'subscriptions'
+
 /** Query flag that opens a Source with the Unread filter on (notifications, emails). */
 export const UNREAD_PARAM = 'unread'
 
@@ -52,4 +55,20 @@ export function resolveRouteKey(
 		(candidate) => routeKey(candidate) === value,
 	)
 	return matches.length === 1 ? matches[0] : null
+}
+
+/** Route keys of Posts this browser has listed, so opening one needs no lookup. */
+const knownPostKeys = new Map<string, string>()
+
+export function rememberPostKeys(postIds: Iterable<string>) {
+	for (const postId of postIds) {
+		const key = routeKey(postId)
+		if (key !== postId) knownPostKeys.set(key, postId)
+	}
+}
+
+/** A Post route key as its id, when this browser has listed it. */
+export function knownPostId(value: string): string | undefined {
+	if (!value.startsWith('r_')) return value
+	return knownPostKeys.get(value)
 }

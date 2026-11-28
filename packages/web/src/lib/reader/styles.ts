@@ -20,6 +20,10 @@ export const iconButtonClass =
 export const menuClass =
 	'z-50 min-w-56 max-w-[calc(100vw-2rem)] rounded-2xl border border-line/80 bg-reader p-1.5 text-sm shadow-[0_16px_48px_-16px_rgba(24,24,27,0.22)] outline-none'
 
+/** Transient feedback with an action (Undo toast): the menu surface, at the menu's elevation. */
+export const toastClass =
+	'rounded-2xl border border-line/80 bg-reader text-ink shadow-[0_16px_48px_-16px_rgba(24,24,27,0.22)]'
+
 const menuItemBase =
 	'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 font-semibold outline-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40'
 

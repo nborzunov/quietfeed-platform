@@ -301,3 +301,36 @@ test("Mark all as read works for a Subscription, never for a collection, and pub
         CannotMarkListRead,
     )
 })
+
+test("a row without a feed image shows the first image of its content", async () => {
+    const { deps } = world()
+    await deps.posts.saveAll([
+        new Post({
+            id: "pic",
+            rssLink: articles,
+            title: "Picture",
+            link: "https://example.com/posts/pic",
+            publishedAt: now,
+            content:
+                '<p>Hi</p><img alt="" src="/media/lead.png"><img src="https://example.com/second.png">',
+            contentSnippet: "",
+            summary: "",
+        }),
+    ])
+    await deps.userPosts.addMissing([
+        new UserPost({
+            userId: "ada",
+            postId: "pic",
+            rssLink: articles,
+            readState: "unread",
+        }),
+    ])
+    const page = await listPosts(
+        { userId: "ada", scope: { list: "new" }, page: { limit: 50 } },
+        deps,
+    )
+    assert.equal(
+        page.items.find((item) => item.postId === "pic")?.imageUrl,
+        "https://example.com/media/lead.png",
+    )
+})

@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { get } from 'svelte/store'
 import {
 	createFilters,
-	filterPosts,
 	filterSources,
 	sortOptions,
 } from './filters.ts'
@@ -61,32 +60,6 @@ test('explicit sort choices cover both directions and persist one selected order
 		'reverse' in JSON.parse(saved.get('reader:reader:sources')!),
 		false,
 	)
-	const posts = sources.map((x) => ({
-		...x,
-		postId: x.rssLink,
-		link: x.rssLink,
-		pubDate: x.latestPostAt,
-		content: '',
-		contentSnippet: '',
-		read: false,
-		favoriteAt: x.latestPostAt,
-		laterAt: x.latestPostAt,
-	}))
-	for (const [first, second] of [
-		['publication', 'publication-asc'],
-		['favorite', 'favorite-asc'],
-		['oldest', 'newest'],
-	]) {
-		filters.set({ sort: first })
-		const normal = filterPosts(posts, get(filters), 'later').map(
-			(x) => x.postId,
-		)
-		filters.set({ sort: second })
-		assert.deepEqual(
-			filterPosts(posts, get(filters), 'later').map((x) => x.postId),
-			normal.toReversed(),
-		)
-	}
 	assert.equal(sortOptions('sources').length, 8)
 	assert.deepEqual(
 		sortOptions('posts').map((x) => x.label),

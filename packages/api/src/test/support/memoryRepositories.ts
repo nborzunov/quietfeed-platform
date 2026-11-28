@@ -18,7 +18,7 @@ import type {
     Session,
     SessionRepository,
 } from "../../domain/auth/sessionRepository.js"
-import { newestFirst, Post } from "../../domain/posts/post.js"
+import { newestFirst, Post, postSummary } from "../../domain/posts/post.js"
 import {
     decodeNullablePageCursor,
     encodePageCursor,
@@ -177,7 +177,17 @@ export function memoryRepositories(
                 ...(userPost.laterAt ? { laterAt: userPost.laterAt } : {}),
                 subscribed,
             }
-            return [{ entry, listed: { userPost, post, source, subscribed } }]
+            return [
+                {
+                    entry,
+                    listed: {
+                        userPost,
+                        post: postSummary(post),
+                        source,
+                        subscribed,
+                    },
+                },
+            ]
         })
     }
     const posts: PostRepository = {

@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
-import { readerHref, type KindFilter } from './href.ts'
+import { readerHref, SUBSCRIPTIONS_VIEW, type KindFilter } from './href.ts'
 import { postThumbnail } from './media.ts'
 import { sourceKind } from './text.ts'
 
@@ -25,6 +25,15 @@ type ReaderEffects = {
 	subscribe: typeof api.subscribeToSource
 	unsubscribe: typeof api.unsubscribeFromSource
 	toggleRead: typeof api.toggleRead
+	toggleCollection: typeof api.toggleCollection
+	refreshFeed: typeof api.refreshFeed
+	/** A Post's read, Favorite or Later state changed by the reader's own action. */
+	onUserPost: (
+		postId: string,
+		change: Partial<Pick<api.PostSummary, 'read' | 'favoriteAt' | 'laterAt'>>,
+	) => void
+	/** A Subscription ended (its Posts leave New posts). */
+	onUnsubscribed: (rssLink: string) => void
 	updateNotify: typeof api.updateSubscriptionNotify
 	signOut: typeof api.signOut
 	navigate: (href: string, options?: { reset: boolean }) => Promise<void>
@@ -56,6 +65,10 @@ export function createReaderState(
 		subscribe: api.subscribeToSource,
 		unsubscribe: api.unsubscribeFromSource,
 		toggleRead: api.toggleRead,
+		toggleCollection: api.toggleCollection,
+		refreshFeed: api.refreshFeed,
+		onUserPost: () => {},
+		onUnsubscribed: () => {},
 		updateNotify: api.updateSubscriptionNotify,
 		signOut: api.signOut,
 		fetchArtwork,
@@ -176,6 +189,7 @@ export function createReaderState(
 			const keep =
 				source === 'favorite' ||
 				source === 'later' ||
+				source === SUBSCRIPTIONS_VIEW ||
 				(selected && (next === 'all' || sourceKind(selected.kind) === next))
 			await mutate(() =>
 				deps.navigate(
@@ -194,6 +208,7 @@ export function createReaderState(
 			await mutate(async () => {
 				await deps.unsubscribe(account.id, rssLink)
 				if (disposed) return
+				deps.onUnsubscribed(rssLink)
 				const { source, kind } = context()
 				if (source === rssLink) await deps.navigate(readerHref({ kind }))
 				else await deps.reload()
@@ -213,7 +228,7 @@ export function createReaderState(
 			if (!account) return
 			await mutate(async () => {
 				try {
-					await api.refreshFeed(account.id, source)
+					await deps.refreshFeed(account.id, source)
 				} finally {
 					if (!disposed) await deps.reload()
 				}
@@ -223,16 +238,23 @@ export function createReaderState(
 			const account = context().account
 			if (!account) return
 			await mutate(async () => {
-				await api.toggleCollection(account.id, postId, collection)
-				if (!disposed) await deps.reload()
+				const marks = await deps.toggleCollection(account.id, postId, collection)
+				if (disposed) return
+				deps.onUserPost(postId, {
+					favoriteAt: marks.favoriteAt ?? undefined,
+					laterAt: marks.laterAt ?? undefined,
+				})
+				await deps.reload()
 			})
 		},
 		async toggleRead(postId = context().post) {
 			const account = context().account
 			if (!account || !postId) return
 			await mutate(async () => {
-				await deps.toggleRead(account.id, postId)
-				if (!disposed) await deps.reload()
+				const { read } = await deps.toggleRead(account.id, postId)
+				if (disposed) return
+				deps.onUserPost(postId, { read })
+				await deps.reload()
 			})
 		},
 		async retryPosts() {

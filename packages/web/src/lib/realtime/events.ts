@@ -26,6 +26,7 @@ export const REALTIME_EVENT_NAMES = [
 	'source.refreshState',
 	'posts.discovered',
 	'userPost.changed',
+	'userPosts.readChanged',
 ] as const satisfies readonly RealtimeEventName[]
 
 type Missing = Exclude<RealtimeEventName, (typeof REALTIME_EVENT_NAMES)[number]>
@@ -41,3 +42,4 @@ export type UnreadChangedEvent = RealtimeEvents['unread.changed']
 export type SourceRefreshStateEvent = RealtimeEvents['source.refreshState']
 export type PostsDiscoveredEvent = RealtimeEvents['posts.discovered']
 export type UserPostChangedEvent = RealtimeEvents['userPost.changed']
+export type UserPostsReadChangedEvent = RealtimeEvents['userPosts.readChanged']

@@ -176,7 +176,7 @@ test('a missing Source shows the reason and a way to retry', async ({
 }) => {
 	await readerFixture(page)
 	await page.route(
-		(url) => url.pathname === '/api/feed/items',
+		(url) => url.pathname === '/api/feed/posts',
 		(route) =>
 			route.fulfill({
 				status: 400,

@@ -13,7 +13,7 @@
 	}: {
 		imageUrl?: string
 		link: string
-		content: string
+		content?: string
 		kind: SourceKind | undefined
 		sizeClass?: 'size-12' | 'size-14' | 'size-16'
 		/** Without artwork, show a small faint Kind glyph instead of a filled tile. */
@@ -21,7 +21,7 @@
 	} = $props()
 
 	let failed = $state(false)
-	let src = $derived(postThumbnail(imageUrl, link, content))
+	let src = $derived(postThumbnail(imageUrl, link, content ?? ''))
 </script>
 
 <span

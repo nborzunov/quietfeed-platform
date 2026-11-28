@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
+import { eq } from "drizzle-orm"
 import {
     comparePostListEntries,
     isInPostList,
@@ -262,6 +263,40 @@ test(
                 (await repository.find(userId, row.postId))?.readState,
                 "unread",
             )
+    },
+)
+
+test(
+    "PostgreSQL rows carry the first content image, not the content",
+    { skip },
+    async () => {
+        const { repository, userId, entries, links } = await seed()
+        const { db } = await connect()
+        const target = entries.find(
+            (entry) => entry.rssLink === links.articles,
+        )!
+        await db
+            .update(schema.posts)
+            .set({
+                content:
+                    '<p>x</p><IMG class="a" src="/lead.png?w=1&amp;h=2"><img src="https://example.com/2.png">',
+                link: "https://example.com/posts/1",
+            })
+            .where(eq(schema.posts.id, target.id))
+        const page = await repository.listPage(
+            postList({
+                userId,
+                scope: { list: "subscription", rssLink: links.articles },
+                filters: { search: target.title },
+            }),
+            { limit: POST_PAGE_SIZE },
+        )
+        const row = page.items.find((item) => item.post.id === target.id)
+        assert.equal(
+            row?.post.leadImageUrl,
+            "https://example.com/lead.png?w=1&h=2",
+        )
+        assert.equal("content" in (row?.post ?? {}), false)
     },
 )
 

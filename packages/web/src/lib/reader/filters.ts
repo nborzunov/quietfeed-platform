@@ -1,6 +1,6 @@
 import { messages as m } from '#lib/i18n/en.ts'
 import { writable } from 'svelte/store'
-import type { FeedItem, TimelineFeed } from '../api.ts'
+import type { TimelineFeed } from '../api.ts'
 export type Filters = {
 	search: string
 	unread: boolean
@@ -69,32 +69,6 @@ export function createFilters(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
 const date = (value?: string) => {
 	const result = Date.parse(value ?? '')
 	return Number.isFinite(result) ? result : 0
-}
-export function filterPosts(items: FeedItem[], filter: Filters, view: string) {
-	return items
-		.filter(
-			(item) =>
-				(!filter.search ||
-					item.title
-						?.toLocaleLowerCase()
-						.includes(filter.search.toLocaleLowerCase())) &&
-				(view === 'favorite' || !filter.unread || !item.read) &&
-				(!filter.favorites || !!item.favoriteAt) &&
-				(filter.kind === 'all' || (item.kind ?? 'posts') === filter.kind) &&
-				(!filter.source || item.rssLink === filter.source),
-		)
-		.sort(
-			(a, b) =>
-				sortDirection(filter.sort) *
-				((filter.sort.split('-')[0] === 'favorite'
-					? date(b.favoriteAt) - date(a.favoriteAt)
-					: filter.sort === 'oldest'
-						? date(a.laterAt) - date(b.laterAt)
-						: filter.sort === 'newest'
-							? date(b.laterAt) - date(a.laterAt)
-							: date(b.pubDate) - date(a.pubDate)) ||
-					a.postId.localeCompare(b.postId)),
-		)
 }
 export function filterSources(feeds: TimelineFeed[], filter: Filters) {
 	return feeds

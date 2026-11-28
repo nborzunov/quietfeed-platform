@@ -152,6 +152,10 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     contentSnippet: posts.contentSnippet,
                     imageUrl: posts.imageUrl,
                     discoveredAt: posts.discoveredAt,
+                    // The first <img> tag, so rows keep a thumbnail without the content.
+                    leadImageTag: sql<
+                        string | null
+                    >`substring(${posts.content} from '<[iI][mM][gG][^>]*>')`,
                 },
                 source: sources,
                 subscribed: sql<boolean>`${subscriptions.userId} is not null`,

@@ -1,5 +1,5 @@
 import { routeKey } from './href.ts'
-import { createFilters, filterPosts } from './filters.ts'
+import { createFilters } from './filters.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { messages as m } from '../i18n/en.ts'
@@ -188,36 +188,6 @@ test('browser preferences survive reopening per user and view, while search stay
 	assert.equal(get(reopened).sort, 'oldest')
 	reopened.open('ada', 'favorite')
 	assert.equal(get(reopened).sort, 'favorite')
-})
-test('collection title, source and kind filters compose without excluding read Favorites', () => {
-	const filters = createFilters()
-	filters.open('ada', 'favorite')
-	filters.set({
-		search: 'target',
-		kind: 'video',
-		source: 'channel',
-		unread: true,
-	})
-	const base: FeedItem = {
-		postId: 'p',
-		rssLink: 'channel',
-		title: 'Target video',
-		link: 'https://example.com',
-		pubDate: '',
-		content: '',
-		contentSnippet: '',
-		read: true,
-		kind: 'video',
-		favoriteAt: '2026-11-18',
-	}
-	assert.deepEqual(
-		filterPosts(
-			[base, { ...base, postId: 'other', rssLink: 'other' }],
-			get(filters),
-			'favorite',
-		).map((item) => item.postId),
-		['p'],
-	)
 })
 test('restoring Source Kind retains an open personal collection and Post', async () => {
 	const visited: string[] = []

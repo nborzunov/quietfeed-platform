@@ -137,6 +137,22 @@ export const messages = {
 	openOriginal: 'Open original',
 	backToSubscriptionList: 'Back to subscriptions',
 	backToPosts: 'Back to posts',
+	newPosts: 'New posts',
+	/** The New posts control's accessible name, with the unread total. */
+	newPostsWithUnread: (count: number) => `New posts, ${count} unread`,
+	unreadPostCount: (count: number) =>
+		`${count} unread ${count === 1 ? 'Post' : 'Posts'}`,
+	backToNewPosts: 'Back to New posts',
+	markAllAsRead: 'Mark all as read',
+	markingAllAsRead: 'Marking all as read…',
+	postsMarkedRead: (count: number) =>
+		`${count} ${count === 1 ? 'Post' : 'Posts'} marked as read`,
+	undo: 'Undo',
+	dismiss: 'Dismiss',
+	allCaughtUp: 'You’re all caught up',
+	allCaughtUpDescription: 'New Posts from your Subscriptions show up here.',
+	loadingMorePosts: 'Loading more Posts',
+	morePostsFailed: 'More Posts couldn’t load.',
 	unfollowedSourceDescription:
 		'You no longer follow this source. Subscribe to follow it again.',
 	subscribe: 'Subscribe',

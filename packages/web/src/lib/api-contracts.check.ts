@@ -22,6 +22,42 @@ export type ContractChecks = [
 	Expect<Same<api.UnsubscribePurpose, C.UnsubscribePurpose>>,
 	Expect<Same<api.UnsubscribeResult, Ok<C.UnsubscribeResult>>>,
 	Expect<Same<api.PageQuery, C.PageQuery>>,
+	Expect<Same<api.PostSummary, C.PostSummaryView>>,
+	Expect<Same<api.OpenedPost, C.OpenedPostView>>,
+	Expect<Same<api.PostListName, C.PostListName>>,
+	Expect<Same<api.PostListOrder, C.PostListOrderName>>,
+	Expect<
+		Same<
+			api.PostPage,
+			Ok<C.ContractResponse<typeof C.listPostsContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ post: api.OpenedPost },
+			Ok<C.ContractResponse<typeof C.getPostContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ postIds: string[] },
+			Ok<C.ContractResponse<typeof C.markListReadContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ postIds: string[] },
+			Ok<C.ContractResponse<typeof C.markPostsUnreadContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ userId: string } & Omit<api.PostListQuery, 'unread'> & {
+					foundBefore: string
+				},
+			C.ContractBody<typeof C.markListReadContract>
+		>
+	>,
 	Expect<
 		Same<
 			{ settings: api.NotificationSettings },

@@ -130,11 +130,12 @@ export function sourceArtworkUrl(
  * artwork lane instead of repeating a placeholder on every row.
  */
 export function listHasArtwork(
-	items: readonly { imageUrl?: string; link: string; content: string }[],
+	items: readonly { imageUrl?: string; link: string; content?: string }[],
 	fallback?: string,
 ): boolean {
 	if (fallback && secureImageUrl(fallback)) return true
 	return items.some(
-		(item) => postThumbnail(item.imageUrl, item.link, item.content) !== null,
+		(item) =>
+			postThumbnail(item.imageUrl, item.link, item.content ?? '') !== null,
 	)
 }

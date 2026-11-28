@@ -11,7 +11,12 @@ import {
     or,
     sql,
 } from "drizzle-orm"
-import { newestFirst, Post, type PostSummary } from "../../domain/posts/post.js"
+import {
+    leadImageUrl,
+    newestFirst,
+    Post,
+    type PostSummary,
+} from "../../domain/posts/post.js"
 import type {
     DiscoveryPeriod,
     PostRepository,
@@ -45,9 +50,13 @@ export function toPostSummary(
         | "contentSnippet"
         | "imageUrl"
         | "discoveredAt"
-    >,
+    > & { leadImageTag: string | null },
 ): PostSummary {
+    const lead = row.leadImageTag
+        ? leadImageUrl(row.leadImageTag, row.link)
+        : undefined
     return {
+        ...(lead ? { leadImageUrl: lead } : {}),
         id: row.id,
         rssLink: row.rssLink,
         title: row.title,

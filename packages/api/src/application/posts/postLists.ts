@@ -1,4 +1,5 @@
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
+import { postSummary } from "../../domain/posts/post.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
 import {
     markAllAsRead,
@@ -15,7 +16,6 @@ import {
     type UserPost,
 } from "../../domain/userPosts/userPost.js"
 import type {
-    CollectionPost,
     ListedPost,
     UserPostRepository,
 } from "../../domain/userPosts/userPostRepository.js"
@@ -86,12 +86,7 @@ async function requireSubscription(
     if (!subscription || subscription.removedAt) throw new NotSubscribed()
 }
 
-function toItem({
-    userPost,
-    post,
-    source,
-    subscribed,
-}: ListedPost | CollectionPost) {
+function toItem({ userPost, post, source, subscribed }: ListedPost) {
     return {
         postId: post.id,
         rssLink: post.rssLink,
@@ -99,7 +94,9 @@ function toItem({
         link: post.link,
         ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
         contentSnippet: post.contentSnippet,
-        ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
+        ...(post.imageUrl || post.leadImageUrl
+            ? { imageUrl: post.imageUrl ?? post.leadImageUrl }
+            : {}),
         read: userPost.readState === "read",
         ...(userPost.favoriteAt ? { favoriteAt: userPost.favoriteAt } : {}),
         ...(userPost.laterAt ? { laterAt: userPost.laterAt } : {}),
@@ -157,7 +154,14 @@ export async function openPost(
     if (!found) throw new MissingUserPost(input.userId, input.postId)
     const { posts } = await withArchivedImages(
         deps.archivedImages ?? noArchivedImages,
-        { posts: [{ ...toItem(found), content: found.post.content }] },
+        {
+            posts: [
+                {
+                    ...toItem({ ...found, post: postSummary(found.post) }),
+                    content: found.post.content,
+                },
+            ],
+        },
     )
     return posts[0]!
 }

@@ -1,3 +1,5 @@
+import { inlineImageUrls } from "../images/imageOrigins.js"
+
 export class InvalidPost extends Error {
     constructor(message: string) {
         super(message)
@@ -60,7 +62,30 @@ export type PostSummary = Pick<
     | "contentSnippet"
     | "imageUrl"
     | "discoveredAt"
->
+> & {
+    /** The first image in the content, for a row thumbnail when the feed gave none. */
+    leadImageUrl?: string
+}
+
+/** The lead image of HTML that starts at its first `<img>` tag. */
+export function leadImageUrl(html: string, link: string): string | undefined {
+    return inlineImageUrls(html, link)[0]
+}
+
+export function postSummary(post: Post): PostSummary {
+    const lead = leadImageUrl(post.content, post.link)
+    return {
+        id: post.id,
+        rssLink: post.rssLink,
+        title: post.title,
+        link: post.link,
+        ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
+        contentSnippet: post.contentSnippet,
+        ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
+        ...(post.discoveredAt ? { discoveredAt: post.discoveredAt } : {}),
+        ...(lead ? { leadImageUrl: lead } : {}),
+    }
+}
 
 /**
  * Reads the publication date a feed sent: RFC 822/1123, RFC 850 or ISO 8601

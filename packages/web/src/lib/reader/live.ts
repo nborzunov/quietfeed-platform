@@ -1,14 +1,26 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
-import type { FeedItem, TimelineFeed } from '../api.ts'
+import type {
+	PostListOrder,
+	PostListQuery,
+	PostPage,
+	PostSummary,
+	TimelineFeed,
+} from '../api.ts'
 import { sharedRealtime, type Realtime } from '../realtime/state.ts'
+import type { KindFilter } from './href.ts'
+import { NEW_POSTS } from './post-list.ts'
+import { sourceKind } from './text.ts'
 import { unreadTotal } from './unread.ts'
 
-/** A Post's personal state as last pushed (or polled) since the page loaded. */
+/**
+ * A Post's personal state as last pushed (or polled) since the page loaded.
+ * A missing field is unchanged; null means the mark was removed.
+ */
 export type LiveUserPost = {
-	read: boolean
-	favoriteAt?: string
-	laterAt?: string
+	read?: boolean
+	favoriteAt?: string | null
+	laterAt?: string | null
 }
 
 /** A Source's refresh as last pushed: running, or finished with its new state. */
@@ -26,7 +38,7 @@ export type ReaderLive = {
 	/** Unread Posts per Source (rssLink). */
 	unread: Record<string, number>
 	refresh: Record<string, LiveRefresh>
-	/** Keyed by `userPostKey`. */
+	/** Keyed by Post id (unique across Sources). */
 	userPosts: Record<string, LiveUserPost>
 	/** New Post ids per Source, shown as the "N new Posts" bar until loaded. */
 	discovered: Record<string, string[]>
@@ -38,9 +50,6 @@ export const emptyLive = (): ReaderLive => ({
 	userPosts: {},
 	discovered: {},
 })
-
-export const userPostKey = (rssLink: string, postId: string) =>
-	`${rssLink}\n${postId}`
 
 /** The Subscription list with pushed unread counts and refresh outcomes. */
 export function applyLiveFeeds(
@@ -68,33 +77,50 @@ export function applyLiveFeeds(
 }
 
 /** Posts with read, Favorite and Later as last changed in any tab or device. */
-export function applyLiveItems(
-	items: FeedItem[],
+export function applyLiveItems<T extends PostSummary>(
+	items: T[],
 	live: ReaderLive,
-): FeedItem[] {
+): T[] {
 	return items.map((item) => {
-		const state = live.userPosts[userPostKey(item.rssLink, item.postId)]
+		const state = live.userPosts[item.postId]
 		if (!state) return item
-		const { favoriteAt: _favorite, laterAt: _later, ...rest } = item
-		return {
-			...rest,
-			read: state.read,
-			...(state.favoriteAt ? { favoriteAt: state.favoriteAt } : {}),
-			...(state.laterAt ? { laterAt: state.laterAt } : {}),
+		const next = { ...item }
+		if (state.read !== undefined) next.read = state.read
+		for (const key of ['favoriteAt', 'laterAt'] as const) {
+			const value = state[key]
+			if (value === null) delete next[key]
+			else if (value !== undefined) next[key] = value
 		}
+		return next
 	})
 }
 
-/** New Posts of the open Source that the loaded list does not show yet. */
+/** The Sources whose new Posts a view shows: one Subscription, or (New posts) every one of the Kind tab. */
+function viewLinks(
+	view: string,
+	feeds: TimelineFeed[],
+	kind: KindFilter,
+): string[] {
+	if (view === 'favorite' || view === 'later') return []
+	if (view !== NEW_POSTS) return [view]
+	return feeds
+		.filter((feed) => kind === 'all' || sourceKind(feed.kind) === kind)
+		.map((feed) => feed.rssLink)
+}
+
+/** New Posts of the open list that it does not show yet. */
 export function pendingPostCount(
 	live: ReaderLive,
-	source: string,
-	items: FeedItem[],
+	view: string,
+	items: PostSummary[],
+	feeds: TimelineFeed[] = [],
+	kind: KindFilter = 'all',
 ): number {
-	const ids = live.discovered[source]
-	if (!ids?.length) return 0
 	const shown = new Set(items.map((item) => item.postId))
-	return ids.filter((id) => !shown.has(id)).length
+	const pending = new Set(
+		viewLinks(view, feeds, kind).flatMap((link) => live.discovered[link] ?? []),
+	)
+	return [...pending].filter((id) => !shown.has(id)).length
 }
 
 export function isRefreshing(live: ReaderLive, rssLink: string): boolean {
@@ -103,8 +129,18 @@ export function isRefreshing(live: ReaderLive, rssLink: string): boolean {
 
 type Context = {
 	account: { id: string } | null
+	/** The open Post list's view key (`NEW_POSTS`, a collection or a Source link). */
 	source: string
-	items: FeedItem[]
+	/** The Posts the list shows. */
+	items: PostSummary[]
+	feeds: TimelineFeed[]
+	kind: KindFilter
+	/** The open list's request, for polling its first page. */
+	request: () => {
+		userId: string
+		query: PostListQuery
+		order: PostListOrder
+	} | null
 }
 
 type Options = {
@@ -112,11 +148,11 @@ type Options = {
 	realtime?: Pick<Realtime, 'on' | 'onRefetch'>
 	unread?: Pick<typeof unreadTotal, 'set' | 'refresh'>
 	fetchTimeline?: (userId: string) => Promise<TimelineFeed[]>
-	fetchItems?: (userId: string, source: string) => Promise<FeedItem[]>
-	fetchCollection?: (
+	fetchPage?: (
 		userId: string,
-		collection: 'favorite' | 'later',
-	) => Promise<FeedItem[]>
+		query: PostListQuery,
+		order: PostListOrder,
+	) => Promise<PostPage>
 }
 
 /**
@@ -130,25 +166,23 @@ export function createReaderLive(options: Options) {
 	const unread = options.unread ?? unreadTotal
 	const fetchTimeline =
 		options.fetchTimeline ?? ((userId) => api.getTimeline(userId))
-	const fetchItems =
-		options.fetchItems ?? ((userId, source) => api.getFeedItems(userId, source))
-	const fetchCollection =
-		options.fetchCollection ??
-		((userId, collection) => api.getCollection(userId, collection))
+	const fetchPage =
+		options.fetchPage ??
+		((userId, query, order) => api.listPosts(userId, query, { order }))
 	const state = writable<ReaderLive>(emptyLive())
 
 	function patch(change: (live: ReaderLive) => ReaderLive) {
 		state.update(change)
 	}
 
-	function rememberUserPosts(posts: FeedItem[]) {
+	function rememberUserPosts(posts: PostSummary[]) {
 		patch((live) => {
 			const userPosts = { ...live.userPosts }
 			for (const post of posts)
-				userPosts[userPostKey(post.rssLink, post.postId)] = {
+				userPosts[post.postId] = {
 					read: post.read,
-					...(post.favoriteAt ? { favoriteAt: post.favoriteAt } : {}),
-					...(post.laterAt ? { laterAt: post.laterAt } : {}),
+					favoriteAt: post.favoriteAt ?? null,
+					laterAt: post.laterAt ?? null,
 				}
 			return { ...live, userPosts }
 		})
@@ -162,19 +196,21 @@ export function createReaderLive(options: Options) {
 		})
 	}
 
-	/** The polling fallback: the same overlay, filled from REST. */
+	/** The polling fallback: the same overlay, filled from REST (the list's first page). */
 	async function refetch() {
-		const { account, source, items } = options.context()
+		const { account, source, items, request } = options.context()
 		if (!account) return
 		void unread.refresh()
-		const [feeds, posts] = await Promise.all([
+		const listed = request()
+		const [feeds, page] = await Promise.all([
 			fetchTimeline(account.id).catch(() => null),
-			!source
-				? null
-				: source === 'favorite' || source === 'later'
-					? fetchCollection(account.id, source).catch(() => null)
-					: fetchItems(account.id, source).catch(() => null),
+			listed
+				? fetchPage(listed.userId, listed.query, listed.order).catch(
+						() => null,
+					)
+				: null,
 		])
+		const posts = page?.posts
 		if (feeds)
 			patch((live) => {
 				const counts = { ...live.unread }
@@ -193,11 +229,8 @@ export function createReaderLive(options: Options) {
 			const shown = new Set(items.map((item) => item.postId))
 			rememberUserPosts(posts.filter((post) => shown.has(post.postId)))
 			const fresh = posts.filter((post) => !shown.has(post.postId))
-			if (fresh.length > 0 && source !== 'favorite' && source !== 'later')
-				discover(
-					source,
-					fresh.map((post) => post.postId),
-				)
+			if (source !== 'favorite' && source !== 'later')
+				for (const post of fresh) discover(post.rssLink, [post.postId])
 		}
 	}
 
@@ -232,15 +265,23 @@ export function createReaderLive(options: Options) {
 				realtime.on('posts.discovered', (event) => {
 					discover(event.rssLink, event.postIds)
 				}),
+				realtime.on('userPosts.readChanged', (event) => {
+					patch((live) => {
+						const userPosts = { ...live.userPosts }
+						for (const postId of event.postIds)
+							userPosts[postId] = { ...userPosts[postId], read: event.read }
+						return { ...live, userPosts }
+					})
+				}),
 				realtime.on('userPost.changed', (event) => {
 					patch((live) => ({
 						...live,
 						userPosts: {
 							...live.userPosts,
-							[userPostKey(event.rssLink, event.postId)]: {
+							[event.postId]: {
 								read: event.read,
-								...(event.favoriteAt ? { favoriteAt: event.favoriteAt } : {}),
-								...(event.laterAt ? { laterAt: event.laterAt } : {}),
+								favoriteAt: event.favoriteAt,
+								laterAt: event.laterAt,
 							},
 						},
 					}))
@@ -257,7 +298,7 @@ export function createReaderLive(options: Options) {
 		 * overlay except running refreshes and new Posts the list still lacks.
 		 */
 		loaded() {
-			const { items, source } = options.context()
+			const { items } = options.context()
 			const shown = new Set(items.map((item) => item.postId))
 			patch((live) => ({
 				unread: {},
@@ -271,12 +312,20 @@ export function createReaderLive(options: Options) {
 					Object.entries(live.discovered)
 						.map(
 							([rssLink, ids]) =>
-								[
-									rssLink,
-									rssLink === source ? ids.filter((id) => !shown.has(id)) : ids,
-								] as const,
+								[rssLink, ids.filter((id) => !shown.has(id))] as const,
 						)
 						.filter(([, ids]) => ids.length > 0),
+				),
+			}))
+		},
+		/** The open list loaded its first page again: it shows what was new, so the bar empties. */
+		listReloaded() {
+			const { source, feeds, kind } = options.context()
+			const links = new Set(viewLinks(source, feeds, kind))
+			patch((live) => ({
+				...live,
+				discovered: Object.fromEntries(
+					Object.entries(live.discovered).filter(([link]) => !links.has(link)),
 				),
 			}))
 		},
