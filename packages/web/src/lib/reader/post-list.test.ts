@@ -532,3 +532,35 @@ test('a filtered Subscription offers Mark all as read only while it shows an unr
 		'never in a collection',
 	)
 })
+
+test('a failed next page waits for Try again instead of retrying by itself', async () => {
+	let fail = true
+	const calls: string[] = []
+	const list = createPostList({
+		listPosts: async (_user, _query, page) => {
+			calls.push(page?.cursor ?? 'first')
+			if (page?.cursor && fail) throw new Error('offline')
+			return page?.cursor
+				? { posts: [row('b')], nextCursor: null }
+				: firstPage([row('a')], 'c1')
+		},
+		timers: fakeTimers(),
+	})
+	await list.show({
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters(),
+		kind: 'all',
+	})
+	await list.loadMore()
+	assert.ok(get(list).moreError)
+	await list.loadMore()
+	assert.deepEqual(calls, ['first', 'c1'], 'no automatic retry')
+	fail = false
+	await list.loadMore({ retry: true })
+	assert.equal(get(list).moreError, null)
+	assert.deepEqual(
+		get(list).items.map((item) => item.postId),
+		['a', 'b'],
+	)
+})

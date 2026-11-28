@@ -108,6 +108,18 @@ function viewLinks(
 		.map((feed) => feed.rssLink)
 }
 
+/** A change in these Sources can alter the open list (collections hold any Source). */
+export function listShowsSources(
+	view: string,
+	feeds: TimelineFeed[],
+	kind: KindFilter,
+	rssLinks: string[],
+): boolean {
+	if (view === 'favorite' || view === 'later') return true
+	const shown = new Set(viewLinks(view, feeds, kind))
+	return rssLinks.some((link) => shown.has(link))
+}
+
 /** New Posts of the open list that it does not show yet. */
 export function pendingPostCount(
 	live: ReaderLive,
@@ -267,6 +279,16 @@ export function createReaderLive(options: Options) {
 				}),
 				// Many Posts changed at once (Mark all as read or its Undo, maybe in another tab).
 				realtime.on('userPosts.readChanged', (event) => {
+					// Earlier read overrides would hide the change on reloaded rows.
+					patch((live) => ({
+						...live,
+						userPosts: Object.fromEntries(
+							Object.entries(live.userPosts).map(([postId, state]) => {
+								const { read: _read, ...marks } = state
+								return [postId, marks]
+							}),
+						),
+					}))
 					options.onBulkRead?.(event.rssLinks)
 				}),
 				realtime.on('userPost.changed', (event) => {

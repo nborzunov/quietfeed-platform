@@ -78,7 +78,8 @@
 		hasMore: boolean
 		loadingMore: boolean
 		moreError: string | null
-		onLoadMore: () => void
+		/** `retry` after a failed page (Try again); scrolling never retries. */
+		onLoadMore: (options?: { retry?: boolean }) => void
 		canMarkAll: boolean
 		markingAll: boolean
 		onMarkAll: () => void
@@ -304,7 +305,7 @@
 									<button
 										type="button"
 										class={quietButtonClass}
-										onclick={onLoadMore}
+										onclick={() => onLoadMore({ retry: true })}
 									>
 										{m.retry}
 									</button>

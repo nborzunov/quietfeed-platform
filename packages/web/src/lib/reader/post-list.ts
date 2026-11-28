@@ -331,11 +331,15 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		async reload() {
 			if (shown && !disposed) await loadFirst(shown)
 		},
-		/** The next page, when there is one (infinite scroll). */
-		async loadMore() {
+		/**
+		 * The next page, when there is one (infinite scroll). After a failure it
+		 * waits for the reader's Try again (`retry`), so it never loops.
+		 */
+		async loadMore(options: { retry?: boolean } = {}) {
 			const target = shown
 			const cursor = current.nextCursor
 			if (!target || !cursor || current.loadingMore || current.loading) return
+			if (current.moreError && !options.retry) return
 			const mine = revision
 			update({ loadingMore: true, moreError: null })
 			try {
@@ -552,8 +556,8 @@ export function listSummary(input: {
 			loaded &&
 			!!state.foundBefore &&
 			feedUnread > 0 &&
-			// With filters on, only when the list shows (or may still hold) an unread Post.
-			(!filtered || anyUnreadShown || (!!state.nextCursor && state.count > 0)),
+			// With filters on, only when the list shows an unread Post.
+			(!filtered || anyUnreadShown),
 		offersNewPosts,
 	}
 }

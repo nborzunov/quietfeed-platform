@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm"
+import { eq, getTableColumns, inArray, sql } from "drizzle-orm"
 import type { PgTable } from "drizzle-orm/pg-core"
 import type { Database } from "../db/database.js"
 import {
@@ -142,7 +142,7 @@ export const userDataInventory: InventoryEntry[] = [
             section: "userPosts",
             rows: (db, scope) =>
                 db
-                    .select()
+                    .select(exportedUserPostColumns)
                     .from(userPosts)
                     .where(eq(userPosts.userId, scope.userId)),
         },
@@ -217,6 +217,10 @@ export const userDataInventory: InventoryEntry[] = [
         },
     },
 ]
+
+/** Every UserPost column but `read_batch`, an internal Undo token with no meaning to the reader. */
+const { readBatch: _readBatch, ...exportedUserPostColumns } =
+    getTableColumns(userPosts)
 
 function userDigestIds(
     db: Database,

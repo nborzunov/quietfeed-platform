@@ -8,6 +8,7 @@ import {
 	applyLiveItems,
 	createReaderLive,
 	isRefreshing,
+	listShowsSources,
 	pendingPostCount,
 } from './live.ts'
 import { NEW_POSTS } from './post-list.ts'
@@ -227,6 +228,14 @@ test('userPosts.readChanged (Mark all as read in any tab) asks the open list to 
 		onBulkRead: (links) => reloads.push(links),
 	})
 	live.start()
+	realtime.emit('userPost.changed', {
+		userId: 'u1',
+		postId: 'a',
+		rssLink: link,
+		read: false,
+		favoriteAt: 'f',
+		laterAt: null,
+	})
 	realtime.emit('userPosts.readChanged', {
 		userId: 'u1',
 		read: true,
@@ -234,6 +243,25 @@ test('userPosts.readChanged (Mark all as read in any tab) asks the open list to 
 		count: 4,
 	})
 	assert.deepEqual(reloads, [[link]])
+	// The reloaded list's read state wins; other marks stay.
+	const [a] = applyLiveItems([item('a', { read: true })], get(live))
+	assert.equal(a!.read, true)
+	assert.equal(a!.favoriteAt, 'f')
+})
+
+test('a bulk change reloads only a list that can show it', () => {
+	const feeds = [
+		feed(),
+		feed({ rssLink: 'https://example.com/video', kind: 'video' }),
+	]
+	assert.equal(listShowsSources(link, feeds, 'all', [link]), true)
+	assert.equal(
+		listShowsSources('https://example.com/video', feeds, 'all', [link]),
+		false,
+	)
+	assert.equal(listShowsSources(NEW_POSTS, feeds, 'video', [link]), false)
+	assert.equal(listShowsSources(NEW_POSTS, feeds, 'all', [link]), true)
+	assert.equal(listShowsSources('later', feeds, 'all', [link]), true)
 })
 
 test('userPost.changed syncs read, Favorite and Later from other tabs', () => {

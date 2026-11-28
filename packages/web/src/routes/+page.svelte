@@ -41,6 +41,7 @@
 		applyLiveItems,
 		createReaderLive,
 		isRefreshing,
+		listShowsSources,
 		pendingPostCount,
 	} from '#lib/reader/live.ts'
 	import NewPostsBar from '#lib/components/new-posts-bar.svelte'
@@ -99,7 +100,10 @@
 			kind: data.kind,
 			request: postList.request,
 		}),
-		onBulkRead: () => void postList.reload(),
+		onBulkRead: (rssLinks) => {
+			if (listShowsSources(listView, data.feeds, data.kind, rssLinks))
+				void postList.reload()
+		},
 	})
 	let accountId = $derived(data.account?.id)
 	/** Keeps the Subscriptions badge and the reader live while signed in. */
@@ -489,7 +493,7 @@
 									hasMore={!!$postList.nextCursor}
 									loadingMore={$postList.loadingMore}
 									moreError={$postList.moreError}
-									onLoadMore={() => void postList.loadMore()}
+									onLoadMore={(options) => void postList.loadMore(options)}
 									canMarkAll={summary.canMarkAll}
 									markingAll={$postList.markingAll}
 									onMarkAll={() => void postList.markAllRead()}
