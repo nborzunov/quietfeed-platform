@@ -17,7 +17,7 @@
  *    or to a menu item's `<KeyHint action="…">`. Both read the current key.
  * 4. Make it work: register a handler for the id in the container that owns
  *    the action, with `useShortcuts({ "<id>": () => … })` from
- *    `packages/web/src/lib/shortcuts/dispatch.ts`.
+ *    `packages/web/src/lib/shortcuts/state.ts`.
  *
  * The shortcut list and Settings → Shortcuts pick the action up from here.
  *

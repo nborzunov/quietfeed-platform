@@ -84,7 +84,6 @@
 	afterNavigate(({ type }) => {
 		if (type !== 'enter') tab = tabFromUrl()
 	})
-	const shortcutGroups = shortcutSettingsGroups()
 	onDestroy(shortcuts.cancelRecording)
 
 	beforeNavigate((navigation) => {
@@ -208,7 +207,10 @@
 			<Tabs.Content value="shortcuts">
 				<ShortcutsTab
 					view={$shortcuts}
-					groups={shortcutGroups}
+					groups={shortcutSettingsGroups(
+						$shortcuts.bindings,
+						$shortcuts.custom,
+					)}
 					onStartRecording={shortcuts.startRecording}
 					onCancelRecording={shortcuts.cancelRecording}
 					onRecordKey={shortcuts.recordKey}

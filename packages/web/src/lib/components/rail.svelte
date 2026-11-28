@@ -205,11 +205,17 @@
 									</a>{/snippet}
 							</DropdownMenu.Item>
 							<DropdownMenu.Item class={menuItemClass} onSelect={onAdd}>
-								<PlusIcon size={20} aria-hidden="true" />{m.addASubscription}
+								<PlusIcon size={20} aria-hidden="true" /><span class="flex-1">
+									{m.addASubscription}
+								</span><KeyHint action="source.add" variant="surface" />
 							</DropdownMenu.Item>
 							<DropdownMenu.Item class={menuItemClass}>
 								{#snippet child({ props })}<a {...props} href="/settings">
-										<GearIcon size={20} aria-hidden="true" />{m.settings}
+										<GearIcon size={20} aria-hidden="true" /><span
+											class="flex-1"
+										>
+											{m.settings}
+										</span><KeyHint action="go.settings" variant="surface" />
 									</a>{/snippet}
 							</DropdownMenu.Item>
 							{@render shortcutsItem()}

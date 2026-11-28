@@ -21,6 +21,8 @@
 		appShortcuts,
 		SHORTCUT_SETTINGS_HREF,
 	} from '#lib/shortcuts/navigation.ts'
+	import { get } from 'svelte/store'
+	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import {
 		listenForShortcuts,
 		shortcuts,
@@ -72,7 +74,10 @@
 			appShortcuts({
 				navigate: (href) => void goto(href),
 				kind: () => kindFromParam(page.url.searchParams.get('kind')),
-				openList: () => shortcuts.setListOpen(true),
+				// The list shows keycaps, which touch-only devices never show.
+				openList: () => {
+					if (get(finePointer)) shortcuts.setListOpen(true)
+				},
 			}),
 		)
 		// A request answered 401 `signed-out`: go back to Sign in calmly, once.

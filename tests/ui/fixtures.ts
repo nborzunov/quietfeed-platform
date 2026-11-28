@@ -332,7 +332,7 @@ export async function readerFixture(
 						'content-disposition':
 							'attachment; filename="media-crawler-export-2026-11-19.json"',
 					},
-					json: { formatVersion: 2, sections: {} },
+					json: { formatVersion: 3, sections: {} },
 				})
 			if (
 				url.pathname === '/account' &&

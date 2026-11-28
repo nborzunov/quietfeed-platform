@@ -1,4 +1,4 @@
-import { derived, writable } from 'svelte/store'
+import { writable } from 'svelte/store'
 import * as api from '../api.ts'
 import { messages as m } from '../i18n/en.ts'
 // The one runtime import from the API, allowed because the file imports nothing
@@ -13,6 +13,7 @@ import {
 	type ShortcutActionId,
 	type ShortcutBindings,
 } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
+import { shortcutBindings, showShortcutBindings } from './bindings.ts'
 import { createShortcutDispatcher } from './dispatch.ts'
 import { bindingText, eventStep, type KeyPress } from './keys.ts'
 
@@ -91,6 +92,8 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 	let timer: unknown = null
 	// A newer load or sign-out makes older answers stale.
 	let revision = 0
+	// Only a sign-out (`clear`) ends a save; a reload during it does not.
+	let session = 0
 
 	function stopTimer() {
 		if (timer !== null) deps.clearTimer(timer)
@@ -136,6 +139,7 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 		}
 		const before = current.custom
 		const mine = revision
+		const mySession = session
 		state.update((s) => ({
 			...s,
 			...view(result.custom),
@@ -150,17 +154,17 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 				: await deps.resetShortcut(action)
 			if (mine === revision) apply(saved)
 		} catch (error) {
-			if (mine !== revision) return
+			if (mySession !== session) return
+			if (mine === revision) state.update((s) => ({ ...s, ...view(before) }))
 			state.update((s) => ({
 				...s,
-				...view(before),
 				message: api.errorMessage(error),
 			}))
 			// Another device changed the keys since they loaded.
 			if (error instanceof api.ApiError && error.code === 'shortcut-conflict')
 				await load()
 		} finally {
-			if (mine === revision) state.update((s) => ({ ...s, saving: null }))
+			if (mySession === session) state.update((s) => ({ ...s, saving: null }))
 		}
 	}
 
@@ -177,6 +181,7 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 		/** Signed out or another account: back to the defaults. */
 		clear() {
 			revision += 1
+			session += 1
 			stopTimer()
 			state.set(initial())
 		},
@@ -206,7 +211,8 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 				return
 			}
 			if (recording.first) return commit(`${recording.first} ${step}`)
-			// A chord, or a key that can't start a sequence, is complete at once.
+			// A chord or a reserved key is complete at once; a plain key waits
+			// up to a second for a second key.
 			const plain = !step.includes('+') || step === '+'
 			const alone = applyShortcutChange(current.custom, recording.action, step)
 			if (!plain || (!alone.ok && alone.reason === 'reserved'))
@@ -233,18 +239,20 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 		/** Every action back to its default key; the dialog stays open if it fails. */
 		async confirmResetAll() {
 			if (current.saving) return
-			const mine = revision
+			const mySession = session
 			state.update((s) => ({ ...s, saving: 'all', message: '' }))
 			try {
 				const saved = await deps.resetAllShortcuts()
-				if (mine !== revision) return
+				if (mySession !== session) return
+				// Reset all wins over any load still on its way.
+				revision += 1
 				apply(saved)
 				state.update((s) => ({ ...s, resetAllOpen: false, refusal: null }))
 			} catch (error) {
-				if (mine === revision)
+				if (mySession === session)
 					state.update((s) => ({ ...s, message: api.errorMessage(error) }))
 			} finally {
-				if (mine === revision) state.update((s) => ({ ...s, saving: null }))
+				if (mySession === session) state.update((s) => ({ ...s, saving: null }))
 			}
 		},
 		setListOpen(open: boolean) {
@@ -256,12 +264,12 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 /** The signed-in account's shortcuts, shared by tooltips, the list and Settings. */
 export const shortcuts = createShortcutState()
 
-/** The current key of every action, for tooltips and menu hints. */
-export const shortcutBindings = derived(shortcuts, (s) => s.bindings)
+export { shortcutBindings }
 
 let bindingsNow = effectiveBindings({})
 let recordingNow = false
 shortcuts.subscribe((s) => {
+	if (s.bindings !== bindingsNow) showShortcutBindings(s.bindings)
 	bindingsNow = s.bindings
 	recordingNow = s.recording !== null
 })

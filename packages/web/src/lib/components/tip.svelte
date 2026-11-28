@@ -7,7 +7,7 @@
 	import {
 		shortcutBindings,
 		type ShortcutActionId,
-	} from '#lib/shortcuts/state.ts'
+	} from '#lib/shortcuts/bindings.ts'
 	/**
 	 * The one tooltip for any control: wraps a Bits UI Tooltip around the
 	 * trigger the caller renders (`trigger` receives the props to spread onto it).

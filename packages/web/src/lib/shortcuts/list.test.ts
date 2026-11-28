@@ -38,11 +38,17 @@ test('the Kind tabs read as one "1 to 4" row while their keys stay consecutive',
 	})
 })
 
-test('Settings lists every action with its default', () => {
-	const groups = shortcutSettingsGroups()
-	const all = groups.flatMap((group) => group.actions)
-	assert.equal(
-		all.find((action) => action.id === 'kind.video')?.defaultBinding,
-		'3',
+test('Settings rows carry the key, the default and whether the reader changed it', () => {
+	const custom = { 'subscription.refresh': 'j' }
+	const all = shortcutSettingsGroups(effectiveBindings(custom), custom).flatMap(
+		(group) => group.actions,
 	)
+	const refresh = all.find((action) => action.id === 'subscription.refresh')
+	assert.deepEqual(
+		[refresh?.binding, refresh?.defaultBinding, refresh?.changed],
+		['j', 'r', true],
+	)
+	// Its default taken by another action's key: no key, nothing to reset.
+	const next = all.find((action) => action.id === 'post.next')
+	assert.deepEqual([next?.binding, next?.changed], [null, false])
 })

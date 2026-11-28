@@ -58,11 +58,11 @@
 			</h2>
 			<div class="mt-2 {settingsListClass}">
 				{#each group.actions as action (action.id)}
-					{@const binding = view.bindings[action.id]}
+					{@const binding = action.binding}
 					{@const recording = view.recording?.action === action.id}
 					{@const refusal =
 						view.refusal?.action === action.id ? view.refusal.message : ''}
-					{@const changed = binding !== action.defaultBinding}
+					{@const changed = action.changed}
 					{@const rowId = `shortcut-${action.id.replace('.', '-')}`}
 					<SettingsRow id={rowId} title={action.label} level={3}>
 						{#snippet note()}

@@ -172,6 +172,8 @@ test('a conflict the server found (another device) reloads the keys', async () =
 	await settle()
 	assert.deepEqual(calls, ['get', 'put:subscription.refresh:shift+r', 'get'])
 	assert.equal(get(state).message, m.errors.shortcutConflict)
+	// The tab works again: nothing stays saving.
+	assert.equal(get(state).saving, null)
 })
 
 test('reset applies at once, without confirmation', async () => {

@@ -4,7 +4,7 @@
 	import {
 		shortcutBindings,
 		type ShortcutActionId,
-	} from '#lib/shortcuts/state.ts'
+	} from '#lib/shortcuts/bindings.ts'
 
 	/**
 	 * The keys of a shortcut as keycaps ("Shift + A", "g then n", "1 to 4").

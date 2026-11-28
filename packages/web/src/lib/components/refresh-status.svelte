@@ -5,6 +5,7 @@
 	import type { TimelineFeed } from '#lib/api.ts'
 	import { refreshFailureMessage } from '#lib/api-failure.ts'
 	import { formatUpdated, formatDateTime } from '#lib/reader/text.ts'
+	import { refreshAvailableAt } from '#lib/reader/shortcuts.ts'
 
 	let {
 		feed,
@@ -20,12 +21,7 @@
 		refreshing?: boolean
 		onRefresh: () => void
 	} = $props()
-	let availableAt = $derived(
-		Math.max(
-			feed.refresh?.manualAt ? feed.refresh.manualAt + 300000 : 0,
-			feed.refresh?.retryAt ?? 0,
-		),
-	)
+	let availableAt = $derived(refreshAvailableAt(feed))
 	let coolingDown = $derived(availableAt > now)
 	/** aria-disabled, not disabled: it stays focusable and hoverable, so its reason shows. */
 	let unavailable = $derived(busy || refreshing || coolingDown)

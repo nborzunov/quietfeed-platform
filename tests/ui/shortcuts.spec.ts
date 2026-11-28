@@ -274,6 +274,11 @@ test('touch devices show no key hints, no shortcut list and no Shortcuts tab', a
 	await expect(
 		page.getByRole('menuitem', { name: 'Keyboard shortcuts' }),
 	).toHaveCount(0)
+	await page.keyboard.press('Escape')
+	await page.keyboard.press('?')
+	await expect(
+		page.getByRole('dialog', { name: 'Keyboard shortcuts' }),
+	).toHaveCount(0)
 	await page.goto('/settings?tab=shortcuts')
 	await expect(page.getByRole('tab', { name: 'General' })).toHaveAttribute(
 		'aria-selected',
@@ -333,6 +338,17 @@ test(
 		await expect(page.getByRole('alert')).toBeVisible()
 		await page.screenshot({
 			path: info.outputPath('settings-shortcuts-refused.png'),
+			animations: 'disabled',
+		})
+		// DESIGN.md: six Settings tabs must fit a 390px-wide desktop window too.
+		await page.setViewportSize({ width: 390, height: 844 })
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		).toBe(true)
+		await page.screenshot({
+			path: info.outputPath('settings-shortcuts-390.png'),
 			animations: 'disabled',
 		})
 		await page.setViewportSize({ width: 820, height: 900 })

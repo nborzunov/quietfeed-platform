@@ -4,6 +4,7 @@ import { messages as m } from '../i18n/en.ts'
 import {
 	SHORTCUT_ACTIONS,
 	SHORTCUT_GROUPS,
+	type CustomShortcuts,
 	type ShortcutActionId,
 	type ShortcutBindings,
 	type ShortcutGroup,
@@ -69,12 +70,21 @@ export function shortcutListGroups(
 	}).filter((group) => group.rows.length > 0)
 }
 
-/** The catalog grouped for Settings: every action on its own row. */
-export function shortcutSettingsGroups(): {
-	group: ShortcutGroup
+export type ShortcutSettingsRow = {
+	id: ShortcutActionId
 	label: string
-	actions: { id: ShortcutActionId; label: string; defaultBinding: string }[]
-}[] {
+	defaultBinding: string
+	/** The key now; null when another action's custom key took the default. */
+	binding: string | null
+	/** The reader chose this key, so the row offers Reset. */
+	changed: boolean
+}
+
+/** The catalog grouped for Settings: every action on its own row, with its key and status. */
+export function shortcutSettingsGroups(
+	bindings: ShortcutBindings,
+	custom: CustomShortcuts,
+): { group: ShortcutGroup; label: string; actions: ShortcutSettingsRow[] }[] {
 	return SHORTCUT_GROUPS.map((group) => ({
 		group,
 		label: m.shortcuts.groups[group],
@@ -83,6 +93,8 @@ export function shortcutSettingsGroups(): {
 				id: action.id,
 				label: m.shortcuts.actions[action.id],
 				defaultBinding: action.defaultBinding,
+				binding: bindings[action.id],
+				changed: Object.hasOwn(custom, action.id),
 			}),
 		),
 	})).filter((group) => group.actions.length > 0)
