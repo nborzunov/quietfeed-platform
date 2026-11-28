@@ -245,6 +245,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		const after = current.items.slice(index + 1).find((item) => !item.read)
 		const before = current.items.slice(0, index).findLast((item) => !item.read)
 		removeItems(new Set([postId]))
+		// Another Post opened while this one was being marked read: it keeps the selection.
+		if (opened) return
 		update({ focusPostId: (after ?? before)?.postId ?? '', focusIsNext: true })
 	}
 

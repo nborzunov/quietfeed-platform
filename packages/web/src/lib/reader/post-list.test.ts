@@ -566,3 +566,25 @@ test('a failed next page waits for Try again instead of retrying by itself', asy
 		['a', 'b'],
 	)
 })
+
+test('a Post opened while the last one is still being marked read keeps the selection', async () => {
+	const { list } = harness({
+		'new::::newest:': firstPage([row('a'), row('b'), row('d')]),
+	})
+	await list.show({
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters(),
+		kind: 'all',
+	})
+	list.open(row('b'))
+	const leaving = list.leave()
+	list.open(row('d'))
+	await leaving
+	assert.deepEqual(
+		get(list).items.map((item) => item.postId),
+		['a', 'd'],
+	)
+	assert.equal(get(list).focusPostId, 'd')
+	assert.equal(get(list).focusIsNext, false)
+})
