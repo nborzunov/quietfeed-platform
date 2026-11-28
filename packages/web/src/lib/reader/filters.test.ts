@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
-import {
-	createFilters,
-	filterSources,
-	sortOptions,
-} from './filters.ts'
+import { createFilters, filterSources, sortOptions } from './filters.ts'
 
 test('explicit sort choices cover both directions and persist one selected order', () => {
 	const saved = new Map<string, string>()

@@ -83,7 +83,10 @@ function setup(
 	const live = createReaderLive({
 		context: () => ({
 			account: { id: 'u1' },
-			feeds: [feed(), feed({ rssLink: 'https://example.com/video', kind: 'video' })],
+			feeds: [
+				feed(),
+				feed({ rssLink: 'https://example.com/video', kind: 'video' }),
+			],
 			kind: 'all' as const,
 			request: () => ({
 				userId: 'u1',
@@ -175,17 +178,33 @@ test('posts.discovered counts new Posts for the open Source without inserting th
 test('New posts counts new Posts of every Subscription in the Kind tab', () => {
 	const h = setup({ source: NEW_POSTS, items: [item('a')] })
 	h.live.start()
-	const feeds = [feed(), feed({ rssLink: 'https://example.com/video', kind: 'video' })]
-	h.realtime.emit('posts.discovered', { userId: 'u1', rssLink: link, postIds: ['c'] })
+	const feeds = [
+		feed(),
+		feed({ rssLink: 'https://example.com/video', kind: 'video' }),
+	]
+	h.realtime.emit('posts.discovered', {
+		userId: 'u1',
+		rssLink: link,
+		postIds: ['c'],
+	})
 	h.realtime.emit('posts.discovered', {
 		userId: 'u1',
 		rssLink: 'https://example.com/video',
 		postIds: ['v', 'a'],
 	})
 	const live = get(h.live)
-	assert.equal(pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'all'), 2)
-	assert.equal(pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'video'), 1)
-	assert.equal(pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'podcast'), 0)
+	assert.equal(
+		pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'all'),
+		2,
+	)
+	assert.equal(
+		pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'video'),
+		1,
+	)
+	assert.equal(
+		pendingPostCount(live, NEW_POSTS, h.context.items, feeds, 'podcast'),
+		0,
+	)
 	assert.equal(pendingPostCount(live, 'favorite', h.context.items, feeds), 0)
 	h.live.listReloaded()
 	assert.equal(pendingPostCount(get(h.live), NEW_POSTS, [], feeds, 'all'), 0)

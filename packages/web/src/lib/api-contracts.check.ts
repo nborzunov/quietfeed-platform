@@ -27,10 +27,7 @@ export type ContractChecks = [
 	Expect<Same<api.PostListName, C.PostListName>>,
 	Expect<Same<api.PostListOrder, C.PostListOrderName>>,
 	Expect<
-		Same<
-			api.PostPage,
-			Ok<C.ContractResponse<typeof C.listPostsContract>>
-		>
+		Same<api.PostPage, Ok<C.ContractResponse<typeof C.listPostsContract>>>
 	>,
 	Expect<
 		Same<

@@ -205,9 +205,7 @@ export function createReaderLive(options: Options) {
 		const [feeds, page] = await Promise.all([
 			fetchTimeline(account.id).catch(() => null),
 			listed
-				? fetchPage(listed.userId, listed.query, listed.order).catch(
-						() => null,
-					)
+				? fetchPage(listed.userId, listed.query, listed.order).catch(() => null)
 				: null,
 		])
 		const posts = page?.posts

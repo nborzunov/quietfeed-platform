@@ -209,11 +209,7 @@ test('requests never show the server message', async () => {
 			error.kind === 'server' && error.message === m.errors.server,
 	)
 	await assert.rejects(
-		getPost(
-			'u',
-			'https://a.test/feed',
-			json(400, { message: 'Raw text' }),
-		),
+		getPost('u', 'https://a.test/feed', json(400, { message: 'Raw text' })),
 		(error: ApiError) => error.message === m.errors.invalidRequest,
 	)
 })
@@ -226,11 +222,7 @@ test('a failed fetch is unreachable; a 5xx without the API body came from the pr
 		(error: ApiError) => error.status === 0 && error.kind === 'unreachable',
 	)
 	await assert.rejects(
-		getPost(
-			'u',
-			'x',
-			async () => new Response('Bad Gateway', { status: 502 }),
-		),
+		getPost('u', 'x', async () => new Response('Bad Gateway', { status: 502 })),
 		(error: ApiError) => error.kind === 'unreachable',
 	)
 	await assert.rejects(
@@ -392,9 +384,7 @@ test('signing out, or a request answered 401, forgets the confirmed account', as
 	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
 
 	await loadAccount(json(200, me), noWait)
-	await getPost('u1', 'x', json(401, { error: 'signed-out' })).catch(
-		() => {},
-	)
+	await getPost('u1', 'x', json(401, { error: 'signed-out' })).catch(() => {})
 	assert.equal((await loadAccount(poolTimeout, noWait)).account, null)
 	forgetAccount()
 })

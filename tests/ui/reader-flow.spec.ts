@@ -96,22 +96,30 @@ test('the New posts control shows the unread total and Back returns to New posts
 	})
 	const control = column.getByRole('link', { name: 'New posts, 4 unread' })
 	await expect(control).toBeVisible()
-	if (!isMobile(page)) await expect(control).toHaveAttribute('aria-current', 'page')
+	// Selected only while New posts is open (beside the column on desktop).
+	if (isMobile(page)) await expect(control).not.toHaveAttribute('aria-current')
+	else await expect(control).toHaveAttribute('aria-current', 'page')
 
-	await column.getByRole('link', { name: /^Open Posts subscription: Increment/ }).click()
+	await column
+		.getByRole('link', { name: /^Open Posts subscription: Increment/ })
+		.click()
 	await expect(
 		posts(page).getByRole('heading', { name: 'Increment', level: 1 }),
 	).toBeVisible()
 	if (isMobile(page)) {
 		// A Source opened from the list goes Back to the list.
-		await posts(page).getByRole('link', { name: 'Back to subscriptions' }).click()
+		await posts(page)
+			.getByRole('link', { name: 'Back to subscriptions' })
+			.click()
 		await expect(control).toBeVisible()
 		await control.click()
 		await expect(
 			posts(page).getByRole('heading', { name: 'New posts', level: 1 }),
 		).toBeVisible()
 		// New posts is the first screen; its Back leads to the Subscriptions list.
-		await posts(page).getByRole('link', { name: 'Back to subscriptions' }).click()
+		await posts(page)
+			.getByRole('link', { name: 'Back to subscriptions' })
+			.click()
 		await expect(control).toBeVisible()
 	} else {
 		await expect(control).not.toHaveAttribute('aria-current', 'page')
@@ -148,7 +156,9 @@ test('Post lists load the next page of 50 as you scroll, without content', async
 	await expect(rows(page)).toHaveCount(50)
 	await rows(page).last().scrollIntoViewIfNeeded()
 	await expect(rows(page)).toHaveCount(73)
-	expect(sent.filter((request) => request === 'GET /feed/posts')).toHaveLength(2)
+	expect(sent.filter((request) => request === 'GET /feed/posts')).toHaveLength(
+		2,
+	)
 	await expect(posts(page).getByText('73 posts')).toBeVisible()
 	// Opening a Post loads its content.
 	await row(page, 'Making room for the long view').click()
@@ -173,7 +183,9 @@ test('an article becomes read when it closes and leaves New posts; the next unre
 	expect(sent).not.toContain('POST /feed/items/read')
 
 	await backToList(page)
-	await expect(row(page, 'The quiet craft of maintaining software')).toHaveCount(0)
+	await expect(
+		row(page, 'The quiet craft of maintaining software'),
+	).toHaveCount(0)
 	expect(sent).toContain('POST /feed/items/read')
 	await expect(
 		row(page, 'The patient work of building a city'),
@@ -194,7 +206,10 @@ test('an article becomes read when it closes and leaves New posts; the next unre
 test('a Post marked unread while open is not marked read when it closes', async ({
 	page,
 }) => {
-	test.skip(isMobile(page), 'The same rule; mobile reaches read state through the Post menu.')
+	test.skip(
+		isMobile(page),
+		'The same rule; mobile reaches read state through the Post menu.',
+	)
 	await readerFixture(page)
 	await page.goto(`${sourceUrl}&post=room`)
 	const article = page.locator('article')

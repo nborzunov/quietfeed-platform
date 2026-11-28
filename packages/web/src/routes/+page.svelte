@@ -9,10 +9,14 @@
 		MicrophoneIcon,
 		VideoCameraIcon,
 	} from 'phosphor-svelte'
-	import { onDestroy, untrack } from 'svelte'
+	import { onDestroy } from 'svelte'
 	import { get } from 'svelte/store'
 	import type { Attachment } from 'svelte/attachments'
-	import { createFilters, filterSources } from '#lib/reader/filters.ts'
+	import {
+		createFilters,
+		filterSources,
+		type Filters,
+	} from '#lib/reader/filters.ts'
 	import { createReaderState } from '#lib/reader/state.ts'
 	import { createPostList, NEW_POSTS, UNDO_MS } from '#lib/reader/post-list.ts'
 	import AddSourceDialog from '#lib/components/add-source-dialog.svelte'
@@ -38,7 +42,6 @@
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import {
 		readerHref,
-		rememberPostKeys,
 		routeKey,
 		SUBSCRIPTIONS_VIEW,
 		UNREAD_PARAM,
@@ -78,14 +81,14 @@
 			if ('read' in change) postList.touch(postId)
 		},
 		onUnsubscribed: () => {
-			if (untrack(() => listView) === NEW_POSTS) void postList.reload()
+			if (listView === NEW_POSTS) void postList.reload()
 		},
 	})
 	/** Live counts, refresh status, new Posts and read/Favorite/Later sync. */
 	const live = createReaderLive({
 		context: () => ({
 			account: data.account,
-			source: untrack(() => listView),
+			source: listView,
 			items: get(postList).items,
 			feeds: data.feeds,
 			kind: data.kind,
@@ -111,6 +114,34 @@
 	)
 	const filters = createFilters()
 	const sourceFilters = createFilters()
+	/** Shows the open view's list with its saved filters and the Kind tab. */
+	async function showList() {
+		const account = data.account
+		if (!account || data.itemsError) return
+		const view = listView
+		await postList.show({
+			userId: account.id,
+			view,
+			filters: get(filters),
+			kind: data.kind,
+		})
+		// Podcast artwork for a Source whose Posts have none, once per view.
+		if (view !== listView || artworkView === view) return
+		artworkView = view
+		void reader.loadArtwork(view, selectedFeed?.kind, get(postList).items)
+	}
+	let artworkView: string | null = null
+	/** Opening and leaving Posts: an article becomes read on leave, and a read Post leaves New posts. */
+	let openedId = ''
+	function followOpenedPost() {
+		const opened = data.openedPost
+		const id = data.post && opened ? opened.postId : ''
+		if (id === openedId) return
+		const left = openedId
+		openedId = id
+		if (left) void postList.leave(get(live).userPosts[left]?.read)
+		if (opened && id) postList.open(opened)
+	}
 	afterNavigate(() => {
 		live.loaded()
 		if (data.account) {
@@ -120,55 +151,21 @@
 				!page.url.searchParams.has('kind')
 			)
 				void reader.selectKind($sourceFilters.kind)
+			filters.open(data.account.id, listView === NEW_POSTS ? 'new' : listView, {
+				unread: unreadFromParam(page.url.searchParams.get(UNREAD_PARAM)),
+			})
+			void showList()
 		}
+		followOpenedPost()
 		// Opening a Post reads its single-Post Notification, every time.
 		if (data.account && data.openedPost)
 			void notificationFeed.openedPost(data.openedPost.postId)
 	})
-	/** The list follows the view, its saved filters and the Kind tab. */
-	$effect(() => {
-		const account = data.account
-		if (!account || data.itemsError) return
-		const view = listView
-		const unread = unreadFromParam(page.url.searchParams.get(UNREAD_PARAM))
-		untrack(() =>
-			filters.open(account.id, view === NEW_POSTS ? 'new' : view, { unread }),
-		)
-		void postList.show({
-			userId: account.id,
-			view,
-			filters: $filters,
-			kind: data.kind,
-		})
-	})
-	$effect(() => {
-		rememberPostKeys($postList.items.map((item) => item.postId))
-	})
-	/** Podcast artwork for a Source whose Posts have none, once its first page loads. */
-	let artworkView: string | null = null
-	$effect(() => {
-		if ($postList.loading || $postList.view !== listView) return
-		if (artworkView === listView) return
-		artworkView = listView
-		void reader.loadArtwork(
-			listView,
-			untrack(() => selectedFeed?.kind),
-			untrack(() => $postList.items),
-		)
-	})
-	/** Leaving a Post: an article becomes read, and a read Post leaves New posts. */
-	let openedId = ''
-	$effect(() => {
-		const opened = data.openedPost
-		const id = data.post && opened ? opened.postId : ''
-		if (id === openedId) return
-		const left = openedId
-		openedId = id
-		untrack(() => {
-			if (left) void postList.leave(get(live).userPosts[left]?.read)
-			if (opened && id) postList.open(opened)
-		})
-	})
+	/** A filter, sort or search change asks for the list again. */
+	function changeFilters(patch: Partial<Filters>) {
+		filters.set(patch)
+		void showList()
+	}
 	let visibleFeeds = $derived(filterSources(liveFeeds, $sourceFilters))
 	onDestroy(() => {
 		reader.dispose()
@@ -436,7 +433,7 @@
 							totalCount={data.feeds.length}
 							notificationUnread={$notificationFeed.unreadCount}
 							unreadTotal={$unreadTotal}
-							newPostsOpen={listView === NEW_POSTS}
+							newPostsOpen={data.source === NEW_POSTS}
 							primary={listIsMain}
 							kind={data.kind}
 							source={listView}
@@ -523,14 +520,13 @@
 									notify={selectedFeed?.notify ?? false}
 									notifyEmail={selectedFeed?.notifyEmail ?? false}
 									emailEnabled={data.emailEnabled}
-									onNotify={(change) =>
-										reader.changeNotify(listView, change)}
+									onNotify={(change) => reader.changeNotify(listView, change)}
 									onUnsubscribe={() => reader.unsubscribe(listView)}
 								>
 									{#snippet toolbar()}
 										<ReaderToolbar
 											value={$filters}
-											onChange={filters.set}
+											onChange={changeFilters}
 											scope="posts"
 											view={listView}
 											sources={Array.from(

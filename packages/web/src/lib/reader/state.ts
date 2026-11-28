@@ -238,7 +238,11 @@ export function createReaderState(
 			const account = context().account
 			if (!account) return
 			await mutate(async () => {
-				const marks = await deps.toggleCollection(account.id, postId, collection)
+				const marks = await deps.toggleCollection(
+					account.id,
+					postId,
+					collection,
+				)
 				if (disposed) return
 				deps.onUserPost(postId, {
 					favoriteAt: marks.favoriteAt ?? undefined,

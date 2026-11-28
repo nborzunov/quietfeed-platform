@@ -1,10 +1,6 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
-	import {
-		ArrowCounterClockwiseIcon,
-		ChecksIcon,
-		XIcon,
-	} from 'phosphor-svelte'
+	import { ArrowCounterClockwiseIcon, ChecksIcon, XIcon } from 'phosphor-svelte'
 	import { iconButtonClass, toastClass } from '#lib/reader/styles.ts'
 
 	/**
@@ -52,8 +48,7 @@
 		hold()
 	}}
 	onfocusout={(event) => {
-		if (event.currentTarget.contains(event.relatedTarget as Node | null))
-			return
+		if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
 		focused = false
 		hold()
 	}}
@@ -82,14 +77,15 @@
 			'time-left absolute inset-x-0 bottom-0 h-0.5 origin-left bg-accent/55 motion-reduce:hidden',
 			paused && 'paused',
 		]}
-		style:--undo-ms="{durationMs}ms"
+		style:--undo-ms={durationMs}
 		aria-hidden="true"
 	></span>
 </div>
 
 <style>
 	.time-left {
-		animation: time-left var(--undo-ms) linear forwards;
+		/* --undo-ms is a number of milliseconds. */
+		animation: time-left calc(var(--undo-ms) * 1ms) linear forwards;
 	}
 	.time-left.paused {
 		animation-play-state: paused;

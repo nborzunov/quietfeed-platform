@@ -7,7 +7,7 @@ import type {
 	SourceKind,
 } from '../api.ts'
 import type { Filters } from './filters.ts'
-import type { KindFilter } from './href.ts'
+import { rememberPostKeys, type KindFilter } from './href.ts'
 
 /** The view key of New posts: unread Posts from every active Subscription. */
 export const NEW_POSTS = ''
@@ -27,7 +27,8 @@ export function listQuery(
 	const search = filters.search.trim()
 	const searched = search ? { search } : {}
 	if (isCollection(view)) {
-		const kind = filters.kind !== 'all' ? (filters.kind as SourceKind) : undefined
+		const kind =
+			filters.kind !== 'all' ? (filters.kind as SourceKind) : undefined
 		return {
 			list: view as 'favorite' | 'later',
 			...(kind ? { kind } : {}),
@@ -182,7 +183,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	let disposed = false
 
 	function clearSearchTimer() {
-		if (searchTimer !== undefined) deps.timers.clearTimeout(searchTimer as never)
+		if (searchTimer !== undefined)
+			deps.timers.clearTimeout(searchTimer as never)
 		searchTimer = undefined
 	}
 
@@ -194,6 +196,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				order: target.order,
 			})
 			if (mine !== revision || disposed) return
+			rememberPostKeys(page.posts.map((post) => post.postId))
 			update({
 				view: target.view,
 				items: page.posts,
@@ -228,9 +231,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		const index = current.items.findIndex((item) => item.postId === postId)
 		if (index === -1) return
 		const after = current.items.slice(index + 1).find((item) => !item.read)
-		const before = current.items
-			.slice(0, index)
-			.findLast((item) => !item.read)
+		const before = current.items.slice(0, index).findLast((item) => !item.read)
 		removeItems(new Set([postId]))
 		update({ focusPostId: (after ?? before)?.postId ?? '' })
 	}
@@ -294,7 +295,13 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				JSON.stringify({ ...shown.query, search: undefined }) ===
 					JSON.stringify({ ...query, search: undefined }) &&
 				shown.order === order
-			const target = { userId: input.userId, view: input.view, query, order, key }
+			const target = {
+				userId: input.userId,
+				view: input.view,
+				query,
+				order,
+				key,
+			}
 			shown = target
 			clearSearchTimer()
 			if (shown.view !== current.view) {
@@ -329,6 +336,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 					cursor,
 				})
 				if (mine !== revision || disposed) return
+				rememberPostKeys(page.posts.map((post) => post.postId))
 				const known = new Set(current.items.map((item) => item.postId))
 				update({
 					items: [
@@ -345,7 +353,13 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		},
 		/** The current list request, for the polling fallback. */
 		request() {
-			return shown && { userId: shown.userId, query: shown.query, order: shown.order }
+			return (
+				shown && {
+					userId: shown.userId,
+					query: shown.query,
+					order: shown.order,
+				}
+			)
 		},
 		/** A Post's personal state changed; leaving the open collection removes it. */
 		patch,
