@@ -5,6 +5,7 @@ import { test } from 'node:test'
 for (const shared of [
 	'../../../../api/src/domain/subscriptions/notifyChange.ts',
 	'../../../../api/src/api/errorCodes.ts',
+	'../../../../api/src/domain/shortcuts/shortcutCatalog.ts',
 ])
 	test(`${shared} imports nothing, so the web bundle never pulls in API code`, () => {
 		const source = readFileSync(new URL(shared, import.meta.url), 'utf8')

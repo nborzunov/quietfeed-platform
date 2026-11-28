@@ -61,6 +61,16 @@ export type ContractChecks = [
 			C.ContractBody<typeof C.markListReadContract>
 		>
 	>,
+	Expect<Same<api.ShortcutSettings, C.ShortcutSettingsView>>,
+	Expect<
+		Same<
+			{ shortcuts: api.ShortcutSettings },
+			Ok<C.ContractResponse<typeof C.getShortcutsContract>>
+		>
+	>,
+	Expect<
+		Same<{ binding: string }, C.ContractBody<typeof C.updateShortcutContract>>
+	>,
 	Expect<
 		Same<
 			{ settings: api.NotificationSettings },

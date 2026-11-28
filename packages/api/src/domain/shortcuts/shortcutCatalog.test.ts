@@ -23,6 +23,8 @@ test("the catalog holds the defaults from the spec", () => {
     assert.equal(defaults["post.later"], "l")
     assert.equal(defaults["post.openOriginal"], "o")
     assert.equal(defaults["subscription.refresh"], "r")
+    assert.equal(defaults["list.markAllRead"], "shift+a")
+    assert.equal(defaults["list.undo"], "u")
     assert.equal(defaults["source.add"], "a")
     assert.equal(defaults["search.focus"], "/")
     assert.equal(defaults["kind.all"], "1")

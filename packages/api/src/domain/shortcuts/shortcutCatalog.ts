@@ -65,6 +65,8 @@ export const SHORTCUT_ACTIONS = [
     { id: "post.favorite", group: "posts", defaultBinding: "f" },
     { id: "post.later", group: "posts", defaultBinding: "l" },
     { id: "post.openOriginal", group: "posts", defaultBinding: "o" },
+    { id: "list.markAllRead", group: "posts", defaultBinding: "shift+a" },
+    { id: "list.undo", group: "posts", defaultBinding: "u" },
     { id: "subscription.refresh", group: "posts", defaultBinding: "r" },
     { id: "source.add", group: "posts", defaultBinding: "a" },
     { id: "help.shortcuts", group: "help", defaultBinding: "?" },

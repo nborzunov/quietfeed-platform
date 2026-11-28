@@ -915,6 +915,57 @@ export async function disableAllNotify(
 	)
 }
 
+/** The account's own keys by action id; other actions use the catalog defaults. */
+export type ShortcutSettings = { custom: Record<string, string> }
+
+export async function getShortcuts(
+	fetchImpl: typeof fetch = fetch,
+): Promise<ShortcutSettings> {
+	const body = await request<{ shortcuts: ShortcutSettings }>(
+		'/settings/shortcuts',
+		undefined,
+		fetchImpl,
+	)
+	return body.shortcuts
+}
+
+/** 409 `shortcut-conflict` when another action uses the key (the client checks first). */
+export async function updateShortcut(
+	action: string,
+	binding: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ShortcutSettings> {
+	const body = await request<{ shortcuts: ShortcutSettings }>(
+		`/settings/shortcuts/${encodeURIComponent(action)}`,
+		jsonInit('PUT', { binding }),
+		fetchImpl,
+	)
+	return body.shortcuts
+}
+
+export async function resetShortcut(
+	action: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ShortcutSettings> {
+	const body = await request<{ shortcuts: ShortcutSettings }>(
+		`/settings/shortcuts/${encodeURIComponent(action)}`,
+		jsonInit('DELETE'),
+		fetchImpl,
+	)
+	return body.shortcuts
+}
+
+export async function resetAllShortcuts(
+	fetchImpl: typeof fetch = fetch,
+): Promise<ShortcutSettings> {
+	const body = await request<{ shortcuts: ShortcutSettings }>(
+		'/settings/shortcuts',
+		jsonInit('DELETE'),
+		fetchImpl,
+	)
+	return body.shortcuts
+}
+
 export function listNotifications(
 	page: PageQuery = {},
 	fetchImpl: typeof fetch = fetch,

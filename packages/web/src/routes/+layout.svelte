@@ -13,6 +13,19 @@
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { sharedRealtime } from '#lib/realtime/state.ts'
 	import { SESSION_ENDED_PARAM } from '#lib/auth/session.ts'
+	import { page } from '$app/state'
+	import ShortcutListDialog from '#lib/components/shortcut-list-dialog.svelte'
+	import { kindFromParam } from '#lib/reader/href.ts'
+	import { shortcutListGroups } from '#lib/shortcuts/list.ts'
+	import {
+		appShortcuts,
+		SHORTCUT_SETTINGS_HREF,
+	} from '#lib/shortcuts/navigation.ts'
+	import {
+		listenForShortcuts,
+		shortcuts,
+		useShortcuts,
+	} from '#lib/shortcuts/state.ts'
 	import './layout.css'
 
 	let { data, children }: LayoutProps = $props()
@@ -52,6 +65,16 @@
 		if (!accountId) return
 		const release = sharedRealtime().connect()
 		notificationFeed.start()
+		// The account's keyboard shortcuts, and the ones that work on every page.
+		void shortcuts.load()
+		const stopListening = listenForShortcuts()
+		const stopAppShortcuts = useShortcuts(
+			appShortcuts({
+				navigate: (href) => void goto(href),
+				kind: () => kindFromParam(page.url.searchParams.get('kind')),
+				openList: () => shortcuts.setListOpen(true),
+			}),
+		)
 		// A request answered 401 `signed-out`: go back to Sign in calmly, once.
 		let ended = false
 		const stopWatching = onSessionExpired(() => {
@@ -62,6 +85,9 @@
 			)
 		})
 		return () => {
+			stopAppShortcuts()
+			stopListening()
+			shortcuts.clear()
 			stopWatching()
 			notificationFeed.stop()
 			release()
@@ -95,4 +121,12 @@
 	{/if}
 	<!-- One provider for every Tip: tooltips opened in quick succession skip the delay. -->
 	<Tooltip.Provider delayDuration={280}>{@render children()}</Tooltip.Provider>
+	{#if accountId}
+		<ShortcutListDialog
+			open={$shortcuts.listOpen}
+			groups={shortcutListGroups($shortcuts.bindings)}
+			settingsHref={SHORTCUT_SETTINGS_HREF}
+			onOpenChange={shortcuts.setListOpen}
+		/>
+	{/if}
 </div>

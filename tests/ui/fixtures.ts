@@ -14,6 +14,11 @@ import {
 	type PostListEntry,
 	type PostListScope,
 } from '../../packages/api/src/domain/posts/postList.ts'
+import {
+	applyShortcutChange,
+	resetShortcut,
+	type CustomShortcuts,
+} from '../../packages/api/src/domain/shortcuts/shortcutCatalog.ts'
 
 export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '5187'}`
 
@@ -54,6 +59,8 @@ export async function readerFixture(
 		articleContent?: string
 		/** The Notification feed, newest first; changed in place as items are read. Default: empty. */
 		notifications?: NotificationItem[]
+		/** The account's own keyboard shortcuts at the start. Default: none. */
+		shortcuts?: CustomShortcuts
 		origin?: string
 		/** Adds this many unread Posts to Increment, for paging. */
 		extraPosts?: number
@@ -61,6 +68,10 @@ export async function readerFixture(
 		pageSize?: number
 	} = {},
 ) {
+	/** The saved shortcuts, changed in place like the API would. */
+	const shortcuts = { custom: { ...options.shortcuts } as CustomShortcuts }
+	/** Shortcut API calls, as `METHOD /path body`. */
+	const shortcutRequests: string[] = []
 	const notifications = options.notifications ?? []
 	/** Notification API calls, as `METHOD /path?query` (without `/api`). */
 	const notificationRequests: string[] = []
@@ -214,6 +225,43 @@ export async function readerFixture(
 						route.request().postDataJSON?.() ?? {},
 					),
 				})
+			}
+			if (url.pathname.startsWith('/settings/shortcuts')) {
+				const request = route.request()
+				const action = decodeURIComponent(
+					url.pathname.slice('/settings/shortcuts/'.length),
+				)
+				const body = request.postDataJSON?.() ?? {}
+				if (request.method() !== 'GET')
+					shortcutRequests.push(
+						`${request.method()} ${url.pathname}${body.binding ? ` ${body.binding}` : ''}`,
+					)
+				if (request.method() === 'PUT') {
+					const result = applyShortcutChange(
+						shortcuts.custom,
+						action,
+						body.binding,
+					)
+					if (!result.ok)
+						return route.fulfill({
+							status: result.reason === 'conflict' ? 409 : 400,
+							json: {
+								error:
+									result.reason === 'conflict'
+										? 'shortcut-conflict'
+										: 'invalid-shortcut',
+								message: 'Refused',
+								conflictWith:
+									result.reason === 'conflict' ? result.conflictWith : '',
+							},
+						})
+					shortcuts.custom = result.custom
+				}
+				if (request.method() === 'DELETE')
+					shortcuts.custom = action
+						? resetShortcut(shortcuts.custom, action)
+						: {}
+				return route.fulfill({ json: { ok: true, shortcuts } })
 			}
 			if (url.pathname.startsWith('/settings')) {
 				const request = route.request()
@@ -444,7 +492,7 @@ export async function readerFixture(
 			})
 		},
 	)
-	return { notificationRequests }
+	return { notificationRequests, shortcutRequests, shortcuts }
 }
 
 /** A fixture Post as the API's list rules read it. */

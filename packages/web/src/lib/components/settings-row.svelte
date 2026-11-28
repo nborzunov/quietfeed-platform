@@ -7,6 +7,8 @@
 		title,
 		description,
 		controlId,
+		level = 2,
+		note,
 		children,
 	}: {
 		id: string
@@ -15,6 +17,10 @@
 		description?: string
 		/** When the control is a field, the title becomes its label. */
 		controlId?: string
+		/** 3 when the row sits under a group heading (Settings → Shortcuts). */
+		level?: 2 | 3
+		/** A changing line under the title, such as a refused key (Settings → Shortcuts). */
+		note?: Snippet
 		children: Snippet
 	} = $props()
 </script>
@@ -28,12 +34,21 @@
 				{title}
 			</label>
 		{:else}
-			<h2 id="{id}-title" class="text-base font-semibold text-ink">{title}</h2>
+			<svelte:element
+				this={`h${level}`}
+				id="{id}-title"
+				class="text-base font-semibold text-ink"
+			>
+				{title}
+			</svelte:element>
 		{/if}
 		{#if description}
 			<p id="{id}-description" class="mt-1 text-sm leading-relaxed text-muted">
 				{description}
 			</p>
+		{/if}
+		{#if note}
+			<div id="{id}-note" class="mt-1 text-sm">{@render note()}</div>
 		{/if}
 	</div>
 	<div class="shrink-0 sm:max-w-1/2">

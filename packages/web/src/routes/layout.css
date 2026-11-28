@@ -3,6 +3,8 @@
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 @custom-variant dark (&:where(.dark, .dark *));
+/* Mouse and trackpad devices: key hints show only there (DESIGN.md "Key hints"). */
+@custom-variant pointer-fine (@media (hover: hover) and (pointer: fine));
 
 @theme {
 	--ease-control: cubic-bezier(0.22, 1, 0.36, 1);

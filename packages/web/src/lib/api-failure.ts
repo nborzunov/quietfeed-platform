@@ -97,6 +97,9 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	'invalid-timezone': () => m.errors.invalidTimezone,
 	'invalid-digest-settings': () => m.errors.invalidDigestSettings,
 	'invalid-settings': () => m.errors.invalidSettings,
+	'invalid-shortcut': () => m.errors.invalidShortcut,
+	'shortcut-reserved': () => m.errors.shortcutReserved,
+	'shortcut-conflict': () => m.errors.shortcutConflict,
 	'not-confirmed': () => m.errors.notConfirmed,
 	'invalid-token': () => m.errors.invalidUnsubscribeLink,
 	// Sign-in

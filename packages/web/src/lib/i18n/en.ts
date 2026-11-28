@@ -3,6 +3,102 @@ export const locale = 'en-GB' as const
 export const languages = [{ code: 'en', label: 'English' }] as const
 export const messages = {
 	settings: 'Settings',
+	shortcuts: {
+		title: 'Keyboard shortcuts',
+		/** Settings tab name. */
+		tab: 'Shortcuts',
+		listDescription: 'Change them in Settings → Shortcuts.',
+		close: 'Close keyboard shortcuts',
+		groups: {
+			move: 'Move around',
+			topics: 'Topics',
+			posts: 'Posts',
+			playback: 'Playback',
+			help: 'Help',
+		},
+		/** One name per catalog action (`api/src/domain/shortcuts/shortcutCatalog.ts`). */
+		actions: {
+			'go.newPosts': 'Go to New posts',
+			'go.favorites': 'Go to Favorites',
+			'go.later': 'Go to Later',
+			'go.digests': 'Go to Digests',
+			'go.notifications': 'Go to Notifications',
+			'go.settings': 'Go to Settings',
+			'subscription.next': 'Next Subscription',
+			'subscription.previous': 'Previous Subscription',
+			'post.next': 'Next Post',
+			'post.previous': 'Previous Post',
+			'post.close': 'Close the Post',
+			'kind.all': 'Show all Kinds',
+			'kind.posts': 'Show Posts',
+			'kind.video': 'Show Videos',
+			'kind.podcast': 'Show Podcasts',
+			'search.focus': 'Search',
+			'post.toggleRead': 'Read or unread',
+			'post.favorite': 'Favorite',
+			'post.later': 'Later',
+			'post.openOriginal': 'Open the original',
+			'list.markAllRead': 'Mark all as read',
+			'list.undo': 'Undo Mark all as read',
+			'subscription.refresh': 'Refresh',
+			'source.add': 'Add a Subscription',
+			'help.shortcuts': 'Keyboard shortcuts',
+		},
+		/** The Kind tabs as one row of the shortcut list, keyed "1 to 4". */
+		kindTabs: 'Kind tabs',
+		keys: {
+			ctrl: 'Ctrl',
+			alt: 'Alt',
+			shift: 'Shift',
+			meta: 'Meta',
+			escape: 'Esc',
+			enter: 'Enter',
+			tab: 'Tab',
+			space: 'Space',
+			backspace: 'Backspace',
+			delete: 'Delete',
+			insert: 'Insert',
+			home: 'Home',
+			end: 'End',
+			pageup: 'Page Up',
+			pagedown: 'Page Down',
+			arrowup: '↑',
+			arrowdown: '↓',
+			arrowleft: '←',
+			arrowright: '→',
+		},
+		/** Between the keys of a sequence shown as keycaps ("g then n"). */
+		then: 'then',
+		/** Between the first and last key of a range shown as keycaps ("1 to 4"). */
+		to: 'to',
+		chord: (keys: readonly string[]) => keys.join(' + '),
+		sequence: (first: string, second: string) => `${first} then ${second}`,
+		range: (first: string, last: string) => `${first} to ${last}`,
+		noKey: 'No key',
+		recording: 'Press a key…',
+		recordingCancel: 'Esc cancels',
+		/** The binding button's accessible name. */
+		changeKey: (action: string, key: string) =>
+			`${action}: ${key}. Change the key`,
+		changed: (defaultKey: string) => `Changed · default ${defaultKey}`,
+		resetTo: (defaultKey: string) => `Reset to ${defaultKey}`,
+		resetAction: (action: string, defaultKey: string) =>
+			`Reset ${action} to ${defaultKey}`,
+		conflict: (key: string, action: string) =>
+			`${key} is used by ${action}. Choose another key.`,
+		reserved: (key: string) =>
+			`${key} is kept for moving around the reader. Choose another key.`,
+		invalid: 'This key can’t be used. Choose another key.',
+		resetAll: 'Reset all shortcuts',
+		resetAllButton: 'Reset all',
+		resetAllTitle: 'Reset all shortcuts?',
+		resetAllDescription: (count: number) =>
+			count === 1
+				? 'Every action goes back to its default key. The key you changed is lost.'
+				: `Every action goes back to its default key. The ${count} keys you changed are lost.`,
+		keepShortcuts: 'Keep my shortcuts',
+		resetting: 'Resetting…',
+	},
 	notify: {
 		tab: 'Notifications',
 		timezone: 'Time zone',
@@ -295,6 +391,11 @@ export const messages = {
 		invalidDigestSettings: 'Choose a day and time for your Digest.',
 		invalidSettings:
 			'Some of these settings aren’t valid. Check them, then save again.',
+		invalidShortcut: 'This key can’t be used. Choose another key.',
+		shortcutReserved:
+			'This key is kept for moving around the reader. Choose another key.',
+		shortcutConflict:
+			'Another action already uses this key. Choose another key.',
 		notConfirmed: 'Type your account email exactly as shown to confirm.',
 		invalidUnsubscribeLink:
 			'This link doesn’t work. You can choose which emails you get in Settings.',

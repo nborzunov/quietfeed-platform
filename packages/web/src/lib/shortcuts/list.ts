@@ -1,0 +1,89 @@
+import { messages as m } from '../i18n/en.ts'
+// The one runtime import from the API, allowed because the file imports nothing
+// (enforced by `notifications/rules.shared.test.ts`).
+import {
+	SHORTCUT_ACTIONS,
+	SHORTCUT_GROUPS,
+	type ShortcutActionId,
+	type ShortcutBindings,
+	type ShortcutGroup,
+} from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
+
+export type ShortcutKeys =
+	{ binding: string | null } | { range: readonly [string, string] }
+
+export type ShortcutListRow = { id: string; label: string; keys: ShortcutKeys }
+
+export type ShortcutListGroup = {
+	group: ShortcutGroup
+	label: string
+	rows: ShortcutListRow[]
+}
+
+const KIND_ACTIONS: readonly ShortcutActionId[] = [
+	'kind.all',
+	'kind.posts',
+	'kind.video',
+	'kind.podcast',
+]
+
+/** The Kind tabs read as one "1 to 4" row while they keep consecutive digits. */
+function kindRange(
+	bindings: ShortcutBindings,
+): readonly [string, string] | null {
+	const keys = KIND_ACTIONS.map((id) => bindings[id])
+	const first = Number(keys[0])
+	const consecutive = keys.every(
+		(key, index) =>
+			key !== null && /^\d$/.test(key) && Number(key) === first + index,
+	)
+	if (!consecutive) return null
+	return [keys[0]!, keys[keys.length - 1]!]
+}
+
+/** The catalog grouped for the shortcut list, with each action's current key; empty groups are left out. */
+export function shortcutListGroups(
+	bindings: ShortcutBindings,
+): ShortcutListGroup[] {
+	const range = kindRange(bindings)
+	return SHORTCUT_GROUPS.map((group) => {
+		const rows: ShortcutListRow[] = []
+		for (const action of SHORTCUT_ACTIONS) {
+			if (action.group !== group) continue
+			if (range && KIND_ACTIONS.includes(action.id)) {
+				if (action.id === KIND_ACTIONS[0])
+					rows.push({
+						id: 'kind',
+						label: m.shortcuts.kindTabs,
+						keys: { range },
+					})
+				continue
+			}
+			rows.push({
+				id: action.id,
+				label: m.shortcuts.actions[action.id],
+				keys: { binding: bindings[action.id] },
+			})
+		}
+		return { group, label: m.shortcuts.groups[group], rows }
+	}).filter((group) => group.rows.length > 0)
+}
+
+/** The catalog grouped for Settings: every action on its own row. */
+export function shortcutSettingsGroups(): {
+	group: ShortcutGroup
+	label: string
+	actions: { id: ShortcutActionId; label: string; defaultBinding: string }[]
+}[] {
+	return SHORTCUT_GROUPS.map((group) => ({
+		group,
+		label: m.shortcuts.groups[group],
+		actions: SHORTCUT_ACTIONS.filter((action) => action.group === group).map(
+			(action) => ({
+				id: action.id,
+				label: m.shortcuts.actions[action.id],
+				defaultBinding: action.defaultBinding,
+			}),
+		),
+	})).filter((group) => group.actions.length > 0)
+}

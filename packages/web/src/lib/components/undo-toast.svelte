@@ -2,6 +2,7 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { ArrowCounterClockwiseIcon, ChecksIcon, XIcon } from 'phosphor-svelte'
 	import { iconButtonClass, toastClass } from '#lib/reader/styles.ts'
+	import KeyHint from '#lib/components/key-hint.svelte'
 
 	/**
 	 * Transient feedback with Undo (Mark all as read). The owner decides how
@@ -64,7 +65,7 @@
 		onclick={onUndo}
 	>
 		<ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
-		{m.undo}
+		{m.undo}<KeyHint action="list.undo" variant="surface" class="ml-1" />
 	</button>
 	<button
 		type="button"

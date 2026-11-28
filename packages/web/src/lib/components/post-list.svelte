@@ -145,7 +145,7 @@
 				<ArrowLeftIcon size={19} aria-hidden="true" />
 			</a>
 			{#if subscription}
-				<Tip content={m.backToNewPosts} side="bottom">
+				<Tip content={m.backToNewPosts} side="bottom" shortcut="go.newPosts">
 					{#snippet trigger({ props })}<a
 							{...props}
 							href={readerHref({ kind })}
@@ -180,7 +180,7 @@
 			</div>
 			{#if !collection}
 				<div class="flex shrink-0 items-center">
-					<Tip content={m.markAllAsRead} side="bottom">
+					<Tip content={m.markAllAsRead} side="bottom" shortcut="list.markAllRead">
 						{#snippet trigger({ props })}<button
 								{...props}
 								type="button"

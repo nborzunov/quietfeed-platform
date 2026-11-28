@@ -55,6 +55,7 @@
 			? m.availableAt(formatDateTime(new Date(availableAt).toISOString()))
 			: m.checkForNewPosts}
 		describe
+		shortcut="subscription.refresh"
 	>
 		{#snippet trigger({ props })}<button
 				{...props}
