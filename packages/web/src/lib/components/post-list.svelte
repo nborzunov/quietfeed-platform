@@ -180,7 +180,11 @@
 			</div>
 			{#if !collection}
 				<div class="flex shrink-0 items-center">
-					<Tip content={m.markAllAsRead} side="bottom" shortcut="list.markAllRead">
+					<Tip
+						content={m.markAllAsRead}
+						side="bottom"
+						shortcut="list.markAllRead"
+					>
 						{#snippet trigger({ props })}<button
 								{...props}
 								type="button"

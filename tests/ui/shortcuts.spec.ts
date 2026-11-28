@@ -17,7 +17,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await readerFixture(page)
 		await page.goto('/')
 		await expect(
-			page.getByRole('heading', { level: 1, name: 'Subscriptions' }),
+			posts(page).getByRole('heading', { level: 1, name: 'New posts' }),
 		).toBeVisible()
 
 		await page.keyboard.press('n')
@@ -81,7 +81,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await readerFixture(page)
 		await page.goto('/')
 		await expect(
-			page.getByRole('heading', { level: 1, name: 'Subscriptions' }),
+			posts(page).getByRole('heading', { level: 1, name: 'New posts' }),
 		).toBeVisible()
 		await page.keyboard.press('g')
 		await page.keyboard.press('f')
@@ -118,6 +118,50 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await page.keyboard.press('g')
 		await page.keyboard.press('s')
 		await expect(page).toHaveURL(/\/settings$/)
+	})
+
+	test('New posts, Back, Mark all as read and Undo answer to their keys', async ({
+		page,
+	}) => {
+		await readerFixture(page)
+		await page.goto(sourceUrl)
+		const list = (name: string) =>
+			posts(page).getByRole('heading', { level: 1, name })
+		await expect(list('Increment')).toBeVisible()
+		const back = posts(page).getByRole('link', { name: 'Back to New posts' })
+		await back.hover()
+		await expect(
+			page.locator('[data-tooltip-content]').locator('kbd'),
+		).toHaveText(['g', 'n'])
+		await page.mouse.move(0, 0)
+
+		// Shift+A marks the list read (no confirmation), u undoes it.
+		const markAll = posts(page).getByRole('button', {
+			name: 'Mark all as read',
+		})
+		await expect(markAll).toHaveAttribute('aria-keyshortcuts', 'Shift+A')
+		await expect(markAll).toBeEnabled()
+		await page.keyboard.press('Shift+A')
+		const toast = page.locator('[data-undo-toast]')
+		await expect(toast).toContainText('2 Posts marked as read')
+		await expect(page.getByRole('alertdialog')).toHaveCount(0)
+		await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(0)
+		await page.keyboard.press('u')
+		await expect(toast).toHaveCount(0)
+		await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(2)
+
+		// g n goes back to New posts, where j opens the first unread Post.
+		await page.keyboard.press('g')
+		await page.keyboard.press('n')
+		await expect(list('New posts')).toBeVisible()
+		await page.keyboard.press('j')
+		await expect(
+			page.locator('article').getByRole('heading', { level: 1 }),
+		).toBeVisible()
+		await expect(page).toHaveURL(/post=/)
+		await page.keyboard.press('Escape')
+		await expect(page).not.toHaveURL(/post=/)
+		await expect(list('New posts')).toBeVisible()
 	})
 
 	test('tooltips end with the current key and controls announce it', async ({
@@ -308,6 +352,19 @@ test(
 			animations: 'disabled',
 		})
 		await page.mouse.move(0, 0)
+
+		await page.goto(sourceUrl)
+		await expect(
+			posts(page).getByRole('button', { name: 'Mark all as read' }),
+		).toBeEnabled()
+		await page.keyboard.press('Shift+A')
+		await expect(page.locator('[data-undo-toast]')).toBeVisible()
+		await page.screenshot({
+			path: info.outputPath('undo-toast-key.png'),
+			animations: 'disabled',
+		})
+		await page.keyboard.press('u')
+		await expect(page.locator('[data-undo-toast]')).toHaveCount(0)
 
 		await page.keyboard.press('?')
 		await expect(

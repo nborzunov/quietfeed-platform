@@ -294,7 +294,6 @@
 	<title>{documentTitle}</title>
 </svelte:head>
 
-
 {#if !data.account && data.connection}
 	<!-- The account couldn't be read (the banner above says why and retries):
 	     wait calmly instead of showing the signed-out intro. -->

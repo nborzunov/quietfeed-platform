@@ -9,7 +9,12 @@ import {
 } from './shortcuts.ts'
 
 const post = (postId: string, link = `https://example.com/${postId}`) =>
-	({ postId, rssLink: 'https://a.example/feed', link, read: false }) as PostSummary
+	({
+		postId,
+		rssLink: 'https://a.example/feed',
+		link,
+		read: false,
+	}) as PostSummary
 const feed = (rssLink: string, kind?: TimelineFeed['kind']) =>
 	({ rssLink, kind, postCount: 1, unreadCount: 0 }) as TimelineFeed
 
@@ -75,7 +80,11 @@ test('j opens the first Post, then the next; k the previous; none past the ends'
 })
 
 test('j and k work in New posts, and j past the last loaded Post loads the next page', () => {
-	const { calls, run, set } = setup({ source: '', post: 'three', hasMore: true })
+	const { calls, run, set } = setup({
+		source: '',
+		post: 'three',
+		hasMore: true,
+	})
 	run('post.next')
 	run('post.previous')
 	assert.deepEqual(calls, ['more', 'go /?post=two'])
