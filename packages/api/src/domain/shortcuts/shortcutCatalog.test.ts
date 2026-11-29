@@ -103,6 +103,26 @@ test("Space, the arrows and the navigation keys are reserved", () => {
         )
 })
 
+test("the player keeps Space and the arrows by default", () => {
+    const bindings = effectiveBindings({})
+    assert.equal(bindings["playback.toggle"], "space")
+    assert.equal(bindings["playback.back"], "arrowleft")
+    assert.equal(bindings["playback.forward"], "arrowright")
+    // A used key is refused; a free key, and the default again, are allowed.
+    const moved = applyShortcutChange({}, "playback.toggle", "k")
+    assert.equal(moved.ok, false)
+    const changed = applyShortcutChange({}, "playback.toggle", "shift+p")
+    assert.ok(changed.ok)
+    assert.deepEqual(
+        applyShortcutChange(
+            changed.ok ? changed.custom : {},
+            "playback.toggle",
+            "space",
+        ),
+        { ok: true, custom: {} },
+    )
+})
+
 test("a key another action uses is refused and names that action", () => {
     const result = applyShortcutChange({}, "subscription.refresh", "l")
     assert.deepEqual(result, {

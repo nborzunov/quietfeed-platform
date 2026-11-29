@@ -492,6 +492,15 @@ export function memoryRepositories(
             userPostRows.set(key, next)
             return next
         },
+        async savePlayback(userId, postId, record) {
+            const key = userKey(userId, postId)
+            const row = userPostRows.get(key)
+            if (!row) return null
+            const next = record(row)
+            if (next.readState !== row.readState) readBatches.delete(key)
+            userPostRows.set(key, next)
+            return next
+        },
         async currentTime() {
             return new Date()
         },

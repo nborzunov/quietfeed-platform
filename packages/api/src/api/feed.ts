@@ -15,6 +15,7 @@ import {
     markListReadContract,
     markPostsUnreadContract,
     POST_LIST_PAGE_SIZE,
+    savePlaybackContract,
     type postListQuery,
 } from "./contracts/index.js"
 import {
@@ -30,6 +31,7 @@ import {
 } from "../domain/posts/postList.js"
 import { postSummaryView, publicationText } from "./postViews.js"
 import { toggleUserPostRead } from "../application/userPosts/toggleUserPostRead.js"
+import { saveUserPostPlayback } from "../application/userPosts/saveUserPostPlayback.js"
 import { NotSubscribed } from "../domain/subscriptions/subscription.js"
 import { failure } from "./contracts/common.js"
 import { FORBIDDEN, RATE_LIMITED, SIGNED_OUT } from "./errors.js"
@@ -500,6 +502,27 @@ export function feedRoutes(
                     request.query.userId,
                 ),
             }),
+        })
+
+        app.route({
+            ...savePlaybackContract,
+            handler: async (request) => {
+                const userPost = await saveUserPostPlayback(request.body, {
+                    ...deps,
+                    now: deps.now ?? (() => new Date()),
+                })
+                const { playback } = userPost
+                if (!playback) throw new Error("The saved position was lost")
+                return {
+                    ok: true as const,
+                    postId: userPost.postId,
+                    read: userPost.readState === "read",
+                    playback: {
+                        position: playback.position,
+                        duration: playback.duration,
+                    },
+                }
+            },
         })
 
         app.post(

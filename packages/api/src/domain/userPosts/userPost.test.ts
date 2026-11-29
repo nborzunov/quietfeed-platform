@@ -1,0 +1,65 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { InvalidUserPost, UserPost } from "./userPost.js"
+
+const post = (input: Partial<ConstructorParameters<typeof UserPost>[0]> = {}) =>
+    new UserPost({
+        userId: "u",
+        postId: "p",
+        rssLink: "https://feed",
+        readState: "unread",
+        ...input,
+    })
+const at = new Date("2026-11-29T10:00:00Z")
+
+test("recording playback keeps the position and leaves an unfinished Post unread", () => {
+    const played = post().recordPlayback({ position: 300, duration: 1800 }, at)
+    assert.equal(played.readState, "unread")
+    assert.deepEqual(played.playback, {
+        position: 300,
+        duration: 1800,
+        updatedAt: at,
+    })
+})
+
+test("a Post becomes read when its playback reaches about 90%", () => {
+    const played = post({
+        playback: { position: 1500, duration: 1800, updatedAt: at },
+    }).recordPlayback({ position: 1630, duration: 1800 }, at)
+    assert.equal(played.readState, "read")
+    assert.equal(played.playback?.position, 1630)
+})
+
+test("a finished Post marked unread stays unread while it plays on", () => {
+    const played = post({
+        playback: { position: 1700, duration: 1800, updatedAt: at },
+    }).recordPlayback({ position: 1750, duration: 1800 }, at)
+    assert.equal(played.readState, "unread")
+})
+
+test("toggling read keeps the saved position", () => {
+    const playback = { position: 300, duration: 1800, updatedAt: at }
+    const read = post({ playback }).toggleRead()
+    assert.equal(read.readState, "read")
+    assert.deepEqual(read.playback, playback)
+    assert.deepEqual(read.toggleRead().playback, playback)
+})
+
+test("a position must be whole seconds within a positive duration", () => {
+    assert.throws(
+        () => post().recordPlayback({ position: -1, duration: 10 }, at),
+        InvalidUserPost,
+    )
+    assert.throws(
+        () => post().recordPlayback({ position: 11, duration: 10 }, at),
+        InvalidUserPost,
+    )
+    assert.throws(
+        () => post().recordPlayback({ position: 1.5, duration: 10 }, at),
+        InvalidUserPost,
+    )
+    assert.throws(
+        () => post().recordPlayback({ position: 0, duration: 0 }, at),
+        InvalidUserPost,
+    )
+})

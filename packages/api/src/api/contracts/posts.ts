@@ -38,6 +38,12 @@ export const postListQuery = z.object({
     source: z.string().min(1).optional(),
 })
 
+/** Where the reader stopped a video or podcast, in whole seconds. */
+export const playback = z.object({
+    position: z.number().int().nonnegative(),
+    duration: z.number().int().positive(),
+})
+
 /** A Post list row; the list never sends Post content. */
 export const postSummary = z.object({
     postId: z.string(),
@@ -51,6 +57,7 @@ export const postSummary = z.object({
     read: z.boolean(),
     favoriteAt: z.string().optional(),
     laterAt: z.string().optional(),
+    playback: playback.optional(),
     sourceTitle: z.string().optional(),
     kind: sourceKind.optional(),
     sourceUnavailable: z.string().optional(),
@@ -145,6 +152,33 @@ export const markPostsUnreadContract = {
                 count: z.number().int().nonnegative(),
             }),
             400: failure,
+        },
+    },
+} as const
+
+/**
+ * Saves where the reader stopped a video or podcast: at most every 10 seconds
+ * while it plays, on pause and on leaving the Post. About 90% reads the Post.
+ */
+export const savePlaybackContract = {
+    method: "POST",
+    url: "/feed/items/playback",
+    schema: {
+        body: z.object({
+            userId: z.string(),
+            postId: z.string(),
+            position: z.number().int().nonnegative(),
+            duration: z.number().int().positive(),
+        }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                postId: z.string(),
+                read: z.boolean(),
+                playback,
+            }),
+            400: failure,
+            404: failure,
         },
     },
 } as const

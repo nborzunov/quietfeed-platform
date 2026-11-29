@@ -70,6 +70,10 @@ export const SHORTCUT_ACTIONS = [
     { id: "subscription.refresh", group: "posts", defaultBinding: "r" },
     { id: "source.add", group: "posts", defaultBinding: "a" },
     { id: "help.shortcuts", group: "help", defaultBinding: "?" },
+    // Media progress (#42): the player of an open video or podcast.
+    { id: "playback.toggle", group: "playback", defaultBinding: "space" },
+    { id: "playback.back", group: "playback", defaultBinding: "arrowleft" },
+    { id: "playback.forward", group: "playback", defaultBinding: "arrowright" },
 ] as const satisfies readonly ShortcutActionEntry[]
 
 export type ShortcutActionEntry = {
