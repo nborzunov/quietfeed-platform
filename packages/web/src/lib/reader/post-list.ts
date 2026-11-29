@@ -214,12 +214,12 @@ export function createPostList(effects: Partial<Effects> = {}) {
 
 	async function loadFirst(target: Shown) {
 		const mine = ++revision
-		update({ loading: true, error: null, moreError: null })
+		update({ loading: true, loadingMore: false, error: null, moreError: null })
 		try {
 			const page = await deps.listPosts(target.userId, target.query, {
 				order: target.order,
 			})
-			if (mine !== revision || disposed) return
+			if (mine !== revision || shown !== target || disposed) return
 			rememberPostKeys(page.posts.map((post) => post.postId))
 			update({
 				view: target.view,
@@ -232,7 +232,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				loadingMore: false,
 			})
 		} catch (error) {
-			if (mine !== revision || disposed) return
+			if (mine !== revision || shown !== target || disposed) return
 			update({
 				view: target.view,
 				items: [],
@@ -319,6 +319,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			if (shown?.key === key) return
 			const searchOnly =
 				shown !== null &&
+				shown.userId === input.userId &&
 				shown.view === input.view &&
 				JSON.stringify({ ...shown.query, search: undefined }) ===
 					JSON.stringify({ ...query, search: undefined }) &&
@@ -342,6 +343,13 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				stopUndoTimer()
 			}
 			if (searchOnly) {
+				// The visible rows still belong to the previous request during the delay.
+				update({
+					loading: true,
+					loadingMore: false,
+					error: null,
+					moreError: null,
+				})
 				await new Promise<void>((done) => {
 					searchDone = done
 					searchTimer = deps.timers.setTimeout(() => {
@@ -356,7 +364,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		},
 		/** The first page again (new Posts arrived, or after an error). */
 		async reload() {
-			if (shown && !disposed) await loadFirst(shown)
+			if (shown && !disposed && searchTimer === undefined)
+				await loadFirst(shown)
 		},
 		/**
 		 * The next page, when there is one (infinite scroll). After a failure it
@@ -374,7 +383,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 					order: target.order,
 					cursor,
 				})
-				if (mine !== revision || disposed) return
+				if (mine !== revision || shown !== target || disposed) return
 				rememberPostKeys(page.posts.map((post) => post.postId))
 				const known = new Set(current.items.map((item) => item.postId))
 				update({
@@ -386,19 +395,19 @@ export function createPostList(effects: Partial<Effects> = {}) {
 					loadingMore: false,
 				})
 			} catch (error) {
-				if (mine !== revision || disposed) return
+				if (mine !== revision || shown !== target || disposed) return
 				update({ loadingMore: false, moreError: api.errorMessage(error) })
 			}
 		},
 		/** The current list request, for the polling fallback. */
 		request() {
-			return (
-				shown && {
-					userId: shown.userId,
-					query: shown.query,
-					order: shown.order,
-				}
-			)
+			return !current.loading && shown
+				? {
+						userId: shown.userId,
+						query: shown.query,
+						order: shown.order,
+					}
+				: null
 		},
 		/** A Post's personal state changed; leaving the open collection removes it. */
 		patch,
@@ -460,6 +469,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			if (
 				!target ||
 				!foundBefore ||
+				current.loading ||
 				current.markingAll ||
 				target.query.list === 'favorite' ||
 				target.query.list === 'later'

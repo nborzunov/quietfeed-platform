@@ -185,3 +185,24 @@ test('Move to… in the draft offers the root and the Topics outside the moved o
 		],
 	)
 })
+
+test('Restore leaves a lifted Topic and Subscription in their new order after explicit moves', () => {
+	let draft = deleteTopic(createDraft(tree, feeds), 'tech')
+	draft = moveItem(
+		draft,
+		{ type: 'topic', id: 'code' },
+		{ parentId: null, index: 1 },
+	)
+	draft = moveItem(
+		draft,
+		{ type: 'subscription', rssLink: 'hacker' },
+		{ parentId: null, index: 0 },
+	)
+	draft = restoreTopic(draft, 'tech')
+	assert.deepEqual(
+		draftRows(draft)
+			.filter((row) => row.depth === 0)
+			.map((row) => (row.type === 'topic' ? row.name : row.rssLink)),
+		['Tech', 'News', 'Programming', 'hacker', 'cooking', 'added'],
+	)
+})

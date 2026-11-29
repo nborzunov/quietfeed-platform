@@ -123,6 +123,7 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 	}
 
 	async function save(action: ShortcutActionId, binding: string) {
+		if (current.saving) return
 		const result = applyShortcutChange(current.custom, action, binding)
 		if (!result.ok) {
 			if (result.reason === 'conflict')
@@ -186,6 +187,7 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 			state.set(initial())
 		},
 		startRecording(action: ShortcutActionId) {
+			if (current.saving) return
 			stopTimer()
 			state.update((s) => ({
 				...s,
@@ -228,6 +230,7 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 		},
 		/** One action back to its default key, at once (an owner-approved exception to confirming). */
 		async reset(action: ShortcutActionId) {
+			if (current.saving) return
 			const binding = shortcutAction(action)?.defaultBinding
 			if (!binding) return
 			stopTimer()
@@ -240,7 +243,13 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 		async confirmResetAll() {
 			if (current.saving) return
 			const mySession = session
-			state.update((s) => ({ ...s, saving: 'all', message: '' }))
+			stopTimer()
+			state.update((s) => ({
+				...s,
+				recording: null,
+				saving: 'all',
+				message: '',
+			}))
 			try {
 				const saved = await deps.resetAllShortcuts()
 				if (mySession !== session) return

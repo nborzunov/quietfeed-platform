@@ -96,6 +96,7 @@
 									? `${rowId}-note`
 									: undefined}
 								aria-pressed={recording}
+								aria-disabled={view.saving === action.id}
 								disabled={view.saving !== null && view.saving !== action.id}
 								data-shortcut-binding={action.id}
 								onclick={() =>

@@ -217,3 +217,44 @@ test('the shortcut list opens and closes', () => {
 	state.setListOpen(false)
 	assert.equal(get(state).listOpen, false)
 })
+
+test('recording and reset cannot overlap a Shortcut save', async () => {
+	const calls: string[] = []
+	const { promise, resolve } = Promise.withResolvers<ShortcutSettings>()
+	const state = createShortcutState({
+		updateShortcut: async (_action, binding) => {
+			calls.push(binding)
+			return promise
+		},
+		resetShortcut: async () => {
+			calls.push('reset')
+			return { custom: {} }
+		},
+	})
+	const action = 'subscription.refresh'
+	const press = (key: string) =>
+		state.recordKey({
+			key,
+			code: '',
+			ctrlKey: false,
+			altKey: false,
+			shiftKey: true,
+			metaKey: false,
+			isComposing: false,
+			preventDefault() {},
+		})
+
+	state.startRecording(action)
+	press('R')
+	state.startRecording(action)
+	press('T')
+	await state.reset(action)
+	assert.deepEqual(calls, ['shift+r'])
+	assert.equal(get(state).saving, action)
+	assert.equal(get(state).recording, null)
+
+	resolve({ custom: { [action]: 'shift+r' } })
+	await settle()
+	assert.equal(get(state).bindings[action], 'shift+r')
+	assert.equal(get(state).saving, null)
+})

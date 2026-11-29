@@ -22,7 +22,7 @@ export type DeletedTopic = {
 	topic: DraftTopic
 	/** Its index among the draft's Topics when it was deleted. */
 	at: number
-	/** Its Topics and Subscriptions, lifted to its parent. */
+	/** Lifted Topics and Subscriptions that the reader hasn't moved since. */
 	topicIds: string[]
 	rssLinks: string[]
 }
@@ -155,6 +155,25 @@ function insideOf(draft: StructureDraft, id: string): Set<string> {
 	return found
 }
 
+function forgetLiftedItem(
+	deleted: DeletedTopic[],
+	item: MoveItem,
+): DeletedTopic[] {
+	return deleted.map((entry) => {
+		if (item.type === 'topic' && entry.topicIds.includes(item.id))
+			return {
+				...entry,
+				topicIds: entry.topicIds.filter((id) => id !== item.id),
+			}
+		if (item.type === 'subscription' && entry.rssLinks.includes(item.rssLink))
+			return {
+				...entry,
+				rssLinks: entry.rssLinks.filter((rssLink) => rssLink !== item.rssLink),
+			}
+		return entry
+	})
+}
+
 /** Moves a Topic (with what it holds) or a Subscription; never a Topic into itself. */
 export function moveItem(
 	draft: StructureDraft,
@@ -170,6 +189,7 @@ export function moveItem(
 		return {
 			...draft,
 			moved,
+			deleted: forgetLiftedItem(draft.deleted, item),
 			topics: insertInLevel(
 				draft.topics.filter((entry) => entry.id !== item.id),
 				{ ...topic, parentId: to.parentId },
@@ -185,6 +205,7 @@ export function moveItem(
 	return {
 		...draft,
 		moved,
+		deleted: forgetLiftedItem(draft.deleted, item),
 		subscriptions: insertInLevel(
 			draft.subscriptions.filter((entry) => entry.rssLink !== item.rssLink),
 			{ ...place, topicId: to.parentId },

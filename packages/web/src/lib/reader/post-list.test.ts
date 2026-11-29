@@ -667,3 +667,83 @@ test('a Topic lists its unread Posts per Kind tab, a read Post leaves it, and Ma
 	assert.equal(summary.count, 4)
 	assert.equal(summary.canMarkAll, true)
 })
+
+test('paging and Mark all as read wait for the pending search results', async () => {
+	const searchCutoff = '2026-11-28T12:01:00.000Z'
+	const { list, calls, timers } = harness({
+		'new::::newest:': firstPage([row('old')], 'old-cursor'),
+		'new:::search:newest:': {
+			...firstPage([row('match')], 'search-cursor'),
+			foundBefore: searchCutoff,
+		},
+		'new:::search:newest:search-cursor': firstPage([row('next-match')]),
+	})
+	const input = {
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters(),
+		kind: 'all',
+	} as const
+	await list.show(input)
+	const pending = list.show({
+		...input,
+		filters: filters({ search: 'search' }),
+	})
+
+	await list.loadMore()
+	await list.markAllRead()
+	assert.equal(list.request(), null)
+	assert.deepEqual(calls, ['new::::newest:'])
+
+	timers.advance(1000)
+	await pending
+	await list.loadMore()
+	await list.markAllRead()
+	assert.deepEqual(calls.slice(1), [
+		'new:::search:newest:',
+		'new:::search:newest:search-cursor',
+		`read:new:${searchCutoff}`,
+		'new:::search:newest:',
+	])
+	list.dispose()
+})
+
+test('a next page that returns during a new search cannot append old rows', async () => {
+	const timers = fakeTimers()
+	const nextPage = Promise.withResolvers<PostPage>()
+	const list = createPostList({
+		listPosts: async (_user, query, page) =>
+			page?.cursor
+				? nextPage.promise
+				: query.search
+					? firstPage([row('match')])
+					: firstPage([row('old')], 'old-cursor'),
+		timers,
+	})
+	const input = {
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters(),
+		kind: 'all',
+	} as const
+	await list.show(input)
+	const loadingMore = list.loadMore()
+	const pending = list.show({
+		...input,
+		filters: filters({ search: 'search' }),
+	})
+	nextPage.resolve(firstPage([row('old-next')]))
+	await loadingMore
+	assert.deepEqual(
+		get(list).items.map((item) => item.postId),
+		['old'],
+	)
+
+	timers.advance(1000)
+	await pending
+	assert.deepEqual(
+		get(list).items.map((item) => item.postId),
+		['match'],
+	)
+	list.dispose()
+})
