@@ -68,21 +68,23 @@ test("a Topic needs a trimmed name of 1 to 200 characters", () => {
         tree.createTopic({ id: "x", name: "  Music  " }).topic("x").name,
         "Music",
     )
-    assert.throws(() => tree.createTopic({ id: "x", name: "   " }), InvalidTopic)
     assert.throws(
-        () => tree.renameTopic("tech", "x".repeat(201)),
+        () => tree.createTopic({ id: "x", name: "   " }),
         InvalidTopic,
     )
-    assert.equal(tree.renameTopic("tech", "Technology").topic("tech").name, "Technology")
+    assert.throws(() => tree.renameTopic("tech", "x".repeat(201)), InvalidTopic)
+    assert.equal(
+        tree.renameTopic("tech", "Technology").topic("tech").name,
+        "Technology",
+    )
 })
 
 test("a new Topic goes at the end of its level, or at an index", () => {
     const tree = sample()
-    assert.deepEqual(level(tree.createTopic({ id: "x", name: "X" }), null).topics, [
-        "tech",
-        "news",
-        "x",
-    ])
+    assert.deepEqual(
+        level(tree.createTopic({ id: "x", name: "X" }), null).topics,
+        ["tech", "news", "x"],
+    )
     assert.deepEqual(
         level(tree.createTopic({ id: "x", name: "X", index: 0 }), null).topics,
         ["x", "tech", "news"],
@@ -91,13 +93,22 @@ test("a new Topic goes at the end of its level, or at an index", () => {
         () => tree.createTopic({ id: "x", name: "X", parentId: "missing" }),
         TopicNotFound,
     )
-    assert.throws(() => tree.createTopic({ id: "tech", name: "X" }), InvalidTopic)
+    assert.throws(
+        () => tree.createTopic({ id: "tech", name: "X" }),
+        InvalidTopic,
+    )
 })
 
 test("a Topic never moves inside itself or below itself", () => {
     const tree = sample()
-    assert.throws(() => tree.moveTopic("tech", { parentId: "tech" }), InvalidTopic)
-    assert.throws(() => tree.moveTopic("tech", { parentId: "code" }), InvalidTopic)
+    assert.throws(
+        () => tree.moveTopic("tech", { parentId: "tech" }),
+        InvalidTopic,
+    )
+    assert.throws(
+        () => tree.moveTopic("tech", { parentId: "code" }),
+        InvalidTopic,
+    )
     const moved = tree.moveTopic("code", { parentId: "news" })
     assert.equal(moved.topic("code").parentId, "news")
     // Its Subscriptions travel with it.
@@ -116,7 +127,10 @@ test("a Subscription is in at most one Topic and moves between Topics and the ro
     const tree = sample()
     const moved = tree.moveSubscription("c.xml", { parentId: "code", index: 0 })
     assert.deepEqual(level(moved, "code").subscriptions, ["c.xml", "a.xml"])
-    assert.equal(moved.subscriptions.filter((s) => s.rssLink === "c.xml").length, 1)
+    assert.equal(
+        moved.subscriptions.filter((s) => s.rssLink === "c.xml").length,
+        1,
+    )
     const root = moved.moveSubscription("a.xml", { parentId: null })
     assert.deepEqual(level(root, null).subscriptions, ["a.xml"])
     assert.throws(
@@ -139,7 +153,10 @@ test("a Subscription is in at most one Topic and moves between Topics and the ro
 
 test("a Topic's list holds every Subscription under it", () => {
     const tree = sample()
-    assert.deepEqual(tree.subscriptionsUnder("tech").toSorted(), ["a.xml", "b.xml"])
+    assert.deepEqual(tree.subscriptionsUnder("tech").toSorted(), [
+        "a.xml",
+        "b.xml",
+    ])
     assert.deepEqual(tree.subscriptionsUnder("news"), [])
     assert.throws(() => tree.subscriptionsUnder("missing"), TopicNotFound)
 })
@@ -155,7 +172,10 @@ test("deleting a Topic moves its contents up one level, in its place", () => {
     assert.deepEqual(level(after, null).subscriptions, ["c.xml", "b.xml"])
     assert.equal(after.subscriptions.length, tree.subscriptions.length)
     assert.deepEqual(after.subscriptionsUnder("code"), ["a.xml"])
-    assert.deepEqual(tree.deletedIn(after).map((t) => t.id), ["tech"])
+    assert.deepEqual(
+        tree.deletedIn(after).map((t) => t.id),
+        ["tech"],
+    )
 })
 
 test("deleting a nested Topic moves its contents to its parent", () => {
@@ -184,7 +204,10 @@ test("restructure creates, renames, moves and deletes in one step", () => {
     assert.deepEqual(level(after, null).topics, ["generated-1", "news"])
     assert.equal(after.topic("news").name, "World news")
     assert.equal(after.topic("code").parentId, "generated-1")
-    assert.deepEqual(tree.deletedIn(after).map((t) => t.id), ["tech"])
+    assert.deepEqual(
+        tree.deletedIn(after).map((t) => t.id),
+        ["tech"],
+    )
     // c.xml wasn't listed (added elsewhere meanwhile): it keeps its place.
     assert.deepEqual(level(after, null).subscriptions, ["c.xml"])
     assert.ok(!after.subscriptions.some((s) => s.rssLink === "gone.xml"))
@@ -192,7 +215,10 @@ test("restructure creates, renames, moves and deletes in one step", () => {
 
 test("restructure keeps an unlisted Subscription under the nearest Topic that stays", () => {
     const after = sample().restructure(
-        { topics: [{ id: "news", parentId: null, name: "News" }], subscriptions: [] },
+        {
+            topics: [{ id: "news", parentId: null, name: "News" }],
+            subscriptions: [],
+        },
         () => "unused",
     )
     assert.ok(after.subscriptions.every((s) => s.topicId === null))
@@ -226,4 +252,25 @@ test("restructure refuses cycles and unknown parents", () => {
             ),
         TopicNotFound,
     )
+})
+
+test("the outline lists each level in its organized order, Topics first", () => {
+    const tree = sample().moveSubscription("c.xml", { parentId: null })
+    const outline = tree.outline()
+    assert.deepEqual(
+        outline.topics.map((entry) => entry.topic.name),
+        ["Tech", "News"],
+    )
+    assert.deepEqual(outline.subscriptions, ["c.xml"])
+    const tech = outline.topics[0]
+    assert.deepEqual(
+        tech.level.topics.map((entry) => entry.topic.name),
+        ["Programming"],
+    )
+    assert.deepEqual(tech.level.subscriptions, ["b.xml"])
+    assert.deepEqual(tech.level.topics[0].level, {
+        topics: [],
+        subscriptions: ["a.xml"],
+    })
+    assert.deepEqual(outline.topics[1].level, { topics: [], subscriptions: [] })
 })

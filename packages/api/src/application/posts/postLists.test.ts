@@ -9,6 +9,7 @@ import {
     NotSubscribed,
     Subscription,
 } from "../../domain/subscriptions/subscription.js"
+import { TopicNotFound } from "../../domain/topics/topicTree.js"
 import { MissingUserPost, UserPost } from "../../domain/userPosts/userPost.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
@@ -367,4 +368,54 @@ test("Undo leaves a Post the reader changed since Mark all as read", async () =>
     assert.equal(undone.count, 1)
     assert.equal((await deps.userPosts.find("ada", "a1"))?.readState, "read")
     assert.equal((await deps.userPosts.find("ada", "v1"))?.readState, "unread")
+})
+
+test("a Topic lists the unread Posts of every Subscription under it, and Mark all as read covers them", async () => {
+    const { deps } = world()
+    const tree = await deps.topics.load("ada")
+    const next = tree
+        .createTopic({ id: "tech", name: "Tech" })
+        .createTopic({ id: "code", name: "Code", parentId: "tech" })
+        .moveSubscription(articles, { parentId: "code" })
+    await deps.topics.save(tree, next)
+    const page = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "topic", topicId: "tech" },
+            page: { limit: 50 },
+        },
+        deps,
+    )
+    assert.deepEqual(
+        page.items.map((item) => item.postId),
+        ["a1"],
+    )
+    const marked = await markListRead(
+        {
+            userId: "ada",
+            scope: { list: "topic", topicId: "tech" },
+            foundBefore: now,
+        },
+        deps,
+    )
+    assert.equal(marked.count, 1)
+    const newPosts = await listPosts(
+        { userId: "ada", scope: { list: "new" }, page: { limit: 50 } },
+        deps,
+    )
+    assert.deepEqual(
+        newPosts.items.map((item) => item.postId),
+        ["v1"],
+    )
+    await assert.rejects(
+        listPosts(
+            {
+                userId: "ada",
+                scope: { list: "topic", topicId: "missing" },
+                page: { limit: 50 },
+            },
+            deps,
+        ),
+        TopicNotFound,
+    )
 })

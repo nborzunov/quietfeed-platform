@@ -192,17 +192,20 @@ test("Mark all as read covers New posts and a Subscription after their filters, 
     )
 })
 
-test("a Topic lists the Posts of every Subscription under it, and Mark all as read covers them", () => {
+test("a Topic lists the unread Posts of every Subscription under it, and Mark all as read covers them", () => {
     const list = postList({
         userId: "u",
         scope: {
             list: "topic",
             topicId: "tech",
-            rssLinks: ["https://example.com/a.xml", "https://example.com/b.xml"],
+            rssLinks: [
+                "https://example.com/a.xml",
+                "https://example.com/b.xml",
+            ],
         },
     })
-    assert.equal(list.filters.unreadOnly, false)
-    assert.equal(isInPostList(list, entry({ id: "read", read: true })), true)
+    assert.equal(list.filters.unreadOnly, true)
+    assert.equal(isInPostList(list, entry({ id: "read", read: true })), false)
     assert.equal(
         isInPostList(
             list,

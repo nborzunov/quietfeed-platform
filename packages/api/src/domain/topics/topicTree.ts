@@ -36,6 +36,12 @@ export type TopicStructure = {
     subscriptions: { rssLink: string; topicId: string | null }[]
 }
 
+/** A level of the tree: its Topics with their own levels, then its Subscriptions. */
+export type TopicLevel = {
+    topics: { topic: TopicNode; level: TopicLevel }[]
+    subscriptions: string[]
+}
+
 export class TopicNotFound extends Error {
     constructor(readonly topicId: string) {
         super("This Topic doesn't exist")
@@ -177,6 +183,20 @@ export class TopicTree {
             .map((place) => place.rssLink)
     }
 
+    /** One level and everything below it, in the organized order (Topics first). */
+    outline(parentId: string | null = null): TopicLevel {
+        return {
+            topics: this.topics
+                .filter((topic) => topic.parentId === parentId)
+                .toSorted(byPosition)
+                .map((topic) => ({ topic, level: this.outline(topic.id) })),
+            subscriptions: this.subscriptions
+                .filter((place) => place.topicId === parentId)
+                .toSorted(byPosition)
+                .map((place) => place.rssLink),
+        }
+    }
+
     private with(
         topics: readonly TopicNode[],
         subscriptions: readonly SubscriptionPlace[] = this.subscriptions,
@@ -256,9 +276,7 @@ export class TopicTree {
         const others = this.subscriptions.filter(
             (place) => place.rssLink !== rssLink,
         )
-        const siblings = others.filter(
-            (place) => place.topicId === to.parentId,
-        )
+        const siblings = others.filter((place) => place.topicId === to.parentId)
         const placed = insertAt(
             siblings,
             { ...moving, topicId: to.parentId },

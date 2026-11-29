@@ -256,6 +256,7 @@ await app.register(
         deps: {
             subscriptions: app.repositories.subscriptions,
             sources: app.repositories.sources,
+            topics: app.repositories.topics,
             accountData: app.repositories.accountData,
             mailer,
             transaction: app.transaction,

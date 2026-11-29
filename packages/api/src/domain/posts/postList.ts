@@ -2,7 +2,7 @@ import type { SourceKind } from "../sources/source.js"
 
 /**
  * Post lists: New posts (unread Posts from all active Subscriptions), one
- * Subscription's Posts, a Topic's Posts (every Subscription under it),
+ * Subscription's Posts, a Topic's unread Posts (every Subscription under it),
  * Favorites and Later. Every list is read in pages of
  * `POST_PAGE_SIZE` with a keyset cursor on (sort time, Post id).
  */
@@ -108,9 +108,10 @@ export function postList(input: {
         filters: {
             ...(input.filters?.kind ? { kind: input.filters.kind } : {}),
             ...(search ? { search } : {}),
-            // New posts holds unread Posts only; Favorites ignore the Unread filter.
+            // New posts and a Topic hold unread Posts only; Favorites ignore the Unread filter.
             unreadOnly:
                 input.scope.list === "new" ||
+                input.scope.list === "topic" ||
                 (input.scope.list !== "favorite" &&
                     (input.filters?.unreadOnly ?? false)),
             favoritesOnly:
