@@ -253,7 +253,9 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	/** A Post's personal state changed; leaving the open collection removes it. */
 	function patch(
 		postId: string,
-		change: Partial<Pick<PostSummary, 'read' | 'favoriteAt' | 'laterAt'>>,
+		change: Partial<
+			Pick<PostSummary, 'read' | 'favoriteAt' | 'laterAt' | 'playback'>
+		>,
 	) {
 		const view = current.view
 		const left =

@@ -44,7 +44,9 @@ function setup(custom = {}) {
 		block: (value: boolean) => {
 			blocked = value
 		},
-		record: (id: string) => () => fired.push(id),
+		record: (id: string) => () => {
+			fired.push(id)
+		},
 	}
 }
 
@@ -116,4 +118,20 @@ test('Space and the arrows are never taken by the reader shortcuts', () => {
 	assert.deepEqual(press(' '), { handled: false, prevented: false })
 	assert.deepEqual(press('ArrowLeft'), { handled: false, prevented: false })
 	assert.deepEqual(fired, [])
+})
+
+test('a handler that declines its key leaves it to the browser', () => {
+	const { dispatcher, fired, press } = setup()
+	let focused = false
+	dispatcher.use({
+		'playback.toggle': () => {
+			if (!focused) return false
+			fired.push('playback.toggle')
+		},
+	})
+	// Space without the reader's focus keeps its default (pressing a button, scrolling).
+	assert.deepEqual(press(' '), { handled: false, prevented: false })
+	focused = true
+	assert.deepEqual(press(' '), { handled: true, prevented: true })
+	assert.deepEqual(fired, ['playback.toggle'])
 })

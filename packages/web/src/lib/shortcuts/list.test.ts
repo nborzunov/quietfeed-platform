@@ -8,7 +8,7 @@ test('the list groups actions in the design order and drops empty groups', () =>
 	const groups = shortcutListGroups(effectiveBindings({}))
 	assert.deepEqual(
 		groups.map((group) => group.group),
-		['move', 'posts', 'help'],
+		['move', 'posts', 'playback', 'help'],
 	)
 	const help = groups.at(-1)!
 	assert.deepEqual(help.rows, [

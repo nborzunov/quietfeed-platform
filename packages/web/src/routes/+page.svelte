@@ -61,7 +61,16 @@
 	import { sourceHost, sourceTitle } from '#lib/reader/text.ts'
 	import type { OpenedPost } from '#lib/api.ts'
 	import { readerShortcuts } from '#lib/reader/shortcuts.ts'
-	import { focusVisibleSearch } from '#lib/shortcuts/focus.ts'
+	import {
+		arrowsFree,
+		focusVisibleSearch,
+		readerHasFocus,
+	} from '#lib/shortcuts/focus.ts'
+	import {
+		createPlaybackSession,
+		resumePosition,
+		type PlayerControls,
+	} from '#lib/reader/playback.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import { shortcuts, useShortcuts } from '#lib/shortcuts/state.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
@@ -95,6 +104,40 @@
 			if (listView === NEW_POSTS) void postList.reload()
 		},
 	})
+	/** The open video or podcast: saves where the reader is and takes the player keys. */
+	const playback = createPlaybackSession({
+		onSaved: (postId, { read, playback: position }) => {
+			const listed = get(postList).items.find((item) => item.postId === postId)
+			postList.patch(postId, { read, playback: position })
+			if (listed && listed.read !== read) void unreadTotal.refresh()
+		},
+	})
+	/** The player's API answered, so the reader shows the player keys. */
+	let playerKeys = $state(false)
+	function attachPlayer(controls: PlayerControls) {
+		const release = playback.attach(controls)
+		playerKeys = true
+		return () => {
+			release()
+			playerKeys = false
+		}
+	}
+	/** Saves the position when the page is hidden or closed, and takes the player keys. */
+	const trackPlayback: Attachment = () => {
+		const flush = () => {
+			if (document.visibilityState === 'hidden') playback.flush()
+		}
+		const stopKeys = useShortcuts(
+			playback.shortcuts({ readerHasFocus, arrowsFree }),
+		)
+		window.addEventListener('pagehide', playback.flush)
+		document.addEventListener('visibilitychange', flush)
+		return () => {
+			stopKeys()
+			window.removeEventListener('pagehide', playback.flush)
+			document.removeEventListener('visibilitychange', flush)
+		}
+	}
 	/** Live counts, refresh status, new Posts and read/Favorite/Later sync. */
 	const live = createReaderLive({
 		context: () => ({
@@ -155,7 +198,10 @@
 		const left = openedId
 		openedId = id
 		if (left) void postList.leave(get(live).userPosts[left]?.read)
-		if (opened && id) postList.open(opened)
+		if (opened && id && data.account) {
+			postList.open(opened)
+			playback.open(id, data.account.id)
+		} else playback.leave()
 	}
 	afterNavigate(() => {
 		live.loaded()
@@ -183,6 +229,7 @@
 	}
 	let visibleFeeds = $derived(filterSources(liveFeeds, $sourceFilters))
 	onDestroy(() => {
+		playback.leave()
 		reader.dispose()
 		postList.dispose()
 	})
@@ -245,6 +292,7 @@
 			else delete merged.favoriteAt
 			if (listed.laterAt) merged.laterAt = listed.laterAt
 			else delete merged.laterAt
+			if (listed.playback) merged.playback = listed.playback
 			return merged
 		}
 		return applyLiveItems([merged], $live)[0] ?? merged
@@ -401,6 +449,7 @@
 	<div
 		{@attach trackUnread}
 		{@attach readerKeys}
+		{@attach trackPlayback}
 		class="mobile-app-shell grid h-[100dvh] min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_4.5rem] overflow-hidden md:grid-cols-[4.25rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
 	>
 		<Rail
@@ -600,6 +649,10 @@
 													collection,
 												)}
 											onToggle={() => reader.toggleRead(selectedPost!.postId)}
+											playerStart={resumePosition(selectedPost.playback)}
+											{playerKeys}
+											onPlayerReport={playback.report}
+											onPlayerControls={attachPlayer}
 										/>
 									{:else if data.postError}
 										<div class="grid h-full place-items-center px-4">

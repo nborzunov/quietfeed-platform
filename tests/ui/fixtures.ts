@@ -19,6 +19,10 @@ import {
 	resetShortcut,
 	type CustomShortcuts,
 } from '../../packages/api/src/domain/shortcuts/shortcutCatalog.ts'
+import {
+	finishesPlayback,
+	type Playback,
+} from '../../packages/api/src/domain/userPosts/playback.ts'
 
 export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '5187'}`
 
@@ -66,6 +70,11 @@ export async function readerFixture(
 		extraPosts?: number
 		/** Posts per list page (the API sends 50). */
 		pageSize?: number
+		/**
+		 * Media Posts link to real players (bridges: YouTube, material: Spotify),
+		 * with these saved positions by Post id.
+		 */
+		media?: Record<string, Playback>
 	} = {},
 ) {
 	/** The saved shortcuts, changed in place like the API would. */
@@ -75,6 +84,8 @@ export async function readerFixture(
 	const notifications = options.notifications ?? []
 	/** Notification API calls, as `METHOD /path?query` (without `/api`). */
 	const notificationRequests: string[] = []
+	/** Saved positions, as `postId position/duration`. */
+	const playbackRequests: string[] = []
 	await page.clock.setFixedTime(now)
 	const feeds: TimelineFeed[] = (
 		[
@@ -181,7 +192,15 @@ export async function readerFixture(
 		sourceTitle: feeds.find((feed) => feed.rssLink === post.rssLink)!.feedTitle,
 		subscribed: true,
 		canSubscribe: false,
-		link: 'https://example.com/article',
+		link:
+			options.media && post.postId === 'bridges'
+				? 'https://www.youtube.com/watch?v=bridgesAbcd'
+				: options.media && post.postId === 'material'
+					? 'https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk'
+					: 'https://example.com/article',
+		...(options.media?.[post.postId]
+			? { playback: options.media[post.postId] }
+			: {}),
 		contentSnippet:
 			'Good tools make space for the work itself. A considered look at the systems we build and the people who maintain them.',
 		content:
@@ -361,6 +380,20 @@ export async function readerFixture(
 					status: 503,
 					json: { error: 'unavailable', message: 'Raw server text' },
 				})
+			if (url.pathname === '/feed/items/playback') {
+				const body = route.request().postDataJSON()
+				const post = posts.find((post) => post.postId === body.postId)!
+				const playback = { position: body.position, duration: body.duration }
+				playbackRequests.push(
+					`${body.postId} ${body.position}/${body.duration}`,
+				)
+				// The API's rule: crossing about 90% reads the Post.
+				if (finishesPlayback(post.playback, playback)) post.read = true
+				post.playback = playback
+				return route.fulfill({
+					json: { ok: true, postId: post.postId, read: post.read, playback },
+				})
+			}
 			if (
 				url.pathname === '/feed/items/read' ||
 				url.pathname === '/feed/items/collection'
@@ -492,7 +525,7 @@ export async function readerFixture(
 			})
 		},
 	)
-	return { notificationRequests, shortcutRequests, shortcuts }
+	return { notificationRequests, shortcutRequests, shortcuts, playbackRequests }
 }
 
 /** A fixture Post as the API's list rules read it. */
