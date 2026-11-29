@@ -41,6 +41,16 @@ export interface UserPostRepository {
         postId: string,
         read: boolean,
     ): Promise<UserPost | null>
+    /**
+     * Saves a new playback position: `record` turns the current UserPost into
+     * the saved one, with nothing else changing it in between. Null when this
+     * user has no such UserPost.
+     */
+    savePlayback(
+        userId: string,
+        postId: string,
+        record: (current: UserPost) => UserPost,
+    ): Promise<UserPost | null>
     /** The repository's clock: what "now" means for discovery times. */
     currentTime(): Promise<Date>
     find(userId: string, postId: string): Promise<UserPost | null>

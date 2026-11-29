@@ -20,7 +20,10 @@ import {
     type PostList,
     type PostListPosition,
 } from "../../domain/posts/postList.js"
-import { UserPost } from "../../domain/userPosts/userPost.js"
+import {
+    UserPost,
+    type SavedPlayback,
+} from "../../domain/userPosts/userPost.js"
 import type {
     CollectionPost,
     ListedPost,
@@ -41,6 +44,9 @@ export const joinedUserPostColumns = {
     readState: userPosts.readState,
     favoriteAt: userPosts.favoriteAt,
     laterAt: userPosts.laterAt,
+    playbackPosition: userPosts.playbackPosition,
+    playbackDuration: userPosts.playbackDuration,
+    playbackUpdatedAt: userPosts.playbackUpdatedAt,
 }
 
 function toReadState(value: string): "read" | "unread" {
@@ -51,7 +57,15 @@ function toReadState(value: string): "read" | "unread" {
 export function toUserPost(
     row: Pick<
         typeof userPosts.$inferSelect,
-        "userId" | "postId" | "rssLink" | "readState" | "favoriteAt" | "laterAt"
+        | "userId"
+        | "postId"
+        | "rssLink"
+        | "readState"
+        | "favoriteAt"
+        | "laterAt"
+        | "playbackPosition"
+        | "playbackDuration"
+        | "playbackUpdatedAt"
     >,
 ): UserPost {
     return new UserPost({
@@ -61,7 +75,30 @@ export function toUserPost(
         readState: toReadState(row.readState),
         favoriteAt: row.favoriteAt ?? undefined,
         laterAt: row.laterAt ?? undefined,
+        playback: toPlayback(row),
     })
+}
+
+/** A saved position needs all three columns; anything less is no position. */
+function toPlayback(
+    row: Pick<
+        typeof userPosts.$inferSelect,
+        "playbackPosition" | "playbackDuration" | "playbackUpdatedAt"
+    >,
+): SavedPlayback | undefined {
+    const { playbackPosition, playbackDuration, playbackUpdatedAt } = row
+    if (
+        playbackPosition === null ||
+        playbackDuration === null ||
+        playbackUpdatedAt === null ||
+        playbackPosition > playbackDuration
+    )
+        return undefined
+    return {
+        position: playbackPosition,
+        duration: playbackDuration,
+        updatedAt: playbackUpdatedAt,
+    }
 }
 
 /** A UserPost's row and its owner's Subscription to the same Source. */
@@ -294,6 +331,47 @@ export class PostgresUserPostRepository implements UserPostRepository {
             )
             .returning()
         return row ? toUserPost(row) : null
+    }
+
+    async savePlayback(
+        userId: string,
+        postId: string,
+        record: (current: UserPost) => UserPost,
+    ): Promise<UserPost | null> {
+        return this.database.transaction(async () => {
+            const [row] = await this.database.current
+                .select()
+                .from(userPosts)
+                .where(
+                    and(
+                        eq(userPosts.userId, userId),
+                        eq(userPosts.postId, postId),
+                    ),
+                )
+                .for("update")
+            if (!row) return null
+            const current = toUserPost(row)
+            const next = record(current)
+            const readChanged = next.readState !== current.readState
+            const [saved] = await this.database.current
+                .update(userPosts)
+                .set({
+                    playbackPosition: next.playback?.position ?? null,
+                    playbackDuration: next.playback?.duration ?? null,
+                    playbackUpdatedAt: next.playback?.updatedAt ?? null,
+                    ...(readChanged
+                        ? { readState: next.readState, readBatch: null }
+                        : {}),
+                })
+                .where(
+                    and(
+                        eq(userPosts.userId, userId),
+                        eq(userPosts.postId, postId),
+                    ),
+                )
+                .returning()
+            return saved ? toUserPost(saved) : null
+        })
     }
 
     async currentTime(): Promise<Date> {

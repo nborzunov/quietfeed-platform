@@ -31,9 +31,22 @@ export async function toggleUserPostRead(
                   input.read,
               )
     if (!toggled) throw new MissingUserPost(input.userId, input.postId)
+    await announceReadChange(deps, toggled)
+    return toggled
+}
+
+/**
+ * A UserPost's read state changed (by the reader, or by finishing its
+ * playback): reading it reads its single-Post Notification, and other tabs
+ * and the unread counts hear about it.
+ */
+export async function announceReadChange(
+    deps: { userPosts: UserPostRepository } & Partial<NotificationReadDeps>,
+    userPost: UserPost,
+): Promise<void> {
     // Reading a Post is how the reader records opening it.
     if (
-        toggled.readState === "read" &&
+        userPost.readState === "read" &&
         deps.notifications &&
         deps.events &&
         deps.now
@@ -45,14 +58,13 @@ export async function toggleUserPostRead(
                 now: deps.now,
                 log: deps.log,
             },
-            input.userId,
-            input.postId,
+            userPost.userId,
+            userPost.postId,
         )
     if (deps.events)
         await announceUserPostChange(
             { events: deps.events, userPosts: deps.userPosts, log: deps.log },
-            toggled,
+            userPost,
             { readChanged: true },
         )
-    return toggled
 }

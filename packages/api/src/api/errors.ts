@@ -24,7 +24,10 @@ import {
     InvalidSubscription,
     NotSubscribed,
 } from "../domain/subscriptions/subscription.js"
-import { MissingUserPost } from "../domain/userPosts/userPost.js"
+import {
+    InvalidUserPost,
+    MissingUserPost,
+} from "../domain/userPosts/userPost.js"
 import { InvalidEmail, MissingUser } from "../domain/users/user.js"
 import { isDatabaseUnavailable } from "../infrastructure/db/postgresError.js"
 import { RATE_LIMIT_UNAVAILABLE } from "../infrastructure/redis/rateLimitStore.js"
@@ -208,6 +211,7 @@ export const domainFailures: ReadonlyArray<
         },
     ],
     [InvalidPostList, 400, INVALID_REQUEST],
+    [InvalidUserPost, 400, INVALID_REQUEST],
     [CannotMarkListRead, 400, INVALID_REQUEST],
     // Settings and account
     [

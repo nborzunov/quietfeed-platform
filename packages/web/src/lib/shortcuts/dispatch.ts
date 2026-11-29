@@ -13,7 +13,15 @@ import {
 	type KeyTarget,
 } from './keys.ts'
 
-export type ShortcutHandlers = Partial<Record<ShortcutActionId, () => void>>
+/**
+ * A handler runs its action, or returns false to decline the key: it then
+ * keeps its browser default (Space presses the focused button, say).
+ */
+export type ShortcutHandler = () => void | boolean
+
+export type ShortcutHandlers = Partial<
+	Record<ShortcutActionId, ShortcutHandler>
+>
 
 /** The parts of a KeyboardEvent the dispatcher reads. */
 export type ShortcutKeyEvent = KeyPress & {
@@ -37,7 +45,7 @@ export function createShortcutDispatcher(options: {
 	const layers: ShortcutHandlers[] = []
 	let pending: { step: string; at: number } | null = null
 
-	function handlerFor(id: ShortcutActionId): (() => void) | undefined {
+	function handlerFor(id: ShortcutActionId): ShortcutHandler | undefined {
 		for (let index = layers.length - 1; index >= 0; index -= 1) {
 			const handler = layers[index][id]
 			if (handler) return handler
@@ -64,9 +72,8 @@ export function createShortcutDispatcher(options: {
 
 	function run(id: ShortcutActionId | undefined, event: ShortcutKeyEvent) {
 		const handler = id && handlerFor(id)
-		if (!handler) return false
+		if (!handler || handler() === false) return false
 		event.preventDefault()
-		handler()
 		return true
 	}
 

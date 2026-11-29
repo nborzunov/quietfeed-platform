@@ -387,6 +387,8 @@ Decided by the owner on 2026-11-28 for #37 (design ticket #38). Every new piece 
 
 **Playback progress.** A new variant, because no list row showed partial progress before. Video and Podcast Post rows with a saved position show a 3px pill bar over the bottom of the artwork tile (inset 0.25rem, track canvas at 60%, fill accent), and the metadata line adds the time left ("24 min left"), so the meaning is never color alone. A row without an artwork tile shows the bar under the metadata line instead (7rem, line at 80% track). The bar is decorative; the Post link's description carries the time left. Posts of the Posts Kind (articles) never show it. The bar shows while the saved position is below about 90%; from there the Post is read and the bar is hidden. A Post marked read earlier with `m` keeps its bar, because its position is kept.
 
+**Player keys (#42).** The embedded players have their own buttons, so their keys have no Tip to sit in. Under the player, a muted metadata line shows the surface KeyHints with the action names ("Space Play or pause", "← → 10 seconds"). It renders only with a fine pointer, and only once the provider's API answered (a blocked script keeps the plain embed and no line). `Space` plays and pauses while the reader has focus (a click in the open Post, or nothing focused); on a button or link it keeps its own meaning. `←` / `→` move 10 seconds unless focus is on a control that uses the arrows itself.
+
 ### Dangerous actions
 
 **The Dangerous Action Rule.** An action is dangerous when it deletes or removes something from the user's account: deleting the account, unsubscribing from a Source, and any future delete, remove, reset or revoke action. This holds even when the thing can be added back later. Every dangerous action:

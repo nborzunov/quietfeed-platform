@@ -1,3 +1,6 @@
+import type { SourceKind } from "../sources/source.js"
+import { finishesPlayback, keepsPlayback, type Playback } from "./playback.js"
+
 export class InvalidUserPost extends Error {
     constructor(message: string) {
         super(message)
@@ -15,6 +18,9 @@ export class MissingUserPost extends Error {
     }
 }
 
+/** The saved playback position of a video or podcast, and when it was saved. */
+export type SavedPlayback = Playback & { updatedAt: Date }
+
 export class UserPost {
     readonly userId: string
     readonly postId: string
@@ -22,6 +28,7 @@ export class UserPost {
     readonly favoriteAt?: Date
     readonly laterAt?: Date
     readonly readState: "read" | "unread"
+    readonly playback?: SavedPlayback
 
     constructor(input: {
         userId: string
@@ -30,6 +37,7 @@ export class UserPost {
         readState: "read" | "unread"
         favoriteAt?: Date
         laterAt?: Date
+        playback?: SavedPlayback
     }) {
         const userId = input.userId.trim()
         const postId = input.postId.trim()
@@ -47,6 +55,10 @@ export class UserPost {
         this.postId = postId
         this.rssLink = rssLink
         this.readState = input.readState
+        if (input.playback) {
+            assertPlayback(input.playback)
+            this.playback = input.playback
+        }
     }
 
     toggleCollection(
@@ -57,6 +69,34 @@ export class UserPost {
         return new UserPost({ ...this, [key]: this[key] ? undefined : now })
     }
 
+    /**
+     * Saves where the reader stopped a video or podcast (`kind`, its
+     * Source's). Playback that reaches about 90% reads the Post; an
+     * unfinished one keeps its read state.
+     */
+    recordPlayback(
+        playback: Playback,
+        now: Date,
+        kind: SourceKind | undefined,
+    ): UserPost {
+        if (!keepsPlayback(kind))
+            throw new InvalidUserPost(
+                "Only videos and podcasts keep a playback position",
+            )
+        assertPlayback(playback)
+        const finished = finishesPlayback(this.playback, playback)
+        return new UserPost({
+            ...this,
+            readState: finished ? "read" : this.readState,
+            playback: {
+                position: playback.position,
+                duration: playback.duration,
+                updatedAt: now,
+            },
+        })
+    }
+
+    /** Changes the read state whatever the progress, and keeps the position. */
     toggleRead(): UserPost {
         const readState = this.readState === "read" ? "unread" : "read"
         return new UserPost({
@@ -67,4 +107,14 @@ export class UserPost {
             readState,
         })
     }
+}
+
+function assertPlayback(playback: Playback) {
+    const { position, duration } = playback
+    if (!Number.isInteger(position) || !Number.isInteger(duration))
+        throw new InvalidUserPost("A playback position is in whole seconds")
+    if (duration <= 0 || position < 0 || position > duration)
+        throw new InvalidUserPost(
+            "A playback position is within the Post's duration",
+        )
 }

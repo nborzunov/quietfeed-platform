@@ -37,7 +37,10 @@ import {
     InvalidSubscription,
     NotSubscribed,
 } from "../domain/subscriptions/subscription.js"
-import { MissingUserPost } from "../domain/userPosts/userPost.js"
+import {
+    InvalidUserPost,
+    MissingUserPost,
+} from "../domain/userPosts/userPost.js"
 import { InvalidEmail, MissingUser } from "../domain/users/user.js"
 import { RATE_LIMIT_UNAVAILABLE } from "../infrastructure/redis/rateLimitStore.js"
 import { readdirSync, readFileSync } from "node:fs"
@@ -125,6 +128,12 @@ const userTriggerable: Array<[string, Error, number, string]> = [
     ["InvalidPageCursor", new InvalidPageCursor(), 400, "invalid-cursor"],
     ["InvalidPostList", new InvalidPostList("order"), 400, "invalid-request"],
     ["CannotMarkListRead", new CannotMarkListRead(), 400, "invalid-request"],
+    [
+        "InvalidUserPost",
+        new InvalidUserPost("A playback position is in whole seconds"),
+        400,
+        "invalid-request",
+    ],
     [
         "InvalidNotificationSettings",
         new InvalidNotificationSettings("Time zone is invalid"),

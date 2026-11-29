@@ -13,6 +13,9 @@
 	import Tip from '#lib/components/tip.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import MediaPlayer from '#lib/components/media-player.svelte'
+	import KeyHint from '#lib/components/key-hint.svelte'
+	import type { MediaPlayerEvents } from '#lib/components/media-player.svelte'
+	import { SEEK_SECONDS } from '#lib/reader/playback.ts'
 	import { articleHtml } from '#lib/reader/html.ts'
 	import { spotifyEpisodeId, youtubeId } from '#lib/reader/media.ts'
 	import { iconButtonClass } from '#lib/reader/styles.ts'
@@ -32,6 +35,10 @@
 		onToggle,
 		onCollection,
 		onSubscribe,
+		playerStart = 0,
+		playerKeys = false,
+		onPlayerReport,
+		onPlayerControls,
 	}: {
 		post: OpenedPost
 		sourceName: string
@@ -41,6 +48,12 @@
 		onSubscribe: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
 		onToggle: () => void
+		/** Where the player continues, in seconds. */
+		playerStart?: number
+		/** The player's API answered, so its keys work: show them. */
+		playerKeys?: boolean
+		onPlayerReport?: MediaPlayerEvents['onReport']
+		onPlayerControls?: MediaPlayerEvents['onControls']
 	} = $props()
 
 	let title = $derived(post.title?.trim() || m.untitledPost)
@@ -53,8 +66,11 @@
 	let when = $derived(formatWhen(post.pubDate))
 </script>
 
+<!-- Focusable, so a click in the reader gives it the focus that Space plays and pauses with. -->
 <article
-	class="@container motion-rise h-full overflow-y-auto px-4 py-4 sm:px-6 md:px-8 2xl:px-12"
+	class="@container motion-rise h-full overflow-y-auto px-4 py-4 outline-none sm:px-6 md:px-8 2xl:px-12"
+	tabindex="-1"
+	data-reader
 >
 	<header class="flex items-start gap-3">
 		<Tip content={m.backToPosts} side="bottom" shortcut="post.close">
@@ -205,7 +221,31 @@
 
 	{#if playable}
 		<div class="mt-5 w-full max-w-[38rem]">
-			<MediaPlayer link={post.link} {title} />
+			{#key post.postId}
+				<MediaPlayer
+					postId={post.postId}
+					link={post.link}
+					{title}
+					start={playerStart}
+					onReport={onPlayerReport}
+					onControls={onPlayerControls}
+				/>
+			{/key}
+			{#if playerKeys}<p
+					class="mt-2 hidden flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-muted pointer-fine:flex"
+					data-player-keys
+					aria-hidden="true"
+				>
+					<span class="inline-flex items-center gap-1.5">
+						<KeyHint action="playback.toggle" variant="surface" />
+						{m.shortcuts.actions['playback.toggle']}
+					</span>
+					<span class="inline-flex items-center gap-1.5">
+						<KeyHint action="playback.back" variant="surface" />
+						<KeyHint action="playback.forward" variant="surface" />
+						{m.seekSeconds(SEEK_SECONDS)}
+					</span>
+				</p>{/if}
 		</div>
 	{/if}
 

@@ -27,6 +27,7 @@ export function postSummaryView(
             ? { favoriteAt: item.favoriteAt.toISOString() }
             : {}),
         ...(item.laterAt ? { laterAt: item.laterAt.toISOString() } : {}),
+        ...(item.playback ? { playback: item.playback } : {}),
         ...(item.sourceTitle ? { sourceTitle: item.sourceTitle } : {}),
         ...(item.kind ? { kind: item.kind } : {}),
         ...(item.sourceUnavailable

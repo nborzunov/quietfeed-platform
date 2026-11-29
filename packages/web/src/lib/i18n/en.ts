@@ -43,6 +43,9 @@ export const messages = {
 			'subscription.refresh': 'Refresh',
 			'source.add': 'Add a Subscription',
 			'help.shortcuts': 'Keyboard shortcuts',
+			'playback.toggle': 'Play or pause',
+			'playback.back': 'Back 10 seconds',
+			'playback.forward': 'Forward 10 seconds',
 		},
 		/** The Kind tabs as one row of the shortcut list, keyed "1 to 4". */
 		kindTabs: 'Kind tabs',
@@ -502,6 +505,12 @@ export const messages = {
 	addToFavorites: 'Add to Favorites',
 	savedForLater: 'Saved for Later',
 	savedForLaterDescription: 'Saved for Later.',
+	/** A video or podcast row's progress: whole minutes left, at least one. */
+	minutesLeft: (minutes: number) => `${minutes} min left`,
+	/** The same, in the row's description for screen readers. */
+	minutesLeftDescription: (minutes: number) => `${minutes} min left.`,
+	/** Under the player, beside the arrow keys: how far they move. */
+	seekSeconds: (seconds: number) => `${seconds} seconds`,
 	removeFromLater: 'Remove from Later',
 	saveForLater: 'Save for Later',
 	markUnread: 'Mark unread',

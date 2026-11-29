@@ -154,12 +154,16 @@ export type PostSummary = {
 	read: boolean
 	favoriteAt?: string
 	laterAt?: string
+	/** Where the reader stopped a video or podcast, in whole seconds. */
+	playback?: Playback
 	sourceTitle?: string
 	kind?: SourceKind
 	sourceUnavailable?: string
 	canSubscribe: boolean
 	subscribed: boolean
 }
+
+export type Playback = { position: number; duration: number }
 
 /** An opened Post: its row plus its article HTML. */
 export type OpenedPost = PostSummary & { content: string }
@@ -578,6 +582,37 @@ export function toggleRead(
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ userId, postId }),
+		},
+		fetchImpl,
+	)
+}
+
+/**
+ * Saves where the reader stopped a video or podcast; about 90% reads the Post.
+ * `keepalive` lets the save outlive the page when the reader leaves.
+ */
+export function savePlayback(
+	input: { userId: string; postId: string; playback: Playback },
+	options: { keepalive?: boolean } = {},
+	fetchImpl: typeof fetch = fetch,
+): Promise<{
+	postId: string
+	read: boolean
+	/** This save reached about 90% and read the Post. */
+	finished: boolean
+	playback: Playback
+}> {
+	return request(
+		'/feed/items/playback',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				userId: input.userId,
+				postId: input.postId,
+				...input.playback,
+			}),
+			keepalive: options.keepalive ?? false,
 		},
 		fetchImpl,
 	)

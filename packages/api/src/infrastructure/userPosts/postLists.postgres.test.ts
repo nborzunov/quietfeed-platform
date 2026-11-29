@@ -16,6 +16,7 @@ import {
 } from "../../domain/posts/postList.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import * as schema from "../db/schema.js"
+import type { UserPost } from "../../domain/userPosts/userPost.js"
 import { PostgresUserPostRepository } from "./postgresUserPostRepository.js"
 
 const { skip, connect } = postgresTestDatabase()
@@ -317,5 +318,58 @@ test(
         assert.equal(found?.post.content, "c")
         assert.equal(found?.subscribed, false)
         assert.equal(await repository.findWithPost("nobody", gone.id), null)
+    },
+)
+
+test(
+    "PostgreSQL saves playback atomically, lists it on the row and keeps it across read changes",
+    { skip },
+    async () => {
+        const { repository, userId, entries, links } = await seed()
+        const video = entries.find(
+            (entry) => entry.rssLink === links.videos && !entry.read,
+        )!
+        const at = new Date("2026-11-29T10:00:00.000Z")
+        const record = (position: number) => (current: UserPost) =>
+            current.recordPlayback({ position, duration: 1000 }, at, "video")
+
+        const unfinished = await repository.savePlayback(
+            userId,
+            video.id,
+            record(300),
+        )
+        assert.equal(unfinished?.readState, "unread")
+        assert.deepEqual(unfinished?.playback, {
+            position: 300,
+            duration: 1000,
+            updatedAt: at,
+        })
+        const page = await repository.listPage(
+            postList({
+                userId,
+                scope: { list: "subscription", rssLink: links.videos },
+                filters: { search: video.title },
+            }),
+            { limit: POST_PAGE_SIZE },
+        )
+        assert.equal(
+            page.items.find((item) => item.post.id === video.id)?.userPost
+                .playback?.position,
+            300,
+        )
+
+        const finished = await repository.savePlayback(
+            userId,
+            video.id,
+            record(950),
+        )
+        assert.equal(finished?.readState, "read")
+        const unread = await repository.toggle(userId, video.id, "read")
+        assert.equal(unread?.readState, "unread")
+        assert.equal(unread?.playback?.position, 950)
+        assert.equal(
+            await repository.savePlayback("nobody", video.id, record(1)),
+            null,
+        )
     },
 )

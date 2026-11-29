@@ -16,6 +16,8 @@
 		laterAt?: string
 		kind?: SourceKind
 		sourceTitle?: string
+		/** Where the reader stopped a video or podcast. */
+		playback?: { position: number; duration: number }
 	}
 </script>
 
@@ -25,6 +27,7 @@
 	import PostActions from '#lib/components/post-actions.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
 	import { formatWhen, plainSnippet } from '#lib/reader/text.ts'
+	import { rowPlayback } from '#lib/reader/playback.ts'
 
 	let {
 		item,
@@ -61,7 +64,20 @@
 	const descriptionId = $props.id()
 	let snippet = $derived(plainSnippet(item.contentSnippet))
 	let title = $derived(item.title?.trim() || m.untitledPost)
+	let progress = $derived(rowPlayback(item.kind ?? sourceKind, item.playback))
 </script>
+
+{#snippet bar(trackClass: string)}
+	<span
+		class="block h-0.75 overflow-hidden rounded-full {trackClass}"
+		data-playback-bar
+	>
+		<span
+			class="block h-full rounded-full bg-accent"
+			style:width="{(progress?.share ?? 0) * 100}%"
+		></span>
+	</span>
+{/snippet}
 
 <li
 	class={[
@@ -84,6 +100,7 @@
 			: ''}
 		{item.read ? m.read : m.unread}. {item.favoriteAt ? m.inFavorites : ''}
 		{item.laterAt ? m.savedForLaterDescription : ''}
+		{progress ? m.minutesLeftDescription(progress.minutesLeft) : ''}
 	</span>
 	<div
 		class={[
@@ -93,14 +110,19 @@
 		aria-hidden="true"
 	>
 		{#if artwork}
-			<PostThumbnail
-				imageUrl={item.imageUrl ?? podcastArtwork ?? undefined}
-				link={item.link}
-				content={item.content}
-				kind={item.kind ?? sourceKind}
-				sizeClass="size-14"
-				quiet
-			/>
+			<span class="relative">
+				<PostThumbnail
+					imageUrl={item.imageUrl ?? podcastArtwork ?? undefined}
+					link={item.link}
+					content={item.content}
+					kind={item.kind ?? sourceKind}
+					sizeClass="size-14"
+					quiet
+				/>
+				{#if progress}<span class="absolute inset-x-1 bottom-1">
+						{@render bar('bg-canvas/60')}
+					</span>{/if}
+			</span>
 		{/if}
 		<span class="relative min-w-0">
 			{#if !item.read}
@@ -130,7 +152,13 @@
 				{/if}
 				{#if item.favoriteAt}<HeartIcon size={13} weight="fill" />{/if}
 				{#if item.laterAt}<ClockIcon size={13} weight="fill" />{/if}
+				{#if progress}<span class="shrink-0 whitespace-nowrap" data-time-left>
+						{m.minutesLeft(progress.minutesLeft)}
+					</span>{/if}
 			</span>
+			{#if progress && !artwork}<span class="mt-2 block w-28">
+					{@render bar('bg-line/80')}
+				</span>{/if}
 			{#if snippet}
 				<span
 					class="mt-1.5 line-clamp-2 max-w-prose text-sm leading-relaxed text-muted"

@@ -23,6 +23,18 @@ export type ContractChecks = [
 	Expect<Same<api.UnsubscribeResult, Ok<C.UnsubscribeResult>>>,
 	Expect<Same<api.PageQuery, C.PageQuery>>,
 	Expect<Same<api.PostSummary, C.PostSummaryView>>,
+	Expect<
+		Same<
+			Awaited<ReturnType<typeof api.savePlayback>>,
+			Ok<C.ContractResponse<typeof C.savePlaybackContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ userId: string; postId: string } & api.Playback,
+			C.ContractBody<typeof C.savePlaybackContract>
+		>
+	>,
 	Expect<Same<api.OpenedPost, C.OpenedPostView>>,
 	Expect<Same<api.PostListName, C.PostListName>>,
 	Expect<Same<api.PostListOrder, C.PostListOrderName>>,

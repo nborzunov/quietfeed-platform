@@ -10,6 +10,7 @@ import {
     type PostListScope,
 } from "../../domain/posts/postList.js"
 import type { SourceKind } from "../../domain/sources/source.js"
+import type { Playback } from "../../domain/userPosts/playback.js"
 import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import {
@@ -54,6 +55,8 @@ export type PostListItem = {
     read: boolean
     favoriteAt?: Date
     laterAt?: Date
+    /** Where the reader stopped a video or podcast. */
+    playback?: Playback
     sourceTitle?: string
     kind?: SourceKind
     sourceUnavailable?: string
@@ -100,6 +103,14 @@ function toItem({ userPost, post, source, subscribed }: ListedPost) {
         read: userPost.readState === "read",
         ...(userPost.favoriteAt ? { favoriteAt: userPost.favoriteAt } : {}),
         ...(userPost.laterAt ? { laterAt: userPost.laterAt } : {}),
+        ...(userPost.playback
+            ? {
+                  playback: {
+                      position: userPost.playback.position,
+                      duration: userPost.playback.duration,
+                  },
+              }
+            : {}),
         ...(source?.title ? { sourceTitle: source.title } : {}),
         ...(source?.kind ? { kind: source.kind } : {}),
         ...(source?.refresh.state.error
