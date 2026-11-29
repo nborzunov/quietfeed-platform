@@ -4,6 +4,12 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. See [PRODUCT.md](PRODUCT.md) for product context and [DESIGN.md](DESIGN.md) for the visual system.
 
+## Topics worktree handoff
+
+- **Working branch** is `nborzunov/reader-flow-41-topics`. [Topics #41](https://github.com/nborzunov/media-crawler-app/issues/41) is the Wave C ticket in [Reader flow #37](https://github.com/nborzunov/media-crawler-app/issues/37). The base is `c05c3ca` on `nborzunov/feat/reader-flow`, including media progress from #42. The Topic schema from #39 is unchanged.
+- **Verification** passed format, Svelte, design and localization checks, typechecks, and tests with disposable PostgreSQL. Docker-dependent integration scenarios are covered by GitHub CI. See #41 for the browser captures, reviewed range, and CI result.
+- **Next** is the coordinator’s merge of the #41 pull request into the reader-flow integration branch after the required checks. #41 and #37 have no GitHub milestone assigned. The current GitHub credential lacks `read:project`, so the board’s Ready status could not be checked or updated. The phase and milestone references below are preserved.
+
 ## Current handoff
 
 - **Working branch** is `nborzunov/feat/digests-and-notifications`. [Epic #16](https://github.com/nborzunov/media-crawler-app/issues/16) holds the feature decisions and [#28](https://github.com/nborzunov/media-crawler-app/issues/28) holds integration evidence. Review the local database and session changes with #28 before publication. [Handoff #2](https://github.com/nborzunov/media-crawler-app/issues/2) was verified Ready on 2026-11-24. Web push is in [backlog #17](https://github.com/nborzunov/media-crawler-app/issues/17).
@@ -35,7 +41,7 @@ Follow the [development workflow](docs/agents/workflow.md), [coding standards](C
 
 Both the [older design session](docs/history/2026-11-19-design-session.md) and the [handoff history through 2026-11-24](docs/history/2026-11-24-project-handoff.md) preserve earlier decisions and evidence.
 
-**Last reviewed** 2026-11-26.
+**Last reviewed** 2026-11-29.
 
 ## Language
 
