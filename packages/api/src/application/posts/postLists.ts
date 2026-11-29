@@ -13,6 +13,7 @@ import type { SourceKind } from "../../domain/sources/source.js"
 import type { Playback } from "../../domain/userPosts/playback.js"
 import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
+import type { TopicRepository } from "../../domain/topics/topicRepository.js"
 import {
     MissingUserPost,
     type UserPost,
@@ -32,12 +33,19 @@ import { announceReadChanges } from "../userPosts/userPostEvents.js"
 export interface PostListDeps {
     userPosts: UserPostRepository
     subscriptions: Pick<SubscriptionRepository, "find">
+    /** Resolves a Topic's Sources. */
+    topics: Pick<TopicRepository, "load">
     archivedImages?: ArchivedImageReader
 }
 
+/** A list as a request names it: a Topic by its id. */
+export type PostListRequestScope =
+    | Exclude<PostListScope, { list: "topic" }>
+    | { list: "topic"; topicId: string }
+
 export type PostListRequest = {
     userId: string
-    scope: PostListScope
+    scope: PostListRequestScope
     filters?: Partial<PostListFilters>
     order?: PostListOrder
 }
@@ -79,14 +87,25 @@ export type PostListPage = Page<PostListItem> & {
     }
 }
 
-async function requireSubscription(
-    deps: Pick<PostListDeps, "subscriptions">,
+/**
+ * The list's scope with what it covers: a Subscription must be active, and a
+ * Topic covers the Sources of every Subscription under it.
+ */
+async function resolveScope(
+    deps: Pick<PostListDeps, "subscriptions" | "topics">,
     userId: string,
-    scope: PostListScope,
-) {
-    if (scope.list !== "subscription") return
-    const subscription = await deps.subscriptions.find(userId, scope.rssLink)
-    if (!subscription || subscription.removedAt) throw new NotSubscribed()
+    scope: PostListRequestScope,
+): Promise<PostListScope> {
+    if (scope.list === "subscription") {
+        const subscription = await deps.subscriptions.find(
+            userId,
+            scope.rssLink,
+        )
+        if (!subscription || subscription.removedAt) throw new NotSubscribed()
+    }
+    if (scope.list !== "topic") return scope
+    const tree = await deps.topics.load(userId)
+    return { ...scope, rssLinks: tree.subscriptionsUnder(scope.topicId) }
 }
 
 function toItem({ userPost, post, source, subscribed }: ListedPost) {
@@ -129,8 +148,8 @@ export async function listPosts(
     input: PostListRequest & { page: PageRequest },
     deps: PostListDeps,
 ): Promise<PostListPage> {
-    await requireSubscription(deps, input.userId, input.scope)
-    const list = postList(input)
+    const scope = await resolveScope(deps, input.userId, input.scope)
+    const list = postList({ ...input, scope })
     // The database's clock, which also stamps when crawls found Posts.
     const foundBefore = input.page.cursor
         ? undefined
@@ -142,7 +161,7 @@ export async function listPosts(
             : Promise.all([
                   deps.userPosts.countList(list),
                   deps.userPosts.countList(
-                      postList({ userId: input.userId, scope: input.scope }),
+                      postList({ userId: input.userId, scope }),
                   ),
               ]),
     ])
@@ -189,6 +208,7 @@ export async function openPost(
 export type ReadChangeDeps = {
     userPosts: UserPostRepository
     subscriptions: Pick<SubscriptionRepository, "find">
+    topics: Pick<TopicRepository, "load">
     events?: LiveEvents
     log?: LiveEventLog
 }
@@ -207,7 +227,7 @@ async function announce(
 }
 
 /**
- * Marks read the unread Posts of New posts or a Subscription after its filters,
+ * Marks read the unread Posts of New posts, a Subscription or a Topic after its filters,
  * found before `foundBefore` (the list's first page). Returns the batch that
  * Undo names and how many Posts it changed.
  */
@@ -215,8 +235,11 @@ export async function markListRead(
     input: PostListRequest & { foundBefore: Date },
     deps: ReadChangeDeps,
 ): Promise<{ batchId: string; count: number }> {
-    await requireSubscription(deps, input.userId, input.scope)
-    const marking = markAllAsRead(postList(input), input.foundBefore)
+    const scope = await resolveScope(deps, input.userId, input.scope)
+    const marking = markAllAsRead(
+        postList({ ...input, scope }),
+        input.foundBefore,
+    )
     const batchId = randomUUID()
     const changed = await deps.userPosts.markAllRead(marking, batchId)
     await announce(deps, input.userId, changed)

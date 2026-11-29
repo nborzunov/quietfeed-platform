@@ -41,6 +41,12 @@ import {
     InvalidUserPost,
     MissingUserPost,
 } from "../domain/userPosts/userPost.js"
+import {
+    InvalidTopic,
+    StaleTopicStructure,
+    SubscriptionNotPlaced,
+    TopicNotFound,
+} from "../domain/topics/topicTree.js"
 import { InvalidEmail, MissingUser } from "../domain/users/user.js"
 import { RATE_LIMIT_UNAVAILABLE } from "../infrastructure/redis/rateLimitStore.js"
 import { readdirSync, readFileSync } from "node:fs"
@@ -128,6 +134,20 @@ const userTriggerable: Array<[string, Error, number, string]> = [
     ["InvalidPageCursor", new InvalidPageCursor(), 400, "invalid-cursor"],
     ["InvalidPostList", new InvalidPostList("order"), 400, "invalid-request"],
     ["CannotMarkListRead", new CannotMarkListRead(), 400, "invalid-request"],
+    ["TopicNotFound", new TopicNotFound("t"), 404, "topic-not-found"],
+    ["InvalidTopic", new InvalidTopic("cycle"), 400, "invalid-topic"],
+    [
+        "StaleTopicStructure",
+        new StaleTopicStructure(),
+        409,
+        "stale-topic-structure",
+    ],
+    [
+        "SubscriptionNotPlaced",
+        new SubscriptionNotPlaced("https://a.test/feed"),
+        400,
+        "not-subscribed",
+    ],
     [
         "InvalidUserPost",
         new InvalidUserPost("A playback position is in whole seconds"),

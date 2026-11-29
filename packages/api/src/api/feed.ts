@@ -24,11 +24,9 @@ import {
     markPostsUnread,
     openPost,
     type PostListRequest,
+    type PostListRequestScope,
 } from "../application/posts/postLists.js"
-import {
-    InvalidPostList,
-    type PostListScope,
-} from "../domain/posts/postList.js"
+import { InvalidPostList } from "../domain/posts/postList.js"
 import { postSummaryView, publicationText } from "./postViews.js"
 import { toggleUserPostRead } from "../application/userPosts/toggleUserPostRead.js"
 import { saveUserPostPlayback } from "../application/userPosts/saveUserPostPlayback.js"
@@ -41,6 +39,7 @@ import type { SourceRepository } from "../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../domain/subscriptions/subscriptionRepository.js"
 import type { PostRepository } from "../domain/posts/postRepository.js"
 import type { UserPostRepository } from "../domain/userPosts/userPostRepository.js"
+import type { TopicRepository } from "../domain/topics/topicRepository.js"
 import type { FeedFetcher } from "../application/feeds/feedFetcher.js"
 import type { Transaction } from "../application/transaction.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
@@ -58,6 +57,8 @@ export type FeedDeps = {
     posts: PostRepository
     userPosts: UserPostRepository
     users: UserRepository
+    /** Resolves a Topic's Post list. */
+    topics: TopicRepository
     feeds: FeedFetcher
     transaction: Transaction
     sourceLinks: SourceLinkResolver
@@ -401,7 +402,7 @@ export function feedRoutes(
 
         /** The list a query names, with its canonical Source link. */
         async function listOf(query: PostListQuery): Promise<PostListRequest> {
-            const scope: PostListScope =
+            const scope: PostListRequestScope =
                 query.list === "subscription"
                     ? {
                           list: "subscription",
@@ -412,7 +413,14 @@ export function feedRoutes(
                                   ),
                           ),
                       }
-                    : { list: query.list }
+                    : query.list === "topic"
+                      ? {
+                            list: "topic",
+                            topicId:
+                                query.topicId ??
+                                missing("A Topic list needs its Topic"),
+                        }
+                      : { list: query.list }
             return {
                 userId: query.userId,
                 scope,

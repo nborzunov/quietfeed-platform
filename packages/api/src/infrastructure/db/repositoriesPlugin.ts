@@ -20,6 +20,8 @@ import { PostgresEmailDeliveryRepository } from "../notifications/postgresEmailD
 import { PostgresNotificationRepository } from "../notifications/postgresNotificationRepository.js"
 import { PostgresNotificationSettingsRepository } from "../notifications/postgresNotificationSettingsRepository.js"
 import type { ShortcutSettingsRepository } from "../../domain/shortcuts/shortcutSettingsRepository.js"
+import type { TopicRepository } from "../../domain/topics/topicRepository.js"
+import { PostgresTopicRepository } from "../topics/postgresTopicRepository.js"
 import { PostgresShortcutSettingsRepository } from "../shortcuts/postgresShortcutSettingsRepository.js"
 import { PostgresSessionRepository } from "../auth/postgresSessionRepository.js"
 import { PostgresSignInCodeRepository } from "../auth/postgresSignInCodeRepository.js"
@@ -43,6 +45,7 @@ declare module "fastify" {
             accountData: AccountDataStore
             notificationSettings: NotificationSettingsRepository
             shortcuts: ShortcutSettingsRepository
+            topics: TopicRepository
             notifications: NotificationRepository
             digests: DigestRepository
             emailDeliveries: EmailDeliveryRepository
@@ -68,6 +71,7 @@ export const repositoriesPlugin = fp(
                 database,
             ),
             shortcuts: new PostgresShortcutSettingsRepository(database),
+            topics: new PostgresTopicRepository(database),
             notifications: new PostgresNotificationRepository(database),
             digests: new PostgresDigestRepository(database),
             emailDeliveries: new PostgresEmailDeliveryRepository(database),

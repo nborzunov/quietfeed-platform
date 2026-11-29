@@ -74,6 +74,24 @@ export type ContractChecks = [
 		>
 	>,
 	Expect<Same<api.ShortcutSettings, C.ShortcutSettingsView>>,
+	Expect<Same<api.TopicNode, C.TopicView>>,
+	Expect<Same<api.SubscriptionPlace, C.SubscriptionPlaceView>>,
+	Expect<Same<api.TopicTree, C.TopicTreeView>>,
+	Expect<
+		Same<
+			{ tree: api.TopicTree },
+			Ok<C.ContractResponse<typeof C.getTopicsContract>>
+		>
+	>,
+	Expect<
+		Same<
+			api.TopicStructure,
+			C.ContractBody<typeof C.saveTopicStructureContract>
+		>
+	>,
+	Expect<
+		Same<api.TopicDestination, C.ContractBody<typeof C.moveTopicContract>>
+	>,
 	Expect<
 		Same<
 			{ shortcuts: api.ShortcutSettings },

@@ -35,6 +35,7 @@ export const featureSpecs = {
 	notifications: ['notifications.spec.ts', 'notification-feed.spec.ts'],
 	unsubscribe: ['unsubscribe.spec.ts'],
 	shortcuts: ['shortcuts.spec.ts'],
+	topics: ['topics.spec.ts'],
 }
 /** Web directories, routes and API features that share another feature's specs. */
 const featureAlias = {

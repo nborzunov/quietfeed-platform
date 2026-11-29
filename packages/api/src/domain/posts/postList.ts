@@ -2,7 +2,8 @@ import type { SourceKind } from "../sources/source.js"
 
 /**
  * Post lists: New posts (unread Posts from all active Subscriptions), one
- * Subscription's Posts, Favorites and Later. Every list is read in pages of
+ * Subscription's Posts, a Topic's unread Posts (every Subscription under it),
+ * Favorites and Later. Every list is read in pages of
  * `POST_PAGE_SIZE` with a keyset cursor on (sort time, Post id).
  */
 
@@ -13,6 +14,8 @@ export const MAX_POST_SEARCH_LENGTH = 200
 export type PostListScope =
     | { list: "new" }
     | { list: "subscription"; rssLink: string }
+    /** The Sources of every Subscription under the Topic (`TopicTree.subscriptionsUnder`). */
+    | { list: "topic"; topicId: string; rssLinks: readonly string[] }
     | { list: "favorite" }
     | { list: "later" }
 
@@ -71,7 +74,7 @@ export class InvalidPostList extends Error {
 
 export class CannotMarkListRead extends Error {
     constructor() {
-        super("Only New posts and a Subscription can be marked as read")
+        super("Only New posts, a Subscription or a Topic can be marked as read")
     }
 }
 
@@ -105,9 +108,10 @@ export function postList(input: {
         filters: {
             ...(input.filters?.kind ? { kind: input.filters.kind } : {}),
             ...(search ? { search } : {}),
-            // New posts holds unread Posts only; Favorites ignore the Unread filter.
+            // New posts and a Topic hold unread Posts only; Favorites ignore the Unread filter.
             unreadOnly:
                 input.scope.list === "new" ||
+                input.scope.list === "topic" ||
                 (input.scope.list !== "favorite" &&
                     (input.filters?.unreadOnly ?? false)),
             favoritesOnly:
@@ -133,9 +137,11 @@ export function isInPostList(list: PostList, entry: PostListEntry): boolean {
             ? entry.subscribed
             : scope.list === "subscription"
               ? entry.subscribed && entry.rssLink === scope.rssLink
-              : scope.list === "favorite"
-                ? entry.favoriteAt !== undefined
-                : entry.laterAt !== undefined
+              : scope.list === "topic"
+                ? entry.subscribed && scope.rssLinks.includes(entry.rssLink)
+                : scope.list === "favorite"
+                  ? entry.favoriteAt !== undefined
+                  : entry.laterAt !== undefined
     return (
         inScope &&
         (!filters.unreadOnly || !entry.read) &&
@@ -225,10 +231,11 @@ export type MarkAllAsRead = {
 /**
  * Mark all as read marks the unread Posts the list shows after its filters, and
  * only those found before the list loaded, so a Post that arrived since is never
- * marked unseen. Works for New posts and a Subscription, not for collections.
+ * marked unseen. Works for New posts, a Subscription and a Topic, not for
+ * collections.
  */
 export function markAllAsRead(list: PostList, cutoff: Date): MarkAllAsRead {
-    if (list.scope.list !== "new" && list.scope.list !== "subscription")
+    if (list.scope.list === "favorite" || list.scope.list === "later")
         throw new CannotMarkListRead()
     const unread: PostList = {
         ...list,

@@ -6,7 +6,7 @@ import type { AccountDeps } from "../application/accounts/accountDeps.js"
 import { deleteAccount } from "../application/accounts/deleteAccount.js"
 import {
     exportAccountData,
-    listSubscribedSources,
+    listSubscriptionOutline,
 } from "../application/accounts/exportAccount.js"
 import { ErasureNotConfirmed } from "../domain/accounts/account.js"
 import type { User } from "../domain/users/user.js"
@@ -64,7 +64,7 @@ export function accountRoutes(
             { config: limited },
             async (request, reply) => {
                 const opml = subscriptionsOpml(
-                    await listSubscribedSources(request.accountUser!, deps),
+                    await listSubscriptionOutline(request.accountUser!, deps),
                     deps.now(),
                 )
                 return reply

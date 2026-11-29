@@ -23,6 +23,10 @@ import {
 	finishesPlayback,
 	type Playback,
 } from '../../packages/api/src/domain/userPosts/playback.ts'
+import {
+	TopicTree,
+	type TopicNode,
+} from '../../packages/api/src/domain/topics/topicTree.ts'
 
 export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '5187'}`
 
@@ -30,7 +34,7 @@ export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '51
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
 		url.origin === origin &&
-		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|events$)/.test(
+		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|topics(?:\/|$)|events$)/.test(
 			url.pathname,
 		)
 	)
@@ -75,6 +79,8 @@ export async function readerFixture(
 		 * with these saved positions by Post id.
 		 */
 		media?: Record<string, Playback>
+		/** Topics at the start, and the Topic each Source link sits in. Default: none. */
+		topics?: { topics: TopicNode[]; places?: Record<string, string> }
 	} = {},
 ) {
 	/** The saved shortcuts, changed in place like the API would. */
@@ -223,6 +229,37 @@ export async function readerFixture(
 			email: false,
 		},
 	}
+	/** The account's Topics, changed through the API's domain rules. */
+	let topicTree = new TopicTree({
+		userId: 'visual-review',
+		topics: options.topics?.topics ?? [],
+		subscriptions: (options.emptyFeeds ? [] : feeds).map((feed, index) => ({
+			rssLink: feed.rssLink,
+			topicId: options.topics?.places?.[feed.rssLink] ?? null,
+			position: index,
+		})),
+	})
+	let topicIds = 0
+	let topicVersion = 0
+	const revision = () => String(topicVersion).padStart(64, '0')
+	/** Topic API calls, as `METHOD /path`. */
+	const topicRequests: string[] = []
+	const topicView = () => ({
+		ok: true,
+		tree: {
+			revision: revision(),
+			topics: topicTree.topics.map(({ id, parentId, name, position }) => ({
+				id,
+				parentId,
+				name,
+				position,
+			})),
+			subscriptions: topicTree.subscriptions.map(
+				({ rssLink, topicId, position }) => ({ rssLink, topicId, position }),
+			),
+		},
+	})
+	const topicLinks = (topicId: string) => topicTree.subscriptionsUnder(topicId)
 	let deleted = false
 	/** Post ids of each Mark all as read, for its Undo. */
 	const batches = new Map<string, string[]>()
@@ -244,6 +281,51 @@ export async function readerFixture(
 						route.request().postDataJSON?.() ?? {},
 					),
 				})
+			}
+			if (url.pathname.startsWith('/topics')) {
+				const request = route.request()
+				const body = request.postDataJSON?.() ?? {}
+				const method = request.method()
+				if (method !== 'GET') topicRequests.push(`${method} ${url.pathname}`)
+				const id = decodeURIComponent(url.pathname.split('/')[2] ?? '')
+				const newId = () => `topic-${++topicIds}`
+				if (method === 'POST' && url.pathname === '/topics') {
+					const createdId = newId()
+					topicTree = topicTree.createTopic({
+						id: createdId,
+						name: body.name,
+						parentId: body.parentId,
+					})
+					if (body.rssLink)
+						topicTree = topicTree.moveSubscription(body.rssLink, {
+							parentId: createdId,
+						})
+				} else if (method === 'PATCH')
+					topicTree = topicTree.renameTopic(id, body.name)
+				else if (url.pathname === '/topics/subscriptions/move')
+					topicTree = topicTree.moveSubscription(body.rssLink, {
+						parentId: body.parentId,
+						index: body.index,
+					})
+				else if (url.pathname.endsWith('/move'))
+					topicTree = topicTree.moveTopic(id, {
+						parentId: body.parentId,
+						index: body.index,
+					})
+				else if (method === 'DELETE') topicTree = topicTree.deleteTopic(id)
+				else if (method === 'PUT') {
+					if (body.revision !== revision())
+						return route.fulfill({
+							status: 409,
+							json: {
+								error: 'stale-topic-structure',
+								message: 'Topics changed',
+							},
+						})
+					topicTree = topicTree.restructure(body, newId)
+				}
+				if (method !== 'GET') topicVersion += 1
+				return route.fulfill({ json: topicView() })
 			}
 			if (url.pathname.startsWith('/settings/shortcuts')) {
 				const request = route.request()
@@ -441,7 +523,7 @@ export async function readerFixture(
 						})
 			}
 			if (url.pathname === '/feed/posts') {
-				const list = fixtureList(url.searchParams)
+				const list = fixtureList(url.searchParams, topicLinks)
 				const matching = listed()
 					.filter((post) => isInPostList(list, entryOf(post)))
 					.sort((a, b) =>
@@ -477,7 +559,7 @@ export async function readerFixture(
 					if (typeof value === 'string') params.set(key, value)
 				if (body.favorites) params.set('favorites', '1')
 				const marking = markAllAsRead(
-					fixtureList(params),
+					fixtureList(params, topicLinks),
 					new Date(body.foundBefore),
 				)
 				const marked = posts.filter((post) => marking.covers(entryOf(post)))
@@ -532,7 +614,14 @@ export async function readerFixture(
 			})
 		},
 	)
-	return { notificationRequests, shortcutRequests, shortcuts, playbackRequests }
+	return {
+		notificationRequests,
+		shortcutRequests,
+		shortcuts,
+		playbackRequests,
+		topicRequests,
+		topics: () => topicTree,
+	}
 }
 
 /** A fixture Post as the API's list rules read it. */
@@ -551,12 +640,18 @@ function entryOf(post: OpenedPost): PostListEntry {
 }
 
 /** The list a `/feed/posts` query names, through the API's domain rules. */
-function fixtureList(params: URLSearchParams) {
+function fixtureList(
+	params: URLSearchParams,
+	topicLinks: (topicId: string) => string[] = () => [],
+) {
 	const name = params.get('list')
+	const topicId = params.get('topicId') ?? ''
 	const scope: PostListScope =
 		name === 'subscription'
 			? { list: 'subscription', rssLink: params.get('rssLink') ?? '' }
-			: { list: (name ?? 'new') as 'new' | 'favorite' | 'later' }
+			: name === 'topic'
+				? { list: 'topic', topicId, rssLinks: topicLinks(topicId) }
+				: { list: (name ?? 'new') as 'new' | 'favorite' | 'later' }
 	return postList({
 		userId: 'u',
 		scope,

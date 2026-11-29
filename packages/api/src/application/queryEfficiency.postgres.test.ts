@@ -19,6 +19,7 @@ import { PostgresNotificationSettingsRepository } from "../infrastructure/notifi
 import { PostgresPostRepository } from "../infrastructure/posts/postgresPostRepository.js"
 import { PostgresSourceRepository } from "../infrastructure/sources/postgresSourceRepository.js"
 import { PostgresSubscriptionRepository } from "../infrastructure/subscriptions/postgresSubscriptionRepository.js"
+import { PostgresTopicRepository } from "../infrastructure/topics/postgresTopicRepository.js"
 import { PostgresUserPostRepository } from "../infrastructure/userPosts/postgresUserPostRepository.js"
 import { postgresTestDatabase } from "../test/support/postgresTestDatabase.js"
 import { readDigest } from "./digests/readDigests.js"
@@ -82,6 +83,7 @@ async function seed() {
         notifications: new PostgresNotificationRepository(handle),
         userPosts: new PostgresUserPostRepository(handle),
         subscriptions: new PostgresSubscriptionRepository(handle),
+        topics: new PostgresTopicRepository(handle),
         notificationSettings: new PostgresNotificationSettingsRepository(
             handle,
         ),

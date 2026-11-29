@@ -46,6 +46,9 @@ export const messages = {
 			'playback.toggle': 'Play or pause',
 			'playback.back': 'Back 10 seconds',
 			'playback.forward': 'Forward 10 seconds',
+			'topics.toggle': 'Expand or collapse the Topic',
+			'topics.show': 'Show Topics',
+			'topics.organize': 'Organize Topics',
 		},
 		/** The Kind tabs as one row of the shortcut list, keyed "1 to 4". */
 		kindTabs: 'Kind tabs',
@@ -101,6 +104,94 @@ export const messages = {
 				: `Every action goes back to its default key. The ${count} keys you changed are lost.`,
 		keepShortcuts: 'Keep my shortcuts',
 		resetting: 'Resetting…',
+	},
+	topics: {
+		organizedList: 'Organized list',
+		topicUnavailable: 'Topic unavailable',
+		/** The Topics didn't load: the column lists Subscriptions without them. */
+		loadFailed: (reason: string) =>
+			`Your Topics couldn’t be loaded, so organizing is paused. ${reason}`,
+		organizedNeedsTopics: 'Turn on Show Topics to use it',
+		showTopics: 'Show Topics',
+		/** The Organize… icon action's accessible name and tooltip. */
+		organizeLabel: 'Organize Subscriptions',
+		expand: (name: string) => `Expand ${name}`,
+		collapse: (name: string) => `Collapse ${name}`,
+		/** A Topic row's link: name and unread total. */
+		openTopic: (name: string, unread: number) =>
+			unread > 0
+				? `Open the Topic ${name}, ${unread} unread`
+				: `Open the Topic ${name}`,
+		/** A Topic path in the flat list ("Tech › Programming"). */
+		path: (names: readonly string[]) => names.join(' › '),
+		inTopic: (path: string) => `in ${path}`,
+		actionsFor: (name: string) => `Topic actions for ${name}`,
+		newTopic: 'New Topic',
+		newTopicInside: 'New Topic inside',
+		newTopicEllipsis: 'New Topic…',
+		rename: 'Rename',
+		moveTo: 'Move to…',
+		moveUp: 'Move up',
+		moveDown: 'Move down',
+		noTopic: 'No Topic',
+		topLevel: 'Top level',
+		editStructure: 'Edit structure…',
+		deleteTopic: 'Delete Topic',
+		delete: 'Delete',
+		topicName: 'Topic name',
+		newTopicName: 'New Topic name',
+		keepTopic: 'Keep Topic',
+		deleteTitle: (name: string) => `Delete the Topic “${name}”?`,
+		deleteDescription: (topics: number, subscriptions: number) => {
+			const parts = [
+				topics > 0 ? `${topics} ${topics === 1 ? 'Topic' : 'Topics'}` : '',
+				subscriptions > 0
+					? `${subscriptions} ${subscriptions === 1 ? 'Subscription' : 'Subscriptions'}`
+					: '',
+			].filter(Boolean)
+			const moves =
+				parts.length > 0
+					? `Its ${parts.join(' and ')} move${topics + subscriptions === 1 ? 's' : ''} up one level. `
+					: ''
+			return `${moves}You stay subscribed to every Source. You can’t undo this.`
+		},
+		topicPostsCaughtUp:
+			'Unread Posts from this Topic’s Subscriptions show up here.',
+		topicPostCount: (count: number) =>
+			`${count} unread ${count === 1 ? 'Post' : 'Posts'}`,
+		structureTitle: 'Organize Subscriptions',
+		structureDescription:
+			'Drag to move, or use a row’s menu. Changes apply when you save.',
+		structureTree: 'Topics and Subscriptions',
+		closeStructure: 'Close Organize Subscriptions',
+		tagNew: 'New',
+		tagRenamed: 'Renamed',
+		tagMoved: 'Moved',
+		toBeDeleted: 'To be deleted on Save',
+		restore: 'Restore',
+		restoreTopic: (name: string) => `Restore ${name}`,
+		unsavedChanges: (count: number) =>
+			`${count} unsaved ${count === 1 ? 'change' : 'changes'}`,
+		noChanges: 'No changes yet',
+		cancel: 'Cancel',
+		save: 'Save',
+		saving: 'Saving…',
+		discardTitle: 'Discard unsaved changes?',
+		discardDescription: 'Your changes to Topics and their order will be lost.',
+		keepEditing: 'Keep editing',
+		discardChanges: 'Discard changes',
+		deleteOnSaveTitle: (count: number) =>
+			`Delete ${count} ${count === 1 ? 'Topic' : 'Topics'}?`,
+		deleteOnSaveDescription: (names: readonly string[]) => {
+			const quoted = names.map((name) => `“${name}”`)
+			const listed =
+				quoted.length > 1
+					? `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`
+					: (quoted[0] ?? '')
+			return `Saving deletes ${listed}. What they contain moves up one level. You stay subscribed to every Source. You can’t undo this.`
+		},
+		deleteAndSave: 'Delete and save',
+		emptyStructure: 'No Subscriptions or Topics yet.',
 	},
 	notify: {
 		tab: 'Notifications',
@@ -390,6 +481,11 @@ export const messages = {
 		digestNotFound:
 			'This Digest isn’t available. It may belong to another account.',
 		listChanged: 'This list has changed. Try again to load the latest.',
+		topicNotFound: 'This Topic no longer exists. Reload to see your Topics.',
+		invalidTopic:
+			'That change isn’t possible. A Topic needs a name and can’t go inside itself.',
+		staleTopicStructure:
+			'Your Topics changed while you were editing. Close this dialog and reload the page before organizing again.',
 		invalidTimezone: 'Choose a time zone from the list.',
 		invalidDigestSettings: 'Choose a day and time for your Digest.',
 		invalidSettings:

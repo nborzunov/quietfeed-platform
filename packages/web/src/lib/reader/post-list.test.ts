@@ -20,6 +20,7 @@ const filters = (patch: Partial<Filters> = {}): Filters => ({
 	kind: 'all',
 	source: '',
 	sort: 'publication',
+	showTopics: true,
 	...patch,
 })
 
@@ -623,4 +624,46 @@ test('a Post opened while the last one is still being marked read keeps the sele
 	)
 	assert.equal(get(list).focusPostId, 'd')
 	assert.equal(get(list).focusIsNext, false)
+})
+
+test('a Topic lists its unread Posts per Kind tab, a read Post leaves it, and Mark all as read covers it', async () => {
+	assert.deepEqual(
+		listQuery('topic:tech', filters({ search: 'go', unread: true }), 'video'),
+		{ list: 'topic', topicId: 'tech', kind: 'video', search: 'go' },
+	)
+	const { list, calls } = harness({
+		'topic::::newest:': firstPage([row('a'), row('b')]),
+	})
+	await list.show({
+		userId: 'u',
+		view: 'topic:tech',
+		filters: filters(),
+		kind: 'all',
+	})
+	list.open(row('a'))
+	await list.leave()
+	assert.deepEqual(
+		get(list).items.map((item) => item.postId),
+		['b'],
+	)
+	await list.markAllRead()
+	assert.ok(calls.includes('read:topic:2026-11-28T12:00:00.000Z'))
+	const summary = listSummary({
+		view: 'topic:tech',
+		state: { ...get(list), items: [row('c')] },
+		filters: filters(),
+		kind: 'all',
+		feeds: [
+			{
+				rssLink: 'https://example.com/feed',
+				unreadCount: 4,
+				postCount: 9,
+				notify: false,
+				notifyEmail: false,
+			},
+		],
+		items: [row('c')],
+	})
+	assert.equal(summary.count, 4)
+	assert.equal(summary.canMarkAll, true)
 })

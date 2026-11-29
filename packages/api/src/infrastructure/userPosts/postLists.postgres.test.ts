@@ -158,6 +158,12 @@ test(
             { list: "new" },
             { list: "subscription", rssLink: links.articles },
             { list: "subscription", rssLink: links.videos },
+            {
+                list: "topic",
+                topicId: "t",
+                rssLinks: [links.articles, links.gone],
+            },
+            { list: "topic", topicId: "empty", rssLinks: [] },
             { list: "favorite" },
             { list: "later" },
         ]

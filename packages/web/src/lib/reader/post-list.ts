@@ -8,7 +8,7 @@ import type {
 	TimelineFeed,
 } from '../api.ts'
 import type { Filters } from './filters.ts'
-import { rememberPostKeys, type KindFilter } from './href.ts'
+import { rememberPostKeys, topicIdOf, type KindFilter } from './href.ts'
 import { sourceKind } from './text.ts'
 
 /** The view key of New posts: unread Posts from every active Subscription. */
@@ -19,6 +19,9 @@ export const UNDO_MS = 8000
 const SEARCH_DELAY_MS = 250
 
 const isCollection = (view: string) => view === 'favorite' || view === 'later'
+/** New posts and a Topic hold unread Posts only: a read Post leaves them. */
+const holdsUnread = (view: string) =>
+	view === NEW_POSTS || topicIdOf(view) !== null
 
 /** The server list a view shows, narrowed by its filters (the Kind tab narrows New posts). */
 export function listQuery(
@@ -42,6 +45,15 @@ export function listQuery(
 	if (view === NEW_POSTS)
 		return {
 			list: 'new',
+			...(kindTab !== 'all' ? { kind: kindTab } : {}),
+			...searched,
+			...favorites,
+		}
+	const topicId = topicIdOf(view)
+	if (topicId)
+		return {
+			list: 'topic',
+			topicId,
 			...(kindTab !== 'all' ? { kind: kindTab } : {}),
 			...searched,
 			...favorites,
@@ -438,7 +450,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				patch(left.postId, { read })
 				deps.onChanged()
 			}
-			if (read && current.view === NEW_POSTS) depart(left.postId)
+			if (read && current.view !== null && holdsUnread(current.view))
+				depart(left.postId)
 		},
 		/** Mark all as read: the unread Posts of this list after its filters, found before it loaded. */
 		async markAllRead() {
@@ -448,7 +461,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				!target ||
 				!foundBefore ||
 				current.markingAll ||
-				(target.query.list !== 'new' && target.query.list !== 'subscription')
+				target.query.list === 'favorite' ||
+				target.query.list === 'later'
 			)
 				return
 			update({ markingAll: true, message: '' })
@@ -548,13 +562,14 @@ export function listSummary(input: {
 	const filtered =
 		!!filters.search.trim() ||
 		(!collection && filters.favorites) ||
-		(!collection && view !== NEW_POSTS && filters.unread) ||
+		(!collection && !holdsUnread(view) && filters.unread) ||
 		(collection && (filters.kind !== 'all' || !!filters.source))
 	const loaded = state.view === view && !state.loading
 	const anyUnreadShown = items.some((item) => !item.read)
 	const offersNewPosts =
 		!collection && !filtered && listOrder(view, filters.sort) === 'newest'
-	if (view === NEW_POSTS) {
+	if (holdsUnread(view)) {
+		// A Topic's caller passes only the Subscriptions under it.
 		const unread = feeds
 			.filter((feed) => kind === 'all' || sourceKind(feed.kind) === kind)
 			.reduce((total, feed) => total + feed.unreadCount, 0)

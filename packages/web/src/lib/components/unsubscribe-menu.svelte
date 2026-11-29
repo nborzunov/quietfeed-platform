@@ -3,6 +3,8 @@
 	import { Dialog, DropdownMenu } from 'bits-ui'
 	import { BellIcon, DotsThreeIcon, TrashIcon } from 'phosphor-svelte'
 	import ConfirmDialog from './confirm-dialog.svelte'
+	import MoveToMenu from './topics/move-to-menu.svelte'
+	import type { MoveTarget } from '#lib/topics/tree.ts'
 	import {
 		iconButtonClass,
 		dangerButtonClass,
@@ -18,6 +20,7 @@
 		sourceName = m.thisSubscription,
 		onUnsubscribe,
 		onNotifications,
+		move,
 	}: {
 		disabled: boolean
 		label?: string
@@ -25,9 +28,17 @@
 		onUnsubscribe: () => void
 		/** Adds a Notifications item that opens the Notify popover. */
 		onNotifications?: () => void
+		/** Adds Move to… (the Subscriptions column, where Topics show). */
+		move?: {
+			targets: MoveTarget[]
+			onMove: (parentId: string | null) => void
+			onNewTopic: () => void
+		}
 	} = $props()
 
 	let confirmOpen = $state(false)
+	/** "New Topic…" edits in place: focus stays off the trigger when the menu closes. */
+	let editing = false
 
 	function confirmUnsubscribe() {
 		confirmOpen = false
@@ -45,6 +56,10 @@
 			align="end"
 			sideOffset={6}
 			class={menuClass}
+			onCloseAutoFocus={(event) => {
+				if (editing) event.preventDefault()
+				editing = false
+			}}
 		>
 			{#if onNotifications}
 				<DropdownMenu.Item
@@ -55,6 +70,19 @@
 					<BellIcon size={18} aria-hidden="true" />
 					{m.notify.notificationsMenu}
 				</DropdownMenu.Item>
+			{/if}
+			{#if move}
+				<MoveToMenu
+					targets={move.targets}
+					rootLabel={m.topics.noTopic}
+					{disabled}
+					onMove={move.onMove}
+					onNewTopic={() => {
+						editing = true
+						move?.onNewTopic()
+					}}
+				/>
+				<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 			{/if}
 			<DropdownMenu.Item
 				class={dangerMenuItemClass}

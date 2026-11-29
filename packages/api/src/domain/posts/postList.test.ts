@@ -191,3 +191,41 @@ test("Mark all as read covers New posts and a Subscription after their filters, 
         CannotMarkListRead,
     )
 })
+
+test("a Topic lists the unread Posts of every Subscription under it, and Mark all as read covers them", () => {
+    const list = postList({
+        userId: "u",
+        scope: {
+            list: "topic",
+            topicId: "tech",
+            rssLinks: [
+                "https://example.com/a.xml",
+                "https://example.com/b.xml",
+            ],
+        },
+    })
+    assert.equal(list.filters.unreadOnly, true)
+    assert.equal(isInPostList(list, entry({ id: "read", read: true })), false)
+    assert.equal(
+        isInPostList(
+            list,
+            entry({ id: "b", rssLink: "https://example.com/b.xml" }),
+        ),
+        true,
+    )
+    assert.equal(
+        isInPostList(
+            list,
+            entry({ id: "outside", rssLink: "https://example.com/c.xml" }),
+        ),
+        false,
+    )
+    assert.equal(
+        isInPostList(list, entry({ id: "unfollowed", subscribed: false })),
+        false,
+    )
+    const cutoff = new Date("2026-11-28T10:00:00Z")
+    const marking = markAllAsRead(list, cutoff)
+    assert.equal(marking.covers(entry({ id: "unread" })), true)
+    assert.equal(marking.covers(entry({ id: "read", read: true })), false)
+})

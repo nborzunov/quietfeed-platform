@@ -5,11 +5,14 @@ import {
 	getNotificationSettings,
 	getPost,
 	getTimeline,
+	getTopics,
 	listPosts,
 	type OpenedPost,
 	type PostListQuery,
 	type TimelineFeed,
+	type TopicTree,
 } from '#lib/api.ts'
+import { EMPTY_TREE } from '#lib/topics/tree.ts'
 import {
 	kindFromParam,
 	knownPostId,
@@ -17,6 +20,7 @@ import {
 	resolveRouteKey,
 	routeKey,
 	SUBSCRIPTIONS_VIEW,
+	topicIdOf,
 } from '#lib/reader/href.ts'
 import { NEW_POSTS } from '#lib/reader/post-list.ts'
 import type { PageLoad } from './$types'
@@ -29,6 +33,8 @@ function baseQuery(source: string): PostListQuery {
 	if (source === 'favorite' || source === 'later') return { list: source }
 	if (source === NEW_POSTS || source === SUBSCRIPTIONS_VIEW)
 		return { list: 'new' }
+	const topicId = topicIdOf(source)
+	if (topicId) return { list: 'topic', topicId }
 	return { list: 'subscription', rssLink: source }
 }
 
@@ -68,6 +74,10 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		source,
 		post,
 		feeds: [] as TimelineFeed[],
+		/** The reader's Topics and where each Subscription sits. */
+		topics: EMPTY_TREE as TopicTree,
+		/** Why the Topics couldn't be loaded; the column then lists Subscriptions flat and can't organize. */
+		topicsError: null as string | null,
 		error: null as string | null,
 		/** Why the open Source can't be listed (it is no longer followed). */
 		itemsError: null as string | null,
@@ -86,11 +96,17 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 
 	let feeds: TimelineFeed[] = []
 	let error: string | null = null
+	// Without Topics the column still lists every Subscription; organizing waits.
+	const topicsRequest = getTopics(fetch).then(
+		(tree) => ({ tree, error: null }),
+		(caught) => ({ tree: EMPTY_TREE, error: errorMessage(caught) }),
+	)
 	try {
 		feeds = await getTimeline(account.id, fetch)
 	} catch (caught) {
 		error = errorMessage(caught)
 	}
+	const { tree: topics, error: topicsError } = await topicsRequest
 
 	const resolved = resolveRouteKey(
 		source,
@@ -101,11 +117,21 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 			...empty,
 			emailEnabled,
 			feeds,
+			topics,
+			topicsError,
 			error,
 			itemsError: m.thisSourceIsNoLongerInYourSubscriptions,
 		}
 	source = resolved
-	const base = { ...empty, emailEnabled, source, feeds, error }
+	const base = {
+		...empty,
+		emailEnabled,
+		source,
+		feeds,
+		topics,
+		topicsError,
+		error,
+	}
 	if (!post) return base
 
 	try {

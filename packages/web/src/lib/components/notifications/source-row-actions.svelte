@@ -2,6 +2,7 @@
 	import { tick } from 'svelte'
 	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
 	import NotifyPopover from './notify-popover.svelte'
+	import type { MoveTarget } from '#lib/topics/tree.ts'
 
 	/** A Source row's menu: Notifications (opens the Notify popover) and Unsubscribe. */
 	let {
@@ -13,6 +14,7 @@
 		disabled,
 		onNotifyChange,
 		onUnsubscribe,
+		move,
 	}: {
 		label: string
 		sourceName: string
@@ -22,6 +24,12 @@
 		disabled: boolean
 		onNotifyChange: (change: { notify?: boolean; email?: boolean }) => void
 		onUnsubscribe: () => void
+		/** Move to… a Topic (the Subscriptions column). */
+		move?: {
+			targets: MoveTarget[]
+			onMove: (parentId: string | null) => void
+			onNewTopic: () => void
+		}
 	} = $props()
 
 	let open = $state(false)
@@ -43,6 +51,7 @@
 		{sourceName}
 		{label}
 		{onUnsubscribe}
+		{move}
 		onNotifications={openNotifications}
 	/>
 </div>
