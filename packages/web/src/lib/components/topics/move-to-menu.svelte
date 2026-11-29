@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { DropdownMenu } from 'bits-ui'
+	import { MediaQuery } from 'svelte/reactivity'
 	import {
 		ArrowsOutCardinalIcon,
 		CaretRightIcon,
@@ -34,6 +35,7 @@
 		targets.find((target) => target.current)?.parentId ?? null,
 	)
 	const ROOT = '\u0000root'
+	const narrow = new MediaQuery('(max-width: 30rem)')
 </script>
 
 <DropdownMenu.Sub>
@@ -46,6 +48,8 @@
 	</DropdownMenu.SubTrigger>
 	<DropdownMenu.SubContent
 		class="{menuClass} max-h-80 overflow-y-auto"
+		side={narrow.current ? 'bottom' : 'right'}
+		sticky="always"
 		sideOffset={6}
 	>
 		<DropdownMenu.RadioGroup

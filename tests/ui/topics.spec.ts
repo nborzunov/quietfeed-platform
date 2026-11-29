@@ -515,13 +515,19 @@ test(
 			.getByRole('button', { name: 'Topic actions for Engineering' })
 			.click()
 		await page.getByRole('menuitem', { name: 'Move to…' }).click()
+		await expect(
+			page.getByRole('menuitemradio', { name: 'Top level', exact: true }),
+		).toBeInViewport({ ratio: 1 })
 		await page.screenshot({ path: info.outputPath('topic-menu.png') })
 		await page.keyboard.press('Escape')
 		await page.keyboard.press('Escape')
 		const filters = await openFilters(page)
 		await filters.getByRole('switch', { name: 'Show Topics' }).click()
 		await page.screenshot({ path: info.outputPath('show-topics-off.png') })
-		await page.keyboard.press('Escape')
+		await filters.getByRole('button', { name: 'Close filters' }).click()
+		await expect(
+			filters.getByRole('switch', { name: 'Show Topics' }),
+		).toBeHidden()
 		await page.screenshot({ path: info.outputPath('flat-list.png') })
 		await column(page)
 			.getByRole('button', { name: 'Organize Subscriptions' })
@@ -531,6 +537,19 @@ test(
 			.getByRole('button', { name: 'Topic actions for Writing' })
 			.click()
 		await page.getByRole('menuitem', { name: 'Delete' }).click()
+		const save = dialog.getByRole('button', { name: 'Save', exact: true })
+		await expect(save).toHaveClass(/bg-danger/)
+		await expect
+			.poll(() =>
+				save.evaluate((button) => {
+					const style = getComputedStyle(button)
+					return (
+						style.backgroundColor ===
+						style.getPropertyValue('--color-danger').trim()
+					)
+				}),
+			)
+			.toBe(true)
 		await page.screenshot({ path: info.outputPath('structure-dialog.png') })
 	},
 )

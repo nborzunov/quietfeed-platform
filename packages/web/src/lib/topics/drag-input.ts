@@ -16,7 +16,7 @@ function lift(source: HTMLElement, point: Point) {
 	const document = source.ownerDocument
 	const rect = source.getBoundingClientRect()
 	const preview = document.createElement('div')
-	preview.className = `${toastClass} pointer-events-none fixed top-0 left-0 z-50`
+	preview.className = `${toastClass} pointer-events-none fixed top-0 left-0 z-50 translate-x-2 translate-y-2`
 	preview.style.width = `${rect.width}px`
 	preview.setAttribute('aria-hidden', 'true')
 	preview.dataset.topicDragPreview = ''
