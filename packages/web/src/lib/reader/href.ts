@@ -11,6 +11,20 @@ export function kindFromParam(value: string | null): KindFilter {
 /** The mobile Subscriptions list; desktop shows it beside New posts. */
 export const SUBSCRIPTIONS_VIEW = 'subscriptions'
 
+/** A Topic's Post list is the view `topic:<id>`. */
+const TOPIC_VIEW_PREFIX = 'topic:'
+
+export function topicView(topicId: string): string {
+	return `${TOPIC_VIEW_PREFIX}${topicId}`
+}
+
+/** The Topic a view opens, or null for any other view. */
+export function topicIdOf(view: string): string | null {
+	return view.startsWith(TOPIC_VIEW_PREFIX)
+		? view.slice(TOPIC_VIEW_PREFIX.length) || null
+		: null
+}
+
 /** Query flag that opens a Source with the Unread filter on (notifications, emails). */
 export const UNREAD_PARAM = 'unread'
 

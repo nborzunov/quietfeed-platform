@@ -274,12 +274,12 @@ test.describe('on a keyboard-and-mouse device', () => {
 		// Two keys within a second make a sequence.
 		const next = page.locator('[data-shortcut-binding="post.next"]')
 		await next.click()
-		await page.keyboard.press('x')
+		await page.keyboard.press('q')
 		await page.keyboard.press('j')
 		await expect(next).toContainText('then')
 		expect(fixture.shortcuts.custom).toEqual({
 			'subscription.refresh': 'shift+r',
-			'post.next': 'x j',
+			'post.next': 'q j',
 		})
 
 		// Row reset applies without confirmation.
@@ -298,7 +298,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await expect(confirm).toContainText('The key you changed is lost.')
 		await confirm.getByRole('button', { name: 'Keep my shortcuts' }).click()
 		await expect(confirm).toBeHidden()
-		expect(fixture.shortcuts.custom).toEqual({ 'post.next': 'x j' })
+		expect(fixture.shortcuts.custom).toEqual({ 'post.next': 'q j' })
 		await resetAll.click()
 		const danger = confirm.getByRole('button', { name: 'Reset all' })
 		await expect(danger).toHaveClass(/bg-danger/)
@@ -360,7 +360,7 @@ test(
 	async ({ page, isMobile }, info) => {
 		test.skip(isMobile, 'Shortcut surfaces are desktop only')
 		await readerFixture(page, {
-			shortcuts: { 'subscription.refresh': 'shift+r', 'post.next': 'x j' },
+			shortcuts: { 'subscription.refresh': 'shift+r', 'post.next': 'q j' },
 		})
 		await page.goto(`${sourceUrl}&post=craft`)
 		await page.evaluate(() => document.fonts.ready)

@@ -14,9 +14,20 @@
 	import type { Attachment } from 'svelte/attachments'
 	import {
 		createFilters,
-		filterSources,
+		ORGANIZED_SORT,
+		showTopicsChange,
 		type Filters,
 	} from '#lib/reader/filters.ts'
+	import { createTopicState } from '#lib/topics/state.ts'
+	import { createStructureDialog } from '#lib/topics/structure.ts'
+	import { topicShortcuts } from '#lib/topics/shortcuts.ts'
+	import {
+		columnRows,
+		shownFeeds,
+		subscriptionsUnder,
+		type ColumnRow,
+	} from '#lib/topics/tree.ts'
+	import StructureDialog from '#lib/components/topics/structure-dialog.svelte'
 	import { createReaderState } from '#lib/reader/state.ts'
 	import {
 		createPostList,
@@ -50,6 +61,7 @@
 		readerHref,
 		routeKey,
 		SUBSCRIPTIONS_VIEW,
+		topicIdOf,
 		UNREAD_PARAM,
 		unreadFromParam,
 	} from '#lib/reader/href.ts'
@@ -74,6 +86,7 @@
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import { shortcuts, useShortcuts } from '#lib/shortcuts/state.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
+	import type { TopicTree } from '#lib/api.ts'
 	import type { PageProps } from './$types'
 
 	let { data }: PageProps = $props()
@@ -93,6 +106,52 @@
 	let listView = $derived(
 		data.source === SUBSCRIPTIONS_VIEW ? NEW_POSTS : data.source,
 	)
+	/** The open Topic's id, when the list is a Topic's. */
+	let openTopicId = $derived(topicIdOf(listView))
+	/** The reader's Topics: the tree, collapsed rows and every change to them. */
+	const topics = createTopicState({
+		onChanged: (tree) => onTopicsChanged(tree),
+	})
+	/** The structure dialog's draft; Save goes through the Topic state. */
+	const structure = createStructureDialog({
+		save: async (draft) => {
+			const saved = await topics.saveStructure(draft)
+			if (saved) structure.reset()
+			return saved
+		},
+		close: () => {
+			topics.closeStructure()
+			structure.reset()
+		},
+	})
+	function openStructure(topicId: string | null) {
+		topics.openStructure(topicId)
+		structure.start(get(topics).tree, data.feeds, topicId)
+	}
+	/** Column actions; Edit structure… and Organize… also start the dialog's draft. */
+	const topicActions = {
+		toggle: topics.toggle,
+		startCreate: topics.startCreate,
+		startRename: topics.startRename,
+		submitName: topics.submitName,
+		cancelEdit: topics.cancelEdit,
+		moveTopic: topics.moveTopic,
+		moveSubscription: topics.moveSubscription,
+		requestDelete: topics.requestDelete,
+		cancelDelete: topics.cancelDelete,
+		confirmDelete: topics.confirmDelete,
+		openStructure,
+	}
+	/** A Topic change can alter the open Topic's list, or delete that Topic. */
+	function onTopicsChanged(tree: TopicTree) {
+		const topicId = openTopicId
+		if (!topicId) return
+		if (!tree.topics.some((topic) => topic.id === topicId)) {
+			void goto(readerHref({ kind: data.kind }))
+			return
+		}
+		void postList.reload()
+	}
 	const reader = createReaderState(() => data, {
 		navigate: goto,
 		reload,
@@ -145,12 +204,14 @@
 			account: data.account,
 			source: listView,
 			items: get(postList).items,
-			feeds: data.feeds,
+			feeds: scopeFeeds(data.feeds),
 			kind: data.kind,
 			request: postList.request,
 		}),
 		onBulkRead: (rssLinks) => {
-			if (listShowsSources(listView, data.feeds, data.kind, rssLinks))
+			if (
+				listShowsSources(listView, scopeFeeds(data.feeds), data.kind, rssLinks)
+			)
 				void postList.reload()
 		},
 	})
@@ -169,7 +230,13 @@
 	let liveFeeds = $derived(applyLiveFeeds(data.feeds, $live))
 	let liveItems = $derived(applyLiveItems($postList.items, $live))
 	let newPostCount = $derived(
-		pendingPostCount($live, listView, $postList.items, data.feeds, data.kind),
+		pendingPostCount(
+			$live,
+			listView,
+			$postList.items,
+			scopeFeeds(data.feeds),
+			data.kind,
+		),
 	)
 	const filters = createFilters()
 	const sourceFilters = createFilters()
@@ -209,6 +276,8 @@
 	afterNavigate(() => {
 		live.loaded()
 		if (data.account) {
+			topics.open(data.account.id)
+			topics.load(data.topics)
 			sourceFilters.open(data.account.id, 'sources')
 			if (
 				data.kind !== $sourceFilters.kind &&
@@ -230,7 +299,33 @@
 		filters.set(patch)
 		void showList()
 	}
-	let visibleFeeds = $derived(filterSources(liveFeeds, $sourceFilters))
+	/** The column's rows for each Kind tab: the Topic tree or the flat list. */
+	let rowsByKind = $derived.by(() => {
+		const input = {
+			feeds: liveFeeds,
+			tree: $topics.tree,
+			filters: $sourceFilters,
+			collapsed: $topics.collapsed,
+		}
+		const kinds: KindFilter[] = ['all', 'posts', 'video', 'podcast']
+		return Object.fromEntries(
+			kinds.map((kind) => [kind, columnRows({ ...input, kind })]),
+		) as Record<KindFilter, ColumnRow[]>
+	})
+	/** The Subscriptions in the column's order, for the next and previous keys. */
+	let visibleFeeds = $derived(shownFeeds(rowsByKind[data.kind]))
+	/** A Topic's list covers the Subscriptions under it; any other list, all of them. */
+	function scopeFeeds<T extends { rssLink: string }>(feeds: T[]): T[] {
+		const topicId = openTopicId
+		if (!topicId) return feeds
+		const under = new Set(subscriptionsUnder(get(topics).tree, topicId))
+		return feeds.filter((feed) => under.has(feed.rssLink))
+	}
+	let openTopic = $derived(
+		openTopicId
+			? ($topics.tree.topics.find((topic) => topic.id === openTopicId) ?? null)
+			: null,
+	)
 	onDestroy(() => {
 		playback.leave()
 		reader.dispose()
@@ -242,8 +337,29 @@
 	}
 	/** The reader's keyboard shortcuts; each reads the view when its key is pressed. */
 	const readerKeys: Attachment = () =>
-		useShortcuts(
-			readerShortcuts(
+		useShortcuts({
+			...topicShortcuts(
+				() => {
+					const focused =
+						document.activeElement?.closest<HTMLElement>('[data-topic-id]')
+					const feedTopic = $topics.tree.subscriptions.find(
+						(place) => place.rssLink === listView,
+					)
+					return {
+						focusedTopicId: focused?.dataset.topicId ?? null,
+						openTopicId,
+						openFeedTopicId: feedTopic?.topicId ?? null,
+						showTopics: $sourceFilters.showTopics,
+					}
+				},
+				{
+					toggle: topics.toggle,
+					setShowTopics: (showTopics) =>
+						sourceFilters.set(showTopicsChange($sourceFilters, showTopics)),
+					openStructure,
+				},
+			),
+			...readerShortcuts(
 				() => ({
 					kind: data.kind,
 					source: listView,
@@ -278,7 +394,7 @@
 					loadMore: () => void postList.loadMore(),
 				},
 			),
-		)
+		})
 
 	let selectedFeed = $derived(
 		liveFeeds.find((feed) => feed.rssLink === listView) ?? null,
@@ -301,17 +417,19 @@
 		return applyLiveItems([merged], $live)[0] ?? merged
 	})
 	let openTitle = $derived(
-		listView === NEW_POSTS
-			? m.newPosts
-			: listView === 'favorite'
-				? m.favorites
-				: listView === 'later'
-					? m.later
-					: selectedFeed
-						? sourceTitle(selectedFeed.feedTitle, selectedFeed.rssLink)
-						: listView.startsWith('r_')
-							? m.sourceUnavailable
-							: sourceHost(listView),
+		openTopicId
+			? (openTopic?.name ?? m.topics.topicUnavailable)
+			: listView === NEW_POSTS
+				? m.newPosts
+				: listView === 'favorite'
+					? m.favorites
+					: listView === 'later'
+						? m.later
+						: selectedFeed
+							? sourceTitle(selectedFeed.feedTitle, selectedFeed.rssLink)
+							: listView.startsWith('r_')
+								? m.sourceUnavailable
+								: sourceHost(listView),
 	)
 	/** The Subscriptions list is the main view: mobile's list, or an empty library. */
 	let listIsMain = $derived(
@@ -337,7 +455,7 @@
 			state: $postList,
 			filters: $filters,
 			kind: data.kind,
-			feeds: liveFeeds,
+			feeds: scopeFeeds(liveFeeds),
 			items: liveItems,
 		}),
 	)
@@ -482,12 +600,12 @@
 					></div>
 				</div>
 			{/if}
-			{#if $reader.message || $postList.message}
+			{#if $reader.message || $postList.message || ($topics.message && !$topics.structure.open)}
 				<p
 					class="shrink-0 bg-accent-soft px-4 py-2 text-base text-accent"
 					role="status"
 				>
-					{$reader.message || $postList.message}
+					{$reader.message || $postList.message || $topics.message}
 				</p>
 			{/if}
 			<div
@@ -504,7 +622,12 @@
 				>
 					<div class="min-h-0 flex-1">
 						<SourceColumn
-							feeds={visibleFeeds}
+							{rowsByKind}
+							topics={$topics}
+							{topicActions}
+							ordered={$sourceFilters.showTopics &&
+								$sourceFilters.sort === ORGANIZED_SORT}
+							showTopics={$sourceFilters.showTopics}
 							totalCount={data.feeds.length}
 							notificationUnread={$notificationFeed.unreadCount}
 							unreadTotal={$unreadTotal}
@@ -622,7 +745,7 @@
 												busy={$reader.busy}
 												refreshing={isRefreshing($live, listView)}
 												onRefresh={reader.refresh}
-											/>{/if}{#if selectedFeed || listView === NEW_POSTS}<NewPostsBar
+											/>{/if}{#if selectedFeed || listView === NEW_POSTS || openTopic}<NewPostsBar
 												count={summary.offersNewPosts ? newPostCount : 0}
 												busy={$reader.busy || $postList.loading}
 												onShow={async () => {
@@ -707,6 +830,13 @@
 	<p class="sr-only" aria-live="polite" data-undo-announcement>
 		{$postList.undo ? m.postsMarkedRead($postList.undo.count) : ''}
 	</p>
+	<StructureDialog
+		view={$structure}
+		actions={structure}
+		feeds={liveFeeds}
+		saving={$topics.saving}
+		message={$topics.structure.open ? $topics.message : ''}
+	/>
 	<AddSourceDialog
 		state={$reader.add}
 		onOpenChange={reader.setAddOpen}

@@ -8,7 +8,7 @@ import type {
 	TimelineFeed,
 } from '../api.ts'
 import { sharedRealtime, type Realtime } from '../realtime/state.ts'
-import type { KindFilter } from './href.ts'
+import { topicIdOf, type KindFilter } from './href.ts'
 import { NEW_POSTS } from './post-list.ts'
 import { sourceKind } from './text.ts'
 import { unreadTotal } from './unread.ts'
@@ -104,7 +104,8 @@ function viewLinks(
 	kind: KindFilter,
 ): string[] {
 	if (view === 'favorite' || view === 'later') return []
-	if (view !== NEW_POSTS) return [view]
+	// A Topic's caller passes only the Subscriptions under it.
+	if (view !== NEW_POSTS && topicIdOf(view) === null) return [view]
 	return feeds
 		.filter((feed) => kind === 'all' || sourceKind(feed.kind) === kind)
 		.map((feed) => feed.rssLink)

@@ -10,7 +10,13 @@
 	} from 'phosphor-svelte'
 	import Tip from '#lib/components/tip.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
-	import { sortOptions, type Filters } from '#lib/reader/filters.ts'
+	import KeyHint from '#lib/components/key-hint.svelte'
+	import {
+		ORGANIZED_SORT,
+		showTopicsChange,
+		sortOptions,
+		type Filters,
+	} from '#lib/reader/filters.ts'
 	import {
 		iconButtonClass,
 		menuClass,
@@ -38,7 +44,9 @@
 				? Number(value.kind !== 'all') + Number(!!value.source)
 				: Number(value.favorites),
 	)
-	let sorts = $derived(sortOptions(scope, view))
+	let sorts = $derived(
+		sortOptions(scope, view, { showTopics: value.showTopics }),
+	)
 	let sortLabel = $derived(
 		sorts.find((sort) => sort.value === value.sort)?.label ?? m.sort,
 	)
@@ -109,6 +117,18 @@
 									size="sm"
 									onChange={(unread) => onChange({ unread })}
 								/>
+								<div class="flex items-center gap-2" data-show-topics>
+									<div class="grid min-w-0 flex-1">
+										<ToggleSwitch
+											checked={value.showTopics}
+											label={m.topics.showTopics}
+											size="sm"
+											onChange={(showTopics) =>
+												onChange(showTopicsChange(value, showTopics))}
+										/>
+									</div>
+									<KeyHint action="topics.show" variant="surface" />
+								</div>
 							{:else if !collection}
 								<ToggleSwitch
 									checked={value.favorites}
@@ -201,15 +221,25 @@
 							>
 								{#each sorts as sort (sort.value)}<DropdownMenu.RadioItem
 										value={sort.value}
+										disabled={sort.disabled}
 										class="{menuItemClass} justify-between"
 									>
-										{sort.label}<span class="size-4 text-accent">
+										<span class="grid">
+											<span>{sort.label}</span>
+											{#if sort.description}<span
+													class="text-xs font-medium text-muted"
+												>
+													{sort.description}
+												</span>{/if}
+										</span><span class="size-4 shrink-0 text-accent">
 											{#if value.sort === sort.value}<CheckIcon
 													size={16}
 													aria-hidden="true"
 												/>{/if}
 										</span>
-									</DropdownMenu.RadioItem>{/each}
+									</DropdownMenu.RadioItem>{#if sort.value === ORGANIZED_SORT}<DropdownMenu.Separator
+											class="my-1 h-px bg-line/70"
+										/>{/if}{/each}
 							</DropdownMenu.RadioGroup>
 						</DropdownMenu.Group>
 					</DropdownMenu.Content>

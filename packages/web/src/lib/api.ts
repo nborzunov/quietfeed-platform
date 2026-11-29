@@ -475,6 +475,7 @@ export async function getTimeline(
 function postListParams(userId: string, query: PostListQuery) {
 	const params = new URLSearchParams({ userId, list: query.list })
 	if (query.rssLink) params.set('rssLink', query.rssLink)
+	if (query.topicId) params.set('topicId', query.topicId)
 	if (query.kind) params.set('kind', query.kind)
 	if (query.search?.trim()) params.set('search', query.search.trim())
 	if (query.unread) params.set('unread', '1')

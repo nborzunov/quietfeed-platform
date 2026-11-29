@@ -107,6 +107,7 @@ export const messages = {
 	},
 	topics: {
 		organizedList: 'Organized list',
+		topicUnavailable: 'Topic unavailable',
 		organizedNeedsTopics: 'Turn on Show Topics to use it',
 		showTopics: 'Show Topics',
 		organize: 'Organize…',

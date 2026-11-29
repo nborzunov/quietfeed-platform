@@ -8,7 +8,12 @@
 	import Spinner from '#lib/components/spinner.svelte'
 	import Tip from '#lib/components/tip.svelte'
 	import { ScrollArea } from 'bits-ui'
-	import { ArrowLeftIcon, ChecksIcon, TrayIcon } from 'phosphor-svelte'
+	import {
+		ArrowLeftIcon,
+		ChecksIcon,
+		FolderIcon,
+		TrayIcon,
+	} from 'phosphor-svelte'
 	import type { FeedItem, SourceKind } from '#lib/api.ts'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import SourceBell from '#lib/components/notifications/source-bell.svelte'
@@ -16,6 +21,7 @@
 	import {
 		readerHref,
 		SUBSCRIPTIONS_VIEW,
+		topicIdOf,
 		type KindFilter,
 	} from '#lib/reader/href.ts'
 	import { NEW_POSTS } from '#lib/reader/post-list.ts'
@@ -95,10 +101,12 @@
 
 	let newPosts = $derived(view === NEW_POSTS)
 	let collection = $derived(view === 'favorite' || view === 'later')
-	let subscription = $derived(!newPosts && !collection)
+	/** A Topic's list: the unread Posts of every Subscription under it. */
+	let topic = $derived(topicIdOf(view) !== null)
+	let subscription = $derived(!newPosts && !collection && !topic)
 	let withArtwork = $derived(listHasArtwork(items, podcastArtwork))
 	let countLabel = (value: number) =>
-		newPosts ? m.unreadPostCount(value) : postCountLabel(value)
+		newPosts || topic ? m.unreadPostCount(value) : postCountLabel(value)
 	let listHref = $derived(readerHref({ kind, source: SUBSCRIPTIONS_VIEW }))
 
 	/**
@@ -144,7 +152,7 @@
 			>
 				<ArrowLeftIcon size={19} aria-hidden="true" />
 			</a>
-			{#if subscription}
+			{#if subscription || topic}
 				<Tip content={m.backToNewPosts} side="bottom" shortcut="go.newPosts">
 					{#snippet trigger({ props })}<a
 							{...props}
@@ -163,6 +171,8 @@
 				>
 					{#if newPosts}<span class="text-muted">
 							<TrayIcon size={18} aria-hidden="true" />
+						</span>{:else if topic}<span class="text-muted">
+							<FolderIcon size={18} aria-hidden="true" />
 						</span>{:else if subscription}<span class="text-muted">
 							<KindIcon kind={sourceKind} />
 						</span><span class="sr-only">
@@ -250,7 +260,7 @@
 						: 'posts'}
 			title={listCount > 0
 				? m.noMatchingPosts
-				: newPosts
+				: newPosts || topic
 					? m.allCaughtUp
 					: view === 'favorite'
 						? m.noFavoritesYet
@@ -261,11 +271,13 @@
 				? m.noPostsMatchThisViewTryClearingYourSearchOrFilters
 				: newPosts
 					? m.allCaughtUpDescription
-					: view === 'favorite'
-						? m.addAPostToFavoritesFromItsOptionsMenu
-						: view === 'later'
-							? m.saveAPostForLaterFromItsOptionsMenu
-							: m.thisSubscriptionHasNoPostsYet}
+					: topic
+						? m.topics.topicPostsCaughtUp
+						: view === 'favorite'
+							? m.addAPostToFavoritesFromItsOptionsMenu
+							: view === 'later'
+								? m.saveAPostForLaterFromItsOptionsMenu
+								: m.thisSubscriptionHasNoPostsYet}
 		/>
 	{:else}
 		<ScrollArea.Root class="min-h-0 flex-1">

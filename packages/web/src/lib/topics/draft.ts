@@ -5,7 +5,7 @@ import type {
 	TopicTree,
 } from '../api.ts'
 import type { DropRow } from './drop.ts'
-import { topicOutline, type MoveItem } from './tree.ts'
+import { topicOutline, type MoveItem, type MoveTarget } from './tree.ts'
 
 export type DraftTopic = {
 	id: string
@@ -396,4 +396,28 @@ export function dropRow(row: DraftRow): DropRow {
 				parentId: row.parentId,
 				index: row.index,
 			}
+}
+
+/** Move to… inside the draft: the root, then every Topic not inside the row, depth-first. */
+export function draftMoveTargets(
+	draft: StructureDraft,
+	row: DraftRow,
+): MoveTarget[] {
+	const inside = row.type === 'topic' ? insideOf(draft, row.id) : new Set()
+	const outline = (parentId: string | null, depth: number): MoveTarget[] =>
+		draft.topics
+			.filter((topic) => topic.parentId === parentId && !inside.has(topic.id))
+			.flatMap((topic) => [
+				{
+					parentId: topic.id,
+					name: topic.name,
+					depth,
+					current: row.parentId === topic.id,
+				},
+				...outline(topic.id, depth + 1),
+			])
+	return [
+		{ parentId: null, name: null, depth: 0, current: row.parentId === null },
+		...outline(null, 0),
+	]
 }

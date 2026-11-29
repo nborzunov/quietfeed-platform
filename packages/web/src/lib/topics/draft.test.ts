@@ -6,6 +6,7 @@ import {
 	changeCount,
 	createDraft,
 	deletedNames,
+	draftMoveTargets,
 	deleteTopic,
 	draftRows,
 	moveItem,
@@ -165,5 +166,20 @@ test('drop zones and destinations keep Topics above Subscriptions and out of the
 	assert.deepEqual(
 		dropDestination(tree, row('Programming'), row('cooking'), 'after'),
 		{ parentId: null },
+	)
+})
+
+test('Move to… in the draft offers the root and the Topics outside the moved one', () => {
+	const rows = draftRows(createDraft(tree, feeds))
+	const tech = rows.find((row) => row.type === 'topic' && row.id === 'tech')!
+	assert.deepEqual(
+		draftMoveTargets(createDraft(tree, feeds), tech).map((target) => [
+			target.parentId,
+			target.current,
+		]),
+		[
+			[null, true],
+			['news', false],
+		],
 	)
 })

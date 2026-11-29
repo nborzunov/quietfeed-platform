@@ -490,6 +490,18 @@ a {
 	}
 }
 
+/*
+ * Topic tree levels (column, Move to…, structure dialog): each level indents
+ * 1rem (`space-md`), from `--depth` set on the row (DESIGN.md "Topics").
+ */
+.tree-indent {
+	margin-inline-start: calc(var(--depth, 0) * 1rem);
+}
+
+.tree-indent-inside {
+	padding-inline-start: calc(var(--depth, 0) * 1rem);
+}
+
 /* Kind tabs: the newly selected Subscriptions list slides in from its tab's side. */
 .kind-panel:not([hidden]) {
 	animation: kind-in 280ms var(--ease-control) both;

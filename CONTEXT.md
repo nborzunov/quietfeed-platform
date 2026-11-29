@@ -54,6 +54,10 @@ _Avoid_: Item, entry
 **Subscription**:
 A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read.
 
+**Topic**:
+A user's own folder of Subscriptions. Topics nest to any depth; a Subscription is in at most one Topic, and Subscriptions without one stay at the root. A Topic's Post list holds the unread Posts of every Subscription under it. Deleting a Topic moves its contents up one level and never ends a Subscription.
+_Avoid_: Folder, category, group, tag
+
 **UserPost**:
 A user's read state for a shared Post. Newly discovered Posts start unread for existing subscribers; refreshing a Source preserves existing read states.
 
