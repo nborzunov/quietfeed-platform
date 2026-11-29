@@ -83,7 +83,12 @@ test("every Topic route requires a session", async (t) => {
         [
             "PUT",
             "/topics",
-            { topics: [], subscriptions: [], deletedTopicIds: [] },
+            {
+                revision: "0".repeat(64),
+                topics: [],
+                subscriptions: [],
+                deletedTopicIds: [],
+            },
         ],
     ] as const) {
         const response = await app.inject({
@@ -150,8 +155,12 @@ test("deleting a Topic moves its contents up one level and keeps every Subscript
 
 test("a structure is saved as a whole: new, moved and deleted Topics in one step", async (t) => {
     const { app } = await start(t)
-    await tree(app, "POST", "/topics", { name: "Old", parentId: null })
+    const before = await tree(app, "POST", "/topics", {
+        name: "Old",
+        parentId: null,
+    })
     const view = await tree(app, "PUT", "/topics", {
+        revision: before.revision,
         topics: [
             { id: "draft-1", parentId: null, name: "News" },
             { id: "draft-2", parentId: "draft-1", name: "World" },
@@ -171,6 +180,43 @@ test("a structure is saved as a whole: new, moved and deleted Topics in one step
     )
     assert.equal(placeOf(view, b), "t3")
     assert.equal(placeOf(view, a), null)
+})
+
+test("a stale structure cannot recreate a Topic deleted in another tab", async (t) => {
+    const { app } = await start(t)
+    const before = await tree(app, "POST", "/topics", {
+        name: "Old",
+        parentId: null,
+    })
+    const after = await tree(app, "DELETE", "/topics/t1")
+    const stale = await call(app, "PUT", "/topics", {
+        revision: before.revision,
+        topics: before.topics,
+        subscriptions: before.subscriptions,
+        deletedTopicIds: [],
+    })
+    assert.equal(stale.statusCode, 409)
+    assert.equal(stale.json().error, "stale-topic-structure")
+    assert.deepEqual(await tree(app, "GET", "/topics"), after)
+})
+
+test("a Subscription can create and move into its Topic in one change", async (t) => {
+    const { app } = await start(t)
+    await tree(app, "POST", "/topics", { name: "Other", parentId: null })
+    const created = await tree(app, "POST", "/topics", {
+        name: "Tech",
+        parentId: null,
+        rssLink: a,
+    })
+    assert.equal(placeOf(created, a), "t2")
+    const notSubscribed = await call(app, "POST", "/topics", {
+        name: "Unplaced",
+        parentId: null,
+        rssLink: "https://other.test/feed",
+    })
+    assert.equal(notSubscribed.statusCode, 400)
+    assert.equal(notSubscribed.json().error, "not-subscribed")
+    assert.equal((await tree(app, "GET", "/topics")).revision, created.revision)
 })
 
 test("impossible changes are refused with their reason", async (t) => {

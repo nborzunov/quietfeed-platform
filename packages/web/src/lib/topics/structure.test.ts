@@ -5,6 +5,7 @@ import type { TopicStructure, TopicTree } from '../api.ts'
 import { createStructureDialog } from './structure.ts'
 
 const tree: TopicTree = {
+	revision: 'fixture',
 	topics: [{ id: 'tech', parentId: null, name: 'Tech', position: 0 }],
 	subscriptions: [{ rssLink: 'a', topicId: 'tech', position: 0 }],
 }
@@ -58,6 +59,7 @@ test('Save sends the draft; a draft that deletes Topics asks first', () => {
 		topics: [],
 		subscriptions: [{ rssLink: 'a', topicId: null }],
 		deletedTopicIds: ['tech'],
+		revision: tree.revision,
 	})
 })
 

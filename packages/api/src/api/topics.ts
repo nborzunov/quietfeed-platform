@@ -7,6 +7,7 @@ import {
     moveTopic,
     renameTopic,
     saveTopicStructure,
+    topicRevision,
     type TopicDeps,
 } from "../application/topics/topics.js"
 import type { TopicTree } from "../domain/topics/topicTree.js"
@@ -35,6 +36,7 @@ function view(tree: TopicTree): { ok: true; tree: TopicTreeView } {
     return {
         ok: true,
         tree: {
+            revision: topicRevision(tree),
             topics: tree.topics.map(({ id, parentId, name, position }) => ({
                 id,
                 parentId,
@@ -139,6 +141,7 @@ export function topicRoutes(options: TopicRouteOptions): FastifyPluginAsyncZod {
                     await saveTopicStructure(
                         {
                             userId: signedInUserId(request),
+                            revision: request.body.revision,
                             structure: request.body,
                         },
                         deps,

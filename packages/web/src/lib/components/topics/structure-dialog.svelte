@@ -30,6 +30,7 @@
 		type DraftRow,
 	} from '#lib/topics/draft.ts'
 	import { createTreeDrag } from '#lib/topics/drag.ts'
+	import { createTreeDragInput } from '#lib/topics/drag-input.ts'
 	import { newTopicSlot } from '#lib/topics/tree.ts'
 	import type { StructureDialog, StructureView } from '#lib/topics/structure.ts'
 	import { sourceTitle } from '#lib/reader/text.ts'
@@ -106,34 +107,7 @@
 		moved: m.topics.tagMoved,
 	}
 
-	const dragHandlers = (row: DraftRow) => ({
-		draggable: !saving && view.editing === null,
-		ondragstart: (event: DragEvent) => {
-			drag.start(dropRow(row))
-			event.dataTransfer?.setData('text/plain', draftRowKey(row))
-			if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-		},
-		ondragover: (event: DragEvent) => {
-			const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-			if (
-				drag.over(
-					dropRow(row),
-					draftRowKey(row),
-					event.clientY - box.top,
-					box.height,
-				)
-			) {
-				event.preventDefault()
-				event.stopPropagation()
-			}
-		},
-		ondrop: (event: DragEvent) => {
-			event.preventDefault()
-			event.stopPropagation()
-			drag.drop(dropRow(row))
-		},
-		ondragend: drag.end,
-	})
+	const dragInput = createTreeDragInput(drag)
 
 	let createAt = $derived(
 		newTopicSlot(
@@ -190,7 +164,9 @@
 		]}
 		style:--depth={entry.depth}
 		data-structure-row={name}
-		{...dragHandlers(entry)}
+		data-topic-drag-row
+		draggable={!saving && view.editing === null}
+		{@attach dragInput.row(() => dropRow(entry), key)}
 	>
 		{#if hover?.key === key && hover.zone !== 'into'}
 			<span
@@ -348,7 +324,7 @@
 <Dialog.Root
 	open={draft !== null}
 	onOpenChange={(open) => {
-		if (!open) actions.requestClose()
+		if (!open && !saving) actions.requestClose()
 	}}
 >
 	<Dialog.Portal>
@@ -376,6 +352,7 @@
 						type="button"
 						class={iconButtonClass}
 						aria-label={m.topics.closeStructure}
+						disabled={saving}
 						onclick={actions.requestClose}
 					>
 						<XIcon size={20} weight="regular" aria-hidden="true" />
@@ -404,13 +381,7 @@
 							role="tree"
 							aria-label={m.topics.structureTree}
 							class="grid min-h-full content-start gap-0.5"
-							ondragover={(event) => {
-								if (drag.overList()) event.preventDefault()
-							}}
-							ondrop={(event) => {
-								event.preventDefault()
-								drag.drop(null)
-							}}
+							{@attach dragInput.list}
 						>
 							{#if createAt === -1}
 								{@render newTopicRow(0)}
@@ -471,6 +442,7 @@
 						<button
 							type="button"
 							class={quietButtonClass}
+							disabled={saving}
 							onclick={actions.requestClose}
 						>
 							{m.topics.cancel}

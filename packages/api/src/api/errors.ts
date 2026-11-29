@@ -30,6 +30,7 @@ import {
 } from "../domain/userPosts/userPost.js"
 import {
     InvalidTopic,
+    StaleTopicStructure,
     SubscriptionNotPlaced,
     TopicNotFound,
 } from "../domain/topics/topicTree.js"
@@ -219,6 +220,14 @@ export const domainFailures: ReadonlyArray<
     [InvalidUserPost, 400, INVALID_REQUEST],
     [CannotMarkListRead, 400, INVALID_REQUEST],
     // Topics
+    [
+        StaleTopicStructure,
+        409,
+        {
+            error: "stale-topic-structure",
+            message: "Topics changed. Reload before organizing them again.",
+        },
+    ],
     [
         TopicNotFound,
         404,

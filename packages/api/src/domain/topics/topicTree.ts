@@ -78,6 +78,12 @@ export class InvalidTopic extends Error {
     }
 }
 
+export class StaleTopicStructure extends Error {
+    constructor() {
+        super("Topics changed after this draft was opened")
+    }
+}
+
 /** A Topic name: trimmed, 1 to 200 characters. */
 export function topicName(value: string): string {
     const name = value.trim()
@@ -99,7 +105,9 @@ function renumber<T extends { position: number }>(
     const groups = new Map<string | null, T[]>()
     for (const item of items) {
         const group = groupOf(item)
-        groups.set(group, [...(groups.get(group) ?? []), item])
+        const members = groups.get(group)
+        if (members) members.push(item)
+        else groups.set(group, [item])
     }
     const positions = new Map<T, number>()
     for (const members of groups.values())
@@ -128,6 +136,7 @@ export class TopicTree {
     readonly userId: string
     readonly topics: readonly TopicNode[]
     readonly subscriptions: readonly SubscriptionPlace[]
+    private readonly topicsById: ReadonlyMap<string, TopicNode>
 
     constructor(input: {
         userId: string
@@ -159,13 +168,23 @@ export class TopicTree {
             input.subscriptions,
             (place) => place.topicId,
         )
-        for (const topic of this.topics)
-            if (this.ancestorIds(topic.parentId).includes(topic.id))
-                throw new InvalidTopic("A Topic can't be inside itself")
+        this.topicsById = new Map(this.topics.map((topic) => [topic.id, topic]))
+        const checked = new Set<string>()
+        for (const topic of this.topics) {
+            const path = new Set<string>()
+            let id: string | null = topic.id
+            while (id !== null && !checked.has(id)) {
+                if (path.has(id))
+                    throw new InvalidTopic("A Topic can't be inside itself")
+                path.add(id)
+                id = this.topic(id).parentId
+            }
+            for (const ancestor of path) checked.add(ancestor)
+        }
     }
 
     topic(id: string): TopicNode {
-        const topic = this.topics.find((candidate) => candidate.id === id)
+        const topic = this.topicsById.get(id)
         if (!topic) throw new TopicNotFound(id)
         return topic
     }
@@ -174,11 +193,9 @@ export class TopicTree {
     ancestorIds(topicId: string | null): string[] {
         const chain: string[] = []
         let current = topicId
-        while (current !== null && !chain.includes(current)) {
+        while (current !== null) {
             chain.push(current)
-            current =
-                this.topics.find((topic) => topic.id === current)?.parentId ??
-                null
+            current = this.topicsById.get(current)?.parentId ?? null
         }
         return chain
     }

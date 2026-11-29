@@ -38,48 +38,37 @@ function samePlace(left: SubscriptionPlace, right?: SubscriptionPlace) {
 export class PostgresTopicRepository implements TopicRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
-    async load(userId: string): Promise<TopicTree> {
+    async load(userId: string, { forUpdate = false } = {}): Promise<TopicTree> {
         const db = this.database.current
         // Serializes structure changes per user inside a transaction.
-        await db
-            .select({ id: users.id })
-            .from(users)
-            .where(eq(users.id, userId))
-            .for("update")
-        const [topicRows, placeRows] = await Promise.all([
-            db
-                .select({
-                    id: topics.id,
-                    parentId: topics.parentId,
-                    name: topics.name,
-                    position: topics.position,
-                })
-                .from(topics)
-                .where(eq(topics.userId, userId))
-                .orderBy(topics.position, topics.createdAt, topics.id),
-            db
-                .select({
-                    rssLink: subscriptions.rssLink,
-                    topicId: subscriptions.topicId,
-                    position: subscriptions.position,
-                })
-                .from(subscriptions)
-                .where(
-                    and(
-                        eq(subscriptions.userId, userId),
-                        isNull(subscriptions.removedAt),
-                    ),
-                )
-                .orderBy(
-                    subscriptions.position,
-                    subscriptions.subscribedAt,
-                    subscriptions.rssLink,
-                ),
-        ])
+        if (forUpdate)
+            await db
+                .select({ id: users.id })
+                .from(users)
+                .where(eq(users.id, userId))
+                .for("update")
+        // Both kinds of rows must come from the same PostgreSQL snapshot.
+        const { rows } = await db.execute<{
+            topics: TopicNode[]
+            subscriptions: SubscriptionPlace[]
+        }>(sql`
+            select
+                (select coalesce(json_agg(json_build_object(
+                    'id', ${topics.id}, 'parentId', ${topics.parentId},
+                    'name', ${topics.name}, 'position', ${topics.position}
+                ) order by ${topics.position}, ${topics.createdAt}, ${topics.id}), '[]'::json)
+                from ${topics}
+                where ${topics.userId} = ${userId}) as topics,
+                (select coalesce(json_agg(json_build_object(
+                    'rssLink', ${subscriptions.rssLink}, 'topicId', ${subscriptions.topicId},
+                    'position', ${subscriptions.position}
+                ) order by ${subscriptions.position}, ${subscriptions.subscribedAt}, ${subscriptions.rssLink}), '[]'::json)
+                from ${subscriptions}
+                where ${subscriptions.userId} = ${userId} and ${subscriptions.removedAt} is null) as subscriptions
+        `)
         return new TopicTree({
             userId,
-            topics: topicRows,
-            subscriptions: placeRows,
+            ...rows[0]!,
         })
     }
 

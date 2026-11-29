@@ -374,6 +374,7 @@ export function deletedNames(draft: StructureDraft): string[] {
 /** The draft as Save sends it: every Topic that stays and every Subscription, in order. */
 export function toStructure(draft: StructureDraft): TopicStructure {
 	return {
+		revision: draft.original.revision,
 		topics: draft.topics.map(({ id, parentId, name }) => ({
 			id,
 			parentId,

@@ -19,6 +19,7 @@ import { dropDestination, dropZone } from './drop.ts'
 
 /** Tech › Programming (rust), Tech (hacker), News, and cooking at the root. */
 const tree: TopicTree = {
+	revision: 'fixture',
 	topics: [
 		{ id: 'news', parentId: null, name: 'News', position: 1 },
 		{ id: 'tech', parentId: null, name: 'Tech', position: 0 },

@@ -29,7 +29,9 @@ export const subscriptionPlaceView = z.object({
     position: z.number().int().nonnegative(),
 })
 
+const revision = z.string().regex(/^[a-f0-9]{64}$/)
 export const topicTreeView = z.object({
+    revision,
     topics: z.array(topicView),
     subscriptions: z.array(subscriptionPlaceView),
 })
@@ -63,7 +65,11 @@ export const createTopicContract = {
     method: "POST",
     url: "/topics",
     schema: {
-        body: z.object({ name: topicNameInput, parentId }),
+        body: z.object({
+            name: topicNameInput,
+            parentId,
+            rssLink: z.string().min(1).optional(),
+        }),
         response: changeResponses,
     },
 } as const
@@ -119,6 +125,7 @@ export const saveTopicStructureContract = {
     url: "/topics",
     schema: {
         body: z.object({
+            revision,
             topics: z
                 .array(
                     z.object({ id: topicId, parentId, name: topicNameInput }),
@@ -131,6 +138,6 @@ export const saveTopicStructureContract = {
                 .max(10_000),
             deletedTopicIds: z.array(topicId).max(2000),
         }),
-        response: changeResponses,
+        response: { ...changeResponses, 409: failure },
     },
 } as const

@@ -502,6 +502,10 @@ a {
 	padding-inline-start: calc(var(--depth, 0) * 1rem);
 }
 
+[data-topic-drag-row][draggable='true'] {
+	-webkit-touch-callout: none;
+}
+
 /* Kind tabs: the newly selected Subscriptions list slides in from its tab's side. */
 .kind-panel:not([hidden]) {
 	animation: kind-in 280ms var(--ease-control) both;

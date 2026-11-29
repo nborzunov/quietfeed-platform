@@ -5,6 +5,7 @@ import type { TopicTree } from '../api.ts'
 import { createTopicState } from './state.ts'
 
 const tree = (topics: TopicTree['topics'] = []): TopicTree => ({
+	revision: 'fixture',
 	topics,
 	subscriptions: [{ rssLink: 'a', topicId: null, position: 0 }],
 })
@@ -42,21 +43,19 @@ test('New Topic from a Subscription creates the Topic in place and moves the Sub
 	const topics = createTopicState({
 		storage: memoryStorage,
 		createTopic: async (input) => {
-			calls.push(`create ${input.name} in ${input.parentId}`)
-			return created
-		},
-		moveSubscription: async (rssLink, to) => {
-			calls.push(`move ${rssLink} to ${to.parentId}`)
+			calls.push(
+				`create ${input.name} in ${input.parentId} for ${input.rssLink}`,
+			)
 			return {
 				...created,
-				subscriptions: [{ rssLink, topicId: 't1', position: 0 }],
+				subscriptions: [{ rssLink: 'a', topicId: 't1', position: 0 }],
 			}
 		},
 	})
 	topics.load(tree())
 	topics.startCreate(null, 'a')
 	await topics.submitName('  Tech ')
-	assert.deepEqual(calls, ['create Tech in null', 'move a to t1'])
+	assert.deepEqual(calls, ['create Tech in null for a'])
 	assert.equal(get(topics).editing, null)
 	assert.equal(get(topics).tree.subscriptions[0].topicId, 't1')
 })
@@ -116,6 +115,7 @@ test('the structure dialog closes once its Save is taken and reports the new tre
 	assert.deepEqual(get(topics).structure, { open: true, focusTopicId: 't1' })
 	assert.equal(
 		await topics.saveStructure({
+			revision: saved.revision,
 			topics: [],
 			subscriptions: [],
 			deletedTopicIds: [],
@@ -144,4 +144,32 @@ test('a failed new name keeps the field for another try, which saves', async () 
 	await topics.submitName('Tech')
 	assert.equal(get(topics).editing, null)
 	assert.equal(get(topics).tree.topics[0]?.name, 'Tech')
+})
+
+test('switching accounts drops open Topic operations and ignores old responses', async () => {
+	const changed: TopicTree[] = []
+	const first = tree([{ id: 't1', parentId: null, name: 'First', position: 0 }])
+	const second = tree([
+		{ id: 't2', parentId: null, name: 'Second', position: 0 },
+	])
+	const response = Promise.withResolvers<TopicTree>()
+	const topics = createTopicState({
+		storage: memoryStorage,
+		renameTopic: () => response.promise,
+		onChanged: (next) => changed.push(next),
+	})
+	topics.open('u1')
+	topics.load(first)
+	topics.startRename('t1')
+	const saving = topics.submitName('Renamed')
+	topics.openStructure()
+	topics.open('u2')
+	topics.load(second)
+	response.resolve(first)
+	await saving
+	assert.equal(get(topics).tree, second)
+	assert.equal(get(topics).editing, null)
+	assert.equal(get(topics).structure.open, false)
+	assert.equal(get(topics).saving, false)
+	assert.deepEqual(changed, [])
 })

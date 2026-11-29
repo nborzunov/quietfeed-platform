@@ -1119,6 +1119,7 @@ export type SubscriptionPlace = {
 
 /** Every Topic and the place of each active Subscription. */
 export type TopicTree = {
+	revision: string
 	topics: TopicNode[]
 	subscriptions: SubscriptionPlace[]
 }
@@ -1131,6 +1132,7 @@ export type TopicDestination = { parentId: string | null; index?: number }
  * Subscriptions in order, and the Topics it deletes (only those are deleted).
  */
 export type TopicStructure = {
+	revision: string
 	topics: { id: string; parentId: string | null; name: string }[]
 	subscriptions: { rssLink: string; topicId: string | null }[]
 	deletedTopicIds: string[]
@@ -1149,7 +1151,7 @@ export function getTopics(fetchImpl: typeof fetch = fetch): Promise<TopicTree> {
 }
 
 export function createTopic(
-	input: { name: string; parentId: string | null },
+	input: { name: string; parentId: string | null; rssLink?: string },
 	fetchImpl: typeof fetch = fetch,
 ): Promise<TopicTree> {
 	return topicTree('/topics', jsonInit('POST', input), fetchImpl)

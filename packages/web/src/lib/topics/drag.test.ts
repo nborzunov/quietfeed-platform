@@ -60,3 +60,18 @@ test('between rows sets the place only in the saved order', () => {
 	sorted.drag.drop(news)
 	assert.deepEqual(sorted.moves, [['a', { parentId: 'news' }]])
 })
+
+test('a drop within the same level leaves the saved order alone under other sorts', () => {
+	const { drag, moves } = harness(false)
+	const first: DropRow = {
+		type: 'subscription',
+		rssLink: 'first',
+		parentId: null,
+		index: 0,
+	}
+	const second: DropRow = { ...first, rssLink: 'second', index: 1 }
+	drag.start(first)
+	drag.over(second, 'second', 30, 40)
+	drag.drop(second)
+	assert.deepEqual(moves, [])
+})

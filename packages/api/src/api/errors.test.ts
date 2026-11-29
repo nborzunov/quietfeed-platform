@@ -43,6 +43,7 @@ import {
 } from "../domain/userPosts/userPost.js"
 import {
     InvalidTopic,
+    StaleTopicStructure,
     SubscriptionNotPlaced,
     TopicNotFound,
 } from "../domain/topics/topicTree.js"
@@ -135,6 +136,12 @@ const userTriggerable: Array<[string, Error, number, string]> = [
     ["CannotMarkListRead", new CannotMarkListRead(), 400, "invalid-request"],
     ["TopicNotFound", new TopicNotFound("t"), 404, "topic-not-found"],
     ["InvalidTopic", new InvalidTopic("cycle"), 400, "invalid-topic"],
+    [
+        "StaleTopicStructure",
+        new StaleTopicStructure(),
+        409,
+        "stale-topic-structure",
+    ],
     [
         "SubscriptionNotPlaced",
         new SubscriptionNotPlaced("https://a.test/feed"),

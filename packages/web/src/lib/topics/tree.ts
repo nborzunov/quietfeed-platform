@@ -34,7 +34,11 @@ export type SubscriptionRow = {
 
 export type ColumnRow = TopicRow | SubscriptionRow
 
-export const EMPTY_TREE: TopicTree = { topics: [], subscriptions: [] }
+export const EMPTY_TREE: TopicTree = {
+	revision: '',
+	topics: [],
+	subscriptions: [],
+}
 
 /** A Subscription the tree doesn't know yet (just added) sorts after the placed ones. */
 const UNPLACED = Number.MAX_SAFE_INTEGER
@@ -152,15 +156,17 @@ export type ColumnInput = {
 	collapsed: ReadonlySet<string>
 }
 
+export type ColumnView = { rows: ColumnRow[]; subscriptionCount: number }
+
 /**
  * The rows of the Subscriptions column. With Show Topics on it is the tree:
  * each level sorted on its own, Topics above Subscriptions, a Topic sorted by
- * the totals of what shows under it. Filters (Unread only, the Kind tab,
+ * the totals of everything under it. Filters (Unread only, the Kind tab,
  * search) hide what doesn't match and the Topics left empty; a search opens
  * the Topics of its matches. With Show Topics off it is a flat list where
  * each row carries its Topic path.
  */
-export function columnRows(input: ColumnInput): ColumnRow[] {
+export function columnView(input: ColumnInput): ColumnView {
 	const { feeds, tree, filters, kind, collapsed } = input
 	const search = filters.search.trim()
 	const shown = feeds.filter(
@@ -185,9 +191,9 @@ export function columnRows(input: ColumnInput): ColumnRow[] {
 		const compare = compareBy(
 			filters.sort === ORGANIZED_SORT ? 'publication' : filters.sort,
 		)
-		return shown
+		const rows = shown
 			.toSorted((a, b) => compare(feedSortKeys(a), feedSortKeys(b)))
-			.map((feed) => {
+			.map((feed): ColumnRow => {
 				const { topicId } = placeOf(feed)
 				return {
 					type: 'subscription',
@@ -197,23 +203,43 @@ export function columnRows(input: ColumnInput): ColumnRow[] {
 					path: topicPath(tree, topicId).map((topic) => topic.name),
 				}
 			})
+		return { rows, subscriptionCount: shown.length }
 	}
 
 	const filtered = !!search || filters.unread || kind !== 'all'
 	const compare = compareBy(filters.sort)
+	const matching = new Set(shown.map(({ rssLink }) => rssLink))
+	const topicsByParent = new Map<string | null, TopicNode[]>()
+	for (const topic of tree.topics) {
+		const group = topicsByParent.get(topic.parentId)
+		if (group) group.push(topic)
+		else topicsByParent.set(topic.parentId, [topic])
+	}
+	const feedsByParent = new Map<
+		string | null,
+		{ feed: TimelineFeed; keys: SortKeys }[]
+	>()
+	for (const feed of feeds) {
+		const { topicId, position } = placeOf(feed)
+		const group = feedsByParent.get(topicId)
+		const entry = { feed, keys: feedSortKeys(feed, position) }
+		if (group) group.push(entry)
+		else feedsByParent.set(topicId, [entry])
+	}
 	type Level = { rows: ColumnRow[]; keys: SortKeys; count: number }
 
 	const level = (parentId: string | null, depth: number): Level => {
-		const topics = tree.topics
-			.filter((topic) => topic.parentId === parentId)
-			.map((topic) => ({ topic, inner: level(topic.id, depth + 1) }))
-			.filter(({ inner }) => !filtered || inner.count > 0)
-		const subscriptions = shown
-			.filter((feed) => placeOf(feed).topicId === parentId)
-			.map((feed) => ({
-				feed,
-				keys: feedSortKeys(feed, placeOf(feed).position),
-			}))
+		const topics = (topicsByParent.get(parentId) ?? []).map((topic) => ({
+			topic,
+			inner: level(topic.id, depth + 1),
+		}))
+		const subscriptions = feedsByParent.get(parentId) ?? []
+		const visibleTopics = topics.filter(
+			({ inner }) => !filtered || inner.count > 0,
+		)
+		const visibleSubscriptions = subscriptions.filter(({ feed }) =>
+			matching.has(feed.rssLink),
+		)
 		const topicKeys = (topic: TopicNode, inner: Level): SortKeys => ({
 			...inner.keys,
 			title: topic.name,
@@ -221,7 +247,7 @@ export function columnRows(input: ColumnInput): ColumnRow[] {
 			tie: topic.id,
 		})
 		const rows: ColumnRow[] = []
-		for (const { topic, inner } of topics.toSorted((a, b) =>
+		for (const { topic, inner } of visibleTopics.toSorted((a, b) =>
 			compare(topicKeys(a.topic, a.inner), topicKeys(b.topic, b.inner)),
 		)) {
 			const expanded = !!search || !collapsed.has(topic.id)
@@ -235,11 +261,16 @@ export function columnRows(input: ColumnInput): ColumnRow[] {
 			})
 			if (expanded) rows.push(...inner.rows)
 		}
-		const path = topicPath(tree, parentId).map((topic) => topic.name)
-		for (const { feed } of subscriptions.toSorted((a, b) =>
+		for (const { feed } of visibleSubscriptions.toSorted((a, b) =>
 			compare(a.keys, b.keys),
 		))
-			rows.push({ type: 'subscription', feed, depth, topicId: parentId, path })
+			rows.push({
+				type: 'subscription',
+				feed,
+				depth,
+				topicId: parentId,
+				path: [],
+			})
 		const all = [
 			...topics.map(({ inner }) => inner.keys),
 			...subscriptions.map(({ keys }) => keys),
@@ -247,7 +278,7 @@ export function columnRows(input: ColumnInput): ColumnRow[] {
 		return {
 			rows,
 			count:
-				subscriptions.length +
+				visibleSubscriptions.length +
 				topics.reduce((total, { inner }) => total + inner.count, 0),
 			keys: {
 				title: '',
@@ -259,7 +290,7 @@ export function columnRows(input: ColumnInput): ColumnRow[] {
 			},
 		}
 	}
-	return level(null, 0).rows
+	return { rows: level(null, 0).rows, subscriptionCount: shown.length }
 }
 
 /** The Subscriptions in the column's order, for the next and previous Subscription keys. */

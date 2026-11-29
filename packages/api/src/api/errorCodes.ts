@@ -36,6 +36,7 @@ export const ERROR_CODES = [
     // Topics
     "topic-not-found",
     "invalid-topic",
+    "stale-topic-structure",
     // Settings and account
     "invalid-timezone",
     "invalid-digest-settings",

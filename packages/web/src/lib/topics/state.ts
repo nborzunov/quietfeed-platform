@@ -81,6 +81,7 @@ export function createTopicState(effects: Partial<TopicEffects> = {}) {
 	const update = (patch: Partial<TopicsView>) =>
 		state.update((value) => ({ ...value, ...patch }))
 	let collapsedKey = ''
+	let accountGeneration = 0
 
 	function saveCollapsed(collapsed: ReadonlySet<string>) {
 		try {
@@ -102,13 +103,16 @@ export function createTopicState(effects: Partial<TopicEffects> = {}) {
 	/** Sends one change; the answer replaces the tree. False when it failed. */
 	async function change(send: () => Promise<TopicTree>): Promise<boolean> {
 		if (current.saving) return false
+		const generation = accountGeneration
 		update({ saving: true, message: '' })
 		try {
 			const tree = await send()
+			if (generation !== accountGeneration) return false
 			update({ tree, saving: false })
 			deps.onChanged(tree)
 			return true
 		} catch (error) {
+			if (generation !== accountGeneration) return false
 			update({ saving: false, message: api.errorMessage(error) })
 			return false
 		}
@@ -117,13 +121,14 @@ export function createTopicState(effects: Partial<TopicEffects> = {}) {
 	return {
 		subscribe: state.subscribe,
 		/** Reads the account's collapsed Topics from this browser. */
-		open(userId: string) {
-			const key = `reader:${userId}:topics:collapsed`
-			if (key === collapsedKey) return
+		open(userId: string | null): boolean {
+			const key = userId === null ? '' : `reader:${userId}:topics:collapsed`
+			if (key === collapsedKey) return false
 			collapsedKey = key
+			accountGeneration += 1
 			let collapsed = new Set<string>()
 			try {
-				const saved = JSON.parse(deps.storage().getItem(key) ?? '[]')
+				const saved = key ? JSON.parse(deps.storage().getItem(key) ?? '[]') : []
 				if (Array.isArray(saved))
 					collapsed = new Set(
 						saved.filter((id): id is string => typeof id === 'string'),
@@ -131,11 +136,12 @@ export function createTopicState(effects: Partial<TopicEffects> = {}) {
 			} catch {
 				/* Storage is optional. */
 			}
-			update({ collapsed })
+			state.set({ ...initial(), collapsed })
+			return true
 		},
 		/** The tree the page loaded. */
 		load(tree: TopicTree) {
-			update({ tree })
+			if (!current.saving) update({ tree })
 		},
 		/** The chevron: expands or collapses a Topic. */
 		toggle(topicId: string) {
@@ -178,17 +184,15 @@ export function createTopicState(effects: Partial<TopicEffects> = {}) {
 				update({ editing: null })
 				return
 			}
-			const before = new Set(current.tree.topics.map((topic) => topic.id))
 			const created = await change(() =>
-				deps.createTopic({ name: trimmed, parentId: editing.parentId }),
+				deps.createTopic({
+					name: trimmed,
+					parentId: editing.parentId,
+					rssLink: editing.rssLink,
+				}),
 			)
 			if (!created) return
 			update({ editing: null })
-			const topic = current.tree.topics.find((t) => !before.has(t.id))
-			if (editing.rssLink && topic)
-				await change(() =>
-					deps.moveSubscription(editing.rssLink!, { parentId: topic.id }),
-				)
 		},
 		moveTopic(topicId: string, to: TopicDestination) {
 			return change(() => deps.moveTopic(topicId, to))

@@ -69,9 +69,11 @@ export function createTreeDrag(options: {
 				hover?.zone ?? 'after',
 			)
 			if (!destination) return
+			const ordered = options.ordered()
+			if (!ordered && destination.parentId === dragging.parentId) return
 			options.onMove(
 				dragging,
-				options.ordered() ? destination : { parentId: destination.parentId },
+				ordered ? destination : { parentId: destination.parentId },
 			)
 		},
 		end: reset,

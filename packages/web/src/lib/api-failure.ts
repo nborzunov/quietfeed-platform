@@ -96,6 +96,7 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	// Topics
 	'topic-not-found': () => m.errors.topicNotFound,
 	'invalid-topic': () => m.errors.invalidTopic,
+	'stale-topic-structure': () => m.errors.staleTopicStructure,
 	// Settings and account
 	'invalid-timezone': () => m.errors.invalidTimezone,
 	'invalid-digest-settings': () => m.errors.invalidDigestSettings,

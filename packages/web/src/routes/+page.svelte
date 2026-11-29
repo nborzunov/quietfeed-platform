@@ -22,10 +22,10 @@
 	import { createStructureDialog } from '#lib/topics/structure.ts'
 	import { topicShortcuts } from '#lib/topics/shortcuts.ts'
 	import {
-		columnRows,
+		columnView,
 		shownFeeds,
 		subscriptionsUnder,
-		type ColumnRow,
+		type ColumnView,
 	} from '#lib/topics/tree.ts'
 	import StructureDialog from '#lib/components/topics/structure-dialog.svelte'
 	import { createReaderState } from '#lib/reader/state.ts'
@@ -124,6 +124,14 @@
 			structure.reset()
 		},
 	})
+	const trackTopics: Attachment = () => {
+		if (topics.open(data.account?.id ?? null)) structure.reset()
+		topics.load(data.topics)
+	}
+	const releaseTopics: Attachment = () => () => {
+		topics.open(null)
+		structure.reset()
+	}
 	function openStructure(topicId: string | null) {
 		// A draft of a tree that failed to load would misplace every Subscription.
 		if (data.topicsError) return
@@ -161,8 +169,13 @@
 			postList.patch(postId, change)
 			if ('read' in change) postList.touch(postId)
 		},
-		onUnsubscribed: () => {
-			if (listView === NEW_POSTS) void postList.reload()
+		onUnsubscribed: (rssLink) => {
+			if (
+				listView === NEW_POSTS ||
+				(openTopicId &&
+					subscriptionsUnder(get(topics).tree, openTopicId).includes(rssLink))
+			)
+				void postList.reload()
 		},
 	})
 	/** The open video or podcast: saves where the reader is and takes the player keys. */
@@ -278,8 +291,6 @@
 	afterNavigate(() => {
 		live.loaded()
 		if (data.account) {
-			topics.open(data.account.id)
-			topics.load(data.topics)
 			sourceFilters.open(data.account.id, 'sources')
 			if (
 				data.kind !== $sourceFilters.kind &&
@@ -302,7 +313,7 @@
 		void showList()
 	}
 	/** The column's rows for each Kind tab: the Topic tree or the flat list. */
-	let rowsByKind = $derived.by(() => {
+	let columnsByKind = $derived.by(() => {
 		const input = {
 			feeds: liveFeeds,
 			tree: $topics.tree,
@@ -311,11 +322,11 @@
 		}
 		const kinds: KindFilter[] = ['all', 'posts', 'video', 'podcast']
 		return Object.fromEntries(
-			kinds.map((kind) => [kind, columnRows({ ...input, kind })]),
-		) as Record<KindFilter, ColumnRow[]>
+			kinds.map((kind) => [kind, columnView({ ...input, kind })]),
+		) as Record<KindFilter, ColumnView>
 	})
 	/** The Subscriptions in the column's order, for the next and previous keys. */
-	let visibleFeeds = $derived(shownFeeds(rowsByKind[data.kind]))
+	let visibleFeeds = $derived(shownFeeds(columnsByKind[data.kind].rows))
 	/** A Topic's list covers the Subscriptions under it; any other list, all of them. */
 	function scopeFeeds<T extends { rssLink: string }>(feeds: T[]): T[] {
 		const topicId = openTopicId
@@ -580,6 +591,8 @@
 		{@attach trackUnread}
 		{@attach readerKeys}
 		{@attach trackPlayback}
+		{@attach trackTopics}
+		{@attach releaseTopics}
 		class="mobile-app-shell grid h-[100dvh] min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_4.5rem] overflow-hidden md:grid-cols-[4.25rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
 	>
 		<Rail
@@ -631,7 +644,7 @@
 				>
 					<div class="min-h-0 flex-1">
 						<SourceColumn
-							{rowsByKind}
+							{columnsByKind}
 							topics={$topics}
 							{topicActions}
 							ordered={$sourceFilters.showTopics &&

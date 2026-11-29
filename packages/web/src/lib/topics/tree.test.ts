@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { TimelineFeed, TopicTree } from '../api.ts'
 import { ORGANIZED_SORT } from '../reader/filters.ts'
 import {
-	columnRows,
+	columnView,
 	moveTargets,
 	newTopicSlot,
 	shownFeeds,
@@ -32,6 +32,7 @@ const feed = (
 
 /** Tech › Programming holds Rust; Tech holds Hacker; News is empty; Cooking is at the root. */
 const tree: TopicTree = {
+	revision: 'fixture',
 	topics: [
 		{ id: 'tech', parentId: null, name: 'Tech', position: 1 },
 		{ id: 'news', parentId: null, name: 'News', position: 0 },
@@ -51,7 +52,7 @@ const feeds = [
 ]
 
 function rows(patch: Partial<ColumnInput> = {}, filters = {}) {
-	return columnRows({
+	return columnView({
 		feeds,
 		tree,
 		kind: 'all',
@@ -64,7 +65,7 @@ function rows(patch: Partial<ColumnInput> = {}, filters = {}) {
 			showTopics: true,
 			...filters,
 		},
-	})
+	}).rows
 }
 
 /** Rows as "depth:name". */
@@ -137,6 +138,13 @@ test('a search shows its matches with their parent Topics, opened', () => {
 	)
 	assert.deepEqual(names(list), ['0:Tech', '1:Programming', '2:Rust Blog'])
 	assert.ok(list.every((row) => row.type !== 'topic' || row.expanded))
+})
+
+test('filtering descendants leaves the Topic unread total intact', () => {
+	const tech = rows({}, { search: 'hacker' }).find(
+		(row) => row.type === 'topic' && row.topic.id === 'tech',
+	)
+	assert.equal(tech?.type === 'topic' && tech.unread, 3)
 })
 
 test('the flat list shows every Subscription with its Topic path; Organized reads as Newest posts', () => {

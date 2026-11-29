@@ -240,11 +240,14 @@ export async function readerFixture(
 		})),
 	})
 	let topicIds = 0
+	let topicVersion = 0
+	const revision = () => String(topicVersion).padStart(64, '0')
 	/** Topic API calls, as `METHOD /path`. */
 	const topicRequests: string[] = []
 	const topicView = () => ({
 		ok: true,
 		tree: {
+			revision: revision(),
 			topics: topicTree.topics.map(({ id, parentId, name, position }) => ({
 				id,
 				parentId,
@@ -286,13 +289,18 @@ export async function readerFixture(
 				if (method !== 'GET') topicRequests.push(`${method} ${url.pathname}`)
 				const id = decodeURIComponent(url.pathname.split('/')[2] ?? '')
 				const newId = () => `topic-${++topicIds}`
-				if (method === 'POST' && url.pathname === '/topics')
+				if (method === 'POST' && url.pathname === '/topics') {
+					const createdId = newId()
 					topicTree = topicTree.createTopic({
-						id: newId(),
+						id: createdId,
 						name: body.name,
 						parentId: body.parentId,
 					})
-				else if (method === 'PATCH')
+					if (body.rssLink)
+						topicTree = topicTree.moveSubscription(body.rssLink, {
+							parentId: createdId,
+						})
+				} else if (method === 'PATCH')
 					topicTree = topicTree.renameTopic(id, body.name)
 				else if (url.pathname === '/topics/subscriptions/move')
 					topicTree = topicTree.moveSubscription(body.rssLink, {
@@ -305,8 +313,18 @@ export async function readerFixture(
 						index: body.index,
 					})
 				else if (method === 'DELETE') topicTree = topicTree.deleteTopic(id)
-				else if (method === 'PUT')
+				else if (method === 'PUT') {
+					if (body.revision !== revision())
+						return route.fulfill({
+							status: 409,
+							json: {
+								error: 'stale-topic-structure',
+								message: 'Topics changed',
+							},
+						})
 					topicTree = topicTree.restructure(body, newId)
+				}
+				if (method !== 'GET') topicVersion += 1
 				return route.fulfill({ json: topicView() })
 			}
 			if (url.pathname.startsWith('/settings/shortcuts')) {

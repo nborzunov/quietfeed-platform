@@ -21,6 +21,7 @@
 	import TopicMenu from '#lib/components/topics/topic-menu.svelte'
 	import TopicNameField from '#lib/components/topics/topic-name-field.svelte'
 	import { createTreeDrag } from '#lib/topics/drag.ts'
+	import { createTreeDragInput } from '#lib/topics/drag-input.ts'
 	import {
 		columnDropRow,
 		columnRowKey,
@@ -28,6 +29,7 @@
 		newTopicSlot,
 		topicContents,
 		type ColumnRow,
+		type ColumnView,
 	} from '#lib/topics/tree.ts'
 	import type { TopicState, TopicsView } from '#lib/topics/state.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
@@ -48,7 +50,7 @@
 	import { formatCount } from '#lib/reader/count.ts'
 
 	let {
-		rowsByKind,
+		columnsByKind,
 		topics,
 		topicActions,
 		ordered,
@@ -82,7 +84,7 @@
 		toolbar: Snippet
 		totalCount: number
 		/** The column's rows for each Kind tab (filters, search and sort applied). */
-		rowsByKind: Record<KindFilter, ColumnRow[]>
+		columnsByKind: Record<KindFilter, ColumnView>
 		topics: TopicsView
 		topicActions: Pick<
 			TopicState,
@@ -124,16 +126,10 @@
 	/** Which side the next Kind list slides in from: 1 right, -1 left. */
 	let kindShift = $state(0)
 
-	const subscriptionCount = (rows: ColumnRow[]) =>
-		rows.filter((row) => row.type === 'subscription').length
-	let counts = $derived({
-		all: subscriptionCount(rowsByKind.all),
-		posts: subscriptionCount(rowsByKind.posts),
-		video: subscriptionCount(rowsByKind.video),
-		podcast: subscriptionCount(rowsByKind.podcast),
-	})
 	/** Search or Unread only hides every Subscription. */
-	let filteredOut = $derived(totalCount > 0 && counts.all === 0)
+	let filteredOut = $derived(
+		totalCount > 0 && columnsByKind.all.subscriptionCount === 0,
+	)
 
 	let deleteCounts = $derived(
 		topics.deleting
@@ -152,40 +148,14 @@
 	})
 	let hover = $derived($drag.hover)
 
-	const dragHandlers = (row: ColumnRow) => ({
-		draggable:
-			topicsAvailable &&
+	const dragInput = createTreeDragInput(drag)
+	let canDrag = $derived(
+		topicsAvailable &&
 			showTopics &&
 			!busy &&
 			!topics.saving &&
 			topics.editing === null,
-		ondragstart: (event: DragEvent) => {
-			drag.start(columnDropRow(row, topics.tree))
-			event.dataTransfer?.setData('text/plain', columnRowKey(row))
-			if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-		},
-		ondragover: (event: DragEvent) => {
-			const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-			const target = columnDropRow(row, topics.tree)
-			if (
-				drag.over(
-					target,
-					columnRowKey(row),
-					event.clientY - box.top,
-					box.height,
-				)
-			) {
-				event.preventDefault()
-				event.stopPropagation()
-			}
-		},
-		ondrop: (event: DragEvent) => {
-			event.preventDefault()
-			event.stopPropagation()
-			drag.drop(columnDropRow(row, topics.tree))
-		},
-		ondragend: drag.end,
-	})
+	)
 
 	/** Each row's Topic id (null for a Subscription), for the New Topic field's place. */
 	const topicIds = (rows: ColumnRow[]) =>
@@ -213,7 +183,9 @@
 {#snippet tab(value: KindFilter, label: string)}
 	<Tabs.Trigger
 		{value}
-		aria-label="{label}: {sourceCountLabel(counts[value])}"
+		aria-label="{label}: {sourceCountLabel(
+			columnsByKind[value].subscriptionCount,
+		)}"
 		class="flex min-h-10 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold {segmentTabClass}"
 	>
 		<KindIcon kind={value} size={15} />
@@ -272,7 +244,12 @@
 		style:--depth={row.depth}
 		data-topic-row={topic.name}
 		data-topic-id={topic.id}
-		{...dragHandlers(row)}
+		data-topic-drag-row
+		draggable={canDrag}
+		{@attach dragInput.row(
+			() => columnDropRow(row, topics.tree),
+			columnRowKey(row),
+		)}
 	>
 		{@render marker(row)}
 		<Tip
@@ -380,7 +357,12 @@
 		style:--i={index}
 		style:--depth={row.depth}
 		data-subscription-row={name}
-		{...dragHandlers(row)}
+		data-topic-drag-row
+		draggable={canDrag}
+		{@attach dragInput.row(
+			() => columnDropRow(row, topics.tree),
+			columnRowKey(row),
+		)}
 	>
 		{@render marker(row)}
 		<a
@@ -496,13 +478,7 @@
 				<ul
 					class="grid min-h-full content-start gap-1 px-3 py-2"
 					aria-label={m.subscriptions}
-					ondragover={(event) => {
-						if (drag.overList()) event.preventDefault()
-					}}
-					ondrop={(event) => {
-						event.preventDefault()
-						drag.drop(null)
-					}}
+					{@attach dragInput.list}
 				>
 					{#if createAt === -1}
 						{@render newTopicRow(0)}
@@ -643,27 +619,27 @@
 
 	{#if totalCount === 0 && !error}
 		<div class="min-h-0 flex-1">
-			{@render rows(rowsByKind.all, m.noSubscriptionsYet)}
+			{@render rows(columnsByKind.all.rows, m.noSubscriptionsYet)}
 		</div>
 	{:else}
 		<Tabs.Content value="all" class="kind-panel min-h-0 flex-1">
-			{@render rows(rowsByKind.all, m.noSubscriptionsYet)}
+			{@render rows(columnsByKind.all.rows, m.noSubscriptionsYet)}
 		</Tabs.Content>
 		<Tabs.Content value="posts" class="kind-panel min-h-0 flex-1">
 			{@render rows(
-				rowsByKind.posts,
+				columnsByKind.posts.rows,
 				totalCount === 0 ? m.noSubscriptionsYet : m.noPostSubscriptions,
 			)}
 		</Tabs.Content>
 		<Tabs.Content value="video" class="kind-panel min-h-0 flex-1">
 			{@render rows(
-				rowsByKind.video,
+				columnsByKind.video.rows,
 				totalCount === 0 ? m.noSubscriptionsYet : m.noVideoSubscriptions,
 			)}
 		</Tabs.Content>
 		<Tabs.Content value="podcast" class="kind-panel min-h-0 flex-1">
 			{@render rows(
-				rowsByKind.podcast,
+				columnsByKind.podcast.rows,
 				totalCount === 0 ? m.noSubscriptionsYet : m.noPodcastSubscriptions,
 			)}
 		</Tabs.Content>

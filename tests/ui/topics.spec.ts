@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { readerFixture, source } from './fixtures'
 
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
@@ -54,6 +54,58 @@ async function openFilters(page: Page) {
 	return page
 }
 
+/** Drags by mouse or real Chromium touch events, and checks the lifted row. */
+async function dragRow(
+	page: Page,
+	from: Locator,
+	to: Locator,
+	{ capture, offsetY }: { capture?: string; offsetY?: number } = {},
+) {
+	await from.scrollIntoViewIfNeeded()
+	await to.scrollIntoViewIfNeeded()
+	const source = (await from.boundingBox())!
+	const target = (await to.boundingBox())!
+	const start = {
+		x: source.x + source.width / 2,
+		y: source.y + source.height / 2,
+	}
+	const finish = {
+		x: target.x + target.width / 2,
+		y: target.y + (offsetY ?? target.height / 2),
+	}
+	const preview = page.locator('[data-topic-drag-preview]')
+	if (isMobile(page)) {
+		const touch = await page.context().newCDPSession(page)
+		try {
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchStart',
+				touchPoints: [start],
+			})
+			await expect(preview).toBeVisible()
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [finish],
+			})
+			if (capture) await page.screenshot({ path: capture })
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchEnd',
+				touchPoints: [],
+			})
+		} finally {
+			await touch.detach()
+		}
+	} else {
+		await page.mouse.move(start.x, start.y)
+		await page.mouse.down()
+		await page.mouse.move(finish.x, finish.y, { steps: 8 })
+		await page.mouse.move(finish.x, finish.y)
+		await expect(preview).toBeVisible()
+		if (capture) await page.screenshot({ path: capture })
+		await page.mouse.up()
+	}
+	await expect(preview).toHaveCount(0)
+}
+
 test('the tree shows Topics with their unread totals, and the chevron is remembered', async ({
 	page,
 }) => {
@@ -76,6 +128,9 @@ test('the tree shows Topics with their unread totals, and the chevron is remembe
 	await column(page)
 		.getByRole('button', { name: 'Collapse Engineering' })
 		.click()
+	await expect(
+		column(page).getByRole('tab', { name: 'All: 4 Subscriptions' }),
+	).toBeVisible()
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
 		'Material Matters',
@@ -142,6 +197,9 @@ test('sorting stays inside each level with Topics first; filters hide empty Topi
 		'Engineering',
 		'Practical Engineering',
 	])
+	await expect(
+		topicRow(page, 'Engineering').getByRole('link'),
+	).toHaveAccessibleName('Open the Topic Engineering, 3 unread')
 	await column(page).getByRole('tab', { name: /^All/ }).click()
 
 	await column(page)
@@ -263,17 +321,21 @@ test('row menus create, rename and move in place; Delete confirms and keeps ever
 
 test('drag and drop moves a Subscription into a Topic and a Topic to the top level', async ({
 	page,
-}) => {
-	test.skip(isMobile(page), 'Touch moves through the row menus')
+}, info) => {
 	const fixture = await readerFixture(page, { topics })
 	await openColumn(page)
-	await subscriptionRow(page, 'Works in Progress').dragTo(
+	await dragRow(
+		page,
+		subscriptionRow(page, 'Works in Progress'),
 		topicRow(page, 'Writing'),
+		{ capture: info.outputPath('column-drag.png') },
 	)
 	await expect
 		.poll(() => fixture.topics().subscriptionsUnder('writing'))
 		.toContain('https://worksinprogress.co/feed')
-	await topicRow(page, 'Writing').dragTo(
+	await dragRow(
+		page,
+		topicRow(page, 'Writing'),
 		subscriptionRow(page, 'Material Matters'),
 	)
 	await expect.poll(() => fixture.topics().topic('writing').parentId).toBeNull()
@@ -282,7 +344,6 @@ test('drag and drop moves a Subscription into a Topic and a Topic to the top lev
 test('in Organized list a drop between rows sets the order', async ({
 	page,
 }) => {
-	test.skip(isMobile(page), 'Touch moves through the row menus')
 	const fixture = await readerFixture(page, { topics })
 	await openColumn(page)
 	await column(page).getByRole('button', { name: 'Sort sources' }).click()
@@ -291,14 +352,66 @@ test('in Organized list a drop between rows sets the order', async ({
 		'Works in Progress',
 		'Material Matters',
 	])
-	await subscriptionRow(page, 'Material Matters').dragTo(
+	await dragRow(
+		page,
+		subscriptionRow(page, 'Material Matters'),
 		subscriptionRow(page, 'Works in Progress'),
-		{ targetPosition: { x: 40, y: 2 } },
+		{ offsetY: 2 },
 	)
 	await expect
 		.poll(async () => (await columnNames(page)).slice(-2))
 		.toEqual(['Material Matters', 'Works in Progress'])
 	expect(fixture.topicRequests).toEqual(['POST /topics/subscriptions/move'])
+})
+
+test('dragging in the structure dialog changes the draft until Save', async ({
+	page,
+}, info) => {
+	const fixture = await readerFixture(page, { topics })
+	await openColumn(page)
+	await column(page)
+		.getByRole('button', { name: 'Organize Subscriptions' })
+		.click()
+	const dialog = page.locator('[data-structure-dialog]')
+	const row = (name: string) => dialog.locator(`[data-structure-row="${name}"]`)
+	await dragRow(page, row('Works in Progress'), row('Writing'), {
+		capture: info.outputPath('structure-drag.png'),
+	})
+	await expect(row('Works in Progress')).toContainText('Moved')
+	expect(fixture.topicRequests).toEqual([])
+	await dialog.getByRole('button', { name: 'Save' }).click()
+	await expect(dialog).toHaveCount(0)
+	expect(fixture.topics().subscriptionsUnder('writing')).toContain(
+		'https://worksinprogress.co/feed',
+	)
+})
+
+test('a structure draft stays open when another tab changes the Topics', async ({
+	page,
+}) => {
+	const fixture = await readerFixture(page, { topics })
+	await openColumn(page)
+	await column(page)
+		.getByRole('button', { name: 'Organize Subscriptions' })
+		.click()
+	const dialog = page.locator('[data-structure-dialog]')
+	await dialog.getByRole('button', { name: 'New Topic' }).click()
+	await dialog
+		.getByRole('textbox', { name: 'New Topic name' })
+		.fill('New reads')
+	await page.keyboard.press('Enter')
+	const changed = await page.evaluate(
+		async () => (await fetch('/api/topics/writing', { method: 'DELETE' })).ok,
+	)
+	expect(changed).toBe(true)
+	await dialog.getByRole('button', { name: 'Save' }).click()
+	await expect(dialog.getByRole('alert')).toContainText(
+		'Your Topics changed while you were editing.',
+	)
+	await expect(dialog.locator('[data-structure-row="New reads"]')).toBeVisible()
+	expect(fixture.topics().topics.map(({ name }) => name)).toEqual([
+		'Engineering',
+	])
 })
 
 test('the structure dialog keeps a draft until Save, asks before discarding and names deleted Topics', async ({

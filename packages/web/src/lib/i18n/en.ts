@@ -484,6 +484,8 @@ export const messages = {
 		topicNotFound: 'This Topic no longer exists. Reload to see your Topics.',
 		invalidTopic:
 			'That change isn’t possible. A Topic needs a name and can’t go inside itself.',
+		staleTopicStructure:
+			'Your Topics changed while you were editing. Close this dialog and reload the page before organizing again.',
 		invalidTimezone: 'Choose a time zone from the list.',
 		invalidDigestSettings: 'Choose a day and time for your Digest.',
 		invalidSettings:
