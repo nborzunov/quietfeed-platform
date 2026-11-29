@@ -418,6 +418,7 @@
 										type="button"
 										class={textButtonClass}
 										aria-label={m.topics.restoreTopic(entry.topic.name)}
+										disabled={saving}
 										onclick={() => actions.restore(entry.topic.id)}
 									>
 										{m.topics.restore}
