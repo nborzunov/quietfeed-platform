@@ -548,17 +548,16 @@ test(
 		await page.getByRole('menuitem', { name: 'Delete' }).click()
 		const save = dialog.getByRole('button', { name: 'Save', exact: true })
 		await expect(save).toHaveClass(/bg-danger/)
-		await expect
-			.poll(() =>
-				save.evaluate((button) => {
-					const style = getComputedStyle(button)
-					return (
-						style.backgroundColor ===
-						style.getPropertyValue('--color-danger').trim()
-					)
-				}),
-			)
-			.toBe(true)
+		const dangerColor = await save.evaluate((button) => {
+			const sample = document.createElement('span')
+			sample.hidden = true
+			sample.style.backgroundColor = 'var(--color-danger)'
+			button.after(sample)
+			const color = getComputedStyle(sample).backgroundColor
+			sample.remove()
+			return color
+		})
+		await expect(save).toHaveCSS('background-color', dangerColor)
 		await page.screenshot({ path: info.outputPath('structure-dialog.png') })
 	},
 )
