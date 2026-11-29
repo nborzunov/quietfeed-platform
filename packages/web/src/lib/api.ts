@@ -1126,10 +1126,14 @@ export type TopicTree = {
 /** Where a move puts an item: a Topic (null for the root) and its index there. */
 export type TopicDestination = { parentId: string | null; index?: number }
 
-/** The structure dialog's draft: every Topic that stays, in order, and the Subscriptions in order. */
+/**
+ * The structure dialog's draft: every Topic it shows, in order, the
+ * Subscriptions in order, and the Topics it deletes (only those are deleted).
+ */
 export type TopicStructure = {
 	topics: { id: string; parentId: string | null; name: string }[]
 	subscriptions: { rssLink: string; topicId: string | null }[]
+	deletedTopicIds: string[]
 }
 
 async function topicTree(

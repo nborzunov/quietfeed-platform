@@ -4,10 +4,21 @@
  * the rules: Topics nest to any depth without cycles, a Subscription sits in at
  * most one Topic (or at the root), and deleting a Topic moves what it holds up
  * one level, never unsubscribing. Topics and Subscriptions keep separate orders
- * in each level ("Organized list"); Topics always come first.
+ * in each level ("Organized list"); Topics always come first. A first
+ * Subscription starts at the end of the root level (`NEW_SUBSCRIPTION_PLACE`);
+ * a resubscription returns to the place it kept.
+ *
+ * The file has no runtime imports: the browser fixtures (`tests/ui/fixtures.ts`)
+ * load it with Node's type stripping, which can't resolve `.js` specifiers.
  */
 
 export const MAX_TOPIC_NAME_LENGTH = 200
+
+/**
+ * Where a first Subscription goes: the root, after every Subscription there.
+ * The Subscription repository applies it when it stores the Subscription.
+ */
+export const NEW_SUBSCRIPTION_PLACE = { topicId: null, at: "end" } as const
 
 export type TopicNode = {
     id: string
@@ -31,9 +42,11 @@ export type TopicDestination = { parentId: string | null; index?: number }
 
 /** A whole structure from the structure dialog, in the order to keep. */
 export type TopicStructure = {
-    /** Every Topic that stays. An id the tree doesn't know is a new Topic. */
+    /** Every Topic the draft shows, in order. An id the tree doesn't know is a new Topic. */
     topics: { id: string; parentId: string | null; name: string }[]
     subscriptions: { rssLink: string; topicId: string | null }[]
+    /** The Topics the reader deleted (and confirmed). Only these are deleted. */
+    deletedTopicIds: string[]
 }
 
 /** A level of the tree: its Topics with their own levels, then its Subscriptions. */
@@ -50,17 +63,18 @@ export class TopicNotFound extends Error {
     }
 }
 
-export class InvalidTopic extends Error {
-    constructor(message: string) {
-        super(message)
-    }
-}
-
+/** The Subscription has no place in the tree: the user doesn't follow it (API `not-subscribed`). */
 export class SubscriptionNotPlaced extends Error {
     readonly rssLink: string
     constructor(rssLink: string) {
         super("You are not subscribed to this feed")
         this.rssLink = rssLink
+    }
+}
+
+export class InvalidTopic extends Error {
+    constructor(message: string) {
+        super(message)
     }
 }
 
@@ -346,10 +360,11 @@ export class TopicTree {
 
     /**
      * Replaces the structure with one edited as a whole (the structure dialog).
-     * Topics the tree doesn't know are created with ids from `newId`; Topics it
-     * leaves out are deleted. A Subscription the structure leaves out (one added
-     * in another tab meanwhile) stays where it was, or moves up to the nearest
-     * Topic that stays; one the user no longer follows is ignored.
+     * Topics the tree doesn't know are created with ids from `newId`. Only the
+     * Topics it names in `deletedTopicIds` are deleted: a Topic or Subscription
+     * the draft never saw (added in another tab meanwhile) stays where it was,
+     * or moves up to the nearest Topic that stays. A Subscription the user no
+     * longer follows is ignored.
      */
     restructure(structure: TopicStructure, newId: () => string): TopicTree {
         const ids = new Map<string, string>()
@@ -367,21 +382,38 @@ export class TopicTree {
             if (!resolved) throw new TopicNotFound(id)
             return resolved
         }
-        const topics = structure.topics.map((topic, position) => ({
+        const deleted = new Set(structure.deletedTopicIds)
+        if (structure.topics.some((topic) => deleted.has(topic.id)))
+            throw new InvalidTopic("A deleted Topic can't stay")
+        const listed = structure.topics.map((topic, position) => ({
             id: ids.get(topic.id)!,
             parentId: resolve(topic.parentId),
             name: topic.name,
             position,
         }))
-        const kept = new Set(topics.map((topic) => topic.id))
+        const unseen = this.topics.filter(
+            (topic) => !ids.has(topic.id) && !deleted.has(topic.id),
+        )
+        const kept = new Set([
+            ...listed.map((topic) => topic.id),
+            ...unseen.map((topic) => topic.id),
+        ])
         const nearestKept = (topicId: string | null) =>
             this.ancestorIds(topicId).find((id) => kept.has(id)) ?? null
+        const topics = [
+            ...listed,
+            ...unseen.map((topic) => ({
+                ...topic,
+                parentId: nearestKept(topic.parentId),
+                position: listed.length + topic.position,
+            })),
+        ]
         const followed = new Set(this.subscriptions.map((p) => p.rssLink))
-        const listed = new Set<string>()
+        const placedLinks = new Set<string>()
         const placed: SubscriptionPlace[] = []
         structure.subscriptions.forEach((place, position) => {
             if (!followed.has(place.rssLink)) return
-            listed.add(place.rssLink)
+            placedLinks.add(place.rssLink)
             placed.push({
                 rssLink: place.rssLink,
                 topicId: resolve(place.topicId),
@@ -390,7 +422,7 @@ export class TopicTree {
         })
         const offset = structure.subscriptions.length
         for (const place of this.subscriptions)
-            if (!listed.has(place.rssLink))
+            if (!placedLinks.has(place.rssLink))
                 placed.push({
                     ...place,
                     topicId: nearestKept(place.topicId),

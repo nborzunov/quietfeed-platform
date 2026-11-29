@@ -28,14 +28,13 @@ import {
     withArchivedImages,
     type ArchivedImageReader,
 } from "../images/archivedImages.js"
-import { TopicNotFound } from "../../domain/topics/topicTree.js"
 import { announceReadChanges } from "../userPosts/userPostEvents.js"
 
 export interface PostListDeps {
     userPosts: UserPostRepository
     subscriptions: Pick<SubscriptionRepository, "find">
-    /** Resolves a Topic's Sources; a Topic list without it is refused. */
-    topics?: Pick<TopicRepository, "load">
+    /** Resolves a Topic's Sources. */
+    topics: Pick<TopicRepository, "load">
     archivedImages?: ArchivedImageReader
 }
 
@@ -105,7 +104,6 @@ async function resolveScope(
         if (!subscription || subscription.removedAt) throw new NotSubscribed()
     }
     if (scope.list !== "topic") return scope
-    if (!deps.topics) throw new TopicNotFound(scope.topicId)
     const tree = await deps.topics.load(userId)
     return { ...scope, rssLinks: tree.subscriptionsUnder(scope.topicId) }
 }
@@ -210,7 +208,7 @@ export async function openPost(
 export type ReadChangeDeps = {
     userPosts: UserPostRepository
     subscriptions: Pick<SubscriptionRepository, "find">
-    topics?: Pick<TopicRepository, "load">
+    topics: Pick<TopicRepository, "load">
     events?: LiveEvents
     log?: LiveEventLog
 }

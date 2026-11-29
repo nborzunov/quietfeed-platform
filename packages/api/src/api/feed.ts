@@ -57,8 +57,8 @@ export type FeedDeps = {
     posts: PostRepository
     userPosts: UserPostRepository
     users: UserRepository
-    /** Resolves a Topic's Post list; absent means Topic lists are refused. */
-    topics?: TopicRepository
+    /** Resolves a Topic's Post list. */
+    topics: TopicRepository
     feeds: FeedFetcher
     transaction: Transaction
     sourceLinks: SourceLinkResolver

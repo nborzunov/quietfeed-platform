@@ -5,31 +5,7 @@
 		{
 			"file": "packages/web/src/lib/components/add-source-dialog.svelte",
 			"rule": "arbitrary-utility",
-			"value": "max-h-[calc(100dvh-1.5rem)]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/lib/components/add-source-dialog.svelte",
-			"rule": "arbitrary-utility",
 			"value": "w-[min(34rem,calc(100vw-1.5rem))]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/lib/components/add-source-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "rounded-[2rem]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/lib/components/add-source-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/lib/components/add-source-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "rounded-[calc(2rem-0.375rem)]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
@@ -228,24 +204,6 @@
 			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "w-[min(30rem,calc(100vw-1.5rem))]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "rounded-[2rem]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/lib/components/confirm-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "rounded-[calc(2rem-0.375rem)]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
@@ -509,62 +467,38 @@
 		{
 			"file": "packages/web/src/lib/components/shortcut-list-dialog.svelte",
 			"rule": "arbitrary-utility",
-			"value": "max-h-[calc(100dvh-1.5rem)]",
-			"reason": "Shortcut list dialog (DESIGN.md \"Shortcut list dialog\", #38): the shared dialog shell values of add-source-dialog and confirm-dialog, at the documented min(44rem, 100vw - 1.5rem) width."
-		},
-		{
-			"file": "packages/web/src/lib/components/shortcut-list-dialog.svelte",
-			"rule": "arbitrary-utility",
 			"value": "w-[min(44rem,calc(100vw-1.5rem))]",
 			"reason": "Shortcut list dialog (DESIGN.md \"Shortcut list dialog\", #38): the shared dialog shell values of add-source-dialog and confirm-dialog, at the documented min(44rem, 100vw - 1.5rem) width."
-		},
-		{
-			"file": "packages/web/src/lib/components/shortcut-list-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "rounded-[2rem]",
-			"reason": "Shortcut list dialog (DESIGN.md \"Shortcut list dialog\", #38): the shared dialog shell values of add-source-dialog and confirm-dialog, at the documented min(44rem, 100vw - 1.5rem) width."
-		},
-		{
-			"file": "packages/web/src/lib/components/shortcut-list-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)]",
-			"reason": "Shortcut list dialog (DESIGN.md \"Shortcut list dialog\", #38): the shared dialog shell values of add-source-dialog and confirm-dialog, at the documented min(44rem, 100vw - 1.5rem) width."
-		},
-		{
-			"file": "packages/web/src/lib/components/shortcut-list-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "rounded-[calc(2rem-0.375rem)]",
-			"reason": "Shortcut list dialog (DESIGN.md \"Shortcut list dialog\", #38): the shared dialog shell values of add-source-dialog and confirm-dialog, at the documented min(44rem, 100vw - 1.5rem) width."
-		},
-		{
-			"file": "packages/web/src/lib/components/topics/structure-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "max-h-[calc(100dvh-1.5rem)]",
-			"reason": "Shared dialog shell (DESIGN.md \"Structure dialog\": Bits UI Dialog in the shared shell at min(40rem, 100vw − 1.5rem)), same values as the shortcut list and Add subscription dialogs."
 		},
 		{
 			"file": "packages/web/src/lib/components/topics/structure-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "w-[min(40rem,calc(100vw-1.5rem))]",
-			"reason": "Shared dialog shell (DESIGN.md \"Structure dialog\": Bits UI Dialog in the shared shell at min(40rem, 100vw − 1.5rem)), same values as the shortcut list and Add subscription dialogs."
+			"reason": "The structure dialog width from DESIGN.md \"Structure dialog\": min(40rem, 100vw − 1.5rem)."
 		},
 		{
-			"file": "packages/web/src/lib/components/topics/structure-dialog.svelte",
+			"file": "packages/web/src/lib/reader/styles.ts",
+			"rule": "arbitrary-utility",
+			"value": "max-h-[calc(100dvh-1.5rem)]",
+			"reason": "The shared dialog shell (`dialogPanelClass`/`dialogBodyClass`): the incumbent dialog geometry and shadow from DESIGN.md \"Dialogs and feedback\", owned once instead of copied into each dialog."
+		},
+		{
+			"file": "packages/web/src/lib/reader/styles.ts",
 			"rule": "arbitrary-utility",
 			"value": "rounded-[2rem]",
-			"reason": "Shared dialog shell (DESIGN.md \"Structure dialog\": Bits UI Dialog in the shared shell at min(40rem, 100vw − 1.5rem)), same values as the shortcut list and Add subscription dialogs."
+			"reason": "The shared dialog shell (`dialogPanelClass`/`dialogBodyClass`): the incumbent dialog geometry and shadow from DESIGN.md \"Dialogs and feedback\", owned once instead of copied into each dialog."
 		},
 		{
-			"file": "packages/web/src/lib/components/topics/structure-dialog.svelte",
-			"rule": "arbitrary-utility",
-			"value": "shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)]",
-			"reason": "Shared dialog shell (DESIGN.md \"Structure dialog\": Bits UI Dialog in the shared shell at min(40rem, 100vw − 1.5rem)), same values as the shortcut list and Add subscription dialogs."
-		},
-		{
-			"file": "packages/web/src/lib/components/topics/structure-dialog.svelte",
+			"file": "packages/web/src/lib/reader/styles.ts",
 			"rule": "arbitrary-utility",
 			"value": "rounded-[calc(2rem-0.375rem)]",
-			"reason": "Shared dialog shell (DESIGN.md \"Structure dialog\": Bits UI Dialog in the shared shell at min(40rem, 100vw − 1.5rem)), same values as the shortcut list and Add subscription dialogs."
+			"reason": "The shared dialog shell (`dialogPanelClass`/`dialogBodyClass`): the incumbent dialog geometry and shadow from DESIGN.md \"Dialogs and feedback\", owned once instead of copied into each dialog."
+		},
+		{
+			"file": "packages/web/src/lib/reader/styles.ts",
+			"rule": "arbitrary-utility",
+			"value": "shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)]",
+			"reason": "The shared dialog shell (`dialogPanelClass`/`dialogBodyClass`): the incumbent dialog geometry and shadow from DESIGN.md \"Dialogs and feedback\", owned once instead of copied into each dialog."
 		}
 	]
 }

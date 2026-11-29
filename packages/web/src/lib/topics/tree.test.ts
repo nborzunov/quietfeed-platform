@@ -5,6 +5,7 @@ import { ORGANIZED_SORT } from '../reader/filters.ts'
 import {
 	columnRows,
 	moveTargets,
+	newTopicSlot,
 	shownFeeds,
 	topicContents,
 	type ColumnInput,
@@ -182,4 +183,12 @@ test('Move to… offers the root first and never a Topic inside the moved one', 
 		],
 	)
 	assert.deepEqual(topicContents(tree, 'tech'), { topics: 1, subscriptions: 1 })
+})
+
+test('a New Topic field goes first at the root or right after its parent', () => {
+	const ids = ['tech', null, 'news']
+	assert.equal(newTopicSlot(ids, null), null)
+	assert.equal(newTopicSlot(ids, { mode: 'rename' }), null)
+	assert.equal(newTopicSlot(ids, { mode: 'create', parentId: null }), -1)
+	assert.equal(newTopicSlot(ids, { mode: 'create', parentId: 'news' }), 2)
 })

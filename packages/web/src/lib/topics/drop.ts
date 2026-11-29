@@ -1,4 +1,4 @@
-import type { TopicDestination, TopicTree } from '../api.ts'
+import type { TopicDestination, TopicNode } from '../api.ts'
 import { subtreeIds } from './tree.ts'
 
 /** Where a drag ends on a row: the line above it, inside it (a Topic), or the line below it. */
@@ -37,15 +37,13 @@ export function dropZone(
  * a Topic inside itself. The index counts the level without the dragged row.
  */
 export function dropDestination(
-	tree: Pick<TopicTree, 'topics'>,
+	tree: { topics: readonly Pick<TopicNode, 'id' | 'parentId'>[] },
 	dragged: DropRow,
 	target: DropRow,
 	zone: DropZone,
 ): TopicDestination | null {
 	const inside =
-		dragged.type === 'topic'
-			? subtreeIds({ topics: tree.topics, subscriptions: [] }, dragged.id)
-			: new Set<string>()
+		dragged.type === 'topic' ? subtreeIds(tree, dragged.id) : new Set<string>()
 	const destination = place(dragged, target, zone)
 	if (destination.parentId !== null && inside.has(destination.parentId))
 		return null

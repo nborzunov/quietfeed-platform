@@ -125,6 +125,8 @@
 		},
 	})
 	function openStructure(topicId: string | null) {
+		// A draft of a tree that failed to load would misplace every Subscription.
+		if (data.topicsError) return
 		topics.openStructure(topicId)
 		structure.start(get(topics).tree, data.feeds, topicId)
 	}
@@ -321,6 +323,13 @@
 		const under = new Set(subscriptionsUnder(get(topics).tree, topicId))
 		return feeds.filter((feed) => under.has(feed.rssLink))
 	}
+	/** Why Topics can't be changed now (a failed load or change); the dialog shows its own. */
+	let topicMessage = $derived(
+		$topics.structure.open
+			? ''
+			: $topics.message ||
+					(data.topicsError ? m.topics.loadFailed(data.topicsError) : ''),
+	)
 	let openTopic = $derived(
 		openTopicId
 			? ($topics.tree.topics.find((topic) => topic.id === openTopicId) ?? null)
@@ -600,12 +609,12 @@
 					></div>
 				</div>
 			{/if}
-			{#if $reader.message || $postList.message || ($topics.message && !$topics.structure.open)}
+			{#if $reader.message || $postList.message || topicMessage}
 				<p
 					class="shrink-0 bg-accent-soft px-4 py-2 text-base text-accent"
 					role="status"
 				>
-					{$reader.message || $postList.message || $topics.message}
+					{$reader.message || $postList.message || topicMessage}
 				</p>
 			{/if}
 			<div
@@ -628,6 +637,7 @@
 							ordered={$sourceFilters.showTopics &&
 								$sourceFilters.sort === ORGANIZED_SORT}
 							showTopics={$sourceFilters.showTopics}
+							topicsAvailable={!data.topicsError}
 							totalCount={data.feeds.length}
 							notificationUnread={$notificationFeed.unreadCount}
 							unreadTotal={$unreadTotal}

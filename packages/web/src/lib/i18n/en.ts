@@ -108,9 +108,11 @@ export const messages = {
 	topics: {
 		organizedList: 'Organized list',
 		topicUnavailable: 'Topic unavailable',
+		/** The Topics didn't load: the column lists Subscriptions without them. */
+		loadFailed: (reason: string) =>
+			`Your Topics couldn’t be loaded, so organizing is paused. ${reason}`,
 		organizedNeedsTopics: 'Turn on Show Topics to use it',
 		showTopics: 'Show Topics',
-		organize: 'Organize…',
 		/** The Organize… icon action's accessible name and tooltip. */
 		organizeLabel: 'Organize Subscriptions',
 		expand: (name: string) => `Expand ${name}`,
@@ -138,7 +140,6 @@ export const messages = {
 		delete: 'Delete',
 		topicName: 'Topic name',
 		newTopicName: 'New Topic name',
-		untitled: 'New Topic',
 		keepTopic: 'Keep Topic',
 		deleteTitle: (name: string) => `Delete the Topic “${name}”?`,
 		deleteDescription: (topics: number, subscriptions: number) => {
@@ -163,7 +164,6 @@ export const messages = {
 			'Drag to move, or use a row’s menu. Changes apply when you save.',
 		structureTree: 'Topics and Subscriptions',
 		closeStructure: 'Close Organize Subscriptions',
-		dragHandle: (name: string) => `Drag ${name}`,
 		tagNew: 'New',
 		tagRenamed: 'Renamed',
 		tagMoved: 'Moved',
@@ -182,12 +182,16 @@ export const messages = {
 		discardChanges: 'Discard changes',
 		deleteOnSaveTitle: (count: number) =>
 			`Delete ${count} ${count === 1 ? 'Topic' : 'Topics'}?`,
-		deleteOnSaveDescription: (names: readonly string[]) =>
-			`Saving deletes ${names.map((name) => `“${name}”`).join(names.length === 2 ? ' and ' : ', ')}. What they contain moves up one level. You stay subscribed to every Source. You can’t undo this.`,
+		deleteOnSaveDescription: (names: readonly string[]) => {
+			const quoted = names.map((name) => `“${name}”`)
+			const listed =
+				quoted.length > 1
+					? `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`
+					: (quoted[0] ?? '')
+			return `Saving deletes ${listed}. What they contain moves up one level. You stay subscribed to every Source. You can’t undo this.`
+		},
 		deleteAndSave: 'Delete and save',
 		emptyStructure: 'No Subscriptions or Topics yet.',
-		movedTo: (name: string, place: string) => `${name} moved to ${place}`,
-		dropHere: 'Drop here to move to the top level',
 	},
 	notify: {
 		tab: 'Notifications',

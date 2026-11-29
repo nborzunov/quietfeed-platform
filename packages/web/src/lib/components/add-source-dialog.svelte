@@ -11,6 +11,8 @@
 		fieldClass,
 		primaryButtonClass,
 		textButtonClass,
+		dialogBodyClass,
+		dialogPanelClass,
 	} from '#lib/reader/styles.ts'
 	import { formatWhen, kindLabel, sourceTitle } from '#lib/reader/text.ts'
 
@@ -40,9 +42,9 @@
 			/>
 			<Dialog.Content
 				onOpenAutoFocus={(event) => event.preventDefault()}
-				class="modal-panel fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1.5rem)] w-[min(34rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[2rem] border border-line/70 bg-canvas p-1.5 shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)] outline-none"
+				class="{dialogPanelClass} w-[min(34rem,calc(100vw-1.5rem))] overflow-y-auto"
 			>
-				<div class="rounded-[calc(2rem-0.375rem)] bg-reader p-5 sm:p-8">
+				<div class="{dialogBodyClass} p-5 sm:p-8">
 					<div class="flex items-start justify-between gap-4">
 						<div>
 							<Dialog.Title

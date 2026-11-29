@@ -57,6 +57,7 @@ test('Save sends the draft; a draft that deletes Topics asks first', () => {
 	assert.deepEqual(saved.at(-1), {
 		topics: [],
 		subscriptions: [{ rssLink: 'a', topicId: null }],
+		deletedTopicIds: ['tech'],
 	})
 })
 

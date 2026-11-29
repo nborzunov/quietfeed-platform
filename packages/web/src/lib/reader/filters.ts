@@ -100,18 +100,16 @@ export function feedSortKeys(feed: TimelineFeed, position = 0): SortKeys {
 /** Compares two rows by a saved sort choice; "Organized list" keeps the saved order. */
 export function compareBy(sort: string) {
 	const field = sort.split('-')[0]
+	const order = (a: SortKeys, b: SortKeys): number => {
+		if (field === 'alphabetical') return a.title.localeCompare(b.title)
+		if (field === 'unread') return b.unread - a.unread
+		if (field === 'subscribed') return b.subscribed - a.subscribed
+		return b.latest - a.latest
+	}
 	return (a: SortKeys, b: SortKeys): number => {
 		if (field === ORGANIZED_SORT)
 			return a.position - b.position || a.tie.localeCompare(b.tie)
-		const order =
-			field === 'alphabetical'
-				? a.title.localeCompare(b.title)
-				: field === 'unread'
-					? b.unread - a.unread
-					: field === 'subscribed'
-						? b.subscribed - a.subscribed
-						: b.latest - a.latest
-		return sortDirection(sort) * order || a.tie.localeCompare(b.tie)
+		return sortDirection(sort) * order(a, b) || a.tie.localeCompare(b.tie)
 	}
 }
 

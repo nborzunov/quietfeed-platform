@@ -112,6 +112,7 @@ test('deleting lifts what the Topic holds into its place; Restore puts it back',
 		toStructure(deleted).topics.map((topic) => topic.id),
 		['code', 'news'],
 	)
+	assert.deepEqual(toStructure(deleted).deletedTopicIds, ['tech'])
 	const restored = restoreTopic(deleted, 'tech')
 	assert.deepEqual(shape(draftRows(restored)), shape(draftRows(start)))
 	assert.equal(changeCount(restored), 0)

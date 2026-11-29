@@ -279,6 +279,28 @@ test('drag and drop moves a Subscription into a Topic and a Topic to the top lev
 	await expect.poll(() => fixture.topics().topic('writing').parentId).toBeNull()
 })
 
+test('in Organized list a drop between rows sets the order', async ({
+	page,
+}) => {
+	test.skip(isMobile(page), 'Touch moves through the row menus')
+	const fixture = await readerFixture(page, { topics })
+	await openColumn(page)
+	await column(page).getByRole('button', { name: 'Sort sources' }).click()
+	await page.getByRole('menuitemradio', { name: 'Organized list' }).click()
+	expect((await columnNames(page)).slice(-2)).toEqual([
+		'Works in Progress',
+		'Material Matters',
+	])
+	await subscriptionRow(page, 'Material Matters').dragTo(
+		subscriptionRow(page, 'Works in Progress'),
+		{ targetPosition: { x: 40, y: 2 } },
+	)
+	await expect
+		.poll(async () => (await columnNames(page)).slice(-2))
+		.toEqual(['Material Matters', 'Works in Progress'])
+	expect(fixture.topicRequests).toEqual(['POST /topics/subscriptions/move'])
+})
+
 test('the structure dialog keeps a draft until Save, asks before discarding and names deleted Topics', async ({
 	page,
 }) => {

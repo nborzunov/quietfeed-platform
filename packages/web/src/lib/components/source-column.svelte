@@ -20,14 +20,12 @@
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
 	import TopicMenu from '#lib/components/topics/topic-menu.svelte'
 	import TopicNameField from '#lib/components/topics/topic-name-field.svelte'
+	import { createTreeDrag } from '#lib/topics/drag.ts'
 	import {
-		dropDestination,
-		dropZone,
-		type DropRow,
-		type DropZone,
-	} from '#lib/topics/drop.ts'
-	import {
+		columnDropRow,
+		columnRowKey,
 		moveTargets,
+		newTopicSlot,
 		topicContents,
 		type ColumnRow,
 	} from '#lib/topics/tree.ts'
@@ -55,6 +53,7 @@
 		topicActions,
 		ordered,
 		showTopics,
+		topicsAvailable,
 		kind,
 		source,
 		onSelectKind,
@@ -103,6 +102,8 @@
 		ordered: boolean
 		/** The tree (on) or the flat list with Topic paths (off). */
 		showTopics: boolean
+		/** The Topics loaded: organizing (Move to…, drag, Organize…) is possible. */
+		topicsAvailable: boolean
 		kind: KindFilter
 		source: string
 		onSelectKind: (kind: string) => void
@@ -134,108 +135,61 @@
 	/** Search or Unread only hides every Subscription. */
 	let filteredOut = $derived(totalCount > 0 && counts.all === 0)
 
-	/** Drag and drop: the row being dragged and where it would land. */
-	let dragging = $state<DropRow | null>(null)
-	let hover = $state<{ key: string; zone: DropZone } | null>(null)
 	let deleteCounts = $derived(
 		topics.deleting
 			? topicContents(topics.tree, topics.deleting.id)
 			: { topics: 0, subscriptions: 0 },
 	)
 
-	const rowKey = (row: ColumnRow) =>
-		row.type === 'topic' ? `topic:${row.topic.id}` : `feed:${row.feed.rssLink}`
-
-	/** The row as drag and drop sees it: its level and organized index. */
-	function dropRowOf(row: ColumnRow): DropRow {
-		if (row.type === 'topic')
-			return {
-				type: 'topic',
-				id: row.topic.id,
-				parentId: row.topic.parentId,
-				index: row.topic.position,
-			}
-		const place = topics.tree.subscriptions.find(
-			(entry) => entry.rssLink === row.feed.rssLink,
-		)
-		return {
-			type: 'subscription',
-			rssLink: row.feed.rssLink,
-			parentId: row.topicId,
-			index: place?.position ?? Number.MAX_SAFE_INTEGER,
-		}
-	}
-
-	function zoneFor(row: ColumnRow, event: DragEvent): DropZone {
-		const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-		const zone = dropZone(row.type, event.clientY - box.top, box.height)
-		// Without the organized order a drop only chooses the level.
-		if (!ordered && zone !== 'into')
-			return row.type === 'topic' ? 'into' : 'after'
-		return zone
-	}
-
-	function move(
-		dragged: DropRow,
-		to: { parentId: string | null; index?: number },
-	) {
-		const destination = ordered ? to : { parentId: to.parentId }
-		if (dragged.type === 'topic')
-			topicActions.moveTopic(dragged.id, destination)
-		else topicActions.moveSubscription(dragged.rssLink, destination)
-	}
-
-	function drop(row: ColumnRow | null, event: DragEvent) {
-		event.preventDefault()
-		event.stopPropagation()
-		const dragged = dragging
-		const zone = hover?.zone ?? 'after'
-		dragging = null
-		hover = null
-		if (!dragged) return
-		if (!row) {
-			if (dragged.parentId !== null) move(dragged, { parentId: null })
-			return
-		}
-		const destination = dropDestination(
-			topics.tree,
-			dragged,
-			dropRowOf(row),
-			zone,
-		)
-		if (destination) move(dragged, destination)
-	}
+	/** Drag and drop in the column; the module decides where a drop lands. */
+	const drag = createTreeDrag({
+		tree: () => topics.tree,
+		ordered: () => ordered,
+		onMove: (dragged, to) => {
+			if (dragged.type === 'topic') topicActions.moveTopic(dragged.id, to)
+			else topicActions.moveSubscription(dragged.rssLink, to)
+		},
+	})
+	let hover = $derived($drag.hover)
 
 	const dragHandlers = (row: ColumnRow) => ({
-		draggable: showTopics && !busy && !topics.saving && topics.editing === null,
+		draggable:
+			topicsAvailable &&
+			showTopics &&
+			!busy &&
+			!topics.saving &&
+			topics.editing === null,
 		ondragstart: (event: DragEvent) => {
-			dragging = dropRowOf(row)
-			event.dataTransfer?.setData('text/plain', rowKey(row))
+			drag.start(columnDropRow(row, topics.tree))
+			event.dataTransfer?.setData('text/plain', columnRowKey(row))
 			if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 		},
 		ondragover: (event: DragEvent) => {
-			if (!dragging) return
+			const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+			const target = columnDropRow(row, topics.tree)
+			if (
+				drag.over(
+					target,
+					columnRowKey(row),
+					event.clientY - box.top,
+					box.height,
+				)
+			) {
+				event.preventDefault()
+				event.stopPropagation()
+			}
+		},
+		ondrop: (event: DragEvent) => {
 			event.preventDefault()
 			event.stopPropagation()
-			hover = { key: rowKey(row), zone: zoneFor(row, event) }
+			drag.drop(columnDropRow(row, topics.tree))
 		},
-		ondrop: (event: DragEvent) => drop(row, event),
-		ondragend: () => {
-			dragging = null
-			hover = null
-		},
+		ondragend: drag.end,
 	})
 
-	/** Where a New Topic field goes: first in its parent's level. */
-	function creatingAfter(rows: ColumnRow[]): number | null {
-		const editing = topics.editing
-		if (editing?.mode !== 'create') return null
-		if (editing.parentId === null) return -1
-		const index = rows.findIndex(
-			(row) => row.type === 'topic' && row.topic.id === editing.parentId,
-		)
-		return index === -1 ? -1 : index
-	}
+	/** Each row's Topic id (null for a Subscription), for the New Topic field's place. */
+	const topicIds = (rows: ColumnRow[]) =>
+		rows.map((row) => (row.type === 'topic' ? row.topic.id : null))
 
 	function sourceCountLabel(count: number): string {
 		return m.subscriptionCount(count)
@@ -283,7 +237,7 @@
 {/snippet}
 
 {#snippet marker(row: ColumnRow)}
-	{#if hover?.key === rowKey(row) && hover.zone !== 'into'}
+	{#if hover?.key === columnRowKey(row) && hover.zone !== 'into'}
 		<span
 			class={[
 				'pointer-events-none absolute inset-x-2 z-20 h-0.5 rounded-full bg-accent',
@@ -302,7 +256,7 @@
 	{@const topic = row.topic}
 	{@const view = topicView(topic.id)}
 	{@const selected = view === source}
-	{@const into = hover?.key === rowKey(row) && hover.zone === 'into'}
+	{@const into = hover?.key === columnRowKey(row) && hover.zone === 'into'}
 	{@const renaming =
 		topics.editing?.mode === 'rename' && topics.editing.topicId === topic.id}
 	<li
@@ -321,21 +275,29 @@
 		{...dragHandlers(row)}
 	>
 		{@render marker(row)}
-		<button
-			type="button"
-			class="relative z-10 grid h-11 w-10 shrink-0 place-items-center rounded-lg text-muted transition-colors duration-(--duration-control) ease-control hover:bg-hover hover:text-ink"
-			aria-expanded={row.expanded}
-			aria-label={row.expanded
+		<Tip
+			content={row.expanded
 				? m.topics.collapse(topic.name)
 				: m.topics.expand(topic.name)}
-			data-topic-toggle={topic.id}
-			onclick={() => topicActions.toggle(topic.id)}
+			shortcut="topics.toggle"
 		>
-			{#if row.expanded}<CaretDownIcon
-					size={16}
-					aria-hidden="true"
-				/>{:else}<CaretRightIcon size={16} aria-hidden="true" />{/if}
-		</button>
+			{#snippet trigger({ props })}<button
+					{...props}
+					type="button"
+					class="relative z-10 grid h-11 w-10 shrink-0 place-items-center rounded-lg text-muted transition-colors duration-(--duration-control) ease-control hover:bg-hover hover:text-ink"
+					aria-expanded={row.expanded}
+					aria-label={row.expanded
+						? m.topics.collapse(topic.name)
+						: m.topics.expand(topic.name)}
+					data-topic-toggle={topic.id}
+					onclick={() => topicActions.toggle(topic.id)}
+				>
+					{#if row.expanded}<CaretDownIcon
+							size={16}
+							aria-hidden="true"
+						/>{:else}<CaretRightIcon size={16} aria-hidden="true" />{/if}
+				</button>{/snippet}
+		</Tip>
 		{#if renaming}
 			<div class="flex min-w-0 flex-1 items-center gap-2 pr-2">
 				<FolderOpenIcon
@@ -491,22 +453,24 @@
 				{emailEnabled}
 				onNotifyChange={(change) => onNotify(feed.rssLink, change)}
 				onUnsubscribe={() => onUnsubscribe(feed.rssLink)}
-				move={{
-					targets: moveTargets(topics.tree, {
-						type: 'subscription',
-						rssLink: feed.rssLink,
-					}),
-					onMove: (parentId) =>
-						topicActions.moveSubscription(feed.rssLink, { parentId }),
-					onNewTopic: () => topicActions.startCreate(null, feed.rssLink),
-				}}
+				move={topicsAvailable
+					? {
+							targets: moveTargets(topics.tree, {
+								type: 'subscription',
+								rssLink: feed.rssLink,
+							}),
+							onMove: (parentId) =>
+								topicActions.moveSubscription(feed.rssLink, { parentId }),
+							onNewTopic: () => topicActions.startCreate(null, feed.rssLink),
+						}
+					: undefined}
 			/>
 		</div>
 	</li>
 {/snippet}
 
 {#snippet rows(list: ColumnRow[], emptyLabel: string)}
-	{@const createAt = creatingAfter(list)}
+	{@const createAt = newTopicSlot(topicIds(list), topics.editing)}
 	{#if error}
 		<div class="h-full"></div>
 	{:else if list.length === 0 && createAt === null}
@@ -533,16 +497,17 @@
 					class="grid min-h-full content-start gap-1 px-3 py-2"
 					aria-label={m.subscriptions}
 					ondragover={(event) => {
-						if (!dragging) return
-						event.preventDefault()
-						hover = null
+						if (drag.overList()) event.preventDefault()
 					}}
-					ondrop={(event) => drop(null, event)}
+					ondrop={(event) => {
+						event.preventDefault()
+						drag.drop(null)
+					}}
 				>
 					{#if createAt === -1}
 						{@render newTopicRow(0)}
 					{/if}
-					{#each list as row, index (rowKey(row))}
+					{#each list as row, index (columnRowKey(row))}
 						{#if row.type === 'topic'}
 							{@render topicRow(row, index)}
 						{:else}
@@ -635,6 +600,7 @@
 							type="button"
 							class={iconButtonClass}
 							aria-label={m.topics.organizeLabel}
+							disabled={!topicsAvailable}
 							data-organize
 							onclick={() => topicActions.openStructure(null)}
 						>

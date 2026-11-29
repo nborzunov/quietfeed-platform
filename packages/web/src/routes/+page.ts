@@ -76,6 +76,8 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		feeds: [] as TimelineFeed[],
 		/** The reader's Topics and where each Subscription sits. */
 		topics: EMPTY_TREE as TopicTree,
+		/** Why the Topics couldn't be loaded; the column then lists Subscriptions flat and can't organize. */
+		topicsError: null as string | null,
 		error: null as string | null,
 		/** Why the open Source can't be listed (it is no longer followed). */
 		itemsError: null as string | null,
@@ -94,14 +96,17 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 
 	let feeds: TimelineFeed[] = []
 	let error: string | null = null
-	// Without Topics the column still lists every Subscription at the root.
-	const topicsRequest = getTopics(fetch).catch(() => EMPTY_TREE)
+	// Without Topics the column still lists every Subscription; organizing waits.
+	const topicsRequest = getTopics(fetch).then(
+		(tree) => ({ tree, error: null }),
+		(caught) => ({ tree: EMPTY_TREE, error: errorMessage(caught) }),
+	)
 	try {
 		feeds = await getTimeline(account.id, fetch)
 	} catch (caught) {
 		error = errorMessage(caught)
 	}
-	const topics = await topicsRequest
+	const { tree: topics, error: topicsError } = await topicsRequest
 
 	const resolved = resolveRouteKey(
 		source,
@@ -113,11 +118,20 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 			emailEnabled,
 			feeds,
 			topics,
+			topicsError,
 			error,
 			itemsError: m.thisSourceIsNoLongerInYourSubscriptions,
 		}
 	source = resolved
-	const base = { ...empty, emailEnabled, source, feeds, topics, error }
+	const base = {
+		...empty,
+		emailEnabled,
+		source,
+		feeds,
+		topics,
+		topicsError,
+		error,
+	}
 	if (!post) return base
 
 	try {

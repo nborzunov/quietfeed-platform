@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments'
+	import { compactFieldClass } from '#lib/reader/styles.ts'
 
 	/**
 	 * A Topic's name edited in place (Rename, New Topic): the field focus
@@ -19,15 +20,17 @@
 		onCancel: () => void
 	} = $props()
 
-	let done = false
 	const focusOnMount: Attachment<HTMLInputElement> = (input) => {
 		input.focus()
 		input.select()
 	}
 
+	/**
+	 * While a save is on its way nothing else is sent; after a failure the field
+	 * stays for another try or Esc. The state ignores a finish once the edit ended.
+	 */
 	function finish(name: string | null) {
-		if (done) return
-		done = true
+		if (disabled) return
 		if (name === null) onCancel()
 		else onSubmit(name)
 	}
@@ -36,11 +39,11 @@
 <input
 	{@attach focusOnMount}
 	type="text"
-	class="h-9 min-w-0 flex-1 rounded-lg border border-accent bg-reader px-2.5 text-sm font-semibold text-ink shadow-none ring-2 ring-accent/25 outline-none"
+	class={compactFieldClass}
 	aria-label={label}
 	maxlength={200}
 	{value}
-	{disabled}
+	readonly={disabled}
 	data-topic-name-field
 	onkeydown={(event) => {
 		if (event.key === 'Enter') {

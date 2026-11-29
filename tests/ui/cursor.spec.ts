@@ -145,6 +145,26 @@ test('reader controls show a pointer', async ({ page }) => {
 	await expectCursors(page, 'post')
 })
 
+test('Topic tree and structure dialog controls show a pointer', async ({
+	page,
+	isMobile,
+}) => {
+	await readerFixture(page, {
+		topics: {
+			topics: [{ id: 'eng', parentId: null, name: 'Engineering', position: 0 }],
+			places: { [source]: 'eng' },
+		},
+	})
+	await page.goto(isMobile ? '/?source=subscriptions' : '/?source=topic%3Aeng')
+	await expect(
+		page.getByRole('button', { name: 'Collapse Engineering' }),
+	).toBeVisible()
+	await expectCursors(page, 'topic tree')
+	await page.getByRole('button', { name: 'Organize Subscriptions' }).click()
+	await expect(page.locator('[data-structure-dialog]')).toBeVisible()
+	await expectCursors(page, 'structure dialog')
+})
+
 test('settings controls show a pointer, disabled ones not-allowed', async ({
 	page,
 }) => {

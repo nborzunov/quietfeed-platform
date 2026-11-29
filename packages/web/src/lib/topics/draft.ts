@@ -383,6 +383,7 @@ export function toStructure(draft: StructureDraft): TopicStructure {
 			rssLink,
 			topicId,
 		})),
+		deletedTopicIds: draft.deleted.map((entry) => entry.topic.id),
 	}
 }
 
@@ -420,4 +421,16 @@ export function draftMoveTargets(
 		{ parentId: null, name: null, depth: 0, current: row.parentId === null },
 		...outline(null, 0),
 	]
+}
+
+/** A dialog row's stable key. */
+export function draftRowKey(row: DraftRow): string {
+	return row.type === 'topic' ? `topic:${row.id}` : `feed:${row.rssLink}`
+}
+
+/** What a dialog row or a dragged row moves. */
+export function moveItemOf(row: DraftRow | DropRow): MoveItem {
+	return row.type === 'topic'
+		? { type: 'topic', id: row.id }
+		: { type: 'subscription', rssLink: row.rssLink }
 }

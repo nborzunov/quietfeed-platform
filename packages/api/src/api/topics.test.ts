@@ -80,7 +80,11 @@ test("every Topic route requires a session", async (t) => {
         ["POST", "/topics/t1/move", { parentId: null }],
         ["POST", "/topics/subscriptions/move", { rssLink: a, parentId: null }],
         ["DELETE", "/topics/t1"],
-        ["PUT", "/topics", { topics: [], subscriptions: [] }],
+        [
+            "PUT",
+            "/topics",
+            { topics: [], subscriptions: [], deletedTopicIds: [] },
+        ],
     ] as const) {
         const response = await app.inject({
             method,
@@ -156,6 +160,7 @@ test("a structure is saved as a whole: new, moved and deleted Topics in one step
             { rssLink: b, topicId: "draft-2" },
             { rssLink: a, topicId: null },
         ],
+        deletedTopicIds: ["t1"],
     })
     assert.deepEqual(
         view.topics.map(({ id, parentId, name }) => [id, parentId, name]),

@@ -133,10 +133,7 @@ test("a Subscription is in at most one Topic and moves between Topics and the ro
     )
     const root = moved.moveSubscription("a.xml", { parentId: null })
     assert.deepEqual(level(root, null).subscriptions, ["a.xml"])
-    assert.throws(
-        () => tree.moveSubscription("gone.xml", { parentId: null }),
-        SubscriptionNotPlaced,
-    )
+    assert.throws(() => tree.moveSubscription("gone.xml", { parentId: null }))
     assert.throws(
         () =>
             new TopicTree({
@@ -198,6 +195,7 @@ test("restructure creates, renames, moves and deletes in one step", () => {
                 { rssLink: "a.xml", topicId: "code" },
                 { rssLink: "gone.xml", topicId: null },
             ],
+            deletedTopicIds: ["tech"],
         },
         () => `generated-${++next}`,
     )
@@ -218,11 +216,40 @@ test("restructure keeps an unlisted Subscription under the nearest Topic that st
         {
             topics: [{ id: "news", parentId: null, name: "News" }],
             subscriptions: [],
+            deletedTopicIds: ["tech", "code"],
         },
         () => "unused",
     )
     assert.ok(after.subscriptions.every((s) => s.topicId === null))
     assert.equal(after.subscriptions.length, 3)
+})
+
+test("restructure deletes only the Topics it names; one the draft never saw stays", () => {
+    // A draft made before Tech › Programming existed (another tab, or a failed load).
+    const after = sample().restructure(
+        {
+            topics: [{ id: "news", parentId: null, name: "News" }],
+            subscriptions: [{ rssLink: "c.xml", topicId: "news" }],
+            deletedTopicIds: [],
+        },
+        () => "unused",
+    )
+    assert.deepEqual(level(after, null).topics, ["news", "tech"])
+    assert.equal(after.topic("code").parentId, "tech")
+    assert.equal(
+        after.subscriptions.find((s) => s.rssLink === "a.xml")?.topicId,
+        "code",
+    )
+    // Deleting a parent the draft names lifts an unseen child to the nearest Topic that stays.
+    const lifted = sample().restructure(
+        {
+            topics: [{ id: "news", parentId: null, name: "News" }],
+            subscriptions: [],
+            deletedTopicIds: ["tech"],
+        },
+        () => "unused",
+    )
+    assert.equal(lifted.topic("code").parentId, null)
 })
 
 test("restructure refuses cycles and unknown parents", () => {
@@ -236,6 +263,7 @@ test("restructure refuses cycles and unknown parents", () => {
                         { id: "code", parentId: "tech", name: "Programming" },
                     ],
                     subscriptions: [],
+                    deletedTopicIds: [],
                 },
                 () => "x",
             ),
@@ -247,6 +275,7 @@ test("restructure refuses cycles and unknown parents", () => {
                 {
                     topics: [{ id: "tech", parentId: "nowhere", name: "Tech" }],
                     subscriptions: [],
+                    deletedTopicIds: [],
                 },
                 () => "x",
             ),

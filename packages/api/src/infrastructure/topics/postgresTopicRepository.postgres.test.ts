@@ -119,6 +119,7 @@ test(
                 subscriptions: [
                     { rssLink: link("a"), topicId: `${userId}-old` },
                 ],
+                deletedTopicIds: [],
             },
             () => `${userId}-new-${++next}`,
         )

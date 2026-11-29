@@ -110,9 +110,9 @@ export const deleteTopicContract = {
 } as const
 
 /**
- * Saves the structure dialog's draft: every Topic that stays, in order (an id
- * the server doesn't know is a new Topic), and the Subscriptions in order.
- * Topics left out are deleted, their contents placed as the draft says.
+ * Saves the structure dialog's draft: every Topic it shows, in order (an id
+ * the server doesn't know is a new Topic), the Subscriptions in order, and the
+ * Topics it deletes. Only those are deleted; a Topic the draft never saw stays.
  */
 export const saveTopicStructureContract = {
     method: "PUT",
@@ -120,11 +120,16 @@ export const saveTopicStructureContract = {
     schema: {
         body: z.object({
             topics: z
-                .array(z.object({ id: topicId, parentId, name: topicNameInput }))
+                .array(
+                    z.object({ id: topicId, parentId, name: topicNameInput }),
+                )
                 .max(2000),
             subscriptions: z
-                .array(z.object({ rssLink: z.string().min(1), topicId: parentId }))
+                .array(
+                    z.object({ rssLink: z.string().min(1), topicId: parentId }),
+                )
                 .max(10_000),
+            deletedTopicIds: z.array(topicId).max(2000),
         }),
         response: changeResponses,
     },

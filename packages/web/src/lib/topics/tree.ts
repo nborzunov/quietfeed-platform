@@ -8,6 +8,7 @@ import {
 	type SortKeys,
 } from '../reader/filters.ts'
 import type { KindFilter } from '../reader/href.ts'
+import type { DropRow } from './drop.ts'
 import { sourceKind } from '../reader/text.ts'
 
 /** A Topic in the Subscriptions column, with the totals of everything shown under it. */
@@ -55,7 +56,10 @@ export function topicPath(
 }
 
 /** The Topic and every Topic below it. */
-export function subtreeIds(tree: TopicTree, topicId: string): Set<string> {
+export function subtreeIds(
+	tree: { topics: readonly Pick<TopicNode, 'id' | 'parentId'>[] },
+	topicId: string,
+): Set<string> {
 	const found = new Set([topicId])
 	for (const id of found)
 		for (const topic of tree.topics)
@@ -261,4 +265,49 @@ export function columnRows(input: ColumnInput): ColumnRow[] {
 /** The Subscriptions in the column's order, for the next and previous Subscription keys. */
 export function shownFeeds(rows: readonly ColumnRow[]): TimelineFeed[] {
 	return rows.flatMap((row) => (row.type === 'subscription' ? [row.feed] : []))
+}
+
+/** A column row's stable key. */
+export function columnRowKey(row: ColumnRow): string {
+	return row.type === 'topic'
+		? `topic:${row.topic.id}`
+		: `feed:${row.feed.rssLink}`
+}
+
+/** A column row as drag and drop sees it: its level and saved index. */
+export function columnDropRow(
+	row: ColumnRow,
+	tree: Pick<TopicTree, 'subscriptions'>,
+): DropRow {
+	if (row.type === 'topic')
+		return {
+			type: 'topic',
+			id: row.topic.id,
+			parentId: row.topic.parentId,
+			index: row.topic.position,
+		}
+	const place = tree.subscriptions.find(
+		(entry) => entry.rssLink === row.feed.rssLink,
+	)
+	return {
+		type: 'subscription',
+		rssLink: row.feed.rssLink,
+		parentId: row.topicId,
+		index: place?.position ?? UNPLACED,
+	}
+}
+
+/**
+ * Where a New Topic field goes in a list of rows (each row's Topic id, or null
+ * for a Subscription): -1 first in the list (root), the index of the parent's
+ * row to follow it, or null when nothing is being created.
+ */
+export function newTopicSlot(
+	rowTopicIds: readonly (string | null)[],
+	editing: { mode: string; parentId?: string | null } | null,
+): number | null {
+	if (editing?.mode !== 'create') return null
+	if (!editing.parentId) return -1
+	const index = rowTopicIds.indexOf(editing.parentId)
+	return index === -1 ? -1 : index
 }

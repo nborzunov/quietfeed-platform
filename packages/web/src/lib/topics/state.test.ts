@@ -115,9 +115,33 @@ test('the structure dialog closes once its Save is taken and reports the new tre
 	topics.openStructure('t1')
 	assert.deepEqual(get(topics).structure, { open: true, focusTopicId: 't1' })
 	assert.equal(
-		await topics.saveStructure({ topics: [], subscriptions: [] }),
+		await topics.saveStructure({
+			topics: [],
+			subscriptions: [],
+			deletedTopicIds: [],
+		}),
 		true,
 	)
 	assert.equal(get(topics).structure.open, false)
 	assert.deepEqual(changed, [saved])
+})
+
+test('a failed new name keeps the field for another try, which saves', async () => {
+	let attempts = 0
+	const topics = createTopicState({
+		storage: memoryStorage,
+		createTopic: async (input) => {
+			attempts++
+			if (attempts === 1) throw new Error('offline')
+			return tree([{ id: 't1', parentId: null, name: input.name, position: 0 }])
+		},
+	})
+	topics.load(tree())
+	topics.startCreate(null)
+	await topics.submitName('Tech')
+	assert.deepEqual(get(topics).editing, { mode: 'create', parentId: null })
+	assert.notEqual(get(topics).message, '')
+	await topics.submitName('Tech')
+	assert.equal(get(topics).editing, null)
+	assert.equal(get(topics).tree.topics[0]?.name, 'Tech')
 })
