@@ -109,7 +109,8 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 	let open: Open | null = null
 	/** The last position sent for each Post this page played, newer than any the page loaded. */
 	const sentPositions = new Map<string, Playback>()
-	// Saves go one after another, so an older position never lands last.
+	// Saves go one after another, so an older position never lands last
+	// (except a closing page's, which cannot wait: see `send`).
 	let queue: Promise<void> = Promise.resolve()
 
 	async function deliver(target: Open, playback: Playback, keepalive: boolean) {
@@ -123,7 +124,12 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 		}
 	}
 
-	function send(target: Open, keepalive: boolean) {
+	/**
+	 * Saves the last report. `keepalive` outlives the page; `immediately` skips the
+	 * queue, only for a page that is closing and cannot wait for the save
+	 * before it (which may then land last, costing at most one interval).
+	 */
+	function send(target: Open, keepalive: boolean, immediately = false) {
 		const playback = target.last
 		if (!playback) return
 		if (
@@ -134,9 +140,8 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 		target.sent = playback
 		target.since = now()
 		sentPositions.set(target.postId, playback)
-		// The page may be closing: a kept-alive save cannot wait for the one before it.
-		if (keepalive) void deliver(target, playback, true)
-		else queue = queue.then(() => deliver(target, playback, false))
+		if (immediately) void deliver(target, playback, keepalive)
+		else queue = queue.then(() => deliver(target, playback, keepalive))
 	}
 
 	function leave() {
@@ -172,7 +177,7 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 		leave,
 		/** The page is hidden or closing: save the last position now, kept alive past the page. */
 		flush() {
-			if (open?.played) send(open, true)
+			if (open?.played) send(open, true, true)
 		},
 		/**
 		 * Where opening a Post continues: the position this page last sent for

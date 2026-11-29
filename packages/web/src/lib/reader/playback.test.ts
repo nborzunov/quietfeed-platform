@@ -275,15 +275,17 @@ test('hiding the page saves the last position and keeps the Post open', async ()
 	)
 })
 
-test('a save kept alive for leaving does not wait for a save still on its way', async () => {
+test('a save as the page hides does not wait for a save still on its way; one on leaving the Post does', async () => {
 	const sent: Array<[number, boolean]> = []
-	let answer: (() => void) | undefined
+	const answers: Array<() => void> = []
 	const session = createPlaybackSession({
 		now: () => 0,
 		save: (save) => {
 			sent.push([save.playback.position, save.keepalive])
 			return new Promise((resolve) => {
-				answer = () => resolve({ finished: false, playback: save.playback })
+				answers.push(() =>
+					resolve({ finished: false, playback: save.playback }),
+				)
 			})
 		},
 		onSaved: () => {},
@@ -294,13 +296,18 @@ test('a save kept alive for leaving does not wait for a save still on its way', 
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	session.report({ position: 12, duration: 100, playing: true }, 'v')
 	session.report({ position: 14, duration: 100, playing: true }, 'v')
+	session.flush()
+	session.report({ position: 16, duration: 100, playing: true }, 'v')
 	session.leave()
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	assert.deepEqual(sent, [
 		[10, false],
 		[14, true],
 	])
-	answer?.()
+	// The leave save waits for the one before it in the queue.
+	answers[0]?.()
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	assert.deepEqual(sent.at(-1), [16, true])
 })
 
 test('a report from a Post no longer open is dropped', async () => {

@@ -1,3 +1,4 @@
+import type { SourceKind } from "../sources/source.js"
 import { finishesPlayback, keepsPlayback, type Playback } from "./playback.js"
 
 export class InvalidUserPost extends Error {
@@ -76,7 +77,7 @@ export class UserPost {
     recordPlayback(
         playback: Playback,
         now: Date,
-        kind: string | undefined,
+        kind: SourceKind | undefined,
     ): UserPost {
         if (!keepsPlayback(kind))
             throw new InvalidUserPost(
