@@ -164,17 +164,14 @@ export const savePlaybackContract = {
     method: "POST",
     url: "/feed/items/playback",
     schema: {
-        body: z.object({
-            userId: z.string(),
-            postId: z.string(),
-            position: z.number().int().nonnegative(),
-            duration: z.number().int().positive(),
-        }),
+        body: playback.extend({ userId: z.string(), postId: z.string() }),
         response: {
             200: z.object({
                 ok: z.literal(true),
                 postId: z.string(),
                 read: z.boolean(),
+                /** This save reached about 90% and read the Post. */
+                finished: z.boolean(),
                 playback,
             }),
             400: failure,

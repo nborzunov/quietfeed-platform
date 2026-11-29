@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
     finishesPlayback,
+    keepsPlayback,
     playbackProgress,
     resumePosition,
     secondsLeft,
@@ -55,4 +56,11 @@ test("a reported position becomes whole seconds within the duration", () => {
     assert.equal(toPlayback(10, 0), null)
     assert.equal(toPlayback(Number.NaN, 100), null)
     assert.equal(toPlayback(10, Number.POSITIVE_INFINITY), null)
+})
+
+test("only videos and podcasts keep a position", () => {
+    assert.equal(keepsPlayback("video"), true)
+    assert.equal(keepsPlayback("podcast"), true)
+    assert.equal(keepsPlayback("posts"), false)
+    assert.equal(keepsPlayback(undefined), false)
 })

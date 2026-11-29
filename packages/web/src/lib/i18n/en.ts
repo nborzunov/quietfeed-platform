@@ -509,9 +509,8 @@ export const messages = {
 	minutesLeft: (minutes: number) => `${minutes} min left`,
 	/** The same, in the row's description for screen readers. */
 	minutesLeftDescription: (minutes: number) => `${minutes} min left.`,
-	/** Under the player: its keys, shown only with a fine pointer. */
-	playbackKeys: 'Player keys',
-	seekTenSeconds: '10 seconds',
+	/** Under the player, beside the arrow keys: how far they move. */
+	seekSeconds: (seconds: number) => `${seconds} seconds`,
 	removeFromLater: 'Remove from Later',
 	saveForLater: 'Save for Later',
 	markUnread: 'Mark unread',

@@ -238,6 +238,42 @@ test('a video stays unread on leave, and a Post the reader marked unread while o
 	)
 })
 
+test('a video its last save finished after the reader left it leaves New posts; the open one stays', async () => {
+	const { list } = harness({
+		'new::::newest:': firstPage([
+			row('v', { kind: 'video' }),
+			row('w', { kind: 'video' }),
+			row('a'),
+		]),
+	})
+	await list.show({
+		userId: 'u',
+		view: NEW_POSTS,
+		filters: filters(),
+		kind: 'all',
+	})
+	list.open(row('v', { kind: 'video' }))
+	await list.leave()
+	list.open(row('w', { kind: 'video' }))
+	// The save sent on leaving v answers now: it read v.
+	list.finished('v', { position: 905, duration: 1000 })
+	// w is open: finishing it waits for the reader to leave it.
+	list.finished('w', { position: 950, duration: 1000 })
+	assert.deepEqual(
+		get(list).items.map((item) => [item.postId, item.read]),
+		[
+			['w', true],
+			['a', false],
+		],
+	)
+	assert.equal(get(list).focusPostId, 'w')
+	await list.leave()
+	assert.deepEqual(
+		get(list).items.map((item) => item.postId),
+		['a'],
+	)
+})
+
 test('a read Post leaves New posts on leave even when it was read before opening; a Subscription keeps it', async () => {
 	const { list, calls } = harness({
 		'new::::newest:': firstPage([row('a'), row('b')]),

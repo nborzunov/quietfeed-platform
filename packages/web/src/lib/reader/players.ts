@@ -67,7 +67,8 @@ type ProviderWindow = Window & {
 	onSpotifyIframeApiReady?: (api: SpotifyApi) => void
 }
 
-const YOUTUBE_PLAYING = 1
+/** YouTube player states that mean it plays: playing, and buffering (after a seek, say), which is no pause. */
+const YOUTUBE_PLAYING = new Set([1, 3])
 
 const loads = new Map<string, Promise<unknown>>()
 
@@ -154,9 +155,12 @@ export function youtubeEmbedSrc(videoId: string, start: number): string {
  */
 export function connectYouTube(
 	iframe: HTMLIFrameElement,
+	start: number,
 	events: PlayerEvents,
 ): () => void {
 	let stopped = false
+	// Before it first plays, the player may not know it will start at `start`.
+	let started = false
 	let player: YouTubePlayer | null = null
 	let poll: ReturnType<typeof setInterval> | undefined
 	let release: (() => void) | undefined
@@ -167,14 +171,16 @@ export function connectYouTube(
 			events.onReport({
 				position: player.getCurrentTime(),
 				duration: player.getDuration(),
-				playing: player.getPlayerState() === YOUTUBE_PLAYING,
+				playing: YOUTUBE_PLAYING.has(player.getPlayerState()),
 			})
 		})
 	const follow = () => {
+		if (YOUTUBE_PLAYING.has(guard(() => player?.getPlayerState()) ?? -1))
+			started = true
 		clearInterval(poll)
 		poll = undefined
 		report()
-		if (guard(() => player?.getPlayerState()) === YOUTUBE_PLAYING)
+		if (YOUTUBE_PLAYING.has(guard(() => player?.getPlayerState()) ?? -1))
 			poll = setInterval(report, YOUTUBE_POLL_MS)
 	}
 
@@ -191,14 +197,15 @@ export function connectYouTube(
 								release = events.onControls({
 									toggle: () =>
 										guard(() =>
-											player?.getPlayerState() === YOUTUBE_PLAYING
+											player && YOUTUBE_PLAYING.has(player.getPlayerState())
 												? player.pauseVideo()
 												: player?.playVideo(),
 										),
 									seekBy: (seconds) =>
 										guard(() => {
 											if (!player) return
-											const to = player.getCurrentTime() + seconds
+											const from = started ? player.getCurrentTime() : start
+											const to = from + seconds
 											player.seekTo(
 												Math.min(Math.max(0, to), player.getDuration()),
 												true,
@@ -218,9 +225,9 @@ export function connectYouTube(
 			// Blocked or missing: the plain embed keeps playing.
 		})
 
+	// The container already saved this Post's last report when it left it.
 	return () => {
 		if (stopped) return
-		report()
 		stopped = true
 		clearInterval(poll)
 		release?.()

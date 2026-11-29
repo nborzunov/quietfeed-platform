@@ -1,9 +1,15 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
+import { Notification } from "../../domain/notifications/notification.js"
 import { Post } from "../../domain/posts/post.js"
+import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
-import { MissingUserPost, UserPost } from "../../domain/userPosts/userPost.js"
+import {
+    InvalidUserPost,
+    MissingUserPost,
+    UserPost,
+} from "../../domain/userPosts/userPost.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { saveUserPostPlayback } from "./saveUserPostPlayback.js"
@@ -12,8 +18,17 @@ import { toggleUserPostRead } from "./toggleUserPostRead.js"
 const rssLink = "https://www.youtube.com/feeds/videos.xml?channel_id=c"
 const now = new Date("2026-11-29T10:00:00Z")
 
-function world() {
+function world(kind: "video" | "posts" = "video") {
     const store = memoryRepositories({
+        sources: [new Source({ rssLink, kind, lastFetchAt: now })],
+        notifications: [
+            new Notification({
+                id: "n1",
+                userId: "ada",
+                target: { type: "new_post", postId: "v", rssLink },
+                createdAt: now,
+            }),
+        ],
         posts: [
             new Post({
                 id: "v",
@@ -39,15 +54,17 @@ function world() {
     return { deps: { ...store, events, now: () => now }, events }
 }
 
-const save = (
+const save = async (
     deps: ReturnType<typeof world>["deps"],
     position: number,
     duration = 1000,
 ) =>
-    saveUserPostPlayback(
-        { userId: "ada", postId: "v", position, duration },
-        deps,
-    )
+    (
+        await saveUserPostPlayback(
+            { userId: "ada", postId: "v", position, duration },
+            deps,
+        )
+    ).userPost
 
 test("saving an unfinished position keeps the Post unread and announces nothing", async () => {
     const { deps, events } = world()
@@ -68,13 +85,25 @@ test("saving an unfinished position keeps the Post unread and announces nothing"
 test("reaching about 90% reads the Post and announces the read change", async () => {
     const { deps, events } = world()
     await save(deps, 500)
-    const saved = await save(deps, 905)
+    const { userPost: saved, finished } = await saveUserPostPlayback(
+        { userId: "ada", postId: "v", position: 905, duration: 1000 },
+        deps,
+    )
+    assert.equal(finished, true)
     assert.equal(saved.readState, "read")
     assert.equal((await deps.userPosts.find("ada", "v"))?.readState, "read")
+    // As `m` would: its Notification is read, and every tab hears about both.
+    assert.ok((await deps.notifications.findById("ada", "n1"))?.readAt)
     assert.deepEqual(
         events.published.map((event) => event.name),
-        ["userPost.changed", "unread.changed"],
+        ["unread.changed", "userPost.changed", "unread.changed"],
     )
+})
+
+test("an article keeps no playback position", async () => {
+    const { deps } = world("posts")
+    await assert.rejects(save(deps, 10), InvalidUserPost)
+    assert.equal((await deps.userPosts.find("ada", "v"))?.playback, undefined)
 })
 
 test("m changes the read state whatever the progress and keeps the position", async () => {

@@ -390,6 +390,16 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		},
 		/** A Post's personal state changed; leaving the open collection removes it. */
 		patch,
+		/**
+		 * Playback reached about 90% and read a video or podcast. One the reader
+		 * already left (the save sent on leaving it answered late) leaves New
+		 * posts now; the open one leaves when the reader leaves it.
+		 */
+		finished(postId: string, playback: PostSummary['playback']) {
+			patch(postId, { read: true, playback })
+			if (opened?.postId !== postId && current.view === NEW_POSTS)
+				depart(postId)
+		},
 		/** The reader opened a Post. */
 		open(post: Pick<PostSummary, 'postId' | 'kind' | 'read'>) {
 			if (opened?.postId === post.postId) return

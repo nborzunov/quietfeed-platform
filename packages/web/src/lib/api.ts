@@ -595,7 +595,13 @@ export function savePlayback(
 	input: { userId: string; postId: string; playback: Playback },
 	options: { keepalive?: boolean } = {},
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ postId: string; read: boolean; playback: Playback }> {
+): Promise<{
+	postId: string
+	read: boolean
+	/** This save reached about 90% and read the Post. */
+	finished: boolean
+	playback: Playback
+}> {
 	return request(
 		'/feed/items/playback',
 		{

@@ -11,8 +11,10 @@ export type Playback = { position: number; duration: number }
 /** About 90% played: the Post is finished and becomes read. */
 export const PLAYBACK_READ_RATIO = 0.9
 
-/** The reader saves the position at most this often while playing. */
-export const PLAYBACK_SAVE_INTERVAL_MS = 10_000
+/** Only videos and podcasts play: articles never keep a position or show progress. */
+export function keepsPlayback(kind: string | undefined): boolean {
+    return kind === "video" || kind === "podcast"
+}
 
 /** The share of the Post played, from 0 to 1. */
 export function playbackProgress(playback: Playback | undefined): number {
@@ -43,7 +45,7 @@ export function finishesPlayback(
 
 /** Where opening the Post continues: the saved position, or the start once it was finished. */
 export function resumePosition(playback: Playback | undefined): number {
-    return showsPlaybackProgress(playback) ? playback!.position : 0
+    return playback && showsPlaybackProgress(playback) ? playback.position : 0
 }
 
 export function secondsLeft(playback: Playback): number {

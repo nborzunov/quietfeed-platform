@@ -507,16 +507,17 @@ export function feedRoutes(
         app.route({
             ...savePlaybackContract,
             handler: async (request) => {
-                const userPost = await saveUserPostPlayback(request.body, {
-                    ...deps,
-                    now: deps.now ?? (() => new Date()),
-                })
+                const { userPost, finished } = await saveUserPostPlayback(
+                    request.body,
+                    { ...deps, now: deps.now ?? (() => new Date()) },
+                )
                 const { playback } = userPost
                 if (!playback) throw new Error("The saved position was lost")
                 return {
                     ok: true as const,
                     postId: userPost.postId,
                     read: userPost.readState === "read",
+                    finished,
                     playback: {
                         position: playback.position,
                         duration: playback.duration,

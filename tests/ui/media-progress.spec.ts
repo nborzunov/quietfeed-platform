@@ -222,6 +222,21 @@ test('a video becomes read at about 90% and leaves New posts when the reader lea
 	await expect(row(page, video)).toHaveCount(0)
 })
 
+test('a video its last save on leaving finishes leaves New posts too', async ({
+	page,
+}) => {
+	await players(page, { youtube: 'stub' })
+	const { playbackRequests } = await readerFixture(page, {
+		media: { bridges: { position: 850, duration: 1000 } },
+	})
+	await page.goto(videoUrl)
+	// Past about 90% while playing, and gone before the next 10-second save.
+	await onPlayer(page, 'player.time = 905; player.playVideo()')
+	await backToList(page)
+	await expect.poll(() => playbackRequests).toEqual(['bridges 905/1000'])
+	await expect(row(page, video)).toHaveCount(0)
+})
+
 test('m changes the read state whatever the progress and keeps the position', async ({
 	page,
 }) => {

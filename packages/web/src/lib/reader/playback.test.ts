@@ -9,21 +9,24 @@ import {
 } from './playback.ts'
 
 function setup(
-	answer: (save: PlaybackSave) => { read: boolean } = () => ({ read: false }),
+	answer: (save: PlaybackSave) => { finished: boolean } = () => ({
+		finished: false,
+	}),
 ) {
 	let time = 0
 	const saves: PlaybackSave[] = []
-	const saved: Array<{ postId: string; read: boolean; position: number }> = []
+	const saved: Array<{ postId: string; finished: boolean; position: number }> =
+		[]
 	const session = createPlaybackSession({
 		now: () => time,
 		save: async (save) => {
 			saves.push(save)
-			return { read: answer(save).read, playback: save.playback }
+			return { finished: answer(save).finished, playback: save.playback }
 		},
 		onSaved: (postId, change) =>
 			saved.push({
 				postId,
-				read: change.read,
+				finished: change.finished,
 				position: change.playback.position,
 			}),
 	})
@@ -31,9 +34,9 @@ function setup(
 		time = seconds * 1000
 	}
 	const play = (position: number, duration = 1000) =>
-		session.report({ position, duration, playing: true })
+		session.report({ position, duration, playing: true }, 'v')
 	const pause = (position: number, duration = 1000) =>
-		session.report({ position, duration, playing: false })
+		session.report({ position, duration, playing: false }, 'v')
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 	return { session, saves, saved, at, play, pause, settle }
 }
@@ -123,9 +126,9 @@ test('a Post opened without playing saves nothing, so the saved position survive
 	assert.deepEqual(saves, [])
 })
 
-test('the saved read state and position reach the reader', async () => {
+test('the saved position, and whether it finished the Post, reach the reader', async () => {
 	const { session, saved, at, play, pause, settle } = setup((save) => ({
-		read: save.playback.position >= 900,
+		finished: save.playback.position >= 900,
 	}))
 	session.open('v', 'ada')
 	at(0)
@@ -136,8 +139,8 @@ test('the saved read state and position reach the reader', async () => {
 	pause(905)
 	await settle()
 	assert.deepEqual(saved, [
-		{ postId: 'v', read: false, position: 510 },
-		{ postId: 'v', read: true, position: 905 },
+		{ postId: 'v', finished: false, position: 510 },
+		{ postId: 'v', finished: true, position: 905 },
 	])
 })
 
@@ -149,16 +152,16 @@ test('a failed save is quiet and the next one still goes', async () => {
 		save: async (save) => {
 			saves.push(save.playback.position)
 			if (fail) throw new Error('offline')
-			return { read: false, playback: save.playback }
+			return { finished: false, playback: save.playback }
 		},
 		onSaved: () => {},
 	})
 	session.open('v', 'ada')
-	session.report({ position: 5, duration: 100, playing: true })
-	session.report({ position: 10, duration: 100, playing: false })
+	session.report({ position: 5, duration: 100, playing: true }, 'v')
+	session.report({ position: 10, duration: 100, playing: false }, 'v')
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	fail = false
-	session.report({ position: 20, duration: 100, playing: false })
+	session.report({ position: 20, duration: 100, playing: false }, 'v')
 	await new Promise((resolve) => setTimeout(resolve, 0))
 	assert.deepEqual(saves, [10, 20])
 })
@@ -166,8 +169,8 @@ test('a failed save is quiet and the next one still goes', async () => {
 test('reports that are no position are ignored', async () => {
 	const { session, saves, pause, settle } = setup()
 	session.open('v', 'ada')
-	session.report({ position: 1, duration: 100, playing: true })
-	session.report({ position: Number.NaN, duration: 100, playing: false })
+	session.report({ position: 1, duration: 100, playing: true }, 'v')
+	session.report({ position: Number.NaN, duration: 100, playing: false }, 'v')
 	pause(5, 0)
 	await settle()
 	assert.deepEqual(saves, [])
@@ -190,7 +193,7 @@ test('the player keys work only with a player, and Space only with the reader fo
 	// No player API (blocked script): the keys keep their browser default.
 	assert.equal(keys['playback.toggle']?.(), false)
 	assert.equal(keys['playback.back']?.(), false)
-	session.attach(controls)
+	session.attach(controls, 'v')
 	assert.notEqual(keys['playback.toggle']?.(), false)
 	assert.notEqual(keys['playback.back']?.(), false)
 	assert.notEqual(keys['playback.forward']?.(), false)
@@ -213,11 +216,16 @@ test('a player from a Post left is not attached to the next one', () => {
 		arrowsFree: () => true,
 	})
 	session.open('v', 'ada')
-	const detach = session.attach({ toggle: () => {}, seekBy: () => {} })
+	const detach = session.attach({ toggle: () => {}, seekBy: () => {} }, 'v')!
 	session.open('w', 'ada')
 	detach()
 	assert.equal(keys['playback.toggle']?.(), false)
-	session.attach({ toggle: () => {}, seekBy: () => {} })
+	// The player of the Post left has no say over the open one.
+	assert.equal(
+		session.attach({ toggle: () => {}, seekBy: () => {} }, 'v'),
+		null,
+	)
+	session.attach({ toggle: () => {}, seekBy: () => {} }, 'w')
 	detach()
 	assert.notEqual(keys['playback.toggle']?.(), false)
 })
@@ -265,4 +273,54 @@ test('hiding the page saves the last position and keeps the Post open', async ()
 			[64, true],
 		],
 	)
+})
+
+test('a save kept alive for leaving does not wait for a save still on its way', async () => {
+	const sent: Array<[number, boolean]> = []
+	let answer: (() => void) | undefined
+	const session = createPlaybackSession({
+		now: () => 0,
+		save: (save) => {
+			sent.push([save.playback.position, save.keepalive])
+			return new Promise((resolve) => {
+				answer = () => resolve({ finished: false, playback: save.playback })
+			})
+		},
+		onSaved: () => {},
+	})
+	session.open('v', 'ada')
+	session.report({ position: 5, duration: 100, playing: true }, 'v')
+	session.report({ position: 10, duration: 100, playing: false }, 'v')
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	session.report({ position: 12, duration: 100, playing: true }, 'v')
+	session.report({ position: 14, duration: 100, playing: true }, 'v')
+	session.leave()
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	assert.deepEqual(sent, [
+		[10, false],
+		[14, true],
+	])
+	answer?.()
+})
+
+test('a report from a Post no longer open is dropped', async () => {
+	const { session, saves, settle } = setup()
+	session.open('w', 'ada')
+	session.report({ position: 5, duration: 100, playing: true }, 'v')
+	session.report({ position: 9, duration: 100, playing: false }, 'v')
+	session.leave()
+	await settle()
+	assert.deepEqual(saves, [])
+})
+
+test('reopening a Post continues from the position this page sent last', async () => {
+	const { session, at, play, pause } = setup()
+	const loaded = { position: 100, duration: 1000 }
+	assert.equal(session.resumeAt('v', loaded), 100)
+	session.open('v', 'ada')
+	at(0)
+	play(100)
+	pause(240)
+	// The page still holds the older position; the one sent is newer.
+	assert.equal(session.resumeAt('v', loaded), 240)
 })

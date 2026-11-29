@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { resolveSourceLink } from "../application/sources/resolveSourceLink.js"
+import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
@@ -11,6 +12,9 @@ const rssLink = "https://www.youtube.com/feeds/videos.xml?channel_id=c"
 
 async function start(t: TestContext) {
     const repositories = memoryRepositories({
+        sources: [
+            new Source({ rssLink, kind: "video", lastFetchAt: new Date() }),
+        ],
         subscriptions: [new Subscription({ userId: "u1", rssLink })],
         userPosts: [
             new UserPost({
@@ -54,10 +58,15 @@ test("saving a position answers with the read state and the saved position", asy
         ok: true,
         postId: "v",
         read: false,
+        finished: false,
         playback: { position: 120, duration: 600 },
     })
     const finished = await save({ position: 560, duration: 600 })
     assert.equal(finished.json().read, true)
+    assert.equal(finished.json().finished, true)
+    // Saving on past the end of a read Post does not finish it again.
+    const after = await save({ position: 580, duration: 600 })
+    assert.deepEqual([after.json().read, after.json().finished], [true, false])
     assert.equal(
         (await repositories.userPosts.find("u1", "v"))?.readState,
         "read",

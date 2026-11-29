@@ -1,3 +1,14 @@
+<script lang="ts" module>
+	import type { PlayerControls, PlayerReport } from '#lib/reader/playback.ts'
+
+	/** What the player tells its container, always naming the Post it plays. */
+	export type MediaPlayerEvents = {
+		onReport: (report: PlayerReport, postId: string) => void
+		/** The provider's API answered; returns the function that lets it go. */
+		onControls: (controls: PlayerControls, postId: string) => () => void
+	}
+</script>
+
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { untrack } from 'svelte'
@@ -15,55 +26,75 @@
 	/**
 	 * The embedded YouTube or Spotify player. With its provider's API it
 	 * reports the position and takes the player keys; without it (blocked
-	 * scripts) the plain embed plays as before. Key it by Post: `start` and the
-	 * events are read once, so a saved position never reloads the embed.
+	 * scripts) the plain embed plays as before. Key it by Post: the Post, `start`
+	 * and the events are read once, so a saved position never reloads the embed
+	 * and a report never reaches the next Post.
 	 */
 	let {
+		postId,
 		link,
 		title,
 		start = 0,
 		onReport = () => {},
 		onControls = () => () => {},
 	}: {
+		postId: string
 		link: string
 		title: string
 		/** Where playback continues, in seconds. */
 		start?: number
-	} & Partial<PlayerEvents> = $props()
+	} & Partial<MediaPlayerEvents> = $props()
 
 	let videoId = $derived(youtubeId(link))
 	let episodeId = $derived(spotifyEpisodeId(link))
 	let label = $derived(title.trim() || (videoId ? m.video : m.episode))
+	// The Spotify API's embed keeps the theme it opened with; reopening the Post follows a change.
 	let spotifyTheme = $derived(theme.dark ? '0' : '1')
 	const startAt = untrack(() => start)
-	const events: PlayerEvents = {
-		onReport: (report) => onReport(report),
-		onControls: (controls) => onControls(controls),
-	}
+	const events: PlayerEvents = untrack(() => {
+		const post = postId
+		const report = onReport
+		const controls = onControls
+		return {
+			onReport: (playerReport) => report(playerReport, post),
+			onControls: (playerControls) => controls(playerControls, post),
+		}
+	})
 	let youtubeSrc = $derived(videoId ? youtubeEmbedSrc(videoId, startAt) : '')
 	/** The Spotify API's own embed took over from the plain one. */
 	let spotifyApi = $state(false)
 
 	const youtube: Attachment<HTMLIFrameElement> = (iframe) =>
-		untrack(() => connectYouTube(iframe, events))
+		untrack(() => connectYouTube(iframe, startAt, events))
 
 	const spotify: Attachment<HTMLElement> = (host) =>
 		untrack(() => {
 			if (!episodeId) return
-			return connectSpotify(
+			// Focus moving into the plain embed means the reader used it: it keeps playing.
+			let plainUsed = false
+			const onBlur = () => {
+				if (document.activeElement === host.previousElementSibling)
+					plainUsed = true
+			}
+			window.addEventListener('blur', onBlur)
+			const disconnect = connectSpotify(
 				host,
 				{ episodeId, theme: spotifyTheme, start: startAt },
 				{
 					...events,
 					onReady: () => {
-						// The reader already started the plain embed (just before it): it keeps playing.
-						const plain = host.previousElementSibling
-						if (plain && document.activeElement === plain) return false
+						window.removeEventListener('blur', onBlur)
+						onBlur()
+						if (plainUsed) return false
 						spotifyApi = true
 						return true
 					},
 				},
 			)
+			return () => {
+				window.removeEventListener('blur', onBlur)
+				disconnect()
+			}
 		})
 </script>
 

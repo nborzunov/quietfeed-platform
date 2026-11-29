@@ -25,7 +25,7 @@ export type ContractChecks = [
 	Expect<Same<api.PostSummary, C.PostSummaryView>>,
 	Expect<
 		Same<
-			{ postId: string; read: boolean; playback: api.Playback },
+			Awaited<ReturnType<typeof api.savePlayback>>,
 			Ok<C.ContractResponse<typeof C.savePlaybackContract>>
 		>
 	>,

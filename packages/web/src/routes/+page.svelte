@@ -68,7 +68,7 @@
 	} from '#lib/shortcuts/focus.ts'
 	import {
 		createPlaybackSession,
-		resumePosition,
+		keepsPlayback,
 		type PlayerControls,
 	} from '#lib/reader/playback.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
@@ -106,16 +106,17 @@
 	})
 	/** The open video or podcast: saves where the reader is and takes the player keys. */
 	const playback = createPlaybackSession({
-		onSaved: (postId, { read, playback: position }) => {
-			const listed = get(postList).items.find((item) => item.postId === postId)
-			postList.patch(postId, { read, playback: position })
-			if (listed && listed.read !== read) void unreadTotal.refresh()
+		onSaved: (postId, { finished, playback: position }) => {
+			if (!finished) return postList.patch(postId, { playback: position })
+			postList.finished(postId, position)
+			void unreadTotal.refresh()
 		},
 	})
 	/** The player's API answered, so the reader shows the player keys. */
 	let playerKeys = $state(false)
-	function attachPlayer(controls: PlayerControls) {
-		const release = playback.attach(controls)
+	function attachPlayer(controls: PlayerControls, postId: string) {
+		const release = playback.attach(controls, postId)
+		if (!release) return () => {}
 		playerKeys = true
 		return () => {
 			release()
@@ -200,7 +201,9 @@
 		if (left) void postList.leave(get(live).userPosts[left]?.read)
 		if (opened && id && data.account) {
 			postList.open(opened)
-			playback.open(id, data.account.id)
+			// Only videos and podcasts keep a position (not a video linked from an article).
+			if (keepsPlayback(opened.kind)) playback.open(id, data.account.id)
+			else playback.leave()
 		} else playback.leave()
 	}
 	afterNavigate(() => {
@@ -649,7 +652,10 @@
 													collection,
 												)}
 											onToggle={() => reader.toggleRead(selectedPost!.postId)}
-											playerStart={resumePosition(selectedPost.playback)}
+											playerStart={playback.resumeAt(
+												selectedPost.postId,
+												selectedPost.playback,
+											)}
 											{playerKeys}
 											onPlayerReport={playback.report}
 											onPlayerControls={attachPlayer}

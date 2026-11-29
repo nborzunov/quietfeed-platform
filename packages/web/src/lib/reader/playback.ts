@@ -1,7 +1,7 @@
 // The one runtime import from the API, allowed because the file imports nothing
 // (enforced by `notifications/rules.shared.test.ts`).
 import {
-	PLAYBACK_SAVE_INTERVAL_MS,
+	keepsPlayback,
 	playbackProgress,
 	resumePosition,
 	secondsLeft,
@@ -12,7 +12,7 @@ import {
 import * as api from '../api.ts'
 import type { ShortcutHandlers } from '../shortcuts/dispatch.ts'
 
-export { resumePosition, showsPlaybackProgress, type Playback }
+export { keepsPlayback, resumePosition, showsPlaybackProgress, type Playback }
 
 /** What an embedded player reports: its position and duration in seconds, and whether it plays. */
 export type PlayerReport = {
@@ -27,6 +27,9 @@ export type PlayerControls = {
 	seekBy: (seconds: number) => void
 }
 
+/** While playing, the position is saved at most this often. */
+export const PLAYBACK_SAVE_INTERVAL_MS = 10_000
+
 export type PlaybackSave = {
 	userId: string
 	postId: string
@@ -36,11 +39,17 @@ export type PlaybackSave = {
 }
 
 type PlaybackEffects = {
-	save?: (save: PlaybackSave) => Promise<{ read: boolean; playback: Playback }>
-	/** The server saved a position; `read` is true once it reached about 90%. */
+	save?: (
+		save: PlaybackSave,
+	) => Promise<{ finished: boolean; playback: Playback }>
+	/**
+	 * The server saved a position; `finished` when this save reached about 90%
+	 * and read the Post. Only then does the read state change: a reply never
+	 * undoes an `m` pressed while it was on its way.
+	 */
 	onSaved: (
 		postId: string,
-		change: { read: boolean; playback: Playback },
+		change: { finished: boolean; playback: Playback },
 	) => void
 	now?: () => number
 }
@@ -61,12 +70,16 @@ export function rowPlayback(
 	kind: string | undefined,
 	playback: Playback | undefined,
 ): { share: number; minutesLeft: number } | null {
-	if ((kind !== 'video' && kind !== 'podcast') || !playback) return null
+	if (!keepsPlayback(kind) || !playback) return null
 	if (!showsPlaybackProgress(playback)) return null
 	return {
 		share: playbackProgress(playback),
 		minutesLeft: playbackMinutesLeft(playback),
 	}
+}
+
+function saveToApi({ userId, postId, playback, keepalive }: PlaybackSave) {
+	return api.savePlayback({ userId, postId, playback }, { keepalive })
 }
 
 /**
@@ -76,10 +89,6 @@ export function rowPlayback(
  * working player API (blocked scripts) saves nothing and leaves the keys to
  * the browser.
  */
-function saveToApi({ userId, postId, playback, keepalive }: PlaybackSave) {
-	return api.savePlayback({ userId, postId, playback }, { keepalive })
-}
-
 export function createPlaybackSession(effects: PlaybackEffects) {
 	const now = effects.now ?? (() => Date.now())
 	const save = effects.save ?? saveToApi
@@ -98,8 +107,21 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 		controls: PlayerControls | null
 	}
 	let open: Open | null = null
+	/** The last position sent for each Post this page played, newer than any the page loaded. */
+	const sentPositions = new Map<string, Playback>()
 	// Saves go one after another, so an older position never lands last.
 	let queue: Promise<void> = Promise.resolve()
+
+	async function deliver(target: Open, playback: Playback, keepalive: boolean) {
+		const { userId, postId } = target
+		try {
+			const saved = await save({ userId, postId, playback, keepalive })
+			effects.onSaved(postId, saved)
+		} catch {
+			// A lost position is a convenience lost: the next save carries it again.
+			if (target.sent === playback) target.sent = null
+		}
+	}
 
 	function send(target: Open, keepalive: boolean) {
 		const playback = target.last
@@ -111,16 +133,10 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 			return
 		target.sent = playback
 		target.since = now()
-		const { userId, postId } = target
-		queue = queue.then(async () => {
-			try {
-				const saved = await save({ userId, postId, playback, keepalive })
-				effects.onSaved(postId, saved)
-			} catch {
-				// A lost position is a convenience lost: the next save carries it again.
-				if (target.sent === playback) target.sent = null
-			}
-		})
+		sentPositions.set(target.postId, playback)
+		// The page may be closing: a kept-alive save cannot wait for the one before it.
+		if (keepalive) void deliver(target, playback, true)
+		else queue = queue.then(() => deliver(target, playback, false))
 	}
 
 	function leave() {
@@ -158,19 +174,30 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 		flush() {
 			if (open?.played) send(open, true)
 		},
-		/** The open Post's player API answered; the returned function lets it go. */
-		attach(controls: PlayerControls): () => void {
+		/**
+		 * Where opening a Post continues: the position this page last sent for
+		 * it (its save may still be on its way), else the loaded one.
+		 */
+		resumeAt(postId: string, loaded: Playback | undefined): number {
+			return resumePosition(sentPositions.get(postId) ?? loaded)
+		},
+		/**
+		 * A Post's player API answered. Returns the function that lets it go,
+		 * or null when that Post is no longer open.
+		 */
+		attach(controls: PlayerControls, postId: string): (() => void) | null {
 			const target = open
-			if (target) target.controls = controls
+			if (target?.postId !== postId) return null
+			target.controls = controls
 			return () => {
-				if (target?.controls === controls) target.controls = null
+				if (target.controls === controls) target.controls = null
 			}
 		},
-		/** A report from the open Post's player. */
-		report(report: PlayerReport) {
+		/** A report from a Post's player; one from a Post no longer open is dropped. */
+		report(report: PlayerReport, postId: string) {
 			const target = open
 			const playback = toPlayback(report.position, report.duration)
-			if (!target || !playback) return
+			if (!target || target.postId !== postId || !playback) return
 			target.last = playback
 			const wasPlaying = target.playing
 			target.playing = report.playing

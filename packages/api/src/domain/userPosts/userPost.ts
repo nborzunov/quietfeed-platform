@@ -1,4 +1,4 @@
-import { finishesPlayback, type Playback } from "./playback.js"
+import { finishesPlayback, keepsPlayback, type Playback } from "./playback.js"
 
 export class InvalidUserPost extends Error {
     constructor(message: string) {
@@ -69,10 +69,19 @@ export class UserPost {
     }
 
     /**
-     * Saves where the reader stopped. Playback that reaches about 90% reads
-     * the Post; an unfinished one keeps its read state.
+     * Saves where the reader stopped a video or podcast (`kind`, its
+     * Source's). Playback that reaches about 90% reads the Post; an
+     * unfinished one keeps its read state.
      */
-    recordPlayback(playback: Playback, now: Date): UserPost {
+    recordPlayback(
+        playback: Playback,
+        now: Date,
+        kind: string | undefined,
+    ): UserPost {
+        if (!keepsPlayback(kind))
+            throw new InvalidUserPost(
+                "Only videos and podcasts keep a playback position",
+            )
         assertPlayback(playback)
         const finished = finishesPlayback(this.playback, playback)
         return new UserPost({

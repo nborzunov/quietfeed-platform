@@ -14,7 +14,8 @@
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import MediaPlayer from '#lib/components/media-player.svelte'
 	import KeyHint from '#lib/components/key-hint.svelte'
-	import type { PlayerEvents } from '#lib/reader/players.ts'
+	import type { MediaPlayerEvents } from '#lib/components/media-player.svelte'
+	import { SEEK_SECONDS } from '#lib/reader/playback.ts'
 	import { articleHtml } from '#lib/reader/html.ts'
 	import { spotifyEpisodeId, youtubeId } from '#lib/reader/media.ts'
 	import { iconButtonClass } from '#lib/reader/styles.ts'
@@ -51,8 +52,8 @@
 		playerStart?: number
 		/** The player's API answered, so its keys work: show them. */
 		playerKeys?: boolean
-		onPlayerReport?: PlayerEvents['onReport']
-		onPlayerControls?: PlayerEvents['onControls']
+		onPlayerReport?: MediaPlayerEvents['onReport']
+		onPlayerControls?: MediaPlayerEvents['onControls']
 	} = $props()
 
 	let title = $derived(post.title?.trim() || m.untitledPost)
@@ -222,6 +223,7 @@
 		<div class="mt-5 w-full max-w-[38rem]">
 			{#key post.postId}
 				<MediaPlayer
+					postId={post.postId}
 					link={post.link}
 					{title}
 					start={playerStart}
@@ -232,8 +234,8 @@
 			{#if playerKeys}<p
 					class="mt-2 hidden flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-muted pointer-fine:flex"
 					data-player-keys
+					aria-hidden="true"
 				>
-					<span class="sr-only">{m.playbackKeys}</span>
 					<span class="inline-flex items-center gap-1.5">
 						<KeyHint action="playback.toggle" variant="surface" />
 						{m.shortcuts.actions['playback.toggle']}
@@ -241,7 +243,7 @@
 					<span class="inline-flex items-center gap-1.5">
 						<KeyHint action="playback.back" variant="surface" />
 						<KeyHint action="playback.forward" variant="surface" />
-						{m.seekTenSeconds}
+						{m.seekSeconds(SEEK_SECONDS)}
 					</span>
 				</p>{/if}
 		</div>

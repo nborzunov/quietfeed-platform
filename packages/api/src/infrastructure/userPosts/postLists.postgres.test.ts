@@ -331,7 +331,7 @@ test(
         )!
         const at = new Date("2026-11-29T10:00:00.000Z")
         const record = (position: number) => (current: UserPost) =>
-            current.recordPlayback({ position, duration: 1000 }, at)
+            current.recordPlayback({ position, duration: 1000 }, at, "video")
 
         const unfinished = await repository.savePlayback(
             userId,

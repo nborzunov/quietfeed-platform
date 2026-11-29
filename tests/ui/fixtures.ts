@@ -388,10 +388,17 @@ export async function readerFixture(
 					`${body.postId} ${body.position}/${body.duration}`,
 				)
 				// The API's rule: crossing about 90% reads the Post.
-				if (finishesPlayback(post.playback, playback)) post.read = true
+				const finished = !post.read && finishesPlayback(post.playback, playback)
+				if (finished) post.read = true
 				post.playback = playback
 				return route.fulfill({
-					json: { ok: true, postId: post.postId, read: post.read, playback },
+					json: {
+						ok: true,
+						postId: post.postId,
+						read: post.read,
+						finished,
+						playback,
+					},
 				})
 			}
 			if (
