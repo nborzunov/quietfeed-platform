@@ -93,6 +93,9 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	'notification-not-found': () => m.errors.notificationNotFound,
 	'digest-not-found': () => m.errors.digestNotFound,
 	'invalid-cursor': () => m.errors.listChanged,
+	// Topics
+	'topic-not-found': () => m.errors.topicNotFound,
+	'invalid-topic': () => m.errors.invalidTopic,
 	// Settings and account
 	'invalid-timezone': () => m.errors.invalidTimezone,
 	'invalid-digest-settings': () => m.errors.invalidDigestSettings,

@@ -74,6 +74,10 @@ export const SHORTCUT_ACTIONS = [
     { id: "playback.toggle", group: "playback", defaultBinding: "space" },
     { id: "playback.back", group: "playback", defaultBinding: "arrowleft" },
     { id: "playback.forward", group: "playback", defaultBinding: "arrowright" },
+    // Topics (#41): the Subscriptions column and the structure dialog.
+    { id: "topics.toggle", group: "topics", defaultBinding: "x" },
+    { id: "topics.show", group: "topics", defaultBinding: "t" },
+    { id: "topics.organize", group: "topics", defaultBinding: "e" },
 ] as const satisfies readonly ShortcutActionEntry[]
 
 export type ShortcutActionEntry = {

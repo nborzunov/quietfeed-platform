@@ -171,7 +171,8 @@ export type OpenedPost = PostSummary & { content: string }
 /** A Post as a row or as the opened Post (with `content`). */
 export type FeedItem = PostSummary & { content?: string }
 
-export type PostListName = 'new' | 'subscription' | 'favorite' | 'later'
+export type PostListName =
+	'new' | 'subscription' | 'topic' | 'favorite' | 'later'
 
 export type PostListOrder =
 	| 'newest'
@@ -185,6 +186,8 @@ export type PostListOrder =
 export type PostListQuery = {
 	list: PostListName
 	rssLink?: string
+	/** The Topic, for `list: 'topic'`: unread Posts of every Subscription under it. */
+	topicId?: string
 	kind?: SourceKind
 	search?: string
 	unread?: boolean
@@ -1093,4 +1096,113 @@ export function applyUnsubscribe(
 	fetchImpl: typeof fetch = fetch,
 ): Promise<UnsubscribeResult> {
 	return request('/unsubscribe', jsonInit('POST', { token }), fetchImpl)
+}
+
+/** A Topic: one of the reader's own nested folders of Subscriptions. */
+export type TopicNode = {
+	id: string
+	/** Null at the root. */
+	parentId: string | null
+	name: string
+	/** Order among the Topics of the same parent ("Organized list"). */
+	position: number
+}
+
+export type SubscriptionPlace = {
+	rssLink: string
+	/** Null at the root. */
+	topicId: string | null
+	/** Order among the Subscriptions of the same Topic. */
+	position: number
+}
+
+/** Every Topic and the place of each active Subscription. */
+export type TopicTree = {
+	topics: TopicNode[]
+	subscriptions: SubscriptionPlace[]
+}
+
+/** Where a move puts an item: a Topic (null for the root) and its index there. */
+export type TopicDestination = { parentId: string | null; index?: number }
+
+/** The structure dialog's draft: every Topic that stays, in order, and the Subscriptions in order. */
+export type TopicStructure = {
+	topics: { id: string; parentId: string | null; name: string }[]
+	subscriptions: { rssLink: string; topicId: string | null }[]
+}
+
+async function topicTree(
+	path: string,
+	init: RequestInit | undefined,
+	fetchImpl: typeof fetch,
+): Promise<TopicTree> {
+	return (await request<{ tree: TopicTree }>(path, init, fetchImpl)).tree
+}
+
+export function getTopics(fetchImpl: typeof fetch = fetch): Promise<TopicTree> {
+	return topicTree('/topics', undefined, fetchImpl)
+}
+
+export function createTopic(
+	input: { name: string; parentId: string | null },
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree('/topics', jsonInit('POST', input), fetchImpl)
+}
+
+export function renameTopic(
+	topicId: string,
+	name: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree(
+		`/topics/${encodeURIComponent(topicId)}`,
+		jsonInit('PATCH', { name }),
+		fetchImpl,
+	)
+}
+
+/** Moves a Topic with everything under it. */
+export function moveTopic(
+	topicId: string,
+	to: TopicDestination,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree(
+		`/topics/${encodeURIComponent(topicId)}/move`,
+		jsonInit('POST', to),
+		fetchImpl,
+	)
+}
+
+/** Moves a Subscription into a Topic, or to the root. */
+export function moveSubscriptionToTopic(
+	rssLink: string,
+	to: TopicDestination,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree(
+		'/topics/subscriptions/move',
+		jsonInit('POST', { rssLink, ...to }),
+		fetchImpl,
+	)
+}
+
+/** Deletes a Topic: what it holds moves up one level and stays subscribed. */
+export function deleteTopic(
+	topicId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree(
+		`/topics/${encodeURIComponent(topicId)}`,
+		jsonInit('DELETE'),
+		fetchImpl,
+	)
+}
+
+export function saveTopicStructure(
+	structure: TopicStructure,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree('/topics', jsonInit('PUT', structure), fetchImpl)
 }
