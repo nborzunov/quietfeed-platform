@@ -28,6 +28,11 @@ import {
     InvalidUserPost,
     MissingUserPost,
 } from "../domain/userPosts/userPost.js"
+import {
+    InvalidTopic,
+    SubscriptionNotPlaced,
+    TopicNotFound,
+} from "../domain/topics/topicTree.js"
 import { InvalidEmail, MissingUser } from "../domain/users/user.js"
 import { isDatabaseUnavailable } from "../infrastructure/db/postgresError.js"
 import { RATE_LIMIT_UNAVAILABLE } from "../infrastructure/redis/rateLimitStore.js"
@@ -213,6 +218,28 @@ export const domainFailures: ReadonlyArray<
     [InvalidPostList, 400, INVALID_REQUEST],
     [InvalidUserPost, 400, INVALID_REQUEST],
     [CannotMarkListRead, 400, INVALID_REQUEST],
+    // Topics
+    [
+        TopicNotFound,
+        404,
+        { error: "topic-not-found", message: "This Topic doesn't exist." },
+    ],
+    [
+        InvalidTopic,
+        400,
+        {
+            error: "invalid-topic",
+            message: "This change to your Topics isn't possible.",
+        },
+    ],
+    [
+        SubscriptionNotPlaced,
+        400,
+        {
+            error: "not-subscribed",
+            message: "You don't follow this Source.",
+        },
+    ],
     // Settings and account
     [
         InvalidNotificationSettings,

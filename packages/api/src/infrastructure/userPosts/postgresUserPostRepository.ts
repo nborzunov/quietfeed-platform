@@ -132,9 +132,16 @@ function inPostList(list: PostList): SQL | undefined {
             ? subscribed
             : scope.list === "subscription"
               ? and(subscribed, eq(userPosts.rssLink, scope.rssLink))
-              : scope.list === "favorite"
-                ? isNotNull(userPosts.favoriteAt)
-                : isNotNull(userPosts.laterAt),
+              : scope.list === "topic"
+                ? scope.rssLinks.length > 0
+                    ? and(
+                          subscribed,
+                          inArray(userPosts.rssLink, [...scope.rssLinks]),
+                      )
+                    : sql`false`
+                : scope.list === "favorite"
+                  ? isNotNull(userPosts.favoriteAt)
+                  : isNotNull(userPosts.laterAt),
         filters.unreadOnly ? eq(userPosts.readState, "unread") : undefined,
         filters.favoritesOnly ? isNotNull(userPosts.favoriteAt) : undefined,
         filters.kind === "posts"

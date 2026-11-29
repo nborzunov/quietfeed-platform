@@ -27,6 +27,7 @@ import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
 import { emailTemplates } from "./infrastructure/mail/templates/index.js"
 import { settingsRoutes } from "./api/settings.js"
 import { shortcutRoutes } from "./api/shortcuts.js"
+import { topicRoutes } from "./api/topics.js"
 import { notificationRoutes } from "./api/notifications.js"
 import { newPostsHook } from "./application/notifications/newPostNotifications.js"
 import { digestRoutes } from "./api/digests.js"
@@ -193,6 +194,7 @@ const deps = {
     posts: app.repositories.posts,
     userPosts: app.repositories.userPosts,
     users: app.repositories.users,
+    topics: app.repositories.topics,
     feeds: sourceReader,
     sourceLinks: sourceReader,
     transaction: app.transaction,
@@ -301,6 +303,15 @@ await app.register(
 await app.register(
     shortcutRoutes({
         deps: { shortcuts: app.repositories.shortcuts },
+        sessionUserId,
+    }),
+)
+await app.register(
+    topicRoutes({
+        deps: {
+            topics: app.repositories.topics,
+            transaction: app.transaction,
+        },
         sessionUserId,
     }),
 )

@@ -2,12 +2,18 @@ import { z } from "zod"
 import { failure, isoDateTime, sourceKind } from "./common.js"
 
 /*
- * Post lists: New posts, a Subscription, Favorites and Later. They live with the
+ * Post lists: New posts, a Subscription, a Topic, Favorites and Later. They live with the
  * `/feed` routes and follow their convention: `userId` (query or body) must match
  * the session user (401 without a session, 403 otherwise).
  */
 
-export const postListName = z.enum(["new", "subscription", "favorite", "later"])
+export const postListName = z.enum([
+    "new",
+    "subscription",
+    "topic",
+    "favorite",
+    "later",
+])
 
 export const postListOrder = z.enum([
     "newest",
@@ -30,6 +36,8 @@ export const postListQuery = z.object({
     list: postListName,
     /** The Subscription's Source, for `list=subscription`. */
     rssLink: z.string().min(1).optional(),
+    /** The Topic, for `list=topic`: the Posts of every Subscription under it. */
+    topicId: z.string().min(1).max(100).optional(),
     kind: sourceKind.optional(),
     search: z.string().max(500).optional(),
     unread: flag,
@@ -114,7 +122,7 @@ export const getPostContract = {
 } as const
 
 /**
- * Mark all as read: the unread Posts of New posts or a Subscription, after its
+ * Mark all as read: the unread Posts of New posts, a Subscription or a Topic, after its
  * filters, found before `foundBefore` (from the first page). Returns the batch
  * Undo names and how many Posts it changed.
  */

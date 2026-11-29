@@ -45,6 +45,12 @@ import { MissingUser, type User } from "../../domain/users/user.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
 import { ShortcutSettings } from "../../domain/shortcuts/shortcutSettings.js"
 import type { ShortcutSettingsRepository } from "../../domain/shortcuts/shortcutSettingsRepository.js"
+import type { TopicRepository } from "../../domain/topics/topicRepository.js"
+import {
+    TopicTree,
+    type SubscriptionPlace,
+    type TopicNode,
+} from "../../domain/topics/topicTree.js"
 
 type Seed = {
     sources?: Source[]
@@ -57,6 +63,7 @@ type Seed = {
     digests?: Digest[]
     emailDeliveries?: EmailDelivery[]
     imageAssets?: ImageAsset[]
+    topicTrees?: TopicTree[]
 }
 
 /** Newest-first keyset page over an in-memory list; the cursor is the last item's index key. */
@@ -632,6 +639,48 @@ export function memoryRepositories(
             return true
         },
     }
+    // Outside the transaction snapshot: `save` replaces a user's structure in one step.
+    const topicRows = new Map<string, readonly TopicNode[]>(
+        (seed.topicTrees ?? []).map((tree) => [tree.userId, tree.topics]),
+    )
+    const placeRows = new Map<string, Omit<SubscriptionPlace, "rssLink">>(
+        (seed.topicTrees ?? []).flatMap((tree) =>
+            tree.subscriptions.map(
+                ({ rssLink, ...place }) =>
+                    [userKey(tree.userId, rssLink), place] as const,
+            ),
+        ),
+    )
+    const topics: TopicRepository = {
+        async load(userId) {
+            const active = [...subscriptionRows.values()].filter(
+                (row) => row.userId === userId && !row.removedAt,
+            )
+            return new TopicTree({
+                userId,
+                topics: topicRows.get(userId) ?? [],
+                subscriptions: active.map((row, index) => ({
+                    rssLink: row.rssLink,
+                    // Never placed: after the placed ones, in subscription order.
+                    ...(placeRows.get(userKey(userId, row.rssLink)) ?? {
+                        topicId: null,
+                        position: 1_000_000 + index,
+                    }),
+                })),
+            })
+        },
+        async save(previous, next) {
+            const deleted = new Set(
+                previous.deletedIn(next).map((topic) => topic.id),
+            )
+            for (const [key, place] of placeRows)
+                if (place.topicId && deleted.has(place.topicId))
+                    placeRows.set(key, { ...place, topicId: null })
+            for (const { rssLink, ...place } of next.subscriptions)
+                placeRows.set(userKey(next.userId, rssLink), place)
+            topicRows.set(next.userId, next.topics)
+        },
+    }
     const notificationSettings: NotificationSettingsRepository = {
         async find(userId) {
             if (!userRows.has(userId) && !settingsRows.has(userId)) return null
@@ -996,6 +1045,7 @@ export function memoryRepositories(
         users,
         notificationSettings,
         shortcuts,
+        topics,
         notifications,
         digests,
         emailDeliveries,

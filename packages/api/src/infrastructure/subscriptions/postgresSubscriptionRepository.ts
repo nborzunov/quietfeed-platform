@@ -142,6 +142,8 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
                     subscribedAt: subscription.subscribedAt,
                     userId: subscription.userId,
                     rssLink: subscription.rssLink,
+                    // A first Subscription goes to the end of the root level.
+                    position: sql`(select coalesce(max(${subscriptions.position}) + 1, 0) from ${subscriptions} where ${subscriptions.userId} = ${subscription.userId} and ${subscriptions.topicId} is null and ${subscriptions.removedAt} is null)`,
                 })
                 .onConflictDoUpdate({
                     target: [subscriptions.userId, subscriptions.rssLink],
