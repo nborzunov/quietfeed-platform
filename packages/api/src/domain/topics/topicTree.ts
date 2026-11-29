@@ -43,8 +43,10 @@ export type TopicLevel = {
 }
 
 export class TopicNotFound extends Error {
-    constructor(readonly topicId: string) {
+    readonly topicId: string
+    constructor(topicId: string) {
         super("This Topic doesn't exist")
+        this.topicId = topicId
     }
 }
 
@@ -55,8 +57,10 @@ export class InvalidTopic extends Error {
 }
 
 export class SubscriptionNotPlaced extends Error {
-    constructor(readonly rssLink: string) {
+    readonly rssLink: string
+    constructor(rssLink: string) {
         super("You are not subscribed to this feed")
+        this.rssLink = rssLink
     }
 }
 
