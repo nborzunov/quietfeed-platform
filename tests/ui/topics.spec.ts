@@ -74,6 +74,15 @@ async function dragRow(
 		y: target.y + (offsetY ?? target.height / 2),
 	}
 	const preview = page.locator('[data-topic-drag-preview]')
+	const capturePreview = async () => {
+		if (!capture) return
+		await expect
+			.poll(async () =>
+				Math.abs(((await preview.boundingBox())?.y ?? 0) - finish.y - 8),
+			)
+			.toBeLessThanOrEqual(1)
+		await page.screenshot({ path: capture })
+	}
 	if (isMobile(page)) {
 		const touch = await page.context().newCDPSession(page)
 		try {
@@ -86,7 +95,7 @@ async function dragRow(
 				type: 'touchMove',
 				touchPoints: [finish],
 			})
-			if (capture) await page.screenshot({ path: capture })
+			await capturePreview()
 			await touch.send('Input.dispatchTouchEvent', {
 				type: 'touchEnd',
 				touchPoints: [],
@@ -100,7 +109,7 @@ async function dragRow(
 		await page.mouse.move(finish.x, finish.y, { steps: 8 })
 		await page.mouse.move(finish.x, finish.y)
 		await expect(preview).toBeVisible()
-		if (capture) await page.screenshot({ path: capture })
+		await capturePreview()
 		await page.mouse.up()
 	}
 	await expect(preview).toHaveCount(0)

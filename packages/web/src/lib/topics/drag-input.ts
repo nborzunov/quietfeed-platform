@@ -28,9 +28,9 @@ function lift(source: HTMLElement, point: Point) {
 	preview.append(copy)
 	document.body.append(preview)
 	const offsetX = point.clientX - rect.left
-	const offsetY = point.clientY - rect.top
 	const move = ({ clientX, clientY }: Point) => {
-		preview.style.transform = `translate(${clientX - offsetX}px, ${clientY - offsetY}px)`
+		// Keep the drop target visible above the lifted row.
+		preview.style.transform = `translate(${clientX - offsetX}px, ${clientY}px)`
 	}
 	move(point)
 	return { move, destroy: () => preview.remove() }
