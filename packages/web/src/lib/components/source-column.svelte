@@ -208,12 +208,9 @@
 	</li>
 {/snippet}
 
-<!-- Unread Posts of a Subscription or Topic: a neutral pill, so the accent stays for selection and alerts. -->
+<!-- Unread Posts of a Subscription or Topic: a plain accent number (owner choice, PR #48 review). -->
 {#snippet unreadCount(count: number)}
-	<span
-		class="min-w-6 rounded-full bg-sunken px-2 py-0.5 text-center text-xs font-bold text-ink tabular-nums"
-		data-unread-count
-	>
+	<span class="text-sm font-bold text-accent tabular-nums" data-unread-count>
 		{formatCount(count)}
 	</span>
 {/snippet}

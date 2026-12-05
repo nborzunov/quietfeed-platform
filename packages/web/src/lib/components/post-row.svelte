@@ -113,6 +113,13 @@
 	style:--i={index}
 	data-post-id={item.postId}
 >
+	<!-- Unread: an accent bar on the row's left edge (owner choice, PR #48 review). -->
+	{#if !item.read}
+		<span
+			class="pointer-events-none absolute top-4 bottom-4 left-1.5 z-0 w-0.75 rounded-full bg-accent"
+			data-unread-dot
+		></span>
+	{/if}
 	<a
 		class="absolute inset-0 z-0 rounded-2xl"
 		{href}
@@ -151,12 +158,6 @@
 			</span>
 		{/if}
 		<span class="relative min-w-0">
-			{#if !item.read}
-				<span
-					class="absolute top-2 -left-3.5 size-2 rounded-full bg-accent"
-					data-unread-dot
-				></span>
-			{/if}
 			<span
 				class={[
 					'line-clamp-2 text-[1.0625rem] leading-snug',
