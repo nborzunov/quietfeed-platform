@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { watchDialogClosing } from './closing'
 import { readerFixture, source } from './fixtures'
 
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
@@ -395,7 +396,7 @@ test('dragging in the structure dialog changes the draft until Save', async ({
 	)
 })
 
-test('the structure dialog keeps its tree while it animates closed', async ({
+test('the structure dialog and the Topic delete confirm keep their content while they animate closed', async ({
 	page,
 }) => {
 	await readerFixture(page, { topics })
@@ -405,26 +406,21 @@ test('the structure dialog keeps its tree while it animates closed', async ({
 		.click()
 	const dialog = page.locator('[data-structure-dialog]')
 	await expect(dialog.locator('[data-structure-row]').first()).toBeVisible()
-	const rows = await dialog.locator('[data-structure-row]').count()
-	// Count the rows on every frame until the dialog leaves the page.
-	const fewest = page.evaluate(
-		() =>
-			new Promise<number>((resolve) => {
-				let fewest = Infinity
-				const frame = () => {
-					const dialog = document.querySelector('[data-structure-dialog]')
-					if (!dialog) return resolve(fewest)
-					fewest = Math.min(
-						fewest,
-						dialog.querySelectorAll('[data-structure-row]').length,
-					)
-					requestAnimationFrame(frame)
-				}
-				frame()
-			}),
-	)
+	let frames = watchDialogClosing(page)
 	await dialog.getByRole('button', { name: 'Cancel' }).click()
-	expect(await fewest).toBe(rows)
+	expect(await frames).toHaveLength(1)
+
+	await column(page)
+		.getByRole('button', { name: 'Topic actions for Engineering' })
+		.click()
+	await page.getByRole('menuitem', { name: 'Delete Topic' }).click()
+	const confirm = page.getByRole('dialog', {
+		name: 'Delete the Topic “Engineering”?',
+	})
+	await expect(confirm).toBeVisible()
+	frames = watchDialogClosing(page)
+	await confirm.getByRole('button', { name: 'Keep Topic' }).click()
+	expect(await frames).toHaveLength(1)
 })
 
 test('a structure draft stays open when another tab changes the Topics', async ({

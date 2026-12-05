@@ -54,12 +54,13 @@ export function createAccountState(effects: {
 		},
 		setDeleteOpen(open: boolean) {
 			if (disposed || current.deleting) return
-			state.update((s) => ({
-				...s,
-				deleteOpen: open,
-				confirmation: '',
-				deleteMessage: '',
-			}))
+			// Clear on open, not on close: the dialog still shows while it
+			// animates out (DESIGN.md → Dialogs keep their content while closing).
+			state.update((s) =>
+				open
+					? { ...s, deleteOpen: true, confirmation: '', deleteMessage: '' }
+					: { ...s, deleteOpen: false },
+			)
 		},
 		setConfirmation(confirmation: string) {
 			if (disposed || current.deleting) return

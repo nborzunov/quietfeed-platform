@@ -431,6 +431,8 @@ Use Bits UI Dialog for focus management, accessible title/description, and close
 
 `ConfirmDialog` owns the shell for confirming a consequential action: title, description, form submission and the shared shell geometry. Unsubscribe and Delete account pass their own actions as children: a quiet keep action and a primary action with the trash icon. Delete account also requires the account email to be typed before its primary action is enabled; it shows its errors inline and keeps the dialog open so the action can be retried.
 
+**Dialogs keep their content while closing.** A modal stays on screen for its 180ms close animation (`modal-panel-out`), so it must keep showing what it showed while open until it leaves. Clear the state behind it when it opens, never as it closes. When `open` is derived from data that closing clears (`open={draft !== null}`, `open={deleting !== null}`), read the body through `keepWhileClosing` (`components/keep-while-closing.svelte.ts`). Otherwise the dialog flashes an empty tree, a blank title ("Delete the Topic “”?") or a cleared field as it fades. `watchDialogClosing` (`tests/ui/closing.ts`) checks this in browser tests: Organize Subscriptions, the Topic delete confirm and Delete account each have one.
+
 ## Do's and Don'ts
 
 **The Existing System Rule.** Reuse current tokens, shared controls, component states, and icon conventions before introducing a new variant. Domain rules stay in API domain modules; client workflows/preferences stay in state modules or containers, with presentation receiving state and callbacks.

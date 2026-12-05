@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepWhileClosing } from '#lib/components/keep-while-closing.svelte.ts'
 	import { messages as m } from '#lib/i18n/en.ts'
 	import Tip from '#lib/components/tip.svelte'
 	import ButtonIcon from '#lib/components/button-icon.svelte'
@@ -131,10 +132,11 @@
 		totalCount > 0 && columnsByKind.all.subscriptionCount === 0,
 	)
 
-	let deleteCounts = $derived(
-		topics.deleting
-			? topicContents(topics.tree, topics.deleting.id)
-			: { topics: 0, subscriptions: 0 },
+	/** The Topic in the delete confirm, kept while the confirm animates closed. */
+	const deletingTopic = keepWhileClosing(() => topics.deleting)
+	/** Counted while the confirm is open; kept as they were while it closes. */
+	const deleteCounts = keepWhileClosing(() =>
+		topics.deleting ? topicContents(topics.tree, topics.deleting.id) : null,
 	)
 
 	/** Drag and drop in the column; the module decides where a drop lands. */
@@ -660,10 +662,10 @@
 	onOpenChange={(open) => {
 		if (!open) topicActions.cancelDelete()
 	}}
-	title={m.topics.deleteTitle(topics.deleting?.name ?? '')}
+	title={m.topics.deleteTitle(deletingTopic.current?.name ?? '')}
 	description={m.topics.deleteDescription(
-		deleteCounts.topics,
-		deleteCounts.subscriptions,
+		deleteCounts.current?.topics ?? 0,
+		deleteCounts.current?.subscriptions ?? 0,
 	)}
 	onSubmit={() => void topicActions.confirmDelete()}
 >

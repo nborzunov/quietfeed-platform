@@ -77,13 +77,15 @@ test('a failed delete keeps the dialog open with the error and allows retry', as
 	assert.equal(deleted(), 0)
 })
 
-test('closing the dialog clears the typed confirmation', () => {
+test('closing keeps the typed confirmation for the close animation; opening again starts empty', () => {
 	const { account } = setup()
 	account.setDeleteOpen(true)
 	account.setConfirmation(email)
 	account.setDeleteOpen(false)
-	assert.equal(get(account).confirmation, '')
 	assert.equal(get(account).deleteOpen, false)
+	assert.equal(get(account).confirmation, email)
+	account.setDeleteOpen(true)
+	assert.equal(get(account).confirmation, '')
 })
 
 test('export failures follow the shared API error policy', async () => {

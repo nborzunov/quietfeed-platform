@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { keepWhileClosing } from '#lib/components/keep-while-closing.svelte.ts'
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { Dialog, DropdownMenu } from 'bits-ui'
 	import {
@@ -82,16 +83,9 @@
 		message: string
 	} = $props()
 
-	/**
-	 * The view the dialog last showed open. Closing clears the draft at once,
-	 * but the dialog stays on screen while it animates out, so it keeps
-	 * showing that view instead of an empty tree.
-	 */
-	let lastOpen: typeof view | null = null
-	let shown = $derived.by(() => {
-		if (view.draft) lastOpen = view
-		return lastOpen ?? view
-	})
+	/** Closing clears the draft at once; the dialog keeps its tree while it animates out. */
+	const lastOpen = keepWhileClosing(() => (view.draft ? view : null))
+	let shown = $derived(lastOpen.current ?? view)
 	let draft = $derived(shown.draft)
 	let rows = $derived(draft ? draftRows(draft, shown.collapsed) : [])
 	let changes = $derived(draft ? changeCount(draft) : 0)

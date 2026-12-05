@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { watchDialogClosing } from './closing'
 import { readerFixture, source } from './fixtures'
 
 const sourceUrl = `/?source=${encodeURIComponent(source)}`
@@ -982,7 +983,10 @@ test('settings Account tab deletes the account only after the email is typed', a
 	await page.screenshot({
 		path: testInfo.outputPath('settings-delete-dialog.png'),
 	})
+	// The typed email stays while the dialog animates closed (DESIGN.md → Dialogs).
+	const frames = watchDialogClosing(page)
 	await dialog.getByRole('button', { name: 'Keep account' }).click()
+	expect(await frames).toHaveLength(1)
 	await expect(dialog).toBeHidden()
 	await page
 		.getByRole('button', { name: 'Delete account', exact: true })
