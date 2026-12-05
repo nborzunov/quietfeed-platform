@@ -31,6 +31,10 @@ function baseKey(press: KeyPress): string {
 	// Alt types another character on macOS ("∂" for Alt+D): read the physical letter.
 	const letter = /^Key([A-Z])$/.exec(press.code)?.[1]
 	if (press.altKey && letter) return letter.toLowerCase()
+	// A non-Latin layout (Russian "п" on the G key) types a letter no binding
+	// names: read the physical letter, as Latin layouts would type it.
+	if (letter && /^\p{L}$/u.test(press.key) && !/^[a-z]$/i.test(press.key))
+		return letter.toLowerCase()
 	if (press.key === ' ') return 'space'
 	return press.key.toLowerCase()
 }

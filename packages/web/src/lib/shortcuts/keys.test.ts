@@ -49,6 +49,13 @@ test('Alt reads the physical letter, since it changes the typed character', () =
 	assert.equal(eventStep(key('∂', { altKey: true, code: 'KeyD' })), 'alt+d')
 })
 
+test('a non-Latin layout reads the physical letter, so g then n works on a Russian layout', () => {
+	assert.equal(eventStep(key('п', { code: 'KeyG' })), 'g')
+	assert.equal(eventStep(key('Л', { shiftKey: true, code: 'KeyK' })), 'shift+k')
+	// Layout letters that are not on a letter key keep their own character.
+	assert.equal(eventStep(key('ö', { code: 'Semicolon' })), 'ö')
+})
+
 test('modifier keys alone, dead keys and composing input are no step', () => {
 	for (const value of [
 		'Shift',
