@@ -395,6 +395,38 @@ test('dragging in the structure dialog changes the draft until Save', async ({
 	)
 })
 
+test('the structure dialog keeps its tree while it animates closed', async ({
+	page,
+}) => {
+	await readerFixture(page, { topics })
+	await openColumn(page)
+	await column(page)
+		.getByRole('button', { name: 'Organize Subscriptions' })
+		.click()
+	const dialog = page.locator('[data-structure-dialog]')
+	await expect(dialog.locator('[data-structure-row]').first()).toBeVisible()
+	const rows = await dialog.locator('[data-structure-row]').count()
+	// Count the rows on every frame until the dialog leaves the page.
+	const fewest = page.evaluate(
+		() =>
+			new Promise<number>((resolve) => {
+				let fewest = Infinity
+				const frame = () => {
+					const dialog = document.querySelector('[data-structure-dialog]')
+					if (!dialog) return resolve(fewest)
+					fewest = Math.min(
+						fewest,
+						dialog.querySelectorAll('[data-structure-row]').length,
+					)
+					requestAnimationFrame(frame)
+				}
+				frame()
+			}),
+	)
+	await dialog.getByRole('button', { name: 'Cancel' }).click()
+	expect(await fewest).toBe(rows)
+})
+
 test('a structure draft stays open when another tab changes the Topics', async ({
 	page,
 }) => {

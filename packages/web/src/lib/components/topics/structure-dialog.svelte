@@ -82,8 +82,18 @@
 		message: string
 	} = $props()
 
-	let draft = $derived(view.draft)
-	let rows = $derived(draft ? draftRows(draft, view.collapsed) : [])
+	/**
+	 * The view the dialog last showed open. Closing clears the draft at once,
+	 * but the dialog stays on screen while it animates out, so it keeps
+	 * showing that view instead of an empty tree.
+	 */
+	let lastOpen: typeof view | null = null
+	let shown = $derived.by(() => {
+		if (view.draft) lastOpen = view
+		return lastOpen ?? view
+	})
+	let draft = $derived(shown.draft)
+	let rows = $derived(draft ? draftRows(draft, shown.collapsed) : [])
 	let changes = $derived(draft ? changeCount(draft) : 0)
 	let deleting = $derived(draft?.deleted ?? [])
 	let feedByLink = $derived(new Map(feeds.map((feed) => [feed.rssLink, feed])))
@@ -146,7 +156,7 @@
 		entry.type === 'topic' &&
 		view.editing?.mode === 'rename' &&
 		view.editing.id === entry.id}
-	{@const expanded = entry.type === 'topic' && !view.collapsed.has(entry.id)}
+	{@const expanded = entry.type === 'topic' && !shown.collapsed.has(entry.id)}
 	<li
 		role="treeitem"
 		aria-level={entry.depth + 1}
@@ -322,7 +332,7 @@
 {/snippet}
 
 <Dialog.Root
-	open={draft !== null}
+	open={view.draft !== null}
 	onOpenChange={(open) => {
 		if (!open && !saving) actions.requestClose()
 	}}
