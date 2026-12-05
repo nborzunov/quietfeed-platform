@@ -9,6 +9,7 @@
  * 1. Add one entry to `SHORTCUT_ACTIONS` below: a stable `id` (it is stored on
  *    accounts, so never rename one), its `group` and its `defaultBinding`. The
  *    default must not conflict with another default; the catalog test checks it.
+ *    Give a rarely used action `defaultBinding: null` (no key by default).
  *    Dangerous actions (anything that deletes or removes, see DESIGN.md) never
  *    get an entry.
  * 2. Name it in `packages/web/src/lib/i18n/en.ts` under `shortcuts.actions`
@@ -44,15 +45,23 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     "help",
 ]
 
+/*
+ * Defaults follow the feed readers people already know (Feedly, Inoreader):
+ * j/k move between Posts, Shift+J/K between Subscriptions, m read, f
+ * favorite, s save for later, v open the original, Shift+A mark all read, r
+ * refresh, a add, ? help, and "g then <letter>" to go to a place. Actions
+ * used rarely (Digests, Notifications, Undo, the Topic actions) have no
+ * default key (`null`); a reader can give them one in Settings.
+ */
 export const SHORTCUT_ACTIONS = [
     { id: "go.newPosts", group: "move", defaultBinding: "g n" },
     { id: "go.favorites", group: "move", defaultBinding: "g f" },
     { id: "go.later", group: "move", defaultBinding: "g l" },
-    { id: "go.digests", group: "move", defaultBinding: "g d" },
-    { id: "go.notifications", group: "move", defaultBinding: "g i" },
+    { id: "go.digests", group: "move", defaultBinding: null },
+    { id: "go.notifications", group: "move", defaultBinding: null },
     { id: "go.settings", group: "move", defaultBinding: "g s" },
-    { id: "subscription.next", group: "move", defaultBinding: "n" },
-    { id: "subscription.previous", group: "move", defaultBinding: "p" },
+    { id: "subscription.next", group: "move", defaultBinding: "shift+j" },
+    { id: "subscription.previous", group: "move", defaultBinding: "shift+k" },
     { id: "post.next", group: "move", defaultBinding: "j" },
     { id: "post.previous", group: "move", defaultBinding: "k" },
     { id: "post.close", group: "move", defaultBinding: "escape" },
@@ -63,10 +72,10 @@ export const SHORTCUT_ACTIONS = [
     { id: "search.focus", group: "move", defaultBinding: "/" },
     { id: "post.toggleRead", group: "posts", defaultBinding: "m" },
     { id: "post.favorite", group: "posts", defaultBinding: "f" },
-    { id: "post.later", group: "posts", defaultBinding: "l" },
-    { id: "post.openOriginal", group: "posts", defaultBinding: "o" },
+    { id: "post.later", group: "posts", defaultBinding: "s" },
+    { id: "post.openOriginal", group: "posts", defaultBinding: "v" },
     { id: "list.markAllRead", group: "posts", defaultBinding: "shift+a" },
-    { id: "list.undo", group: "posts", defaultBinding: "u" },
+    { id: "list.undo", group: "posts", defaultBinding: null },
     { id: "subscription.refresh", group: "posts", defaultBinding: "r" },
     { id: "source.add", group: "posts", defaultBinding: "a" },
     { id: "help.shortcuts", group: "help", defaultBinding: "?" },
@@ -75,15 +84,16 @@ export const SHORTCUT_ACTIONS = [
     { id: "playback.back", group: "playback", defaultBinding: "arrowleft" },
     { id: "playback.forward", group: "playback", defaultBinding: "arrowright" },
     // Topics (#41): the Subscriptions column and the structure dialog.
-    { id: "topics.toggle", group: "topics", defaultBinding: "x" },
-    { id: "topics.show", group: "topics", defaultBinding: "t" },
-    { id: "topics.organize", group: "topics", defaultBinding: "e" },
+    { id: "topics.toggle", group: "topics", defaultBinding: null },
+    { id: "topics.show", group: "topics", defaultBinding: null },
+    { id: "topics.organize", group: "topics", defaultBinding: null },
 ] as const satisfies readonly ShortcutActionEntry[]
 
 export type ShortcutActionEntry = {
     id: string
     group: ShortcutGroup
-    defaultBinding: string
+    /** null: no key until the reader chooses one in Settings. */
+    defaultBinding: string | null
 }
 
 export type ShortcutActionId = (typeof SHORTCUT_ACTIONS)[number]["id"]
@@ -262,7 +272,8 @@ export function effectiveBindings(custom: CustomShortcuts): ShortcutBindings {
         }
     }
     for (const action of SHORTCUT_ACTIONS) {
-        if (bindings[action.id] !== null) continue
+        if (bindings[action.id] !== null || action.defaultBinding === null)
+            continue
         if (free(action.defaultBinding)) {
             bindings[action.id] = action.defaultBinding
             taken.push(action.defaultBinding)

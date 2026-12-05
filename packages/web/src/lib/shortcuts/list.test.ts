@@ -2,13 +2,17 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectiveBindings } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
 import { messages as m } from '../i18n/en.ts'
-import { shortcutListGroups, shortcutSettingsGroups } from './list.ts'
+import {
+	sequenceHintRows,
+	shortcutListGroups,
+	shortcutSettingsGroups,
+} from './list.ts'
 
-test('the list groups actions in the design order and drops empty groups', () => {
+test('the list groups actions in the design order and drops actions and groups without a key', () => {
 	const groups = shortcutListGroups(effectiveBindings({}))
 	assert.deepEqual(
 		groups.map((group) => group.group),
-		['move', 'topics', 'posts', 'playback', 'help'],
+		['move', 'posts', 'playback', 'help'],
 	)
 	const help = groups.at(-1)!
 	assert.deepEqual(help.rows, [
@@ -27,14 +31,14 @@ test('the Kind tabs read as one "1 to 4" row while their keys stay consecutive',
 		{ id: 'kind', label: m.shortcuts.kindTabs, keys: { range: ['1', '4'] } },
 	)
 	const changed = shortcutListGroups(
-		effectiveBindings({ 'kind.video': 'v' }),
+		effectiveBindings({ 'kind.video': 'y' }),
 	)[0].rows
 	assert.equal(
 		changed.some((row) => row.id === 'kind'),
 		false,
 	)
 	assert.deepEqual(changed.find((row) => row.id === 'kind.video')?.keys, {
-		binding: 'v',
+		binding: 'y',
 	})
 })
 
@@ -51,4 +55,18 @@ test('Settings rows carry the key, the default and whether the reader changed it
 	// Its default taken by another action's key: no key, nothing to reset.
 	const next = all.find((action) => action.id === 'post.next')
 	assert.deepEqual([next?.binding, next?.changed], [null, false])
+})
+
+test('the "Go to" hint lists the second key of every sequence that starts with the key', () => {
+	assert.deepEqual(
+		sequenceHintRows(effectiveBindings({}), 'g').map((row) => row.key),
+		['n', 'f', 'l', 's'],
+	)
+	assert.deepEqual(
+		sequenceHintRows(effectiveBindings({ 'go.digests': 'g d' }), 'g').map(
+			(row) => [row.id, row.key],
+		)[3],
+		['go.digests', 'd'],
+	)
+	assert.deepEqual(sequenceHintRows(effectiveBindings({}), 'j'), [])
 })

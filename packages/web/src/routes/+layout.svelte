@@ -14,9 +14,14 @@
 	import { sharedRealtime } from '#lib/realtime/state.ts'
 	import { SESSION_ENDED_PARAM } from '#lib/auth/session.ts'
 	import { page } from '$app/state'
+	import SequenceHint from '#lib/components/sequence-hint.svelte'
+	import {
+		TOOLTIP_DELAY_MS,
+		TOOLTIP_SKIP_DELAY_MS,
+	} from '#lib/components/tooltip-timing.ts'
 	import ShortcutListDialog from '#lib/components/shortcut-list-dialog.svelte'
 	import { kindFromParam } from '#lib/reader/href.ts'
-	import { shortcutListGroups } from '#lib/shortcuts/list.ts'
+	import { sequenceHintRows, shortcutListGroups } from '#lib/shortcuts/list.ts'
 	import {
 		appShortcuts,
 		SHORTCUT_SETTINGS_HREF,
@@ -25,6 +30,7 @@
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import {
 		listenForShortcuts,
+		sequenceHint,
 		shortcuts,
 		useShortcuts,
 	} from '#lib/shortcuts/state.ts'
@@ -124,14 +130,25 @@
 			onRetry={reconnect.now}
 		/>
 	{/if}
-	<!-- One provider for every Tip: tooltips opened in quick succession skip the delay. -->
-	<Tooltip.Provider delayDuration={280}>{@render children()}</Tooltip.Provider>
+	<!-- The one provider for every Tip: the first waits, neighbours open at once (tooltip-timing.ts). -->
+	<Tooltip.Provider
+		delayDuration={TOOLTIP_DELAY_MS}
+		skipDelayDuration={TOOLTIP_SKIP_DELAY_MS}
+	>
+		{@render children()}
+	</Tooltip.Provider>
 	{#if accountId}
 		<ShortcutListDialog
 			open={$shortcuts.listOpen}
 			groups={shortcutListGroups($shortcuts.bindings)}
 			settingsHref={SHORTCUT_SETTINGS_HREF}
 			onOpenChange={shortcuts.setListOpen}
+		/>
+		<SequenceHint
+			step={$sequenceHint}
+			rows={$sequenceHint
+				? sequenceHintRows($shortcuts.bindings, $sequenceHint)
+				: []}
 		/>
 	{/if}
 </div>

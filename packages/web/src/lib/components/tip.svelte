@@ -18,11 +18,11 @@
 	 * `shortcut` names the catalog action the trigger performs: the tooltip
 	 * ends with its current key and the trigger announces it
 	 * (`aria-keyshortcuts`).
+	 * Timing is app-wide (`tooltip-timing.ts`): no tooltip sets its own delay.
 	 */
 	let {
 		content,
 		side = 'top',
-		delay = 280,
 		describe = false,
 		focusable = false,
 		class: className = '',
@@ -31,7 +31,6 @@
 	}: {
 		content: string
 		side?: 'top' | 'right' | 'bottom' | 'left'
-		delay?: number
 		describe?: boolean
 		/** Make a non-interactive trigger (plain text) reachable by keyboard. */
 		focusable?: boolean
@@ -44,7 +43,7 @@
 	)
 </script>
 
-<Tooltip.Root delayDuration={delay}>
+<Tooltip.Root>
 	<Tooltip.Trigger>
 		{#snippet child({ props })}
 			{@render trigger({

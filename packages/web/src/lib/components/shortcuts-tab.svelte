@@ -75,7 +75,9 @@
 								</p>
 							{:else if changed}
 								<p class="text-muted">
-									{m.shortcuts.changed(bindingText(action.defaultBinding))}
+									{action.defaultBinding === null
+										? m.shortcuts.changedFromNone
+										: m.shortcuts.changed(bindingText(action.defaultBinding))}
 								</p>
 							{/if}
 						{/snippet}
@@ -123,18 +125,20 @@
 							</button>
 							{#if changed && !recording}
 								<Tip
-									content={m.shortcuts.resetTo(
-										bindingText(action.defaultBinding),
-									)}
+									content={action.defaultBinding === null
+										? m.shortcuts.removeKey
+										: m.shortcuts.resetTo(bindingText(action.defaultBinding))}
 								>
 									{#snippet trigger({ props })}<button
 											{...props}
 											type="button"
 											class={iconButtonClass}
-											aria-label={m.shortcuts.resetAction(
-												action.label,
-												bindingText(action.defaultBinding),
-											)}
+											aria-label={action.defaultBinding === null
+												? m.shortcuts.removeKeyAction(action.label)
+												: m.shortcuts.resetAction(
+														action.label,
+														bindingText(action.defaultBinding),
+													)}
 											disabled={view.saving !== null}
 											onclick={() => onReset(action.id)}
 										>

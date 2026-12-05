@@ -88,6 +88,12 @@ export const messages = {
 			`${action}: ${key}. Change the key`,
 		changed: (defaultKey: string) => `Changed · default ${defaultKey}`,
 		resetTo: (defaultKey: string) => `Reset to ${defaultKey}`,
+		/** For actions that have no key by default. */
+		changedFromNone: 'Changed · no key by default',
+		/** The hint shown after the first key of a sequence ("g"), before the second. */
+		sequenceHintLabel: 'Then press',
+		removeKey: 'Remove the key',
+		removeKeyAction: (action: string) => `Remove the key for ${action}`,
 		resetAction: (action: string, defaultKey: string) =>
 			`Reset ${action} to ${defaultKey}`,
 		conflict: (key: string, action: string) =>
@@ -367,7 +373,6 @@ export const messages = {
 	podcast: 'Podcast',
 	clearFilters: 'Clear filters',
 	sortBy: 'Sort by',
-	updated: 'Updated',
 	filterSubscriptionsByKind: 'Filter subscriptions by Kind',
 	unsubscribe: 'Unsubscribe',
 	unsubscribeConfirm: (name: string) => `Unsubscribe from ${name}?`,
@@ -606,7 +611,14 @@ export const messages = {
 	/** The same, in the row's description for screen readers. */
 	minutesLeftDescription: (minutes: number) => `${minutes} min left.`,
 	/** Under the player, beside the arrow keys: how far they move. */
-	seekSeconds: (seconds: number) => `${seconds} seconds`,
+	playerKeys: 'Player keys',
+	playerKeysTip: (
+		toggle: string,
+		back: string,
+		forward: string,
+		seconds: number,
+	) =>
+		`${toggle}: play or pause. ${back} and ${forward}: back or forward ${seconds} seconds`,
 	removeFromLater: 'Remove from Later',
 	saveForLater: 'Save for Later',
 	markUnread: 'Mark unread',
@@ -628,6 +640,12 @@ export const messages = {
 	read: 'Read',
 	unread: 'Unread',
 	inFavorites: 'In Favorites.',
+	/** Tooltips on the small marks of a Post row. */
+	inFavoritesMark: 'In Favorites',
+	/** The Post pane of a wide screen before a Post is open. */
+	choosePostTitle: 'Pick a Post to read',
+	choosePostDescription: 'It opens here, beside the list.',
+	inLaterMark: 'Saved for Later',
 	noMatchingSubscriptions: 'No matching subscriptions',
 	tryAnotherSearchOrClearYourFilters:
 		'Try another search or clear your filters.',
@@ -667,6 +685,10 @@ export const messages = {
 	postOptions: (title: string) => `Post options: ${title}`,
 	availableAt: (date: string) => `Available ${date}`,
 	refreshIn: (minutes: number) => `Refresh in ${minutes} min`,
+	/** The Refresh tooltip: what it does or when it is available, then when the list was last read. */
+	updatedWhen: (relative: string, exact: string) =>
+		`Updated ${relative} (${exact})`,
+	withUpdated: (first: string, updated: string) => `${first}. ${updated}`,
 	missingPostDescription:
 		'This post is not in the source. Go back to the Post list to choose another.',
 	sort: 'Sort',

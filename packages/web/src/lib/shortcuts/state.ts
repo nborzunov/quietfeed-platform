@@ -5,6 +5,7 @@ import { messages as m } from '../i18n/en.ts'
 // (enforced by `notifications/rules.shared.test.ts`).
 import {
 	applyShortcutChange,
+	resetShortcut,
 	effectiveBindings,
 	SEQUENCE_TIMEOUT_MS,
 	shortcutAction,
@@ -122,9 +123,13 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 		}))
 	}
 
-	async function save(action: ShortcutActionId, binding: string) {
+	/** Gives `action` the key `binding`; null drops the reader's key (back to no key). */
+	async function save(action: ShortcutActionId, binding: string | null) {
 		if (current.saving) return
-		const result = applyShortcutChange(current.custom, action, binding)
+		const result =
+			binding === null
+				? ({ ok: true, custom: resetShortcut(current.custom, action) } as const)
+				: applyShortcutChange(current.custom, action, binding)
 		if (!result.ok) {
 			if (result.reason === 'conflict')
 				return refuse(
@@ -150,9 +155,10 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 			message: '',
 		}))
 		try {
-			const saved = Object.hasOwn(result.custom, action)
-				? await deps.updateShortcut(action, binding)
-				: await deps.resetShortcut(action)
+			const saved =
+				binding !== null && Object.hasOwn(result.custom, action)
+					? await deps.updateShortcut(action, binding)
+					: await deps.resetShortcut(action)
 			if (mine === revision) apply(saved)
 		} catch (error) {
 			if (mySession !== session) return
@@ -231,10 +237,10 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 		/** One action back to its default key, at once (an owner-approved exception to confirming). */
 		async reset(action: ShortcutActionId) {
 			if (current.saving) return
-			const binding = shortcutAction(action)?.defaultBinding
-			if (!binding) return
+			const known = shortcutAction(action)
+			if (!known) return
 			stopTimer()
-			await save(action, binding)
+			await save(action, known.defaultBinding)
 		},
 		setResetAllOpen(open: boolean) {
 			state.update((s) => ({ ...s, resetAllOpen: open, message: '' }))
@@ -304,10 +310,34 @@ function overlayHasKeys(event: KeyboardEvent): boolean {
 	return target instanceof Element && target.closest(OWN_KEYS) !== null
 }
 
+/**
+ * How long the first key of a sequence waits before the "Go to" hint shows.
+ * Readers who know the keys finish the sequence sooner and never see it.
+ */
+export const SEQUENCE_HINT_DELAY_MS = 400
+
+const hintStep = writable<string | null>(null)
+/** The first key of a sequence whose hint is showing ("g"), or null. */
+export const sequenceHint = { subscribe: hintStep.subscribe }
+let hintTimer: ReturnType<typeof setTimeout> | undefined
+
 const dispatcher = createShortcutDispatcher({
 	bindings: () => bindingsNow,
 	blocked: () => recordingNow,
+	onPending: (step) => {
+		clearTimeout(hintTimer)
+		hintStep.set(null)
+		if (step === null) return
+		// Once the hint shows, the sequence waits for the reader to read it.
+		hintTimer = setTimeout(() => {
+			dispatcher.hold()
+			hintStep.set(step)
+		}, SEQUENCE_HINT_DELAY_MS)
+	},
 })
+
+/** Closes the "Go to" hint without running anything. */
+export const cancelSequence = dispatcher.cancel
 
 /**
  * Registers a container's handlers for catalog actions until the returned
@@ -342,8 +372,14 @@ export function listenForShortcuts(): () => void {
 		})
 	}
 	window.addEventListener('keydown', onKeydown, { capture: true })
-	return () =>
+	window.addEventListener('pointerdown', cancelSequence, { capture: true })
+	return () => {
 		window.removeEventListener('keydown', onKeydown, { capture: true })
+		window.removeEventListener('pointerdown', cancelSequence, {
+			capture: true,
+		})
+		cancelSequence()
+	}
 }
 
 /** Every catalog action, in catalog order. */

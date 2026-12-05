@@ -473,12 +473,19 @@ test('the structure dialog keeps a draft until Save, asks before discarding and 
 	await expect(topicRow(page, 'Later reads')).toBeVisible()
 })
 
-test('x, t and e expand Topics, switch Show Topics and open the structure dialog', async ({
+test('Topic actions answer to the keys the reader gives them', async ({
 	page,
 	isMobile: mobile,
 }) => {
 	test.skip(mobile, 'Shortcuts are for devices with a fine pointer')
-	await readerFixture(page, { topics })
+	await readerFixture(page, {
+		topics,
+		shortcuts: {
+			'topics.toggle': 'x',
+			'topics.show': 't',
+			'topics.organize': 'e',
+		},
+	})
 	await page.goto('/?source=topic%3Aeng')
 	await expect(
 		posts(page).getByRole('heading', { name: 'Engineering', level: 1 }),

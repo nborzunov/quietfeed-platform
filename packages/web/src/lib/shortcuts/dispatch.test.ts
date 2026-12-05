@@ -6,9 +6,11 @@ import { createShortcutDispatcher, type ShortcutKeyEvent } from './dispatch.ts'
 function setup(custom = {}) {
 	let time = 0
 	let blocked = false
+	const pending: (string | null)[] = []
 	const dispatcher = createShortcutDispatcher({
 		bindings: () => effectiveBindings(custom),
 		blocked: () => blocked,
+		onPending: (step) => pending.push(step),
 		now: () => time,
 	})
 	const fired: string[] = []
@@ -37,6 +39,7 @@ function setup(custom = {}) {
 	return {
 		dispatcher,
 		fired,
+		pending,
 		press,
 		advance: (ms: number) => {
 			time += ms
@@ -76,6 +79,29 @@ test('two keys within a second run a sequence; later than that they do not', () 
 	advance(1100)
 	press('f')
 	assert.deepEqual(fired, ['go.favorites', 'post.favorite'])
+})
+
+test('a held sequence waits for its second key; Escape or a click ends it', () => {
+	const { dispatcher, fired, pending, press, advance, record } = setup()
+	dispatcher.use({
+		'go.favorites': record('go.favorites'),
+		'post.close': record('post.close'),
+	})
+	press('g')
+	dispatcher.hold()
+	advance(5000)
+	press('f')
+	assert.deepEqual(fired, ['go.favorites'])
+	assert.deepEqual(pending, ['g', null])
+	press('g')
+	dispatcher.hold()
+	assert.deepEqual(press('Escape'), { handled: true, prevented: true })
+	assert.deepEqual(fired, ['go.favorites'])
+	press('g')
+	dispatcher.cancel()
+	press('f')
+	assert.deepEqual(fired, ['go.favorites'])
+	assert.deepEqual(pending, ['g', null, 'g', null, 'g', null])
 })
 
 test('chords match with their modifiers', () => {

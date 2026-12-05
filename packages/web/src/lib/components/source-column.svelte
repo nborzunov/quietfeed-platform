@@ -208,6 +208,16 @@
 	</li>
 {/snippet}
 
+<!-- Unread Posts of a Subscription or Topic: a neutral pill, so the accent stays for selection and alerts. -->
+{#snippet unreadCount(count: number)}
+	<span
+		class="min-w-6 rounded-full bg-sunken px-2 py-0.5 text-center text-xs font-bold text-ink tabular-nums"
+		data-unread-count
+	>
+		{formatCount(count)}
+	</span>
+{/snippet}
+
 {#snippet marker(row: ColumnRow)}
 	{#if hover?.key === columnRowKey(row) && hover.zone !== 'into'}
 		<span
@@ -319,11 +329,7 @@
 				class="pointer-events-none relative z-0 flex shrink-0 items-center pl-2"
 				aria-hidden="true"
 			>
-				{#if row.unread > 0}
-					<span class="text-sm font-bold text-accent tabular-nums">
-						{formatCount(row.unread)}
-					</span>
-				{/if}
+				{#if row.unread > 0}{@render unreadCount(row.unread)}{/if}
 			</div>
 			<div class="reveal-actions relative z-10 flex items-center pr-1.5">
 				<TopicMenu
@@ -349,6 +355,8 @@
 	{@const name = sourceTitle(feed.feedTitle, feed.rssLink)}
 	{@const unread = feed.unreadCount > 0}
 	{@const compact = row.depth > 0}
+	{@const pathLine = !showTopics && row.path.length > 0}
+	{@const href = readerHref({ kind, source: feed.rssLink })}
 	<li
 		class={[
 			'reveal-row motion-rise tree-indent relative flex items-stretch rounded-2xl transition-colors duration-(--duration-control) ease-control',
@@ -367,17 +375,15 @@
 		{@render marker(row)}
 		<a
 			class="absolute inset-0 z-0 rounded-2xl"
-			href={readerHref({ kind, source: feed.rssLink })}
+			{href}
 			aria-current={feed.rssLink === source ? 'page' : undefined}
 			aria-label={sourceLinkLabel(feed, row.path)}
 			draggable="false"
 		></a>
 		<div
 			class={[
-				'pointer-events-none relative z-0 min-w-0 flex-1 items-center gap-x-3 pl-3',
-				compact
-					? 'flex min-h-15 py-2'
-					: 'grid min-h-[4.5rem] grid-cols-[3rem_minmax(0,1fr)] py-3',
+				'pointer-events-none relative z-0 flex min-w-0 flex-1 items-center gap-x-3 pl-3',
+				compact ? 'min-h-13 py-1.5' : 'min-h-15 py-2',
 			]}
 			aria-hidden="true"
 		>
@@ -387,29 +393,39 @@
 				size={compact ? 'sm' : 'md'}
 			/>
 			<span class="min-w-0 flex-1">
-				<span
-					class={[
-						'block truncate text-base',
-						unread ? 'font-bold text-ink' : 'font-semibold text-muted',
-					]}
-				>
-					{name}
+				<!-- The site lives in the name's tooltip (DESIGN.md → Tooltips), so rows stay one line. The trigger is an unfocusable link to the same place, so a click still opens the Subscription. -->
+				<span class="flex min-w-0 items-center gap-1.5">
+					<Tip content={sourceHost(feed.rssLink)}>
+						{#snippet trigger({ props })}<a
+								{...props}
+								{href}
+								tabindex="-1"
+								draggable="false"
+								class={[
+									'pointer-events-auto block min-w-0 truncate text-base',
+									unread ? 'font-bold text-ink' : 'font-semibold text-muted',
+								]}
+								data-subscription-name
+							>
+								{name}
+							</a>{/snippet}
+					</Tip>
+					{#if sourceArtworkUrl(feed.imageUrl, feed.kind)}
+						<span class="shrink-0 text-muted">
+							<KindIcon kind={feed.kind} size={14} />
+						</span>
+					{/if}
 				</span>
-				<span
-					class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-muted"
-				>
-					{#if !showTopics && row.path.length > 0}
+				{#if pathLine}
+					<span
+						class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-muted"
+					>
 						<FolderIcon size={14} class="shrink-0" />
 						<span class="truncate" data-topic-path>
 							{m.topics.path(row.path)}
 						</span>
-					{:else}
-						{#if sourceArtworkUrl(feed.imageUrl, feed.kind)}
-							<KindIcon kind={feed.kind} size={14} />
-						{/if}
-						<span class="truncate">{sourceHost(feed.rssLink)}</span>
-					{/if}
-				</span>
+					</span>
+				{/if}
 			</span>
 		</div>
 		<div
@@ -419,11 +435,7 @@
 			{#if feed.notify}
 				<BellIcon size={16} weight="fill" class="text-accent" />
 			{/if}
-			{#if unread}
-				<span class="text-sm font-bold text-accent tabular-nums">
-					{formatCount(feed.unreadCount)}
-				</span>
-			{/if}
+			{#if unread}{@render unreadCount(feed.unreadCount)}{/if}
 		</div>
 		<div class="reveal-actions relative z-10 flex items-center pr-1.5">
 			<SourceRowActions

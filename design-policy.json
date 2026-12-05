@@ -499,6 +499,24 @@
 			"rule": "arbitrary-utility",
 			"value": "shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)]",
 			"reason": "The shared dialog shell (`dialogPanelClass`/`dialogBodyClass`): the incumbent dialog geometry and shadow from DESIGN.md \"Dialogs and feedback\", owned once instead of copied into each dialog."
+		},
+		{
+			"file": "packages/web/src/routes/+page.svelte",
+			"rule": "arbitrary-utility",
+			"value": "wide:grid-cols-[24rem_minmax(0,1fr)]",
+			"reason": "Post list column of the three-pane reader (owner choice B, PR #48 review), documented in DESIGN.md → Layout, like the incumbent Source column templates."
+		},
+		{
+			"file": "packages/web/src/routes/+page.svelte",
+			"rule": "arbitrary-utility",
+			"value": "3xl:grid-cols-[30rem_minmax(0,1fr)]",
+			"reason": "Post list column of the three-pane reader (owner choice B, PR #48 review), documented in DESIGN.md → Layout, like the incumbent Source column templates."
+		},
+		{
+			"file": "packages/web/src/routes/+page.svelte",
+			"rule": "arbitrary-utility",
+			"value": "4xl:grid-cols-[34rem_minmax(0,1fr)]",
+			"reason": "Post list column of the three-pane reader (owner choice B, PR #48 review), documented in DESIGN.md → Layout, like the incumbent Source column templates."
 		}
 	]
 }

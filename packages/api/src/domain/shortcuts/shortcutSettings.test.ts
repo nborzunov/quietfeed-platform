@@ -20,7 +20,7 @@ test("a change keeps only the custom key, in canonical form", () => {
 test("a used key is refused and names the action that uses it", () => {
     assert.throws(
         () =>
-            ShortcutSettings.defaults("u1").change("subscription.refresh", "l"),
+            ShortcutSettings.defaults("u1").change("subscription.refresh", "s"),
         (error) =>
             error instanceof ShortcutRefused &&
             error.reason === "conflict" &&

@@ -16,15 +16,15 @@ test("the catalog holds the defaults from the spec", () => {
     )
     assert.equal(defaults["post.next"], "j")
     assert.equal(defaults["post.previous"], "k")
-    assert.equal(defaults["subscription.next"], "n")
-    assert.equal(defaults["subscription.previous"], "p")
+    assert.equal(defaults["subscription.next"], "shift+j")
+    assert.equal(defaults["subscription.previous"], "shift+k")
     assert.equal(defaults["post.toggleRead"], "m")
     assert.equal(defaults["post.favorite"], "f")
-    assert.equal(defaults["post.later"], "l")
-    assert.equal(defaults["post.openOriginal"], "o")
+    assert.equal(defaults["post.later"], "s")
+    assert.equal(defaults["post.openOriginal"], "v")
     assert.equal(defaults["subscription.refresh"], "r")
     assert.equal(defaults["list.markAllRead"], "shift+a")
-    assert.equal(defaults["list.undo"], "u")
+    assert.equal(defaults["list.undo"], null)
     assert.equal(defaults["source.add"], "a")
     assert.equal(defaults["search.focus"], "/")
     assert.equal(defaults["kind.all"], "1")
@@ -32,7 +32,12 @@ test("the catalog holds the defaults from the spec", () => {
     assert.equal(defaults["go.newPosts"], "g n")
     assert.equal(defaults["go.favorites"], "g f")
     assert.equal(defaults["go.later"], "g l")
-    assert.equal(defaults["go.digests"], "g d")
+    assert.equal(defaults["go.digests"], null)
+    assert.equal(defaults["go.notifications"], null)
+    assert.equal(defaults["go.settings"], "g s")
+    assert.equal(defaults["topics.toggle"], null)
+    assert.equal(defaults["topics.show"], null)
+    assert.equal(defaults["topics.organize"], null)
     assert.equal(defaults["help.shortcuts"], "?")
     assert.equal(SEQUENCE_TIMEOUT_MS, 1000)
 })
@@ -42,15 +47,32 @@ test("the defaults are valid and never conflict with each other", () => {
     for (const action of SHORTCUT_ACTIONS) {
         assert.ok(!ids.has(action.id), `${action.id} is listed once`)
         ids.add(action.id)
-        assert.equal(parseBinding(action.defaultBinding), action.defaultBinding)
+        if (action.defaultBinding !== null)
+            assert.equal(
+                parseBinding(action.defaultBinding),
+                action.defaultBinding,
+            )
     }
     const bindings = effectiveBindings({})
-    for (const action of SHORTCUT_ACTIONS)
+    for (const action of SHORTCUT_ACTIONS) {
+        assert.equal(bindings[action.id], action.defaultBinding)
+        if (action.defaultBinding === null) continue
         assert.equal(
             findConflict(bindings, action.id, action.defaultBinding),
             null,
             `${action.id} is free`,
         )
+    }
+})
+
+test("an action without a default key gets one only when the reader chooses it", () => {
+    assert.equal(effectiveBindings({})["topics.organize"], null)
+    const chosen = applyShortcutChange({}, "topics.organize", "e")
+    assert.deepEqual(chosen, { ok: true, custom: { "topics.organize": "e" } })
+    assert.equal(
+        effectiveBindings(chosen.ok ? chosen.custom : {})["topics.organize"],
+        "e",
+    )
 })
 
 test("dangerous actions have no shortcut", () => {
@@ -124,7 +146,7 @@ test("the player keeps Space and the arrows by default", () => {
 })
 
 test("a key another action uses is refused and names that action", () => {
-    const result = applyShortcutChange({}, "subscription.refresh", "l")
+    const result = applyShortcutChange({}, "subscription.refresh", "s")
     assert.deepEqual(result, {
         ok: false,
         reason: "conflict",

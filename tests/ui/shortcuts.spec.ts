@@ -20,7 +20,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 			posts(page).getByRole('heading', { level: 1, name: 'New posts' }),
 		).toBeVisible()
 
-		await page.keyboard.press('n')
+		await page.keyboard.press('Shift+J')
 		await expect(page).toHaveURL(/source=/)
 		await expect(
 			posts(page).getByRole('heading', { level: 1, name: 'Increment' }),
@@ -60,7 +60,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 			.context()
 			.route('https://example.com/**', (route) => route.fulfill({ body: '' }))
 		const opened = page.context().waitForEvent('page')
-		await page.keyboard.press('o')
+		await page.keyboard.press('v')
 		expect((await opened).url()).toBe('https://example.com/article')
 
 		await page.keyboard.press('Escape')
@@ -74,7 +74,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await page.keyboard.press('Escape')
 		await expect(page).not.toHaveURL(/post=/)
 
-		await page.keyboard.press('p')
+		await page.keyboard.press('Shift+K')
 		await expect(page).toHaveURL(/source=/)
 		await page.keyboard.press('3')
 		await expect(page).toHaveURL(/kind=video/)
@@ -91,6 +91,27 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await page.keyboard.press('g')
 		await page.keyboard.press('f')
 		await expect(page).toHaveURL(/source=favorite/)
+		// A pause after g shows what can follow, and waits for it.
+		await page.keyboard.press('g')
+		const hint = page.locator('[data-sequence-hint]')
+		await expect(hint).toBeVisible()
+		await expect(hint.locator('li')).toHaveText([
+			/^\s*n\s*Go to New posts$/,
+			/^\s*f\s*Go to Favorites$/,
+			/^\s*l\s*Go to Later$/,
+			/^\s*s\s*Go to Settings$/,
+		])
+		await page.waitForTimeout(1200)
+		await page.keyboard.press('n')
+		await expect(hint).toHaveCount(0)
+		await expect(
+			posts(page).getByRole('heading', { level: 1, name: 'New posts' }),
+		).toBeVisible()
+		// Escape closes the hint and runs nothing.
+		await page.keyboard.press('g')
+		await expect(hint).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(hint).toHaveCount(0)
 		await page.keyboard.press('g')
 		await page.keyboard.press('l')
 		await expect(page).toHaveURL(/source=later/)
@@ -140,7 +161,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		).toHaveText(['g', 'n'])
 		await page.mouse.move(0, 0)
 
-		// Shift+A marks the list read (no confirmation), u undoes it.
+		// Shift+A marks the list read (no confirmation); Undo has no key by default.
 		const markAll = posts(page).getByRole('button', {
 			name: 'Mark all as read',
 		})
@@ -151,11 +172,9 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await expect(toast).toContainText('2 Posts marked as read')
 		await expect(page.getByRole('alertdialog')).toHaveCount(0)
 		await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(0)
-		await expect(toast.getByRole('button', { name: 'Undo' })).toHaveAttribute(
-			'aria-keyshortcuts',
-			'U',
-		)
-		await page.keyboard.press('u')
+		const undo = toast.getByRole('button', { name: 'Undo' })
+		await expect(undo).not.toHaveAttribute('aria-keyshortcuts', /.+/)
+		await undo.click()
 		await expect(toast).toHaveCount(0)
 		await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(2)
 
@@ -251,9 +270,9 @@ test.describe('on a keyboard-and-mouse device', () => {
 		// A key another action uses is refused and named.
 		await refresh.click()
 		await expect(refresh).toContainText('Press a key…')
-		await page.keyboard.press('l')
+		await page.keyboard.press('s')
 		await expect(page.getByRole('alert')).toHaveText(
-			'l is used by Later. Choose another key.',
+			's is used by Later. Choose another key.',
 		)
 		expect(fixture.shortcutRequests).toEqual([])
 
@@ -385,7 +404,10 @@ test(
 			path: info.outputPath('undo-toast-key.png'),
 			animations: 'disabled',
 		})
-		await page.keyboard.press('u')
+		await page
+			.locator('[data-undo-toast]')
+			.getByRole('button', { name: 'Undo' })
+			.click()
 		await expect(page.locator('[data-undo-toast]')).toHaveCount(0)
 
 		await page.keyboard.press('?')
@@ -413,7 +435,7 @@ test(
 			animations: 'disabled',
 		})
 		await page.locator('[data-shortcut-binding="go.digests"]').click()
-		await page.keyboard.press('l')
+		await page.keyboard.press('s')
 		await expect(page.getByRole('alert')).toBeVisible()
 		await page.screenshot({
 			path: info.outputPath('settings-shortcuts-refused.png'),

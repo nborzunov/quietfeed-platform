@@ -11,6 +11,10 @@
 	/* Leaving: starts slow and speeds away (modal close, empty-state exit). */
 	--ease-exit: cubic-bezier(0.4, 0, 1, 1);
 	--duration-control: 300ms;
+	/* Three-pane reader (DESIGN.md → Layout): the Post list beside the Post from 1440px, wider lists on very wide screens. */
+	--breakpoint-wide: 90rem;
+	--breakpoint-3xl: 120rem;
+	--breakpoint-4xl: 150rem;
 	--font-sans: 'Source Sans 3 Variable', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: ui-monospace, monospace;
 	--color-canvas: oklch(0.955 0.01 78);

@@ -60,6 +60,8 @@ export function shortcutListGroups(
 					})
 				continue
 			}
+			// Actions without a key live only in Settings.
+			if (bindings[action.id] === null) continue
 			rows.push({
 				id: action.id,
 				label: m.shortcuts.actions[action.id],
@@ -73,7 +75,8 @@ export function shortcutListGroups(
 export type ShortcutSettingsRow = {
 	id: ShortcutActionId
 	label: string
-	defaultBinding: string
+	/** null: the action has no key until the reader chooses one. */
+	defaultBinding: string | null
 	/** The key now; null when another action's custom key took the default. */
 	binding: string | null
 	/** The reader chose this key, so the row offers Reset. */
@@ -98,4 +101,28 @@ export function shortcutSettingsGroups(
 			}),
 		),
 	})).filter((group) => group.actions.length > 0)
+}
+
+export type SequenceHintRow = {
+	id: ShortcutActionId
+	label: string
+	key: string
+}
+
+/** The actions a pending first key leads to, with the second key of each ("g" → n New posts, …). */
+export function sequenceHintRows(
+	bindings: ShortcutBindings,
+	step: string,
+): SequenceHintRow[] {
+	return SHORTCUT_ACTIONS.flatMap((action) => {
+		const binding = bindings[action.id]
+		if (!binding?.startsWith(`${step} `)) return []
+		return [
+			{
+				id: action.id,
+				label: m.shortcuts.actions[action.id],
+				key: binding.slice(step.length + 1),
+			},
+		]
+	})
 }

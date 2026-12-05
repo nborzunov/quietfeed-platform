@@ -39,11 +39,19 @@ export function createShortcutDispatcher(options: {
 	bindings: () => ShortcutBindings
 	/** True while keys belong to something else: a dialog or menu, or recording a key. */
 	blocked: () => boolean
+	/** The first key of a sequence was pressed (its step), or the sequence ended (null). */
+	onPending?: (step: string | null) => void
 	now?: () => number
 }) {
 	const now = options.now ?? (() => Date.now())
 	const layers: ShortcutHandlers[] = []
-	let pending: { step: string; at: number } | null = null
+	/** The first key of a sequence; `held` waits for the second key without a time limit. */
+	let pending: { step: string; at: number; held: boolean } | null = null
+
+	function setPending(next: typeof pending) {
+		pending = next
+		options.onPending?.(next?.step ?? null)
+	}
 
 	function handlerFor(id: ShortcutActionId): ShortcutHandler | undefined {
 		for (let index = layers.length - 1; index >= 0; index -= 1) {
@@ -94,16 +102,29 @@ export function createShortcutDispatcher(options: {
 			if (!step) return false
 			const time = now()
 			const first = pending
-			pending = null
-			if (first && time - first.at <= SEQUENCE_TIMEOUT_MS) {
+			if (first) setPending(null)
+			if (first && (first.held || time - first.at <= SEQUENCE_TIMEOUT_MS)) {
 				if (run(actionFor(`${first.step} ${step}`), event)) return true
+				// Escape only closes the "Go to" hint that a held sequence shows.
+				if (first.held && step === 'escape') {
+					event.preventDefault()
+					return true
+				}
 			}
 			if (startsSequence(step)) {
-				pending = { step, at: time }
+				setPending({ step, at: time, held: false })
 				event.preventDefault()
 				return true
 			}
 			return run(actionFor(step), event)
+		},
+		/** Keeps a pending sequence open until the next key (while its hint shows). */
+		hold() {
+			if (pending) pending = { ...pending, held: true }
+		},
+		/** Ends a pending sequence without running anything (a click elsewhere). */
+		cancel() {
+			if (pending) setPending(null)
 		},
 	}
 }

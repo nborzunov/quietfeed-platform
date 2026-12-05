@@ -26,6 +26,16 @@ export function formatDateTime(value: string | undefined): string {
 	}).format(date)
 }
 
+/** The full date and time, for a tooltip behind a short date: "Thursday 19 November 2026 at 08:00". */
+export function formatFullDateTime(value: string | undefined): string {
+	const date = new Date(value ?? '')
+	if (!Number.isFinite(date.getTime())) return ''
+	return new Intl.DateTimeFormat(locale, {
+		dateStyle: 'full',
+		timeStyle: 'short',
+	}).format(date)
+}
+
 export function formatUpdated(value: string | undefined, now: number): string {
 	const timestamp = Date.parse(value ?? '')
 	if (!Number.isFinite(timestamp) || timestamp === 0) return m.never

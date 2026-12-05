@@ -38,6 +38,7 @@
 	import AddSourceDialog from '#lib/components/add-source-dialog.svelte'
 	import ReaderToolbar from '#lib/components/reader-toolbar.svelte'
 	import RefreshStatus from '#lib/components/refresh-status.svelte'
+	import RefreshError from '#lib/components/refresh-error.svelte'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import ReaderWaiting from '#lib/components/reader-waiting.svelte'
 	import PostList from '#lib/components/post-list.svelte'
@@ -707,10 +708,22 @@
 							description={m.addASourceToBrowseItsPostsVideosOrEpisodes}
 						/>
 					{:else}
+						<!-- From 90rem (1440px) the Post list and the Post sit side by side (three panes with the Subscriptions column); below, the Post replaces the list. -->
+						{@const sideBySide = !!data.post || liveItems.length > 0}
 						<div
-							class="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]"
+							class={[
+								'grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]',
+								sideBySide &&
+									'wide:grid-cols-[24rem_minmax(0,1fr)] 3xl:grid-cols-[30rem_minmax(0,1fr)] 4xl:grid-cols-[34rem_minmax(0,1fr)]',
+							]}
 						>
-							<div class={['h-full min-h-0', data.post && 'hidden']}>
+							<div
+								class={[
+									'h-full min-h-0',
+									sideBySide && 'wide:border-r wide:border-line',
+									data.post && 'hidden wide:block',
+								]}
+							>
 								<PostList
 									view={listView}
 									onRetry={() => void postList.reload()}
@@ -761,13 +774,18 @@
 											)}
 										/>
 									{/snippet}
-									{#snippet status()}
+									{#snippet refresh()}
 										{#if selectedFeed}<RefreshStatus
 												feed={selectedFeed}
 												now={$reader.now}
 												busy={$reader.busy}
 												refreshing={isRefreshing($live, listView)}
 												onRefresh={reader.refresh}
+											/>{/if}
+									{/snippet}
+									{#snippet status()}
+										{#if selectedFeed}<RefreshError
+												feed={selectedFeed}
 											/>{/if}{#if selectedFeed || listView === NEW_POSTS || openTopic}<NewPostsBar
 												count={summary.offersNewPosts ? newPostCount : 0}
 												busy={$reader.busy || $postList.loading}
@@ -779,6 +797,13 @@
 									{/snippet}
 								</PostList>
 							</div>
+							{#if !data.post && sideBySide}
+								<EmptyState
+									class="hidden h-full place-items-center overflow-y-auto wide:grid"
+									title={m.choosePostTitle}
+									description={m.choosePostDescription}
+								/>
+							{/if}
 							{#if data.post}
 								<div class="h-full min-h-0">
 									{#if selectedPost}

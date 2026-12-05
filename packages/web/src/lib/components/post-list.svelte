@@ -60,12 +60,15 @@
 		onNotify,
 		toolbar,
 		status,
+		refresh,
 	}: {
 		/** `NEW_POSTS`, a collection (`favorite`, `later`) or a Source link. */
 		view: string
 		onRetry: () => void
 		toolbar: Snippet
 		status: Snippet
+		/** The Refresh action of a Subscription's list, among the header actions. */
+		refresh?: Snippet
 		items: FeedItem[]
 		/** Posts in the list with its filters. */
 		count: number
@@ -108,6 +111,8 @@
 	let countLabel = (value: number) =>
 		newPosts || topic ? m.unreadPostCount(value) : postCountLabel(value)
 	let listHref = $derived(readerHref({ kind, source: SUBSCRIPTIONS_VIEW }))
+	/** A search or filter narrows the list: the count then stays in view. */
+	let filtered = $derived(count !== listCount)
 
 	/**
 	 * Loads the next page when the end of the list comes into view. It observes
@@ -157,7 +162,7 @@
 					{#snippet trigger({ props })}<a
 							{...props}
 							href={readerHref({ kind })}
-							class="{iconButtonClass} mt-0.5 hidden md:inline-flex"
+							class="{iconButtonClass} mt-0.5 max-md:hidden"
 							aria-label={m.backToNewPosts}
 						>
 							<ArrowLeftIcon size={19} aria-hidden="true" />
@@ -178,11 +183,25 @@
 						</span><span class="sr-only">
 							{kindLabel(sourceKind)}
 						</span>{/if}
-					<span class="truncate">{sourceName}</span>
+					{#if !error && !loading && !filtered}
+						<!-- The count lives in the title's tooltip (DESIGN.md → Tooltips); a search or filter keeps it in view. -->
+						<Tip content={countLabel(count)} focusable side="bottom">
+							{#snippet trigger({ props })}<span
+									{...props}
+									class="truncate rounded-md"
+									data-list-title
+								>
+									{sourceName}
+								</span>{/snippet}
+						</Tip>
+					{:else}
+						<span class="truncate">{sourceName}</span>
+					{/if}
 				</svelte:element>
 				{#if !error && !loading}
-					<p class="mt-1 text-sm text-muted">
-						{count !== listCount
+					<!-- Screen readers always hear the count; sighted readers see it only while filtered. -->
+					<p class={filtered ? 'mt-1 text-sm text-muted' : 'sr-only'}>
+						{filtered
 							? m.filteredCount(count, countLabel(listCount))
 							: countLabel(count)}
 					</p>
@@ -190,6 +209,7 @@
 			</div>
 			{#if !collection}
 				<div class="flex shrink-0 items-center">
+					{@render refresh?.()}
 					<Tip
 						content={m.markAllAsRead}
 						side="bottom"

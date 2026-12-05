@@ -30,6 +30,7 @@ Important rules:
 - Avoid leaking Domain Logic to other layers, like application or infrastructure - We need to utilize DDD on api level as much as possible
 - Avoid leaking Client state logic to components - we must move it out to container components or state. Regular components are just for presentation
 - Dangerous actions, meaning anything that deletes or removes something from the account (deleting the account, unsubscribing, any future delete/remove/reset/revoke), must open `ConfirmDialog` first, and their buttons must use the red `dangerButtonClass`. See `.cursor/rules/dangerous-actions.mdc` and "Dangerous actions" in `DESIGN.md`.
+- Tooltips: always `Tip`, never `title`. The first tooltip waits 400ms and its neighbours open at once; that timing lives only in `tooltip-timing.ts` and the one provider in `routes/+layout.svelte`, so never set a delay per tooltip. Use tooltips to declutter (full dates, exact counts, per-row metadata), never for the only copy of something needed to act. See `.cursor/rules/tooltips.mdc` and "Tooltips: timing and what goes in them" in `DESIGN.md`.
 
 ## Project continuity
 

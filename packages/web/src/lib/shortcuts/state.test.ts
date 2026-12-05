@@ -128,11 +128,11 @@ test('a key another action uses is refused and names that action', async () => {
 	const { state, calls, key, elapse } = setup()
 	await state.load()
 	state.startRecording('subscription.refresh')
-	key('l')
+	key('s')
 	elapse()
 	assert.deepEqual(get(state).refusal, {
 		action: 'subscription.refresh',
-		message: m.shortcuts.conflict('l', m.shortcuts.actions['post.later']),
+		message: m.shortcuts.conflict('s', m.shortcuts.actions['post.later']),
 	})
 	assert.deepEqual(calls, ['get'])
 	assert.equal(get(state).bindings['subscription.refresh'], 'r')
@@ -182,6 +182,15 @@ test('reset applies at once, without confirmation', async () => {
 	await state.reset('subscription.refresh')
 	assert.deepEqual(calls, ['get', 'reset:subscription.refresh'])
 	assert.equal(get(state).bindings['subscription.refresh'], 'r')
+})
+
+test('reset removes the key of an action that has none by default', async () => {
+	const { state, calls } = setup({ 'topics.organize': 'e' })
+	await state.load()
+	assert.equal(get(state).bindings['topics.organize'], 'e')
+	await state.reset('topics.organize')
+	assert.deepEqual(calls, ['get', 'reset:topics.organize'])
+	assert.equal(get(state).bindings['topics.organize'], null)
 })
 
 test('reset all asks first, then gives every action its default', async () => {

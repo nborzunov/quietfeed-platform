@@ -95,7 +95,7 @@ test("a change is saved for the account and read back", async (t) => {
 
 test("a key another action uses is refused with 409 naming that action", async (t) => {
     const app = await start(t)
-    const response = await app.inject(put("subscription.refresh", "l"))
+    const response = await app.inject(put("subscription.refresh", "s"))
     assert.equal(response.statusCode, 409)
     assert.equal(response.json().error, "shortcut-conflict")
     assert.equal(response.json().conflictWith, "post.later")

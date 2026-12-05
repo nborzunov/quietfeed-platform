@@ -3,10 +3,15 @@
 	import { ArrowClockwiseIcon } from 'phosphor-svelte'
 	import Tip from '#lib/components/tip.svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
-	import { refreshFailureMessage } from '#lib/api-failure.ts'
 	import { formatUpdated, formatDateTime } from '#lib/reader/text.ts'
 	import { refreshAvailableAt } from '#lib/reader/shortcuts.ts'
+	import { iconButtonClass } from '#lib/reader/styles.ts'
 
+	/**
+	 * Refresh as an icon action in the Post list header. When the list was last
+	 * read, and when Refresh is next available, live in its tooltip
+	 * (DESIGN.md → Tooltips) instead of a status line of their own.
+	 */
 	let {
 		feed,
 		now,
@@ -25,57 +30,50 @@
 	let coolingDown = $derived(availableAt > now)
 	/** aria-disabled, not disabled: it stays focusable and hoverable, so its reason shows. */
 	let unavailable = $derived(busy || refreshing || coolingDown)
+	let updated = $derived(
+		m.updatedWhen(
+			formatUpdated(feed.lastFetchAt, now),
+			formatDateTime(feed.lastFetchAt),
+		),
+	)
 </script>
 
-<div
-	class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-faint"
+<Tip
+	content={refreshing
+		? m.live.refreshing
+		: coolingDown
+			? m.withUpdated(
+					m.availableAt(formatDateTime(new Date(availableAt).toISOString())),
+					updated,
+				)
+			: m.withUpdated(m.checkForNewPosts, updated)}
+	side="bottom"
+	describe
+	shortcut="subscription.refresh"
 >
-	{#if refreshing}
-		<span
-			class="motion-breathe inline-flex items-center gap-1.5 font-semibold text-muted"
-			role="status"
-			data-refreshing
-		>
-			<ArrowClockwiseIcon size={14} aria-hidden="true" />{m.live.refreshing}
-		</span>
-	{:else}
-		<Tip content={formatDateTime(feed.lastFetchAt)} describe focusable>
-			{#snippet trigger({ props })}<time {...props}>
-					{m.updated}
-					{formatUpdated(feed.lastFetchAt, now)}
-				</time>{/snippet}
-		</Tip>
-	{/if}
-	<Tip
-		content={coolingDown
-			? m.availableAt(formatDateTime(new Date(availableAt).toISOString()))
-			: m.checkForNewPosts}
-		describe
-		shortcut="subscription.refresh"
-	>
-		{#snippet trigger({ props })}<button
-				{...props}
-				class={[
-					'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-muted transition-colors',
-					unavailable
-						? 'opacity-50'
-						: 'hover:bg-hover hover:text-ink active:scale-[0.98]',
-				]}
-				aria-disabled={unavailable}
-				onclick={() => {
-					if (!unavailable) onRefresh()
-				}}
-			>
-				<ArrowClockwiseIcon size={14} aria-hidden="true" />
-				{coolingDown
+	{#snippet trigger({ props })}<button
+			{...props}
+			type="button"
+			class={[
+				iconButtonClass,
+				unavailable && 'opacity-50 hover:bg-transparent',
+			]}
+			aria-label={refreshing
+				? m.live.refreshing
+				: coolingDown
 					? m.refreshIn(Math.ceil((availableAt - now) / 60000))
 					: m.refresh}
-			</button>{/snippet}
-	</Tip>
-</div>
-{#if feed.refresh?.error}<p
-		class="mt-2 rounded-lg bg-accent-soft/60 px-3 py-2 text-sm text-accent"
-		role="status"
-	>
-		{refreshFailureMessage(feed.refresh.error)}
-	</p>{/if}
+			aria-disabled={unavailable}
+			data-refreshing={refreshing || undefined}
+			onclick={() => {
+				if (!unavailable) onRefresh()
+			}}
+		>
+			<span class={['inline-flex', refreshing && 'motion-breathe']}>
+				<ArrowClockwiseIcon size={19} aria-hidden="true" />
+			</span>
+		</button>{/snippet}
+</Tip>
+{#if refreshing}<span class="sr-only" role="status">
+		{m.live.refreshing}
+	</span>{/if}

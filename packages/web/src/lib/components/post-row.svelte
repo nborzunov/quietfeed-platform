@@ -26,7 +26,13 @@
 	import { ClockIcon, HeartIcon } from 'phosphor-svelte'
 	import PostActions from '#lib/components/post-actions.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
-	import { formatWhen, plainSnippet } from '#lib/reader/text.ts'
+	import Tip from '#lib/components/tip.svelte'
+	import type { Snippet } from 'svelte'
+	import {
+		formatFullDateTime,
+		formatWhen,
+		plainSnippet,
+	} from '#lib/reader/text.ts'
 	import { rowPlayback } from '#lib/reader/playback.ts'
 
 	let {
@@ -77,6 +83,26 @@
 			style:width="{(progress?.share ?? 0) * 100}%"
 		></span>
 	</span>
+{/snippet}
+
+<!--
+	Detail behind a tooltip (DESIGN.md → Tooltips). The row is one link under a
+	pointer-transparent body, so the trigger is a second, unfocusable link to the
+	same Post: hovering shows the tooltip, a click still opens the Post. Screen
+	readers get the same detail from the row's description.
+-->
+{#snippet detail(content: string, body: Snippet)}
+	<Tip {content}>
+		{#snippet trigger({ props })}<a
+				{...props}
+				{href}
+				tabindex="-1"
+				class="pointer-events-auto inline-flex shrink-0 items-center whitespace-nowrap"
+				data-row-detail
+			>
+				{@render body()}
+			</a>{/snippet}
+	</Tip>
 {/snippet}
 
 <li
@@ -146,12 +172,19 @@
 						{item.sourceTitle}
 					</span>{/if}
 				{#if item.pubDate}
-					<time class="shrink-0 whitespace-nowrap" datetime={item.pubDate}>
-						{formatWhen(item.pubDate)}
-					</time>
+					{#snippet date()}<time datetime={item.pubDate}>
+							{formatWhen(item.pubDate)}
+						</time>{/snippet}
+					{@render detail(formatFullDateTime(item.pubDate), date)}
 				{/if}
-				{#if item.favoriteAt}<HeartIcon size={13} weight="fill" />{/if}
-				{#if item.laterAt}<ClockIcon size={13} weight="fill" />{/if}
+				{#if item.favoriteAt}
+					{#snippet heart()}<HeartIcon size={13} weight="fill" />{/snippet}
+					{@render detail(m.inFavoritesMark, heart)}
+				{/if}
+				{#if item.laterAt}
+					{#snippet clock()}<ClockIcon size={13} weight="fill" />{/snippet}
+					{@render detail(m.inLaterMark, clock)}
+				{/if}
 				{#if progress}<span class="shrink-0 whitespace-nowrap" data-time-left>
 						{m.minutesLeft(progress.minutesLeft)}
 					</span>{/if}
