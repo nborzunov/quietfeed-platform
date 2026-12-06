@@ -258,6 +258,21 @@ test('changing Notify saves the choice and reloads the feeds; failures surface',
 	assert.equal(get(failing.reader).message, m.errors.server)
 })
 
+test('an empty link shows the inline link error without calling the API', async () => {
+	let previews = 0
+	const { reader } = harness({
+		preview: async () => {
+			previews++
+			return preview
+		},
+	})
+	reader.setAddLink('   ')
+	await reader.previewSource()
+	assert.equal(get(reader).add.message, m.errors.invalidLink)
+	assert.equal(get(reader).add.action, null)
+	assert.equal(previews, 0)
+})
+
 test('closing Add a subscription with a link typed asks first; without one it just closes', () => {
 	const { reader } = harness()
 	reader.requestCloseAdd()

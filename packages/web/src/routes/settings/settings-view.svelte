@@ -118,7 +118,7 @@
 	<Tabs.Root bind:value={tab} class="mt-8">
 		<Tabs.List
 			aria-label={m.settings}
-			class="flex gap-1 overflow-x-auto border-b border-line pb-3 sm:gap-2"
+			class="flex flex-wrap gap-1 border-b border-line pb-3 sm:flex-nowrap sm:gap-2"
 		>
 			<Tabs.Trigger value="general" class={tabClass}>
 				{m.general}

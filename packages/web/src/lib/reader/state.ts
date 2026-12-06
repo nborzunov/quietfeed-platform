@@ -133,10 +133,14 @@ export function createReaderState(
 			!account ||
 			!current.add.open ||
 			current.add.action ||
-			!link ||
 			(action === 'add' && !current.add.preview)
 		)
 			return
+		// The form opts out of browser validation, so an empty link gets the inline error.
+		if (!link) {
+			patchAdd({ message: m.errors.invalidLink })
+			return
+		}
 		const revision = ++addRevision
 		const cached = current.add.preview
 		patchAdd({

@@ -80,6 +80,7 @@
 						<form
 							class="mt-7 grid gap-2"
 							aria-busy={busy}
+							novalidate
 							onsubmit={(event) => {
 								event.preventDefault()
 								onPreview()
