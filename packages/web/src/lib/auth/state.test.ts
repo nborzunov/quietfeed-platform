@@ -74,3 +74,20 @@ test('changing email clears the old challenge and sends the next code to the cor
 	assert.deepEqual(requested, ['typo@example.com', 'correct@example.com'])
 	signIn.dispose()
 })
+
+test('a pasted code keeps only its six digits, as if typed', () => {
+	const signIn = createSignInState({ onSignedIn: async () => {} })
+	for (const pasted of [
+		'482913',
+		' 482 913 ',
+		'482-913',
+		'Code: 482913',
+		'4829135',
+	])
+		signIn.setCode(pasted)
+	assert.equal(get(signIn).code, '482913')
+	signIn.setCode('Your code is 123 456.')
+	assert.equal(get(signIn).code, '123456')
+	signIn.setCode('12a')
+	assert.equal(get(signIn).code, '12')
+})

@@ -4,12 +4,14 @@
 	import { Dialog, Label } from 'bits-ui'
 	import { PlusIcon, XIcon } from 'phosphor-svelte'
 	import type { AddSourceState } from '#lib/reader/state.ts'
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
 	import {
 		fieldClass,
 		primaryButtonClass,
+		quietButtonClass,
 		textButtonClass,
 		dialogBodyClass,
 		dialogPanelClass,
@@ -23,9 +25,14 @@
 		onPreview,
 		onAdd,
 		onEdit,
+		onKeepEditing,
+		onDiscard,
 	}: {
 		state: AddSourceState
+		/** Opening, or a close request: Escape, the overlay or × (the owner asks before dropping a typed link). */
 		onOpenChange: (open: boolean) => void
+		onKeepEditing: () => void
+		onDiscard: () => void
 		onLinkInput: (link: string) => void
 		onPreview: () => void
 		onEdit: () => void
@@ -206,4 +213,22 @@
 			</Dialog.Content>
 		</Dialog.Portal>
 	</Dialog.Root>
+	<ConfirmDialog
+		open={state.discarding}
+		onOpenChange={(open) => {
+			if (!open) onKeepEditing()
+		}}
+		title={m.saveBar.leaveTitle}
+		description={m.discardLinkDescription}
+		onSubmit={onDiscard}
+	>
+		<div class="mt-7 flex flex-wrap justify-end gap-2.5">
+			<Dialog.Close type="button" class={quietButtonClass}>
+				{m.saveBar.keepEditing}
+			</Dialog.Close>
+			<button type="submit" class={primaryButtonClass}>
+				{m.saveBar.discardChanges}
+			</button>
+		</div>
+	</ConfirmDialog>
 {/if}

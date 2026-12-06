@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
+import { toasts } from '../toasts/toasts.ts'
 import type {
 	PostListOrder,
 	PostListQuery,
@@ -192,6 +193,12 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	})
 	const update = (patch: Partial<PostListState>) =>
 		state.update((value) => ({ ...value, ...patch }))
+	/** A write failed: the toast says so (DESIGN.md → Toasts); `message` keeps it for the state's readers. */
+	const fail = (error: unknown) => {
+		const message = api.errorMessage(error)
+		update({ message })
+		toasts.error(message)
+	}
 
 	let shown: Shown | null = null
 	let revision = 0
@@ -452,7 +459,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				try {
 					read = (await deps.setRead(userId, left.postId, true)).read
 				} catch (error) {
-					update({ message: api.errorMessage(error) })
+					fail(error)
 					return
 				}
 				if (disposed) return
@@ -491,7 +498,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				// The server knows exactly what changed (and what arrived since): list it again.
 				await loadFirst(target)
 			} catch (error) {
-				if (!disposed) update({ message: api.errorMessage(error) })
+				if (!disposed) fail(error)
 			} finally {
 				if (!disposed) update({ markingAll: false })
 			}
@@ -509,7 +516,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				deps.onChanged()
 				if (shown === target) await loadFirst(target)
 			} catch (error) {
-				if (!disposed) update({ message: api.errorMessage(error) })
+				if (!disposed) fail(error)
 			}
 		},
 		dismissUndo() {

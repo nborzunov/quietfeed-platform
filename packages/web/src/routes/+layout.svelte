@@ -15,6 +15,8 @@
 	import { SESSION_ENDED_PARAM } from '#lib/auth/session.ts'
 	import { page } from '$app/state'
 	import SequenceHint from '#lib/components/sequence-hint.svelte'
+	import ToastRegion from '#lib/components/toast-region.svelte'
+	import { toasts } from '#lib/toasts/toasts.ts'
 	import {
 		TOOLTIP_DELAY_MS,
 		TOOLTIP_SKIP_DELAY_MS,
@@ -137,6 +139,11 @@
 	>
 		{@render children()}
 	</Tooltip.Provider>
+	<ToastRegion
+		toasts={$toasts}
+		onDismiss={toasts.dismiss}
+		onHold={toasts.hold}
+	/>
 	{#if accountId}
 		<ShortcutListDialog
 			open={$shortcuts.listOpen}

@@ -2,6 +2,7 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { ArrowLeftIcon } from 'phosphor-svelte'
 	import FeedPanel from '#lib/components/notifications/feed-panel.svelte'
+	import MarkAllDialog from '#lib/components/notifications/mark-all-dialog.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { iconButtonClass } from '#lib/reader/styles.ts'
 	import type { PageProps } from './$types'
@@ -25,7 +26,7 @@
 			heading="h1"
 			{now}
 			onOpen={(item) => void notificationFeed.open(item)}
-			onMarkAll={() => notificationFeed.markAllRead()}
+			onMarkAll={() => notificationFeed.requestMarkAll()}
 			onLoadMore={() => notificationFeed.loadMore()}
 			onRetry={() => notificationFeed.retry()}
 		>
@@ -40,6 +41,12 @@
 			{/snippet}
 		</FeedPanel>
 	</main>
+	<MarkAllDialog
+		open={$notificationFeed.confirmingMarkAll}
+		count={$notificationFeed.unreadCount}
+		onCancel={notificationFeed.cancelMarkAll}
+		onConfirm={() => void notificationFeed.markAllRead()}
+	/>
 {:else}
 	<main id="reader" tabindex="-1" class="grid min-h-dvh place-items-center">
 		<a href="/sign-in" class="text-base font-bold text-accent underline">

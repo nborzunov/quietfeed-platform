@@ -1,7 +1,13 @@
 <script lang="ts">
+	import { scrollMemory } from '#lib/navigation/scroll-memory.ts'
 	import { messages as m } from '#lib/i18n/en.ts'
 	import ButtonIcon from '#lib/components/button-icon.svelte'
-	import { afterNavigate, goto, invalidateAll } from '$app/navigation'
+	import {
+		afterNavigate,
+		beforeNavigate,
+		goto,
+		invalidateAll,
+	} from '$app/navigation'
 	import { navigating, page } from '$app/state'
 	import {
 		ArticleIcon,
@@ -89,6 +95,19 @@
 	import type { KindFilter } from '#lib/reader/href.ts'
 	import type { TopicTree } from '#lib/api.ts'
 	import type { PageProps } from './$types'
+	/**
+	 * Back and Forward bring back where each pane was scrolled (DESIGN.md →
+	 * Scroll position): the Subscriptions column, the Post list and the open Post.
+	 */
+	const scroll = scrollMemory({
+		column: '[data-column-viewport]',
+		posts: '[data-scroll-viewport]',
+		post: '[data-reader]',
+	})
+	export const snapshot = { capture: scroll.capture, restore: scroll.restore }
+	$effect(() => scroll.track())
+	beforeNavigate(() => scroll.freeze())
+	afterNavigate(() => scroll.resume())
 
 	let { data }: PageProps = $props()
 	const reload = async () => {
@@ -335,12 +354,12 @@
 		const under = new Set(subscriptionsUnder(get(topics).tree, topicId))
 		return feeds.filter((feed) => under.has(feed.rssLink))
 	}
-	/** Why Topics can't be changed now (a failed load or change); the dialog shows its own. */
+	/**
+	 * Why Topics can't be changed now: their load failed. A failed action is a
+	 * toast instead (DESIGN.md → Toasts), so this line only states a condition.
+	 */
 	let topicMessage = $derived(
-		$topics.structure.open
-			? ''
-			: $topics.message ||
-					(data.topicsError ? m.topics.loadFailed(data.topicsError) : ''),
+		data.topicsError ? m.topics.loadFailed(data.topicsError) : '',
 	)
 	let openTopic = $derived(
 		openTopicId
@@ -623,12 +642,12 @@
 					></div>
 				</div>
 			{/if}
-			{#if $reader.message || $postList.message || topicMessage}
+			{#if topicMessage}
 				<p
 					class="shrink-0 bg-accent-soft px-4 py-2 text-base text-accent"
 					role="status"
 				>
-					{$reader.message || $postList.message || topicMessage}
+					{topicMessage}
 				</p>
 			{/if}
 			<div
@@ -887,7 +906,10 @@
 	/>
 	<AddSourceDialog
 		state={$reader.add}
-		onOpenChange={reader.setAddOpen}
+		onOpenChange={(open) =>
+			open ? reader.setAddOpen(true) : reader.requestCloseAdd()}
+		onKeepEditing={reader.keepAdding}
+		onDiscard={reader.discardAdd}
 		onLinkInput={reader.setAddLink}
 		onPreview={reader.previewSource}
 		onEdit={reader.editSourceLink}

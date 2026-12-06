@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
+import { toasts } from '../toasts/toasts.ts'
 import { messages as m } from '../i18n/en.ts'
 // The one runtime import from the API, allowed because the file imports nothing
 // (enforced by `notifications/rules.shared.test.ts`).
@@ -263,6 +264,7 @@ export function createShortcutState(effects: Partial<ShortcutEffects> = {}) {
 				revision += 1
 				apply(saved)
 				state.update((s) => ({ ...s, resetAllOpen: false, refusal: null }))
+				toasts.success(m.toast.shortcutsReset)
 			} catch (error) {
 				if (mySession === session)
 					state.update((s) => ({ ...s, message: api.errorMessage(error) }))

@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
+import { toasts } from '../toasts/toasts.ts'
 import { sharedRealtime, type Realtime } from '../realtime/state.ts'
 
 export type DigestFilter = 'all' | 'unread'
@@ -110,7 +111,10 @@ export function createDigestState(
 			const apply = await work()
 			if (current.detail) patch({ detail: apply(current.detail) })
 		} catch (error) {
-			patch({ message: api.errorMessage(error) })
+			if (disposed) return
+			const message = api.errorMessage(error)
+			patch({ message })
+			toasts.error(message)
 		} finally {
 			patch({ busy: false })
 		}

@@ -1,5 +1,7 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
+import { toasts } from '../toasts/toasts.ts'
+import { messages as m } from '../i18n/en.ts'
 import {
 	applyNotifyChange,
 	detectTimezone,
@@ -364,6 +366,7 @@ export function createNotificationSettingsState(
 				if (values && current.saved)
 					apply({ saved: off(current.saved), draft: off(values) })
 				patch({ disableAllOpen: false })
+				toasts.success(m.toast.notifyAllOff)
 			} catch (error) {
 				patch({ message: api.errorMessage(error) })
 			} finally {

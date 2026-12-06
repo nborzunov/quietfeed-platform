@@ -1,0 +1,14 @@
+---
+description: Paste, confirming writes, discard on close, scroll position and toasts: how the app answers what a person does
+alwaysApply: true
+---
+
+# Forms, writes and feedback
+
+Full rule: "Forms, writes and feedback" in `DESIGN.md`. Check all five whenever you add a field, a write, a form, a list or a page.
+
+1. **Pasting works like typing.** Normalise in the state setter (trim, keep digits), never with `maxlength` or a keydown filter: a paste goes through `maxlength` and is cut before the app sees it. Test with `paste()` from `tests/ui/clipboard.ts` (the real clipboard); `fill()` skips what a paste goes through.
+2. **Writes are confirmed in proportion.** Deleting, removing, or a bulk change that can't be undone opens `ConfirmDialog` first (dangerous ones use the danger button, see `dangerous-actions.mdc`). A reversible bulk change may offer Undo instead (Mark all as read). A single reversible change (read, Favorite, Later, Notify) applies at once and its control shows the new state. Adding a Subscription is confirmed by its Review step.
+3. **Closing a form by accident asks first.** Escape, the overlay, × or leaving the page with something typed or changed opens "Discard unsaved changes?" (quiet Keep editing, primary Discard changes). With nothing typed, it just closes. Explicit Cancel in a form with no changes closes too.
+4. **Back returns where you were.** A page whose panes scroll inside the window exports `snapshot` built from `scrollMemory` (`lib/navigation/scroll-memory.ts`) and calls `freeze`/`resume` in `beforeNavigate`/`afterNavigate`. Never reset a pane to the top on Back.
+5. **Every write answers.** A failure is a toast (`toasts.error`, `lib/toasts/toasts.ts`) unless the person is still in the open form, dialog or panel where they acted, which shows it inline beside the action. A success is a toast (`toasts.success`) when its result isn't visible where they acted: a dialog closed, the item left the screen, or it ran in the background. When the control itself shows the new state, no success toast. Copy lives in `m.toast`.

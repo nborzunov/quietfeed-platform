@@ -2,6 +2,21 @@
 export const locale = 'en-GB' as const
 export const languages = [{ code: 'en', label: 'English' }] as const
 export const messages = {
+	/** Toasts: what an action did, or what failed (DESIGN.md → Toasts). */
+	toast: {
+		/** The toast stack's accessible name. */
+		region: 'Messages',
+		subscribed: (name: string) => `Subscribed to ${name}`,
+		unsubscribed: (name: string) => `Unsubscribed from ${name}`,
+		refreshed: (name: string) => `${name} is up to date`,
+		topicDeleted: (name: string) => `Deleted the Topic “${name}”`,
+		topicMoved: (name: string, place: string) => `Moved ${name} to ${place}`,
+		structureSaved: 'Topics saved',
+		settingsSaved: 'Changes saved',
+		shortcutsReset: 'Every shortcut is back to its default',
+		notifyAllOff: 'Notify is off for every Subscription',
+		notificationsRead: 'All Notifications marked as read',
+	},
 	settings: 'Settings',
 	shortcuts: {
 		title: 'Keyboard shortcuts',
@@ -291,6 +306,10 @@ export const messages = {
 			unread > 0 ? `Notifications, ${unread} unread` : 'Notifications',
 		openPanel: 'Open notifications',
 		markAllRead: 'Mark all read',
+		markAllTitle: (count: number) =>
+			`Mark ${count} ${count === 1 ? 'Notification' : 'Notifications'} as read?`,
+		markAllDescription: 'You can’t mark them unread again.',
+		keepUnread: 'Keep them unread',
 		settings: 'Notification settings',
 		digestHistory: 'Digest history',
 		backToSubscriptions: 'Back to Subscriptions',
@@ -343,6 +362,8 @@ export const messages = {
 	markingAllAsRead: 'Marking all as read…',
 	postsMarkedRead: (count: number) =>
 		`${count} ${count === 1 ? 'Post' : 'Posts'} marked as read`,
+	/** Closing Add a subscription with a link typed. */
+	discardLinkDescription: 'The link you entered will be lost.',
 	undo: 'Undo',
 	dismiss: 'Dismiss',
 	allCaughtUp: 'You’re all caught up',

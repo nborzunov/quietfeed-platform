@@ -1,4 +1,6 @@
 import { writable } from 'svelte/store'
+import { toasts } from '../toasts/toasts.ts'
+import { messages as m } from '../i18n/en.ts'
 import * as api from '../api.ts'
 import type {
 	TopicDestination,
@@ -113,7 +115,10 @@ export function createTopicState(effects: Partial<TopicEffects> = {}) {
 			return true
 		} catch (error) {
 			if (generation !== accountGeneration) return false
-			update({ saving: false, message: api.errorMessage(error) })
+			const message = api.errorMessage(error)
+			update({ saving: false, message })
+			// The structure dialog shows its own failure; anything else is a toast.
+			if (!current.structure.open) toasts.error(message)
 			return false
 		}
 	}
@@ -213,7 +218,8 @@ export function createTopicState(effects: Partial<TopicEffects> = {}) {
 			const topic = current.deleting
 			if (!topic) return
 			update({ deleting: null })
-			await change(() => deps.deleteTopic(topic.id))
+			if (await change(() => deps.deleteTopic(topic.id)))
+				toasts.success(m.toast.topicDeleted(topic.name))
 		},
 		/** Organize… (no Topic) or a Topic's Edit structure…. */
 		openStructure(focusTopicId: string | null = null) {
@@ -225,7 +231,10 @@ export function createTopicState(effects: Partial<TopicEffects> = {}) {
 		/** The structure dialog's Save; it closes when the server took it. */
 		async saveStructure(structure: TopicStructure) {
 			const saved = await change(() => deps.saveStructure(structure))
-			if (saved) update({ structure: { open: false, focusTopicId: null } })
+			if (saved) {
+				update({ structure: { open: false, focusTopicId: null } })
+				toasts.success(m.toast.structureSaved)
+			}
 			return saved
 		},
 		dismissMessage() {

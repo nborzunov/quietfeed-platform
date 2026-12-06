@@ -32,6 +32,8 @@ export const featureSpecs = {
 		'motion.spec.ts',
 		'tooltips.spec.ts',
 		'layout.spec.ts',
+		'feedback.spec.ts',
+		'paste.spec.ts',
 	],
 	digests: ['digests.spec.ts'],
 	notifications: ['notifications.spec.ts', 'notification-feed.spec.ts'],

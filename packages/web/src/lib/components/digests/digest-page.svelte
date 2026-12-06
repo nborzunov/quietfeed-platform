@@ -76,14 +76,7 @@
 	{:else if $digest.status === 'error'}
 		<LoadError class="mt-6" message={$digest.message} onRetry={digest.load} />
 	{:else if detail}
-		{#if $digest.message}
-			<p
-				class="mt-4 rounded-xl bg-accent-soft px-3 py-2 text-base text-accent"
-				role="status"
-			>
-				{$digest.message}
-			</p>
-		{/if}
+		<!-- A failed action is a toast (DESIGN.md → Toasts), seen wherever the reader scrolled. -->
 		<DigestView
 			{detail}
 			filter={$digest.filter}

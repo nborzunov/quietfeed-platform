@@ -4,6 +4,7 @@
 	import { BellIcon } from 'phosphor-svelte'
 	import CountBadge from '#lib/components/count-badge.svelte'
 	import FeedPanel from './feed-panel.svelte'
+	import MarkAllDialog from './mark-all-dialog.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { menuClass } from '#lib/reader/styles.ts'
 	import type { NotificationItem } from '#lib/api.ts'
@@ -52,10 +53,16 @@
 				heading="h2"
 				{now}
 				onOpen={openItem}
-				onMarkAll={() => notificationFeed.markAllRead()}
+				onMarkAll={() => notificationFeed.requestMarkAll()}
 				onLoadMore={() => notificationFeed.loadMore()}
 				onRetry={() => notificationFeed.retry()}
 			/>
 		</Popover.Content>
 	</Popover.Portal>
 </Popover.Root>
+<MarkAllDialog
+	open={$notificationFeed.confirmingMarkAll}
+	count={$notificationFeed.unreadCount}
+	onCancel={notificationFeed.cancelMarkAll}
+	onConfirm={() => void notificationFeed.markAllRead()}
+/>

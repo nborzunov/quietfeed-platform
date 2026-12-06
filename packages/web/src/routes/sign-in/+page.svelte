@@ -104,10 +104,13 @@
 					id="code"
 					class="{fieldClass} text-center font-mono text-xl tracking-[0.3em]"
 					value={$signIn.code}
-					oninput={(event) => signIn.setCode(event.currentTarget.value)}
+					oninput={(event) => {
+						signIn.setCode(event.currentTarget.value)
+						// A key the code ignores (a letter) must not stay in the field.
+						event.currentTarget.value = $signIn.code
+					}}
 					inputmode="numeric"
 					autocomplete="one-time-code"
-					maxlength="6"
 					required
 					disabled={$signIn.busy}
 				/>

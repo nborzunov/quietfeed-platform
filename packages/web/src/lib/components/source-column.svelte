@@ -485,7 +485,7 @@
 		</EmptyState>
 	{:else}
 		<ScrollArea.Root class="h-full">
-			<ScrollArea.Viewport class="h-full w-full">
+			<ScrollArea.Viewport class="h-full w-full" data-column-viewport>
 				<ul
 					class="grid min-h-full content-start gap-1 px-3 py-2"
 					aria-label={m.subscriptions}
