@@ -104,7 +104,6 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
                     rssLink,
                     title: "",
                     link: `https://e.com/p${index}`,
-                    pubDate: "",
                     content: "",
                     contentSnippet: "",
                     summary: "",

@@ -24,14 +24,22 @@ const ROOTS = ['packages/api/src/', 'packages/web/src/', 'scripts/', 'tests/']
 export const featureSpecs = {
 	reader: [
 		'reader.spec.ts',
+		'reader-flow.spec.ts',
+		'media-progress.spec.ts',
 		'cursor.spec.ts',
 		'errors.spec.ts',
 		'live.spec.ts',
 		'motion.spec.ts',
+		'tooltips.spec.ts',
+		'layout.spec.ts',
+		'feedback.spec.ts',
+		'paste.spec.ts',
 	],
 	digests: ['digests.spec.ts'],
 	notifications: ['notifications.spec.ts', 'notification-feed.spec.ts'],
 	unsubscribe: ['unsubscribe.spec.ts'],
+	shortcuts: ['shortcuts.spec.ts'],
+	topics: ['topics.spec.ts'],
 }
 /** Web directories, routes and API features that share another feature's specs. */
 const featureAlias = {

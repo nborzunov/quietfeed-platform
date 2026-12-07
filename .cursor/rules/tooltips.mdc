@@ -1,0 +1,13 @@
+---
+description: Tooltip timing (first waits, neighbours open at once) and using tooltips to declutter
+alwaysApply: true
+---
+
+# Tooltips
+
+Full rule: "Tooltips: timing and what goes in them" in `DESIGN.md`.
+
+- Every tooltip is a `Tip` (`packages/web/src/lib/components/tip.svelte`). Never use `title`, and never hand-write a Bits UI `Tooltip.Root`.
+- Timing is app-wide and lives only in `packages/web/src/lib/components/tooltip-timing.ts`, applied by the one `Tooltip.Provider` in `packages/web/src/routes/+layout.svelte`. The first tooltip waits 400ms; a neighbour opens at once while one has shown in the last 300ms. Do not pass a delay to one tooltip and do not add another provider: both break the instant hand-off between neighbours. `tests/ui/tooltips.spec.ts` guards it.
+- Prefer a tooltip to an extra line of text: the full date behind a short one, the exact number behind "99+", the meaning of a small mark, per-row metadata such as a Subscription's site, a rarely read status line.
+- Never hide in a tooltip the only copy of something needed to decide or act: touch devices do not show tooltips. Keep the moved text in the accessible name or pass `describe`; make plain-text triggers `focusable`.

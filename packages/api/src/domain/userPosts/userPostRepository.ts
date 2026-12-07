@@ -1,4 +1,6 @@
-import type { Post } from "../posts/post.js"
+import type { Post, PostSummary } from "../posts/post.js"
+import type { Page, PageRequest } from "../pagination.js"
+import type { MarkAllAsRead, PostList } from "../posts/postList.js"
 import type { Source } from "../sources/source.js"
 import type { UserPost } from "./userPost.js"
 
@@ -8,22 +10,49 @@ export type CollectionPost = FeedPost & {
     subscribed: boolean
 }
 
-/**
- * A Source's Posts for a reader, or that the reader has no active Subscription
- * to it (missing or removed, even when it has retained UserPosts).
- */
-export type SubscriptionPosts =
-    { subscribed: true; posts: FeedPost[] } | { subscribed: false }
+/** One row of a Post list page: no Post content, which opening the Post loads. */
+export type ListedPost = {
+    userPost: UserPost
+    post: PostSummary
+    source: Source | null
+    subscribed: boolean
+}
 
 export interface UserPostRepository {
-    listInActiveSubscription(
+    /**
+     * One page of the list in its order (`isInPostList`, `comparePostListEntries`);
+     * the cursor is a keyset position (`positionOf`). Throws InvalidPageCursor.
+     */
+    listPage(list: PostList, page: PageRequest): Promise<Page<ListedPost>>
+    /** How many Posts the list holds. */
+    countList(list: PostList): Promise<number>
+    /** One of the user's Posts with its content, Source and Subscription state. */
+    findWithPost(userId: string, postId: string): Promise<CollectionPost | null>
+    /** Marks read the unread Posts the marking covers; returns exactly the changed UserPosts. */
+    markAllRead(marking: MarkAllAsRead, batchId: string): Promise<UserPost[]>
+    /**
+     * Undo of one Mark all as read: its Posts that are still read from it (no
+     * read change since) become unread; returns exactly the changed UserPosts.
+     */
+    markUnread(userId: string, batchId: string): Promise<UserPost[]>
+    /** Sets read state (idempotent). Null when this user has no such UserPost. */
+    setRead(
         userId: string,
-        rssLink: string,
-    ): Promise<SubscriptionPosts>
-    listCollection(
+        postId: string,
+        read: boolean,
+    ): Promise<UserPost | null>
+    /**
+     * Saves a new playback position: `record` turns the current UserPost into
+     * the saved one, with nothing else changing it in between. Null when this
+     * user has no such UserPost.
+     */
+    savePlayback(
         userId: string,
-        collection: "favorite" | "later",
-    ): Promise<CollectionPost[]>
+        postId: string,
+        record: (current: UserPost) => UserPost,
+    ): Promise<UserPost | null>
+    /** The repository's clock: what "now" means for discovery times. */
+    currentTime(): Promise<Date>
     find(userId: string, postId: string): Promise<UserPost | null>
     /** The user's states for the given Posts; Posts without one are left out. */
     listByPostIds(userId: string, postIds: string[]): Promise<UserPost[]>

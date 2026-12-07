@@ -1,8 +1,10 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
-import { readerHref, type KindFilter } from './href.ts'
+import { messages as m } from '../i18n/en.ts'
+import { readerHref, SUBSCRIPTIONS_VIEW, type KindFilter } from './href.ts'
 import { postThumbnail } from './media.ts'
-import { sourceKind } from './text.ts'
+import { sourceKind, sourceTitle } from './text.ts'
+import { toasts } from '../toasts/toasts.ts'
 
 export type AddSourceState = {
 	open: boolean
@@ -10,6 +12,8 @@ export type AddSourceState = {
 	preview: api.PreviewFeed | null
 	action: 'preview' | 'add' | null
 	message: string
+	/** Closing with a link typed asks first (DESIGN.md → Forms). */
+	discarding: boolean
 }
 
 type ReaderContext = {
@@ -25,6 +29,15 @@ type ReaderEffects = {
 	subscribe: typeof api.subscribeToSource
 	unsubscribe: typeof api.unsubscribeFromSource
 	toggleRead: typeof api.toggleRead
+	toggleCollection: typeof api.toggleCollection
+	refreshFeed: typeof api.refreshFeed
+	/** A Post's read, Favorite or Later state changed by the reader's own action. */
+	onUserPost: (
+		postId: string,
+		change: Partial<Pick<api.PostSummary, 'read' | 'favoriteAt' | 'laterAt'>>,
+	) => void
+	/** A Subscription ended (its Posts leave New posts). */
+	onUnsubscribed: (rssLink: string) => void
 	updateNotify: typeof api.updateSubscriptionNotify
 	signOut: typeof api.signOut
 	navigate: (href: string, options?: { reset: boolean }) => Promise<void>
@@ -43,7 +56,14 @@ async function fetchArtwork(source: string): Promise<string | undefined> {
 }
 
 function emptyAdd(open = false): AddSourceState {
-	return { open, link: '', preview: null, action: null, message: '' }
+	return {
+		open,
+		link: '',
+		preview: null,
+		action: null,
+		message: '',
+		discarding: false,
+	}
 }
 
 /** Owns reader workflows; views observe values and dispatch user actions. */
@@ -56,6 +76,10 @@ export function createReaderState(
 		subscribe: api.subscribeToSource,
 		unsubscribe: api.unsubscribeFromSource,
 		toggleRead: api.toggleRead,
+		toggleCollection: api.toggleCollection,
+		refreshFeed: api.refreshFeed,
+		onUserPost: () => {},
+		onUnsubscribed: () => {},
 		updateNotify: api.updateSubscriptionNotify,
 		signOut: api.signOut,
 		fetchArtwork,
@@ -109,10 +133,14 @@ export function createReaderState(
 			!account ||
 			!current.add.open ||
 			current.add.action ||
-			!link ||
 			(action === 'add' && !current.add.preview)
 		)
 			return
+		// The form opts out of browser validation, so an empty link gets the inline error.
+		if (!link) {
+			patchAdd({ message: m.errors.invalidLink })
+			return
+		}
 		const revision = ++addRevision
 		const cached = current.add.preview
 		patchAdd({
@@ -136,7 +164,11 @@ export function createReaderState(
 					source: subscribed.rssLink,
 				}),
 			)
-			if (active(revision)) setAddOpen(false)
+			if (!active(revision)) return
+			setAddOpen(false)
+			toasts.success(
+				m.toast.subscribed(sourceTitle(preview.feedTitle, subscribed.rssLink)),
+			)
 		} catch (error) {
 			if (active(revision)) patchAdd({ message: api.errorMessage(error) })
 		} finally {
@@ -144,14 +176,18 @@ export function createReaderState(
 		}
 	}
 
-	async function mutate(work: () => Promise<void>) {
+	/** Runs a write; its failure, and its success when given, become a toast (DESIGN.md → Toasts). */
+	async function mutate(work: () => Promise<void>, success?: () => string) {
 		if (disposed || current.busy) return
 		state.update((s) => ({ ...s, busy: true, message: '' }))
 		try {
 			await work()
+			if (!disposed && success) toasts.success(success())
 		} catch (error) {
-			if (!disposed)
-				state.update((s) => ({ ...s, message: api.errorMessage(error) }))
+			if (disposed) return
+			const message = api.errorMessage(error)
+			state.update((s) => ({ ...s, message }))
+			toasts.error(message)
 		} finally {
 			if (!disposed) state.update((s) => ({ ...s, busy: false }))
 		}
@@ -161,6 +197,18 @@ export function createReaderState(
 		subscribe: state.subscribe,
 		setAddOpen,
 		setAddLink,
+		/** Escape, the overlay or ×: with a link typed it asks before dropping it. */
+		requestCloseAdd() {
+			if (disposed || !current.add.open) return
+			if (current.add.link.trim()) patchAdd({ discarding: true })
+			else setAddOpen(false)
+		},
+		keepAdding() {
+			if (!disposed) patchAdd({ discarding: false })
+		},
+		discardAdd() {
+			setAddOpen(false)
+		},
 		editSourceLink() {
 			if (disposed || current.add.action) return
 			patchAdd({ preview: null, message: '' })
@@ -176,6 +224,7 @@ export function createReaderState(
 			const keep =
 				source === 'favorite' ||
 				source === 'later' ||
+				source === SUBSCRIPTIONS_VIEW ||
 				(selected && (next === 'all' || sourceKind(selected.kind) === next))
 			await mutate(() =>
 				deps.navigate(
@@ -189,15 +238,21 @@ export function createReaderState(
 			)
 		},
 		async unsubscribe(rssLink: string) {
-			const account = context().account
+			const { account, feeds } = context()
 			if (!account) return
-			await mutate(async () => {
-				await deps.unsubscribe(account.id, rssLink)
-				if (disposed) return
-				const { source, kind } = context()
-				if (source === rssLink) await deps.navigate(readerHref({ kind }))
-				else await deps.reload()
-			})
+			const feed = feeds.find((entry) => entry.rssLink === rssLink)
+			const name = sourceTitle(feed?.feedTitle, rssLink)
+			await mutate(
+				async () => {
+					await deps.unsubscribe(account.id, rssLink)
+					if (disposed) return
+					deps.onUnsubscribed(rssLink)
+					const { source, kind } = context()
+					if (source === rssLink) await deps.navigate(readerHref({ kind }))
+					else await deps.reload()
+				},
+				() => m.toast.unsubscribed(name),
+			)
 		},
 		async changeNotify(
 			rssLink: string,
@@ -209,30 +264,45 @@ export function createReaderState(
 			})
 		},
 		async refresh() {
-			const { account, source } = context()
+			const { account, source, feeds } = context()
 			if (!account) return
-			await mutate(async () => {
-				try {
-					await api.refreshFeed(account.id, source)
-				} finally {
-					if (!disposed) await deps.reload()
-				}
-			})
+			const feed = feeds.find((entry) => entry.rssLink === source)
+			await mutate(
+				async () => {
+					try {
+						await deps.refreshFeed(account.id, source)
+					} finally {
+						if (!disposed) await deps.reload()
+					}
+				},
+				() => m.toast.refreshed(sourceTitle(feed?.feedTitle, source)),
+			)
 		},
 		async toggleCollection(postId: string, collection: 'favorite' | 'later') {
 			const account = context().account
 			if (!account) return
 			await mutate(async () => {
-				await api.toggleCollection(account.id, postId, collection)
-				if (!disposed) await deps.reload()
+				const marks = await deps.toggleCollection(
+					account.id,
+					postId,
+					collection,
+				)
+				if (disposed) return
+				deps.onUserPost(postId, {
+					favoriteAt: marks.favoriteAt ?? undefined,
+					laterAt: marks.laterAt ?? undefined,
+				})
+				await deps.reload()
 			})
 		},
 		async toggleRead(postId = context().post) {
 			const account = context().account
 			if (!account || !postId) return
 			await mutate(async () => {
-				await deps.toggleRead(account.id, postId)
-				if (!disposed) await deps.reload()
+				const { read } = await deps.toggleRead(account.id, postId)
+				if (disposed) return
+				deps.onUserPost(postId, { read })
+				await deps.reload()
 			})
 		},
 		async retryPosts() {
@@ -245,8 +315,10 @@ export function createReaderState(
 				await deps.signOut()
 				if (!disposed) await deps.reload()
 			} catch (error) {
-				if (!disposed)
-					state.update((s) => ({ ...s, message: api.errorMessage(error) }))
+				if (disposed) return
+				const message = api.errorMessage(error)
+				state.update((s) => ({ ...s, message }))
+				toasts.error(message)
 			} finally {
 				if (!disposed) state.update((s) => ({ ...s, signingOut: false }))
 			}

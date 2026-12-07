@@ -74,12 +74,25 @@ export const userPostChangedPayload = z.object({
     laterAt: isoDateTime.nullable(),
 })
 
+/**
+ * Many of a user's Posts became read or unread at once (Mark all as read and its
+ * Undo), in these Sources. It names no Posts (there may be thousands): other
+ * tabs load their open list again. Counts follow in `unread.changed`.
+ */
+export const userPostsReadChangedPayload = z.object({
+    userId: z.string().min(1),
+    read: z.boolean(),
+    rssLinks: z.array(z.string().min(1)).min(1),
+    count: z.number().int().positive(),
+})
+
 export const eventPayloadSchemas = {
     "notification.created": notificationCreatedPayload,
     "unread.changed": unreadChangedPayload,
     "source.refreshState": sourceRefreshStatePayload,
     "posts.discovered": postsDiscoveredPayload,
     "userPost.changed": userPostChangedPayload,
+    "userPosts.readChanged": userPostsReadChangedPayload,
 } as const
 
 export type NotificationCreatedPayload = z.infer<
@@ -92,6 +105,9 @@ export type SourceRefreshStatePayload = z.infer<
 >
 export type PostsDiscoveredPayload = z.infer<typeof postsDiscoveredPayload>
 export type UserPostChangedPayload = z.infer<typeof userPostChangedPayload>
+export type UserPostsReadChangedPayload = z.infer<
+    typeof userPostsReadChangedPayload
+>
 
 export type EventPayloads = {
     "notification.created": NotificationCreatedPayload
@@ -99,6 +115,7 @@ export type EventPayloads = {
     "source.refreshState": SourceRefreshStatePayload
     "posts.discovered": PostsDiscoveredPayload
     "userPost.changed": UserPostChangedPayload
+    "userPosts.readChanged": UserPostsReadChangedPayload
 }
 
 export type EventPayloadName = keyof EventPayloads

@@ -22,6 +22,85 @@ export type ContractChecks = [
 	Expect<Same<api.UnsubscribePurpose, C.UnsubscribePurpose>>,
 	Expect<Same<api.UnsubscribeResult, Ok<C.UnsubscribeResult>>>,
 	Expect<Same<api.PageQuery, C.PageQuery>>,
+	Expect<Same<api.PostSummary, C.PostSummaryView>>,
+	Expect<
+		Same<
+			Awaited<ReturnType<typeof api.savePlayback>>,
+			Ok<C.ContractResponse<typeof C.savePlaybackContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ userId: string; postId: string } & api.Playback,
+			C.ContractBody<typeof C.savePlaybackContract>
+		>
+	>,
+	Expect<Same<api.OpenedPost, C.OpenedPostView>>,
+	Expect<Same<api.PostListName, C.PostListName>>,
+	Expect<Same<api.PostListOrder, C.PostListOrderName>>,
+	Expect<
+		Same<api.PostPage, Ok<C.ContractResponse<typeof C.listPostsContract>>>
+	>,
+	Expect<
+		Same<
+			{ post: api.OpenedPost },
+			Ok<C.ContractResponse<typeof C.getPostContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ batchId: string; count: number },
+			Ok<C.ContractResponse<typeof C.markListReadContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ count: number },
+			Ok<C.ContractResponse<typeof C.markPostsUnreadContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ userId: string; batchId: string },
+			C.ContractBody<typeof C.markPostsUnreadContract>
+		>
+	>,
+	Expect<
+		Same<
+			{ userId: string } & Omit<api.PostListQuery, 'unread'> & {
+					foundBefore: string
+				},
+			C.ContractBody<typeof C.markListReadContract>
+		>
+	>,
+	Expect<Same<api.ShortcutSettings, C.ShortcutSettingsView>>,
+	Expect<Same<api.TopicNode, C.TopicView>>,
+	Expect<Same<api.SubscriptionPlace, C.SubscriptionPlaceView>>,
+	Expect<Same<api.TopicTree, C.TopicTreeView>>,
+	Expect<
+		Same<
+			{ tree: api.TopicTree },
+			Ok<C.ContractResponse<typeof C.getTopicsContract>>
+		>
+	>,
+	Expect<
+		Same<
+			api.TopicStructure,
+			C.ContractBody<typeof C.saveTopicStructureContract>
+		>
+	>,
+	Expect<
+		Same<api.TopicDestination, C.ContractBody<typeof C.moveTopicContract>>
+	>,
+	Expect<
+		Same<
+			{ shortcuts: api.ShortcutSettings },
+			Ok<C.ContractResponse<typeof C.getShortcutsContract>>
+		>
+	>,
+	Expect<
+		Same<{ binding: string }, C.ContractBody<typeof C.updateShortcutContract>>
+	>,
 	Expect<
 		Same<
 			{ settings: api.NotificationSettings },

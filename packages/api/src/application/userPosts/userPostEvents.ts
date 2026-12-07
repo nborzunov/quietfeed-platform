@@ -45,3 +45,51 @@ export async function announceUserPostChange(
         { userId: userPost.userId, postId: userPost.postId },
     )
 }
+
+/**
+ * After Mark all as read or its Undo: `userPosts.readChanged` for the user's
+ * other tabs and devices, then one `unread.changed` with the new count of every
+ * Source that changed and the total. Never throws (`bestEffort`).
+ */
+export async function announceReadChanges(
+    deps: {
+        events: LiveEvents
+        userPosts: Pick<
+            UserPostRepository,
+            "countUnreadByLinks" | "countUnreadTotal"
+        >
+        log?: LiveEventLog
+    },
+    userId: string,
+    changed: UserPost[],
+): Promise<void> {
+    const [first] = changed
+    if (!first) return
+    await bestEffort(
+        deps.log,
+        "user post read events failed",
+        async () => {
+            const links = [...new Set(changed.map((row) => row.rssLink))]
+            await deps.events.publish("userPosts.readChanged", {
+                userId,
+                read: first.readState === "read",
+                rssLinks: links,
+                count: changed.length,
+            })
+            const [counts, unreadTotal] = await Promise.all([
+                deps.userPosts.countUnreadByLinks(userId, links),
+                deps.userPosts.countUnreadTotal(userId),
+            ])
+            await deps.events.publish("unread.changed", {
+                userId,
+                kind: "posts",
+                unreadTotal,
+                sources: links.map((rssLink) => ({
+                    rssLink,
+                    unreadCount: counts.get(rssLink) ?? 0,
+                })),
+            })
+        },
+        { userId },
+    )
+}

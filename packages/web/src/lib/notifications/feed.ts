@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store'
+import { toasts } from '../toasts/toasts.ts'
 import * as api from '../api.ts'
 import { messages as m } from '../i18n/en.ts'
 import type { NotificationItem } from '../api.ts'
@@ -26,6 +27,8 @@ export type NotificationFeedState = {
 	/** The last "load more" failed; shown beside its retry. */
 	loadMoreFailed: boolean
 	markingAll: boolean
+	/** Mark all read asks first: it can't be undone (DESIGN.md → Confirming writes). */
+	confirmingMarkAll: boolean
 	message: string
 }
 
@@ -47,6 +50,7 @@ const initial = (): NotificationFeedState => ({
 	loadingMore: false,
 	loadMoreFailed: false,
 	markingAll: false,
+	confirmingMarkAll: false,
 	message: '',
 })
 
@@ -207,10 +211,20 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				void refresh()
 			}
 		},
+		/** Mark all read in the panel or page: opens the confirmation. */
+		requestMarkAll() {
+			if (running && !current.markingAll && current.unreadCount > 0)
+				patch({ confirmingMarkAll: true })
+		},
+		cancelMarkAll() {
+			patch({ confirmingMarkAll: false })
+		},
+		/** The confirmation's Mark all read. */
 		async markAllRead() {
 			if (!running || current.markingAll || current.unreadCount === 0) return
 			const before = current
 			patch({
+				confirmingMarkAll: false,
 				markingAll: true,
 				items: markedRead(current.items, null, deps.now()),
 				unreadCount: 0,
@@ -218,15 +232,19 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 			})
 			try {
 				await deps.markAllRead()
-				if (running) patch({ markingAll: false })
+				if (!running) return
+				patch({ markingAll: false })
+				toasts.success(m.toast.notificationsRead)
 			} catch (error) {
 				if (!running) return
+				const message = m.notifyFeed.markAllFailed(api.errorMessage(error))
 				patch({
 					markingAll: false,
 					items: before.items,
 					unreadCount: before.unreadCount,
-					message: m.notifyFeed.markAllFailed(api.errorMessage(error)),
+					message,
 				})
+				toasts.error(message)
 			}
 		},
 	}

@@ -1,17 +1,35 @@
 import { z } from "zod"
 import { toggleCollection } from "../application/userPosts/toggleCollection.js"
-import { getCollection } from "../application/feeds/getCollection.js"
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod"
 import type { FastifyReply, FastifyRequest } from "fastify"
 import rateLimit from "@fastify/rate-limit"
 import { subscribeToSource } from "../application/subscriptions/subscribeToSource.js"
 import { unsubscribeFromSource } from "../application/subscriptions/unsubscribeFromSource.js"
 import { getTimeline } from "../application/timeline/getTimeline.js"
-import { getFeed } from "../application/feeds/getFeed.js"
 import { previewFeed } from "../application/feeds/previewFeed.js"
 import { refreshPostsAndSource } from "../application/sources/refreshSource.js"
-import { getUnreadTotalContract } from "./contracts/index.js"
+import {
+    getPostContract,
+    getUnreadTotalContract,
+    listPostsContract,
+    markListReadContract,
+    markPostsUnreadContract,
+    POST_LIST_PAGE_SIZE,
+    savePlaybackContract,
+    type postListQuery,
+} from "./contracts/index.js"
+import {
+    listPosts,
+    markListRead,
+    markPostsUnread,
+    openPost,
+    type PostListRequest,
+    type PostListRequestScope,
+} from "../application/posts/postLists.js"
+import { InvalidPostList } from "../domain/posts/postList.js"
+import { postSummaryView, publicationText } from "./postViews.js"
 import { toggleUserPostRead } from "../application/userPosts/toggleUserPostRead.js"
+import { saveUserPostPlayback } from "../application/userPosts/saveUserPostPlayback.js"
 import { NotSubscribed } from "../domain/subscriptions/subscription.js"
 import { failure } from "./contracts/common.js"
 import { FORBIDDEN, RATE_LIMITED, SIGNED_OUT } from "./errors.js"
@@ -21,6 +39,7 @@ import type { SourceRepository } from "../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../domain/subscriptions/subscriptionRepository.js"
 import type { PostRepository } from "../domain/posts/postRepository.js"
 import type { UserPostRepository } from "../domain/userPosts/userPostRepository.js"
+import type { TopicRepository } from "../domain/topics/topicRepository.js"
 import type { FeedFetcher } from "../application/feeds/feedFetcher.js"
 import type { Transaction } from "../application/transaction.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
@@ -38,6 +57,8 @@ export type FeedDeps = {
     posts: PostRepository
     userPosts: UserPostRepository
     users: UserRepository
+    /** Resolves a Topic's Post list. */
+    topics: TopicRepository
     feeds: FeedFetcher
     transaction: Transaction
     sourceLinks: SourceLinkResolver
@@ -48,6 +69,12 @@ export type FeedDeps = {
     /** Notifies readers of new Posts after a refresh; absent means no notifications. */
     newPosts?: NewPostsHook
 } & Partial<NotificationReadDeps>
+
+type PostListQuery = z.output<typeof postListQuery>
+
+function missing(message: string): never {
+    throw new InvalidPostList(message)
+}
 
 /** Widths requested for Post thumbnails and Source artwork. */
 const POST_IMAGE_SIZE = 480
@@ -176,31 +203,6 @@ export function feedRoutes(
             },
         )
 
-        app.get(
-            "/feed/collection",
-            {
-                schema: {
-                    querystring: z.object({
-                        userId: z.string(),
-                        collection: z.enum(["favorite", "later"]),
-                    }),
-                },
-            },
-            async (request) => {
-                const userPosts = await getCollection(request.query, deps)
-                return {
-                    ok: true,
-                    userPosts: userPosts.map(({ archivedImage, ...post }) => {
-                        const imageUrl = ownImageUrl(
-                            { imageUrl: post.imageUrl, archivedImage },
-                            POST_IMAGE_SIZE,
-                        )
-                        return { ...post, ...(imageUrl ? { imageUrl } : {}) }
-                    }),
-                }
-            },
-        )
-
         app.post(
             "/feed/items/collection",
             {
@@ -290,13 +292,16 @@ export function feedRoutes(
                     feedTitle: preview.title,
                     kind: preview.kind,
                     lastFetchAt: preview.lastFetchAt?.toISOString(),
-                    posts: preview.posts.map(({ archivedImage, ...post }) => ({
-                        ...post,
-                        imageUrl: ownImageUrl(
-                            { imageUrl: post.imageUrl, archivedImage },
-                            POST_IMAGE_SIZE,
-                        ),
-                    })),
+                    posts: preview.posts.map(
+                        ({ archivedImage, publishedAt, ...post }) => ({
+                            ...post,
+                            pubDate: publicationText(publishedAt),
+                            imageUrl: ownImageUrl(
+                                { imageUrl: post.imageUrl, archivedImage },
+                                POST_IMAGE_SIZE,
+                            ),
+                        }),
+                    ),
                 }
             },
         )
@@ -395,63 +400,107 @@ export function feedRoutes(
             },
         )
 
-        app.get(
-            "/feed/items",
-            {
-                schema: {
-                    querystring: z.object({
-                        userId: z.string(),
-                        rawRssLink: z.string(),
-                    }),
-                    response: {
-                        200: z.object({
-                            ok: z.literal(true),
-                            userPosts: z.array(
-                                z.object({
-                                    postId: z.string(),
-                                    rssLink: z.string(),
-                                    title: z.string().optional(),
-                                    link: z.string(),
-                                    pubDate: z.string(),
-                                    content: z.string(),
-                                    contentSnippet: z.string(),
-                                    imageUrl: z.string().optional(),
-                                    read: z.boolean(),
-                                    favoriteAt: z.string().optional(),
-                                    laterAt: z.string().optional(),
-                                }),
-                            ),
-                        }),
-                        400: failure,
-                    },
+        /** The list a query names, with its canonical Source link. */
+        async function listOf(query: PostListQuery): Promise<PostListRequest> {
+            const scope: PostListRequestScope =
+                query.list === "subscription"
+                    ? {
+                          list: "subscription",
+                          rssLink: await deps.sourceLinks.resolve(
+                              query.rssLink ??
+                                  missing(
+                                      "A Subscription list needs its Source",
+                                  ),
+                          ),
+                      }
+                    : query.list === "topic"
+                      ? {
+                            list: "topic",
+                            topicId:
+                                query.topicId ??
+                                missing("A Topic list needs its Topic"),
+                        }
+                      : { list: query.list }
+            return {
+                userId: query.userId,
+                scope,
+                filters: {
+                    kind: query.kind,
+                    search: query.search,
+                    unreadOnly: query.unread,
+                    favoritesOnly: query.favorites,
+                    rssLink: query.source,
                 },
-            },
-            async (request) => {
-                const userPosts = await getFeed(
+            }
+        }
+
+        app.route({
+            ...listPostsContract,
+            handler: async (request) => {
+                const { order, cursor, ...query } = request.query
+                const page = await listPosts(
                     {
-                        userId: request.query.userId,
-                        rawRssLink: request.query.rawRssLink,
+                        ...(await listOf(query)),
+                        order,
+                        page: { cursor, limit: POST_LIST_PAGE_SIZE },
                     },
                     deps,
                 )
                 return {
                     ok: true as const,
-                    userPosts: userPosts.map((item) => ({
-                        postId: item.postId,
-                        rssLink: item.rssLink,
-                        title: item.title,
-                        link: item.link,
-                        pubDate: item.pubDate,
-                        content: item.content,
-                        contentSnippet: item.contentSnippet,
-                        imageUrl: ownImageUrl(item, POST_IMAGE_SIZE),
-                        read: item.read,
-                        favoriteAt: item.favoriteAt?.toISOString(),
-                        laterAt: item.laterAt?.toISOString(),
-                    })),
+                    posts: page.items.map((item) =>
+                        postSummaryView(item, POST_IMAGE_SIZE),
+                    ),
+                    nextCursor: page.nextCursor,
+                    ...(page.first
+                        ? {
+                              foundBefore: page.first.foundBefore.toISOString(),
+                              count: page.first.count,
+                              listCount: page.first.listCount,
+                          }
+                        : {}),
                 }
             },
-        )
+        })
+
+        app.route({
+            ...getPostContract,
+            handler: async (request) => {
+                const post = await openPost(request.query, deps)
+                return {
+                    ok: true as const,
+                    post: {
+                        ...postSummaryView(post, POST_IMAGE_SIZE),
+                        content: post.content,
+                    },
+                }
+            },
+        })
+
+        app.route({
+            ...markListReadContract,
+            handler: async (request) => {
+                const { foundBefore, favorites, ...query } = request.body
+                const list = await listOf({
+                    ...query,
+                    unread: true,
+                    favorites: favorites ?? false,
+                })
+                const marked = await markListRead(
+                    { ...list, foundBefore: new Date(foundBefore) },
+                    deps,
+                )
+                return { ok: true as const, ...marked }
+            },
+        })
+
+        app.route({
+            ...markPostsUnreadContract,
+            handler: async (request) => {
+                const marked = await markPostsUnread(request.body, deps)
+                return { ok: true as const, count: marked.count }
+            },
+        })
 
         app.route({
             ...getUnreadTotalContract,
@@ -463,6 +512,28 @@ export function feedRoutes(
             }),
         })
 
+        app.route({
+            ...savePlaybackContract,
+            handler: async (request) => {
+                const { userPost, finished } = await saveUserPostPlayback(
+                    request.body,
+                    { ...deps, now: deps.now ?? (() => new Date()) },
+                )
+                const { playback } = userPost
+                if (!playback) throw new Error("The saved position was lost")
+                return {
+                    ok: true as const,
+                    postId: userPost.postId,
+                    read: userPost.readState === "read",
+                    finished,
+                    playback: {
+                        position: playback.position,
+                        duration: playback.duration,
+                    },
+                }
+            },
+        })
+
         app.post(
             "/feed/items/read",
             {
@@ -470,6 +541,8 @@ export function feedRoutes(
                     body: z.object({
                         userId: z.string(),
                         postId: z.string(),
+                        /** Sets this read state; without it, the state toggles. */
+                        read: z.boolean().optional(),
                     }),
                     response: {
                         200: z.object({

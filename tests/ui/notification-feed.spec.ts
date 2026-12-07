@@ -78,14 +78,14 @@ const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
 
 /** Opens the feed: the rail bell panel on desktop, the full page on mobile. */
 async function openFeed(page: Page) {
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	if (isMobile(page)) {
 		await page.locator('[data-mobile-bell]').click()
 		await expect(page).toHaveURL(/\/notifications$/)
 		return page.getByRole('main')
 	}
 	await page.locator('[data-feed-bell]').click()
-	return page.getByRole('dialog', { name: 'Notifications' })
+	return page.getByRole('dialog', { name: 'Notifications', exact: true })
 }
 
 test(
@@ -93,7 +93,7 @@ test(
 	{ tag: '@visual' },
 	async ({ page }, info) => {
 		await readerFixture(page, { notifications: mixedItems() })
-		await page.goto('/')
+		await page.goto('/?source=subscriptions')
 		await expect(
 			page
 				.getByRole('button', { name: 'Notifications, 3 unread' })
@@ -197,10 +197,25 @@ test('opening a Post from a link asks the API to read its Notification', async (
 		.toContain('POST /notifications/read-by-post')
 })
 
-test('mark all read clears the unread styling and badge', async ({ page }) => {
-	await readerFixture(page, { notifications: mixedItems() })
+test('mark all read asks first, then clears the unread styling and badge', async ({
+	page,
+}) => {
+	const { notificationRequests: requests } = await readerFixture(page, {
+		notifications: mixedItems(),
+	})
 	const feed = await openFeed(page)
 	await feed.getByRole('button', { name: 'Mark all read' }).click()
+	const confirm = page.getByRole('dialog', {
+		name: /^Mark \d+ Notifications? as read\?$/,
+	})
+	await confirm.getByRole('button', { name: 'Keep them unread' }).click()
+	await expect(confirm).toHaveCount(0)
+	expect(requests.join()).not.toContain('read-all')
+	await feed.getByRole('button', { name: 'Mark all read' }).click()
+	await confirm.getByRole('button', { name: 'Mark all read' }).click()
+	await expect(page.locator('[data-toast="success"]')).toHaveText(
+		'All Notifications marked as read',
+	)
 	await expect(feed.locator('[data-unread="true"]')).toHaveCount(0)
 	await expect(
 		feed.getByRole('button', { name: 'Mark all read' }),

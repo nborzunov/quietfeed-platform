@@ -1,9 +1,32 @@
 import type { Page } from '@playwright/test'
 import type {
-	FeedItem,
+	OpenedPost,
 	NotificationItem,
+	PostListOrder,
+	SourceKind,
 	TimelineFeed,
 } from '../../packages/web/src/lib/api.ts'
+import {
+	comparePostListEntries,
+	isInPostList,
+	markAllAsRead,
+	postList,
+	type PostListEntry,
+	type PostListScope,
+} from '../../packages/api/src/domain/posts/postList.ts'
+import {
+	applyShortcutChange,
+	resetShortcut,
+	type CustomShortcuts,
+} from '../../packages/api/src/domain/shortcuts/shortcutCatalog.ts'
+import {
+	finishesPlayback,
+	type Playback,
+} from '../../packages/api/src/domain/userPosts/playback.ts'
+import {
+	TopicTree,
+	type TopicNode,
+} from '../../packages/api/src/domain/topics/topicTree.ts'
 
 export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '5187'}`
 
@@ -11,7 +34,7 @@ export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '51
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
 		url.origin === origin &&
-		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|events$)/.test(
+		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|topics(?:\/|$)|events$)/.test(
 			url.pathname,
 		)
 	)
@@ -44,12 +67,31 @@ export async function readerFixture(
 		articleContent?: string
 		/** The Notification feed, newest first; changed in place as items are read. Default: empty. */
 		notifications?: NotificationItem[]
+		/** The account's own keyboard shortcuts at the start. Default: none. */
+		shortcuts?: CustomShortcuts
 		origin?: string
+		/** Adds this many unread Posts to Increment, for paging. */
+		extraPosts?: number
+		/** Posts per list page (the API sends 50). */
+		pageSize?: number
+		/**
+		 * Media Posts link to real players (bridges: YouTube, material: Spotify),
+		 * with these saved positions by Post id.
+		 */
+		media?: Record<string, Playback>
+		/** Topics at the start, and the Topic each Source link sits in. Default: none. */
+		topics?: { topics: TopicNode[]; places?: Record<string, string> }
 	} = {},
 ) {
+	/** The saved shortcuts, changed in place like the API would. */
+	const shortcuts = { custom: { ...options.shortcuts } as CustomShortcuts }
+	/** Shortcut API calls, as `METHOD /path body`. */
+	const shortcutRequests: string[] = []
 	const notifications = options.notifications ?? []
 	/** Notification API calls, as `METHOD /path?query` (without `/api`). */
 	const notificationRequests: string[] = []
+	/** Saved positions, as `postId position/duration`. */
+	const playbackRequests: string[] = []
 	await page.clock.setFixedTime(now)
 	const feeds: TimelineFeed[] = (
 		[
@@ -89,7 +131,7 @@ export async function readerFixture(
 		lastFetchAt: new Date(+now - 7 * 60000).toISOString(),
 		refresh: { manualAt: +now - 60000 },
 	}))
-	const posts: FeedItem[] = [
+	const posts: OpenedPost[] = [
 		{
 			postId: 'craft',
 			rssLink: source,
@@ -139,6 +181,13 @@ export async function readerFixture(
 			read: true,
 			laterAt: '2026-11-16T08:30:00Z',
 		},
+		...Array.from({ length: options.extraPosts ?? 0 }, (_, index) => ({
+			postId: `older-${String(index).padStart(3, '0')}`,
+			rssLink: source,
+			title: `Older field note ${index + 1}`,
+			pubDate: new Date(+now - (3 + index) * 86_400_000).toISOString(),
+			read: false,
+		})),
 	].map((post) => ({
 		...post,
 		postId:
@@ -148,7 +197,16 @@ export async function readerFixture(
 		kind: feeds.find((feed) => feed.rssLink === post.rssLink)!.kind,
 		sourceTitle: feeds.find((feed) => feed.rssLink === post.rssLink)!.feedTitle,
 		subscribed: true,
-		link: 'https://example.com/article',
+		canSubscribe: false,
+		link:
+			options.media && post.postId === 'bridges'
+				? 'https://www.youtube.com/watch?v=bridgesAbcd'
+				: options.media && post.postId === 'material'
+					? 'https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk'
+					: 'https://example.com/article',
+		...(options.media?.[post.postId]
+			? { playback: options.media[post.postId] }
+			: {}),
 		contentSnippet:
 			'Good tools make space for the work itself. A considered look at the systems we build and the people who maintain them.',
 		content:
@@ -171,7 +229,40 @@ export async function readerFixture(
 			email: false,
 		},
 	}
+	/** The account's Topics, changed through the API's domain rules. */
+	let topicTree = new TopicTree({
+		userId: 'visual-review',
+		topics: options.topics?.topics ?? [],
+		subscriptions: (options.emptyFeeds ? [] : feeds).map((feed, index) => ({
+			rssLink: feed.rssLink,
+			topicId: options.topics?.places?.[feed.rssLink] ?? null,
+			position: index,
+		})),
+	})
+	let topicIds = 0
+	let topicVersion = 0
+	const revision = () => String(topicVersion).padStart(64, '0')
+	/** Topic API calls, as `METHOD /path`. */
+	const topicRequests: string[] = []
+	const topicView = () => ({
+		ok: true,
+		tree: {
+			revision: revision(),
+			topics: topicTree.topics.map(({ id, parentId, name, position }) => ({
+				id,
+				parentId,
+				name,
+				position,
+			})),
+			subscriptions: topicTree.subscriptions.map(
+				({ rssLink, topicId, position }) => ({ rssLink, topicId, position }),
+			),
+		},
+	})
+	const topicLinks = (topicId: string) => topicTree.subscriptionsUnder(topicId)
 	let deleted = false
+	/** Post ids of each Mark all as read, for its Undo. */
+	const batches = new Map<string, string[]>()
 	await page.route(
 		(url) => isFixtureApiUrl(url, options.origin),
 		async (route) => {
@@ -190,6 +281,88 @@ export async function readerFixture(
 						route.request().postDataJSON?.() ?? {},
 					),
 				})
+			}
+			if (url.pathname.startsWith('/topics')) {
+				const request = route.request()
+				const body = request.postDataJSON?.() ?? {}
+				const method = request.method()
+				if (method !== 'GET') topicRequests.push(`${method} ${url.pathname}`)
+				const id = decodeURIComponent(url.pathname.split('/')[2] ?? '')
+				const newId = () => `topic-${++topicIds}`
+				if (method === 'POST' && url.pathname === '/topics') {
+					const createdId = newId()
+					topicTree = topicTree.createTopic({
+						id: createdId,
+						name: body.name,
+						parentId: body.parentId,
+					})
+					if (body.rssLink)
+						topicTree = topicTree.moveSubscription(body.rssLink, {
+							parentId: createdId,
+						})
+				} else if (method === 'PATCH')
+					topicTree = topicTree.renameTopic(id, body.name)
+				else if (url.pathname === '/topics/subscriptions/move')
+					topicTree = topicTree.moveSubscription(body.rssLink, {
+						parentId: body.parentId,
+						index: body.index,
+					})
+				else if (url.pathname.endsWith('/move'))
+					topicTree = topicTree.moveTopic(id, {
+						parentId: body.parentId,
+						index: body.index,
+					})
+				else if (method === 'DELETE') topicTree = topicTree.deleteTopic(id)
+				else if (method === 'PUT') {
+					if (body.revision !== revision())
+						return route.fulfill({
+							status: 409,
+							json: {
+								error: 'stale-topic-structure',
+								message: 'Topics changed',
+							},
+						})
+					topicTree = topicTree.restructure(body, newId)
+				}
+				if (method !== 'GET') topicVersion += 1
+				return route.fulfill({ json: topicView() })
+			}
+			if (url.pathname.startsWith('/settings/shortcuts')) {
+				const request = route.request()
+				const action = decodeURIComponent(
+					url.pathname.slice('/settings/shortcuts/'.length),
+				)
+				const body = request.postDataJSON?.() ?? {}
+				if (request.method() !== 'GET')
+					shortcutRequests.push(
+						`${request.method()} ${url.pathname}${body.binding ? ` ${body.binding}` : ''}`,
+					)
+				if (request.method() === 'PUT') {
+					const result = applyShortcutChange(
+						shortcuts.custom,
+						action,
+						body.binding,
+					)
+					if (!result.ok)
+						return route.fulfill({
+							status: result.reason === 'conflict' ? 409 : 400,
+							json: {
+								error:
+									result.reason === 'conflict'
+										? 'shortcut-conflict'
+										: 'invalid-shortcut',
+								message: 'Refused',
+								conflictWith:
+									result.reason === 'conflict' ? result.conflictWith : '',
+							},
+						})
+					shortcuts.custom = result.custom
+				}
+				if (request.method() === 'DELETE')
+					shortcuts.custom = action
+						? resetShortcut(shortcuts.custom, action)
+						: {}
+				return route.fulfill({ json: { ok: true, shortcuts } })
 			}
 			if (url.pathname.startsWith('/settings')) {
 				const request = route.request()
@@ -260,7 +433,7 @@ export async function readerFixture(
 						'content-disposition':
 							'attachment; filename="media-crawler-export-2026-11-19.json"',
 					},
-					json: { formatVersion: 2, sections: {} },
+					json: { formatVersion: 3, sections: {} },
 				})
 			if (
 				url.pathname === '/account' &&
@@ -284,11 +457,32 @@ export async function readerFixture(
 				return route.fulfill({
 					json: { id: 'visual-review', email: 'reader@local.test' },
 				})
-			if (url.pathname === '/feed/items' && options.failItems)
+			if (url.pathname.startsWith('/feed/posts') && options.failItems)
 				return route.fulfill({
 					status: 503,
 					json: { error: 'unavailable', message: 'Raw server text' },
 				})
+			if (url.pathname === '/feed/items/playback') {
+				const body = route.request().postDataJSON()
+				const post = posts.find((post) => post.postId === body.postId)!
+				const playback = { position: body.position, duration: body.duration }
+				playbackRequests.push(
+					`${body.postId} ${body.position}/${body.duration}`,
+				)
+				// The API's rule: crossing about 90% reads the Post.
+				const finished = !post.read && finishesPlayback(post.playback, playback)
+				if (finished) post.read = true
+				post.playback = playback
+				return route.fulfill({
+					json: {
+						ok: true,
+						postId: post.postId,
+						read: post.read,
+						finished,
+						playback,
+					},
+				})
+			}
 			if (
 				url.pathname === '/feed/items/read' ||
 				url.pathname === '/feed/items/collection'
@@ -296,7 +490,7 @@ export async function readerFixture(
 				const body = route.request().postDataJSON()
 				const post = posts.find((post) => post.postId === body.postId)!
 				if (url.pathname.endsWith('/read')) {
-					post.read = !post.read
+					post.read = typeof body.read === 'boolean' ? body.read : !post.read
 					return route.fulfill({
 						json: { postId: post.postId, read: post.read },
 					})
@@ -304,38 +498,91 @@ export async function readerFixture(
 				const key = body.collection === 'favorite' ? 'favoriteAt' : 'laterAt'
 				post[key] = post[key] ? undefined : now.toISOString()
 				return route.fulfill({
-					json: { postId: post.postId, [key]: post[key] },
+					json: {
+						postId: post.postId,
+						favoriteAt: post.favoriteAt,
+						laterAt: post.laterAt,
+					},
 				})
 			}
-			if (url.pathname === '/feed/items')
+			const listed = () =>
+				(options.emptyPosts ? [] : posts).map((post) =>
+					options.noContent
+						? { ...post, content: '', contentSnippet: '' }
+						: post,
+				)
+			if (url.pathname === '/feed/post') {
+				const post = listed().find(
+					(post) => post.postId === url.searchParams.get('postId'),
+				)
+				return post
+					? route.fulfill({ json: { ok: true, post } })
+					: route.fulfill({
+							status: 404,
+							json: { error: 'post-not-found', message: 'Missing' },
+						})
+			}
+			if (url.pathname === '/feed/posts') {
+				const list = fixtureList(url.searchParams, topicLinks)
+				const matching = listed()
+					.filter((post) => isInPostList(list, entryOf(post)))
+					.sort((a, b) =>
+						comparePostListEntries(list.order)(entryOf(a), entryOf(b)),
+					)
+				const start = Number(url.searchParams.get('cursor') ?? 0)
+				const end = start + (options.pageSize ?? 50)
+				const first = !url.searchParams.has('cursor')
+				const unfiltered = postList({ userId: 'u', scope: list.scope })
 				return route.fulfill({
 					json: {
-						userPosts: (options.emptyPosts ? [] : posts)
-							.map((post) =>
-								options.noContent
-									? { ...post, content: '', contentSnippet: '' }
-									: post,
-							)
-							.filter(
-								(post) => post.rssLink === url.searchParams.get('rawRssLink'),
-							),
+						ok: true,
+						posts: matching
+							.slice(start, end)
+							.map(({ content: _content, ...post }) => post),
+						nextCursor: end < matching.length ? String(end) : null,
+						...(first
+							? {
+									foundBefore: now.toISOString(),
+									count: matching.length,
+									listCount: listed().filter((post) =>
+										isInPostList(unfiltered, entryOf(post)),
+									).length,
+								}
+							: {}),
 					},
 				})
-			if (url.pathname === '/feed/collection') {
-				const key =
-					url.searchParams.get('collection') === 'favorite'
-						? 'favoriteAt'
-						: 'laterAt'
+			}
+			if (url.pathname === '/feed/posts/read') {
+				const body = route.request().postDataJSON()
+				const params = new URLSearchParams()
+				for (const [key, value] of Object.entries(body))
+					if (typeof value === 'string') params.set(key, value)
+				if (body.favorites) params.set('favorites', '1')
+				const marking = markAllAsRead(
+					fixtureList(params, topicLinks),
+					new Date(body.foundBefore),
+				)
+				const marked = posts.filter((post) => marking.covers(entryOf(post)))
+				for (const post of marked) post.read = true
+				const batchId = `batch-${batches.size + 1}`
+				batches.set(
+					batchId,
+					marked.map((post) => post.postId),
+				)
 				return route.fulfill({
-					json: {
-						userPosts: (options.emptyPosts ? [] : posts)
-							.map((post) =>
-								options.noContent
-									? { ...post, content: '', contentSnippet: '' }
-									: post,
-							)
-							.filter((post) => post[key]),
-					},
+					json: { ok: true, batchId, count: marked.length },
+				})
+			}
+			if (url.pathname === '/feed/posts/unread') {
+				const body = route.request().postDataJSON()
+				const ids = batches.get(body.batchId) ?? []
+				batches.delete(body.batchId)
+				const restored = posts.filter(
+					(post) => ids.includes(post.postId) && post.read,
+				)
+				for (const post of restored) post.read = false
+				return route.fulfill({
+					json: { ok: true, count: restored.length },
 				})
 			}
 			if (url.pathname === '/feed/unread-total')
@@ -349,7 +596,17 @@ export async function readerFixture(
 				})
 			if (url.pathname === '/feed')
 				return route.fulfill({
-					json: { feeds: options.emptyFeeds ? [] : feeds },
+					json: {
+						feeds: options.emptyFeeds
+							? []
+							: feeds.map((feed) => ({
+									...feed,
+									// Counts follow read state, as the API's do.
+									unreadCount: posts.filter(
+										(post) => post.rssLink === feed.rssLink && !post.read,
+									).length,
+								})),
+					},
 				})
 			return route.fulfill({
 				status: 404,
@@ -357,7 +614,56 @@ export async function readerFixture(
 			})
 		},
 	)
-	return { notificationRequests }
+	return {
+		notificationRequests,
+		shortcutRequests,
+		shortcuts,
+		playbackRequests,
+		topicRequests,
+		topics: () => topicTree,
+	}
+}
+
+/** A fixture Post as the API's list rules read it. */
+function entryOf(post: OpenedPost): PostListEntry {
+	return {
+		id: post.postId,
+		rssLink: post.rssLink,
+		title: post.title ?? '',
+		kind: post.kind,
+		...(post.pubDate ? { publishedAt: new Date(post.pubDate) } : {}),
+		read: post.read,
+		...(post.favoriteAt ? { favoriteAt: new Date(post.favoriteAt) } : {}),
+		...(post.laterAt ? { laterAt: new Date(post.laterAt) } : {}),
+		subscribed: post.subscribed,
+	}
+}
+
+/** The list a `/feed/posts` query names, through the API's domain rules. */
+function fixtureList(
+	params: URLSearchParams,
+	topicLinks: (topicId: string) => string[] = () => [],
+) {
+	const name = params.get('list')
+	const topicId = params.get('topicId') ?? ''
+	const scope: PostListScope =
+		name === 'subscription'
+			? { list: 'subscription', rssLink: params.get('rssLink') ?? '' }
+			: name === 'topic'
+				? { list: 'topic', topicId, rssLinks: topicLinks(topicId) }
+				: { list: (name ?? 'new') as 'new' | 'favorite' | 'later' }
+	return postList({
+		userId: 'u',
+		scope,
+		order: (params.get('order') ?? undefined) as PostListOrder | undefined,
+		filters: {
+			kind: (params.get('kind') ?? undefined) as SourceKind | undefined,
+			search: params.get('search') ?? undefined,
+			unreadOnly: params.get('unread') === '1',
+			favoritesOnly: params.get('favorites') === '1',
+			rssLink: params.get('source') ?? undefined,
+		},
+	})
 }
 
 /** The notification routes over `items`, which they mark read in place. */

@@ -27,7 +27,12 @@ export function createSignInState(effects: {
 		setEmail(email: string) {
 			if (!disposed && !current.busy) state.update((s) => ({ ...s, email }))
 		},
-		setCode(code: string) {
+		/**
+		 * Keeps the digits of what was typed or pasted, at most six, so a pasted
+		 * "482 913" or "Code: 482913" works like typing it (DESIGN.md → Forms).
+		 */
+		setCode(input: string) {
+			const code = input.replace(/\D/g, '').slice(0, 6)
 			if (!disposed && !current.busy) state.update((s) => ({ ...s, code }))
 		},
 		changeEmail() {

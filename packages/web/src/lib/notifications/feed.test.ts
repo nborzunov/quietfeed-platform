@@ -308,3 +308,36 @@ test('a count pushed during the first-page request wins over the page count', as
 	assert.equal(get(feed).status, 'ready')
 	feed.stop()
 })
+
+test('Mark all read asks first, and only while something is unread', async () => {
+	let marked = 0
+	let unread = 2
+	const feed = createNotificationFeed({
+		realtime: fakeRealtime(),
+		list: async () => ({
+			notifications: [post('2'), post('1')],
+			nextCursor: null,
+		}),
+		count: async () => unread,
+		markAllRead: async () => {
+			marked++
+			unread = 0
+			return { marked: 2, unreadCount: 0 }
+		},
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	feed.requestMarkAll()
+	assert.equal(get(feed).confirmingMarkAll, true)
+	feed.cancelMarkAll()
+	assert.equal(get(feed).confirmingMarkAll, false)
+	assert.equal(marked, 0)
+	feed.requestMarkAll()
+	await feed.markAllRead()
+	assert.equal(get(feed).confirmingMarkAll, false)
+	assert.equal(marked, 1)
+	feed.requestMarkAll()
+	assert.equal(get(feed).confirmingMarkAll, false)
+	feed.stop()
+})

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { listSubscribedSources } from "../application/accounts/exportAccount.js"
+import { listSubscriptionOutline } from "../application/accounts/exportAccount.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
+import { TopicTree } from "../domain/topics/topicTree.js"
 import { User } from "../domain/users/user.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
 import { subscriptionsOpml } from "./opml.js"
@@ -44,7 +45,7 @@ test("the OPML export lists active Subscriptions only, escaped, with title fallb
         ],
     })
     const opml = subscriptionsOpml(
-        await listSubscribedSources(user, repositories),
+        await listSubscriptionOutline(user, repositories),
         now,
     )
     assert.equal(
@@ -64,4 +65,56 @@ test("the OPML export lists active Subscriptions only, escaped, with title fallb
             "",
         ].join("\n"),
     )
+})
+
+test("the OPML export writes Topics as nested outline groups in their organized order", async () => {
+    const link = (name: string) => `https://example.com/${name}.xml`
+    const repositories = memoryRepositories({
+        sources: ["a", "b", "c"].map(
+            (name) =>
+                new Source({
+                    rssLink: link(name),
+                    title: name.toUpperCase(),
+                    lastFetchAt: now,
+                }),
+        ),
+        subscriptions: ["a", "b", "c"].map(
+            (name) => new Subscription({ userId: "u1", rssLink: link(name) }),
+        ),
+        topicTrees: [
+            new TopicTree({
+                userId: "u1",
+                topics: [
+                    { id: "t", parentId: null, name: "Tech & Co", position: 0 },
+                    {
+                        id: "p",
+                        parentId: "t",
+                        name: "Programming",
+                        position: 0,
+                    },
+                    { id: "e", parentId: null, name: "Empty", position: 1 },
+                ],
+                subscriptions: [
+                    { rssLink: link("a"), topicId: "p", position: 0 },
+                    { rssLink: link("b"), topicId: "t", position: 0 },
+                    { rssLink: link("c"), topicId: null, position: 0 },
+                ],
+            }),
+        ],
+    })
+    const opml = subscriptionsOpml(
+        await listSubscriptionOutline(user, repositories),
+        now,
+    )
+    const body = opml.split("\n").slice(7, -3)
+    assert.deepEqual(body, [
+        '    <outline text="Tech &amp; Co" title="Tech &amp; Co">',
+        '      <outline text="Programming" title="Programming">',
+        '        <outline type="rss" text="A" title="A" xmlUrl="https://example.com/a.xml"/>',
+        "      </outline>",
+        '      <outline type="rss" text="B" title="B" xmlUrl="https://example.com/b.xml"/>',
+        "    </outline>",
+        '    <outline text="Empty" title="Empty"/>',
+        '    <outline type="rss" text="C" title="C" xmlUrl="https://example.com/c.xml"/>',
+    ])
 })

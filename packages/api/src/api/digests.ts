@@ -8,6 +8,7 @@ import {
     type DigestReadDeps,
 } from "../application/digests/readDigests.js"
 import type { DigestSummary } from "../domain/digests/digest.js"
+import { publicationText } from "./postViews.js"
 import {
     requireSignedIn,
     signedInUserId,
@@ -49,7 +50,7 @@ function postView(item: DigestPostState): PostItem {
         rssLink: post.rssLink,
         title: post.title,
         link: post.link,
-        pubDate: post.pubDate,
+        pubDate: publicationText(post.publishedAt),
         content: post.content,
         contentSnippet: post.contentSnippet,
         ...(imageUrl ? { imageUrl } : {}),

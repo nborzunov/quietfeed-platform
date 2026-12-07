@@ -26,7 +26,7 @@ export interface PreviewPost {
     postId: string
     title: string
     link: string
-    pubDate: string
+    publishedAt?: Date
     contentSnippet: string
     imageUrl?: string
     archivedImage?: ArchivedImage
@@ -56,7 +56,7 @@ function toPreview(
             postId: post.id,
             title: post.title,
             link: post.link,
-            pubDate: post.pubDate,
+            ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
             contentSnippet: post.contentSnippet,
             ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
             ...(post.archivedImage

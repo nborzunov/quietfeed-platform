@@ -3,32 +3,56 @@
 	import LoadError from '#lib/components/load-error.svelte'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import type { Snippet } from 'svelte'
+	import type { Attachment } from 'svelte/attachments'
 	import PostRow from '#lib/components/post-row.svelte'
+	import Spinner from '#lib/components/spinner.svelte'
+	import Tip from '#lib/components/tip.svelte'
 	import { ScrollArea } from 'bits-ui'
-	import { ArrowLeftIcon } from 'phosphor-svelte'
+	import {
+		ArrowLeftIcon,
+		ChecksIcon,
+		FolderIcon,
+		TrayIcon,
+	} from 'phosphor-svelte'
 	import type { FeedItem, SourceKind } from '#lib/api.ts'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import SourceBell from '#lib/components/notifications/source-bell.svelte'
 	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
-	import { readerHref, type KindFilter } from '#lib/reader/href.ts'
+	import {
+		readerHref,
+		SUBSCRIPTIONS_VIEW,
+		topicIdOf,
+		type KindFilter,
+	} from '#lib/reader/href.ts'
+	import { NEW_POSTS } from '#lib/reader/post-list.ts'
+	import { iconButtonClass, quietButtonClass } from '#lib/reader/styles.ts'
 	import { kindLabel, postCountLabel } from '#lib/reader/text.ts'
 	import { listHasArtwork } from '#lib/reader/media.ts'
 
 	let {
+		view,
 		onRetry,
 		items,
+		count,
+		listCount,
 		podcastArtwork,
 		sourceName,
 		sourceKind,
-		sourceLink,
 		kind,
 		selectedPostId,
 		error,
 		busy,
+		loading,
+		hasMore,
+		loadingMore,
+		moreError,
+		onLoadMore,
+		canMarkAll,
+		markingAll,
+		onMarkAll,
 		onToggle,
 		onCollection,
 		heading,
-		showBack,
 		onUnsubscribe,
 		notify,
 		notifyEmail,
@@ -36,25 +60,41 @@
 		onNotify,
 		toolbar,
 		status,
-		totalCount,
+		refresh,
 	}: {
+		/** `NEW_POSTS`, a collection (`favorite`, `later`) or a Source link. */
+		view: string
 		onRetry: () => void
 		toolbar: Snippet
 		status: Snippet
-		totalCount: number
+		/** The Refresh action of a Subscription's list, among the header actions. */
+		refresh?: Snippet
 		items: FeedItem[]
+		/** Posts in the list with its filters. */
+		count: number
+		/** Posts in the list without its filters. */
+		listCount: number
 		podcastArtwork?: string
 		sourceName: string
 		sourceKind: SourceKind | undefined
-		sourceLink: string
 		kind: KindFilter
+		/** The open Post, or the row selected after leaving one. */
 		selectedPostId: string
 		error: string | null
 		busy: boolean
+		/** The first page is loading. */
+		loading: boolean
+		hasMore: boolean
+		loadingMore: boolean
+		moreError: string | null
+		/** `retry` after a failed page (Try again); scrolling never retries. */
+		onLoadMore: (options?: { retry?: boolean }) => void
+		canMarkAll: boolean
+		markingAll: boolean
+		onMarkAll: () => void
 		onCollection: (postId: string, collection: 'favorite' | 'later') => void
 		onToggle: (postId: string) => void
 		heading: 'h1' | 'h2'
-		showBack: boolean
 		onUnsubscribe: () => void
 		notify: boolean
 		notifyEmail: boolean
@@ -62,62 +102,149 @@
 		onNotify: (change: { notify?: boolean; email?: boolean }) => void
 	} = $props()
 
+	let newPosts = $derived(view === NEW_POSTS)
+	let collection = $derived(view === 'favorite' || view === 'later')
+	/** A Topic's list: the unread Posts of every Subscription under it. */
+	let topic = $derived(topicIdOf(view) !== null)
+	let subscription = $derived(!newPosts && !collection && !topic)
 	let withArtwork = $derived(listHasArtwork(items, podcastArtwork))
+	let countLabel = (value: number) =>
+		newPosts || topic ? m.unreadPostCount(value) : postCountLabel(value)
+	let listHref = $derived(readerHref({ kind, source: SUBSCRIPTIONS_VIEW }))
+	/** A search or filter narrows the list: the count then stays in view. */
+	let filtered = $derived(count !== listCount)
+
+	/**
+	 * Loads the next page when the end of the list comes into view. It observes
+	 * again after each page and load, so a sentinel that stays in view still asks.
+	 */
+	const nearEnd =
+		(..._watched: unknown[]): Attachment<HTMLElement> =>
+		(node) => {
+			const root = node.closest('[data-scroll-viewport]')
+			const observer = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((entry) => entry.isIntersecting)) onLoadMore()
+				},
+				{ root, rootMargin: '0px 0px 600px 0px' },
+			)
+			observer.observe(node)
+			return () => observer.disconnect()
+		}
+
+	/** After leaving a Post, its row (or the next unread one) is selected and in view. */
+	function revealSelected(postId: string): Attachment<HTMLElement> {
+		return (node) => {
+			if (!postId) return
+			const row = node.querySelector<HTMLElement>(
+				`[data-post-id="${CSS.escape(postId)}"]`,
+			)
+			if (!row || row.offsetParent === null) return
+			row.scrollIntoView({ block: 'nearest' })
+			row.querySelector<HTMLElement>('a')?.focus({ preventScroll: true })
+		}
+	}
 </script>
 
 <div class="flex h-full min-h-0 flex-col">
 	<header class="shrink-0 border-b border-line/70 px-4 pt-5 pb-3 md:px-5">
 		<div class="flex items-start justify-between gap-3">
-			{#if showBack}
-				<a
-					href={readerHref({ kind })}
-					class="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-hover hover:text-ink md:hidden"
-					aria-label={m.backToSubscriptionList}
-				>
-					<ArrowLeftIcon size={19} aria-hidden="true" />
-				</a>
+			<!-- Mobile: Back to the Subscriptions list, where the New posts control sits. -->
+			<a
+				href={listHref}
+				class="{iconButtonClass} mt-0.5 md:hidden"
+				aria-label={m.backToSubscriptionList}
+			>
+				<ArrowLeftIcon size={19} aria-hidden="true" />
+			</a>
+			{#if subscription || topic}
+				<Tip content={m.backToNewPosts} side="bottom" shortcut="go.newPosts">
+					{#snippet trigger({ props })}<a
+							{...props}
+							href={readerHref({ kind })}
+							class="{iconButtonClass} mt-0.5 max-md:hidden"
+							aria-label={m.backToNewPosts}
+						>
+							<ArrowLeftIcon size={19} aria-hidden="true" />
+						</a>{/snippet}
+				</Tip>
 			{/if}
 			<div class="min-w-0 flex-1">
 				<svelte:element
 					this={heading}
 					class="flex min-w-0 items-center gap-2 text-xl font-bold text-ink"
 				>
-					{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<span
-							class="text-muted"
-						>
+					{#if newPosts}<span class="text-muted">
+							<TrayIcon size={18} aria-hidden="true" />
+						</span>{:else if topic}<span class="text-muted">
+							<FolderIcon size={18} aria-hidden="true" />
+						</span>{:else if subscription}<span class="text-muted">
 							<KindIcon kind={sourceKind} />
-						</span>{/if}
-					{#if sourceLink !== 'favorite' && sourceLink !== 'later'}<span
-							class="sr-only"
-						>
+						</span><span class="sr-only">
 							{kindLabel(sourceKind)}
 						</span>{/if}
-					<span class="truncate">{sourceName}</span>
+					{#if !error && !loading && !filtered}
+						<!-- The count lives in the title's tooltip (DESIGN.md → Tooltips); a search or filter keeps it in view. -->
+						<Tip content={countLabel(count)} focusable side="bottom">
+							{#snippet trigger({ props })}<span
+									{...props}
+									class="truncate rounded-md"
+									data-list-title
+								>
+									{sourceName}
+								</span>{/snippet}
+						</Tip>
+					{:else}
+						<span class="truncate">{sourceName}</span>
+					{/if}
 				</svelte:element>
-				{#if !error}
-					<p class="mt-1 text-sm text-muted">
-						{items.length !== totalCount
-							? m.filteredCount(items.length, postCountLabel(totalCount))
-							: postCountLabel(items.length)}
+				{#if !error && !loading}
+					<!-- Screen readers always hear the count; sighted readers see it only while filtered. -->
+					<p class={filtered ? 'mt-1 text-sm text-muted' : 'sr-only'}>
+						{filtered
+							? m.filteredCount(count, countLabel(listCount))
+							: countLabel(count)}
 					</p>
 				{/if}
 			</div>
-			{#if sourceLink !== 'favorite' && sourceLink !== 'later'}
+			{#if !collection}
 				<div class="flex shrink-0 items-center">
-					<SourceBell
-						{sourceName}
-						{notify}
-						email={notifyEmail}
-						{emailEnabled}
-						disabled={busy}
-						onChange={onNotify}
-					/>
-					<UnsubscribeMenu
-						disabled={busy}
-						label={m.unsubscribeSource(sourceName)}
-						{sourceName}
-						{onUnsubscribe}
-					/>
+					{@render refresh?.()}
+					<Tip
+						content={m.markAllAsRead}
+						side="bottom"
+						shortcut="list.markAllRead"
+					>
+						{#snippet trigger({ props })}<button
+								{...props}
+								type="button"
+								class={iconButtonClass}
+								aria-label={markingAll ? m.markingAllAsRead : m.markAllAsRead}
+								disabled={!canMarkAll || markingAll || busy}
+								onclick={onMarkAll}
+							>
+								{#if markingAll}<Spinner />{:else}<ChecksIcon
+										size={19}
+										aria-hidden="true"
+									/>{/if}
+							</button>{/snippet}
+					</Tip>
+					{#if subscription}
+						<SourceBell
+							{sourceName}
+							{notify}
+							email={notifyEmail}
+							{emailEnabled}
+							disabled={busy}
+							onChange={onNotify}
+						/>
+						<UnsubscribeMenu
+							disabled={busy}
+							label={m.unsubscribeSource(sourceName)}
+							{sourceName}
+							{onUnsubscribe}
+						/>
+					{/if}
 				</div>
 			{/if}
 		</div>
@@ -127,48 +254,72 @@
 
 	{#if error}
 		<LoadError class="px-4 py-6 md:px-6" message={error} {busy} {onRetry} />
+	{:else if loading && items.length === 0}
+		<p class="sr-only" role="status">{m.loadingPosts}</p>
+		<div class="px-4 py-4 md:px-6" aria-hidden="true">
+			{#each [0, 1, 2, 3, 4, 5] as index (index)}
+				<div
+					class="motion-rise grid gap-2 border-b border-line py-4"
+					style:--i={index}
+				>
+					<div class="h-3 w-16 rounded-full bg-sunken"></div>
+					<div class="h-4 w-4/5 rounded-full bg-hover"></div>
+					<div class="h-3 w-2/5 rounded-full bg-sunken"></div>
+				</div>
+			{/each}
+		</div>
 	{:else if items.length === 0}
 		<EmptyState
 			class="min-h-0 flex-1 overflow-y-auto"
-			illustration={totalCount > 0
+			illustration={listCount > 0
 				? 'search'
-				: sourceLink === 'favorite'
+				: view === 'favorite'
 					? 'favorites'
-					: sourceLink === 'later'
+					: view === 'later'
 						? 'later'
 						: 'posts'}
-			title={totalCount > 0
+			title={listCount > 0
 				? m.noMatchingPosts
-				: sourceLink === 'favorite'
-					? m.noFavoritesYet
-					: sourceLink === 'later'
-						? m.nothingSavedForLater
-						: m.noPostsYet}
-			description={totalCount > 0
+				: newPosts || topic
+					? m.allCaughtUp
+					: view === 'favorite'
+						? m.noFavoritesYet
+						: view === 'later'
+							? m.nothingSavedForLater
+							: m.noPostsYet}
+			description={listCount > 0
 				? m.noPostsMatchThisViewTryClearingYourSearchOrFilters
-				: sourceLink === 'favorite'
-					? m.addAPostToFavoritesFromItsOptionsMenu
-					: sourceLink === 'later'
-						? m.saveAPostForLaterFromItsOptionsMenu
-						: m.thisSubscriptionHasNoPostsYet}
+				: newPosts
+					? m.allCaughtUpDescription
+					: topic
+						? m.topics.topicPostsCaughtUp
+						: view === 'favorite'
+							? m.addAPostToFavoritesFromItsOptionsMenu
+							: view === 'later'
+								? m.saveAPostForLaterFromItsOptionsMenu
+								: m.thisSubscriptionHasNoPostsYet}
 		/>
 	{:else}
 		<ScrollArea.Root class="min-h-0 flex-1">
-			<ScrollArea.Viewport class="h-full w-full">
-				<ul class="px-3 py-2">
+			<ScrollArea.Viewport class="h-full w-full" data-scroll-viewport>
+				<ul
+					class="px-3 py-2"
+					{@attach revealSelected(selectedPostId)}
+					aria-busy={loading}
+				>
 					{#each items as item, index (item.postId)}
 						<PostRow
 							{item}
 							{index}
 							href={readerHref({
 								kind,
-								source: sourceLink,
+								source: view,
 								post: item.postId,
 							})}
 							selected={item.postId === selectedPostId}
 							{sourceName}
 							{sourceKind}
-							showSource={sourceLink === 'favorite' || sourceLink === 'later'}
+							showSource={!subscription}
 							{podcastArtwork}
 							artwork={withArtwork}
 							{busy}
@@ -177,6 +328,31 @@
 								onCollection(item.postId, collection)}
 						/>
 					{/each}
+					{#if hasMore || loadingMore || moreError}
+						<li
+							class="grid min-h-16 place-items-center py-3"
+							{@attach nearEnd(items.length, loading, loadingMore)}
+						>
+							{#if moreError}
+								<div class="grid justify-items-center gap-2">
+									<p class="text-sm text-accent" role="status">
+										{m.morePostsFailed}
+									</p>
+									<button
+										type="button"
+										class={quietButtonClass}
+										onclick={() => onLoadMore({ retry: true })}
+									>
+										{m.retry}
+									</button>
+								</div>
+							{:else}
+								<span class="text-muted" role="status">
+									<Spinner /><span class="sr-only">{m.loadingMorePosts}</span>
+								</span>
+							{/if}
+						</li>
+					{/if}
 				</ul>
 			</ScrollArea.Viewport>
 			<ScrollArea.Scrollbar

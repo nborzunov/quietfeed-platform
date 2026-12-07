@@ -1,6 +1,7 @@
 import type { AccountExportSections } from "../../domain/accounts/account.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
+import type { TopicRepository } from "../../domain/topics/topicRepository.js"
 import type { User } from "../../domain/users/user.js"
 import type { Transaction } from "../transaction.js"
 
@@ -22,6 +23,8 @@ export interface AccountLog {
 export interface AccountDeps {
     subscriptions: SubscriptionRepository
     sources: SourceRepository
+    /** The Topics the OPML export nests Subscriptions in. */
+    topics: Pick<TopicRepository, "load">
     accountData: AccountDataStore
     mailer: AccountMailer
     transaction: Transaction

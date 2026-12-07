@@ -141,23 +141,70 @@ export type PreviewFeed = {
 	posts: PreviewPost[]
 }
 
-export type FeedItem = {
-	canSubscribe?: boolean
-	sourceUnavailable?: string
-	favoriteAt?: string
-	laterAt?: string
-	subscribed?: boolean
-	sourceTitle?: string
-	kind?: SourceKind
+/** A Post list row; lists never send Post content (`getPost` loads it). */
+export type PostSummary = {
 	postId: string
 	rssLink: string
 	title?: string
 	link: string
+	/** ISO time, or "" when the Source gave no readable date. */
 	pubDate: string
-	content: string
 	contentSnippet: string
 	imageUrl?: string
 	read: boolean
+	favoriteAt?: string
+	laterAt?: string
+	/** Where the reader stopped a video or podcast, in whole seconds. */
+	playback?: Playback
+	sourceTitle?: string
+	kind?: SourceKind
+	sourceUnavailable?: string
+	canSubscribe: boolean
+	subscribed: boolean
+}
+
+export type Playback = { position: number; duration: number }
+
+/** An opened Post: its row plus its article HTML. */
+export type OpenedPost = PostSummary & { content: string }
+
+/** A Post as a row or as the opened Post (with `content`). */
+export type FeedItem = PostSummary & { content?: string }
+
+export type PostListName =
+	'new' | 'subscription' | 'topic' | 'favorite' | 'later'
+
+export type PostListOrder =
+	| 'newest'
+	| 'oldest'
+	| 'favorited-newest'
+	| 'favorited-oldest'
+	| 'added-newest'
+	| 'added-oldest'
+
+/** Which Post list, and the filters that narrow it. */
+export type PostListQuery = {
+	list: PostListName
+	rssLink?: string
+	/** The Topic, for `list: 'topic'`: unread Posts of every Subscription under it. */
+	topicId?: string
+	kind?: SourceKind
+	search?: string
+	unread?: boolean
+	favorites?: boolean
+	/** One Source within a collection. */
+	source?: string
+}
+
+export type PostPage = {
+	posts: PostSummary[]
+	nextCursor: string | null
+	/** First page only: when the list loaded, for Mark all as read. */
+	foundBefore?: string
+	/** First page only: Posts in the list with its filters. */
+	count?: number
+	/** First page only: Posts in the list without its filters. */
+	listCount?: number
 }
 
 /** The API's `failure` body; `retryAt` comes with the Source preview limit. */
@@ -425,18 +472,107 @@ export async function getTimeline(
 	return body.feeds
 }
 
-export async function getFeedItems(
+function postListParams(userId: string, query: PostListQuery) {
+	const params = new URLSearchParams({ userId, list: query.list })
+	if (query.rssLink) params.set('rssLink', query.rssLink)
+	if (query.topicId) params.set('topicId', query.topicId)
+	if (query.kind) params.set('kind', query.kind)
+	if (query.search?.trim()) params.set('search', query.search.trim())
+	if (query.unread) params.set('unread', '1')
+	if (query.favorites) params.set('favorites', '1')
+	if (query.source) params.set('source', query.source)
+	return params
+}
+
+/** One page of 50 Posts; pass the previous page's `nextCursor` as `cursor`. */
+export async function listPosts(
 	userId: string,
-	rawRssLink: string,
+	query: PostListQuery,
+	page: { order?: PostListOrder; cursor?: string } = {},
 	fetchImpl: typeof fetch = fetch,
-): Promise<FeedItem[]> {
-	const query = new URLSearchParams({ userId, rawRssLink })
-	const body = await request<{ userPosts: FeedItem[] }>(
-		`/feed/items?${query}`,
+): Promise<PostPage> {
+	const params = postListParams(userId, query)
+	if (page.order) params.set('order', page.order)
+	if (page.cursor) params.set('cursor', page.cursor)
+	const { ok: _ok, ...body } = await request<PostPage & { ok: true }>(
+		`/feed/posts?${params}`,
 		undefined,
 		fetchImpl,
 	)
-	return body.userPosts
+	return body
+}
+
+/** Opening a Post loads its content. */
+export async function getPost(
+	userId: string,
+	postId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<OpenedPost> {
+	const params = new URLSearchParams({ userId, postId })
+	const body = await request<{ post: OpenedPost }>(
+		`/feed/post?${params}`,
+		undefined,
+		fetchImpl,
+	)
+	return body.post
+}
+
+/** Mark all as read; returns the batch Undo names and how many Posts it changed. */
+export async function markListRead(
+	userId: string,
+	query: Omit<PostListQuery, 'unread'> & { foundBefore: string },
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ batchId: string; count: number }> {
+	const { ok: _ok, ...body } = await request<{
+		ok: true
+		batchId: string
+		count: number
+	}>(
+		'/feed/posts/read',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ userId, ...query }),
+		},
+		fetchImpl,
+	)
+	return body
+}
+
+/** Undo of Mark all as read: the Posts of that batch become unread again. */
+export async function markPostsUnread(
+	userId: string,
+	batchId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ count: number }> {
+	const { ok: _ok, ...body } = await request<{ ok: true; count: number }>(
+		'/feed/posts/unread',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ userId, batchId }),
+		},
+		fetchImpl,
+	)
+	return body
+}
+
+/** Sets a Post's read state (closing an article reads it, whatever another tab did). */
+export function setPostRead(
+	userId: string,
+	postId: string,
+	read: boolean,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ postId: string; read: boolean }> {
+	return request(
+		'/feed/items/read',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ userId, postId, read }),
+		},
+		fetchImpl,
+	)
 }
 
 export function toggleRead(
@@ -450,6 +586,37 @@ export function toggleRead(
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ userId, postId }),
+		},
+		fetchImpl,
+	)
+}
+
+/**
+ * Saves where the reader stopped a video or podcast; about 90% reads the Post.
+ * `keepalive` lets the save outlive the page when the reader leaves.
+ */
+export function savePlayback(
+	input: { userId: string; postId: string; playback: Playback },
+	options: { keepalive?: boolean } = {},
+	fetchImpl: typeof fetch = fetch,
+): Promise<{
+	postId: string
+	read: boolean
+	/** This save reached about 90% and read the Post. */
+	finished: boolean
+	playback: Playback
+}> {
+	return request(
+		'/feed/items/playback',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				userId: input.userId,
+				postId: input.postId,
+				...input.playback,
+			}),
+			keepalive: options.keepalive ?? false,
 		},
 		fetchImpl,
 	)
@@ -522,24 +689,11 @@ async function request<T>(
 	throw failure(response, body as FailureBody | null)
 }
 
-export async function getCollection(
-	userId: string,
-	collection: 'favorite' | 'later',
-	fetchImpl: typeof fetch = fetch,
-): Promise<FeedItem[]> {
-	const query = new URLSearchParams({ userId, collection })
-	const body = await request<{ userPosts: FeedItem[] }>(
-		`/feed/collection?${query}`,
-		undefined,
-		fetchImpl,
-	)
-	return body.userPosts
-}
 export function toggleCollection(
 	userId: string,
 	postId: string,
 	collection: 'favorite' | 'later',
-) {
+): Promise<{ postId: string; favoriteAt?: string; laterAt?: string }> {
 	return request(
 		'/feed/items/collection',
 		{
@@ -800,6 +954,57 @@ export async function disableAllNotify(
 	)
 }
 
+/** The account's own keys by action id; other actions use the catalog defaults. */
+export type ShortcutSettings = { custom: Record<string, string> }
+
+export async function getShortcuts(
+	fetchImpl: typeof fetch = fetch,
+): Promise<ShortcutSettings> {
+	const body = await request<{ shortcuts: ShortcutSettings }>(
+		'/settings/shortcuts',
+		undefined,
+		fetchImpl,
+	)
+	return body.shortcuts
+}
+
+/** 409 `shortcut-conflict` when another action uses the key (the client checks first). */
+export async function updateShortcut(
+	action: string,
+	binding: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ShortcutSettings> {
+	const body = await request<{ shortcuts: ShortcutSettings }>(
+		`/settings/shortcuts/${encodeURIComponent(action)}`,
+		jsonInit('PUT', { binding }),
+		fetchImpl,
+	)
+	return body.shortcuts
+}
+
+export async function resetShortcut(
+	action: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ShortcutSettings> {
+	const body = await request<{ shortcuts: ShortcutSettings }>(
+		`/settings/shortcuts/${encodeURIComponent(action)}`,
+		jsonInit('DELETE'),
+		fetchImpl,
+	)
+	return body.shortcuts
+}
+
+export async function resetAllShortcuts(
+	fetchImpl: typeof fetch = fetch,
+): Promise<ShortcutSettings> {
+	const body = await request<{ shortcuts: ShortcutSettings }>(
+		'/settings/shortcuts',
+		jsonInit('DELETE'),
+		fetchImpl,
+	)
+	return body.shortcuts
+}
+
 export function listNotifications(
 	page: PageQuery = {},
 	fetchImpl: typeof fetch = fetch,
@@ -892,4 +1097,119 @@ export function applyUnsubscribe(
 	fetchImpl: typeof fetch = fetch,
 ): Promise<UnsubscribeResult> {
 	return request('/unsubscribe', jsonInit('POST', { token }), fetchImpl)
+}
+
+/** A Topic: one of the reader's own nested folders of Subscriptions. */
+export type TopicNode = {
+	id: string
+	/** Null at the root. */
+	parentId: string | null
+	name: string
+	/** Order among the Topics of the same parent ("Organized list"). */
+	position: number
+}
+
+export type SubscriptionPlace = {
+	rssLink: string
+	/** Null at the root. */
+	topicId: string | null
+	/** Order among the Subscriptions of the same Topic. */
+	position: number
+}
+
+/** Every Topic and the place of each active Subscription. */
+export type TopicTree = {
+	revision: string
+	topics: TopicNode[]
+	subscriptions: SubscriptionPlace[]
+}
+
+/** Where a move puts an item: a Topic (null for the root) and its index there. */
+export type TopicDestination = { parentId: string | null; index?: number }
+
+/**
+ * The structure dialog's draft: every Topic it shows, in order, the
+ * Subscriptions in order, and the Topics it deletes (only those are deleted).
+ */
+export type TopicStructure = {
+	revision: string
+	topics: { id: string; parentId: string | null; name: string }[]
+	subscriptions: { rssLink: string; topicId: string | null }[]
+	deletedTopicIds: string[]
+}
+
+async function topicTree(
+	path: string,
+	init: RequestInit | undefined,
+	fetchImpl: typeof fetch,
+): Promise<TopicTree> {
+	return (await request<{ tree: TopicTree }>(path, init, fetchImpl)).tree
+}
+
+export function getTopics(fetchImpl: typeof fetch = fetch): Promise<TopicTree> {
+	return topicTree('/topics', undefined, fetchImpl)
+}
+
+export function createTopic(
+	input: { name: string; parentId: string | null; rssLink?: string },
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree('/topics', jsonInit('POST', input), fetchImpl)
+}
+
+export function renameTopic(
+	topicId: string,
+	name: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree(
+		`/topics/${encodeURIComponent(topicId)}`,
+		jsonInit('PATCH', { name }),
+		fetchImpl,
+	)
+}
+
+/** Moves a Topic with everything under it. */
+export function moveTopic(
+	topicId: string,
+	to: TopicDestination,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree(
+		`/topics/${encodeURIComponent(topicId)}/move`,
+		jsonInit('POST', to),
+		fetchImpl,
+	)
+}
+
+/** Moves a Subscription into a Topic, or to the root. */
+export function moveSubscriptionToTopic(
+	rssLink: string,
+	to: TopicDestination,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree(
+		'/topics/subscriptions/move',
+		jsonInit('POST', { rssLink, ...to }),
+		fetchImpl,
+	)
+}
+
+/** Deletes a Topic: what it holds moves up one level and stays subscribed. */
+export function deleteTopic(
+	topicId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree(
+		`/topics/${encodeURIComponent(topicId)}`,
+		jsonInit('DELETE'),
+		fetchImpl,
+	)
+}
+
+export function saveTopicStructure(
+	structure: TopicStructure,
+	fetchImpl: typeof fetch = fetch,
+): Promise<TopicTree> {
+	return topicTree('/topics', jsonInit('PUT', structure), fetchImpl)
 }

@@ -1,15 +1,68 @@
 import { messages as m } from '#lib/i18n/en.ts'
 import {
-	getCollection,
-	getNotificationSettings,
+	ApiError,
 	errorMessage,
-	getFeedItems,
+	getNotificationSettings,
+	getPost,
 	getTimeline,
-	type FeedItem,
+	getTopics,
+	listPosts,
+	type OpenedPost,
+	type PostListQuery,
 	type TimelineFeed,
+	type TopicTree,
 } from '#lib/api.ts'
-import { kindFromParam, resolveRouteKey } from '#lib/reader/href.ts'
+import { EMPTY_TREE } from '#lib/topics/tree.ts'
+import {
+	kindFromParam,
+	knownPostId,
+	rememberPostKeys,
+	resolveRouteKey,
+	routeKey,
+	SUBSCRIPTIONS_VIEW,
+	topicIdOf,
+} from '#lib/reader/href.ts'
+import { NEW_POSTS } from '#lib/reader/post-list.ts'
 import type { PageLoad } from './$types'
+
+/** How many pages a cold deep link to a compact Post key may walk to find it. */
+const MAX_KEY_PAGES = 20
+
+/** The list a compact Post key was opened from, without its filters. */
+function baseQuery(source: string): PostListQuery {
+	if (source === 'favorite' || source === 'later') return { list: source }
+	if (source === NEW_POSTS || source === SUBSCRIPTIONS_VIEW)
+		return { list: 'new' }
+	const topicId = topicIdOf(source)
+	if (topicId) return { list: 'topic', topicId }
+	return { list: 'subscription', rssLink: source }
+}
+
+/** The Post id of a route key: known in this browser, or found in the view's pages. */
+async function resolvePostKey(
+	userId: string,
+	key: string,
+	source: string,
+	fetchImpl: typeof fetch,
+): Promise<string> {
+	const known = knownPostId(key)
+	if (known) return known
+	let cursor: string | undefined
+	for (let page = 0; page < MAX_KEY_PAGES; page++) {
+		const found = await listPosts(
+			userId,
+			baseQuery(source),
+			{ cursor },
+			fetchImpl,
+		)
+		rememberPostKeys(found.posts.map((post) => post.postId))
+		const match = found.posts.find((post) => routeKey(post.postId) === key)
+		if (match) return match.postId
+		if (!found.nextCursor) break
+		cursor = found.nextCursor
+	}
+	return key
+}
 
 export const load: PageLoad = async ({ parent, fetch, url }) => {
 	const { account } = await parent()
@@ -21,9 +74,17 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		source,
 		post,
 		feeds: [] as TimelineFeed[],
-		items: [] as FeedItem[],
+		/** The reader's Topics and where each Subscription sits. */
+		topics: EMPTY_TREE as TopicTree,
+		/** Why the Topics couldn't be loaded; the column then lists Subscriptions flat and can't organize. */
+		topicsError: null as string | null,
 		error: null as string | null,
+		/** Why the open Source can't be listed (it is no longer followed). */
 		itemsError: null as string | null,
+		/** The open Post with its content, loaded when it opens. */
+		openedPost: null as OpenedPost | null,
+		/** Why the open Post couldn't be loaded. */
+		postError: null as string | null,
 		/** The global Email channel; it masks every per-Subscription Email choice. */
 		emailEnabled: true,
 	}
@@ -35,11 +96,17 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 
 	let feeds: TimelineFeed[] = []
 	let error: string | null = null
+	// Without Topics the column still lists every Subscription; organizing waits.
+	const topicsRequest = getTopics(fetch).then(
+		(tree) => ({ tree, error: null }),
+		(caught) => ({ tree: EMPTY_TREE, error: errorMessage(caught) }),
+	)
 	try {
 		feeds = await getTimeline(account.id, fetch)
 	} catch (caught) {
 		error = errorMessage(caught)
 	}
+	const { tree: topics, error: topicsError } = await topicsRequest
 
 	const resolved = resolveRouteKey(
 		source,
@@ -50,37 +117,29 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 			...empty,
 			emailEnabled,
 			feeds,
+			topics,
+			topicsError,
 			error,
 			itemsError: m.thisSourceIsNoLongerInYourSubscriptions,
 		}
 	source = resolved
-	if (source.length === 0) return { ...empty, emailEnabled, feeds, error }
+	const base = {
+		...empty,
+		emailEnabled,
+		source,
+		feeds,
+		topics,
+		topicsError,
+		error,
+	}
+	if (!post) return base
 
 	try {
-		const items = await (source === 'favorite' || source === 'later'
-			? getCollection(account.id, source, fetch)
-			: getFeedItems(account.id, source, fetch))
-		return {
-			...empty,
-			emailEnabled,
-			source,
-			post:
-				resolveRouteKey(
-					post,
-					items.map((item) => item.postId),
-				) ?? post,
-			feeds,
-			error,
-			items,
-		}
+		const postId = await resolvePostKey(account.id, post, source, fetch)
+		const openedPost = await getPost(account.id, postId, fetch)
+		return { ...base, post: postId, openedPost }
 	} catch (caught) {
-		return {
-			...empty,
-			emailEnabled,
-			source,
-			feeds,
-			error,
-			itemsError: errorMessage(caught),
-		}
+		const missing = caught instanceof ApiError && caught.status === 404
+		return { ...base, postError: missing ? null : errorMessage(caught) }
 	}
 }

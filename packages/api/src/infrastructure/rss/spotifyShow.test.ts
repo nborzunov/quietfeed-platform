@@ -12,16 +12,21 @@ test("a spotify show is a podcast source", async () => {
                 [`spotify:show:${showId}`]: {
                     name: "The Idea Roastery ",
                     pages: {
-                        items: [{
-                            entity: {
-                                data: {
-                                    id: "0pkPS0ks7Yx8fupXRqnPkj",
-                                    name: "Why does reading still matter?",
-                                    description: "Jason and Herman discuss their reading habits.",
-                                    releaseDate: { isoString: "2026-10-09T08:58:00Z" },
+                        items: [
+                            {
+                                entity: {
+                                    data: {
+                                        id: "0pkPS0ks7Yx8fupXRqnPkj",
+                                        name: "Why does reading still matter?",
+                                        description:
+                                            "Jason and Herman discuss their reading habits.",
+                                        releaseDate: {
+                                            isoString: "2026-10-09T08:58:00Z",
+                                        },
+                                    },
                                 },
                             },
-                        }],
+                        ],
                     },
                 },
             },
@@ -49,7 +54,10 @@ test("a spotify show is a podcast source", async () => {
 
 test("a spotify page without the show cannot be read", async () => {
     const reader = new RssFeedFetcher(async () => spotifyPage({}))
-    await assert.rejects(() => reader.fetch(`https://open.spotify.com/show/${showId}`), UnreadableSpotifyShow)
+    await assert.rejects(
+        () => reader.fetch(`https://open.spotify.com/show/${showId}`),
+        UnreadableSpotifyShow,
+    )
 })
 
 function spotifyPage(state: unknown): Response {

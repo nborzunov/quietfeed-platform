@@ -7,7 +7,8 @@
 		title?: string
 		link: string
 		pubDate: string
-		content: string
+		/** The article HTML, when loaded; rows show without it. */
+		content?: string
 		contentSnippet: string
 		imageUrl?: string
 		read: boolean
@@ -15,6 +16,8 @@
 		laterAt?: string
 		kind?: SourceKind
 		sourceTitle?: string
+		/** Where the reader stopped a video or podcast. */
+		playback?: { position: number; duration: number }
 	}
 </script>
 
@@ -23,7 +26,14 @@
 	import { ClockIcon, HeartIcon } from 'phosphor-svelte'
 	import PostActions from '#lib/components/post-actions.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
-	import { formatWhen, plainSnippet } from '#lib/reader/text.ts'
+	import Tip from '#lib/components/tip.svelte'
+	import type { Snippet } from 'svelte'
+	import {
+		formatFullDateTime,
+		formatWhen,
+		plainSnippet,
+	} from '#lib/reader/text.ts'
+	import { rowPlayback } from '#lib/reader/playback.ts'
 
 	let {
 		item,
@@ -60,7 +70,40 @@
 	const descriptionId = $props.id()
 	let snippet = $derived(plainSnippet(item.contentSnippet))
 	let title = $derived(item.title?.trim() || m.untitledPost)
+	let progress = $derived(rowPlayback(item.kind ?? sourceKind, item.playback))
 </script>
+
+{#snippet bar(trackClass: string)}
+	<span
+		class="block h-0.75 overflow-hidden rounded-full {trackClass}"
+		data-playback-bar
+	>
+		<span
+			class="block h-full rounded-full bg-accent"
+			style:width="{(progress?.share ?? 0) * 100}%"
+		></span>
+	</span>
+{/snippet}
+
+<!--
+	Detail behind a tooltip (DESIGN.md → Tooltips). The row is one link under a
+	pointer-transparent body, so the trigger is a second, unfocusable link to the
+	same Post: hovering shows the tooltip, a click still opens the Post. Screen
+	readers get the same detail from the row's description.
+-->
+{#snippet detail(content: string, body: Snippet)}
+	<Tip {content}>
+		{#snippet trigger({ props })}<a
+				{...props}
+				{href}
+				tabindex="-1"
+				class="pointer-events-auto inline-flex shrink-0 items-center whitespace-nowrap"
+				data-row-detail
+			>
+				{@render body()}
+			</a>{/snippet}
+	</Tip>
+{/snippet}
 
 <li
 	class={[
@@ -68,7 +111,15 @@
 		selected ? 'bg-accent-soft/65' : 'hover:bg-hover',
 	]}
 	style:--i={index}
+	data-post-id={item.postId}
 >
+	<!-- Unread: an accent bar on the row's left edge (owner choice, PR #48 review). -->
+	{#if !item.read}
+		<span
+			class="pointer-events-none absolute top-4 bottom-4 left-1.5 z-0 w-0.75 rounded-full bg-accent"
+			data-unread-dot
+		></span>
+	{/if}
 	<a
 		class="absolute inset-0 z-0 rounded-2xl"
 		{href}
@@ -82,6 +133,7 @@
 			: ''}
 		{item.read ? m.read : m.unread}. {item.favoriteAt ? m.inFavorites : ''}
 		{item.laterAt ? m.savedForLaterDescription : ''}
+		{progress ? m.minutesLeftDescription(progress.minutesLeft) : ''}
 	</span>
 	<div
 		class={[
@@ -91,22 +143,21 @@
 		aria-hidden="true"
 	>
 		{#if artwork}
-			<PostThumbnail
-				imageUrl={item.imageUrl ?? podcastArtwork ?? undefined}
-				link={item.link}
-				content={item.content}
-				kind={item.kind ?? sourceKind}
-				sizeClass="size-14"
-				quiet
-			/>
+			<span class="relative">
+				<PostThumbnail
+					imageUrl={item.imageUrl ?? podcastArtwork ?? undefined}
+					link={item.link}
+					content={item.content}
+					kind={item.kind ?? sourceKind}
+					sizeClass="size-14"
+					quiet
+				/>
+				{#if progress}<span class="absolute inset-x-1 bottom-1">
+						{@render bar('bg-canvas/60')}
+					</span>{/if}
+			</span>
 		{/if}
 		<span class="relative min-w-0">
-			{#if !item.read}
-				<span
-					class="absolute top-2 -left-3.5 size-2 rounded-full bg-accent"
-					data-unread-dot
-				></span>
-			{/if}
 			<span
 				class={[
 					'line-clamp-2 text-[1.0625rem] leading-snug',
@@ -122,13 +173,26 @@
 						{item.sourceTitle}
 					</span>{/if}
 				{#if item.pubDate}
-					<time class="shrink-0 whitespace-nowrap" datetime={item.pubDate}>
-						{formatWhen(item.pubDate)}
-					</time>
+					{#snippet date()}<time datetime={item.pubDate}>
+							{formatWhen(item.pubDate)}
+						</time>{/snippet}
+					{@render detail(formatFullDateTime(item.pubDate), date)}
 				{/if}
-				{#if item.favoriteAt}<HeartIcon size={13} weight="fill" />{/if}
-				{#if item.laterAt}<ClockIcon size={13} weight="fill" />{/if}
+				{#if item.favoriteAt}
+					{#snippet heart()}<HeartIcon size={13} weight="fill" />{/snippet}
+					{@render detail(m.inFavoritesMark, heart)}
+				{/if}
+				{#if item.laterAt}
+					{#snippet clock()}<ClockIcon size={13} weight="fill" />{/snippet}
+					{@render detail(m.inLaterMark, clock)}
+				{/if}
+				{#if progress}<span class="shrink-0 whitespace-nowrap" data-time-left>
+						{m.minutesLeft(progress.minutesLeft)}
+					</span>{/if}
 			</span>
+			{#if progress && !artwork}<span class="mt-2 block w-28">
+					{@render bar('bg-line/80')}
+				</span>{/if}
 			{#if snippet}
 				<span
 					class="mt-1.5 line-clamp-2 max-w-prose text-sm leading-relaxed text-muted"

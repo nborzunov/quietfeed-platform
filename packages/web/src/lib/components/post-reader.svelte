@@ -6,13 +6,18 @@
 		HeartIcon,
 		ClockIcon,
 		CheckCircleIcon,
+		KeyboardIcon,
 	} from 'phosphor-svelte'
-	import type { FeedItem, SourceKind } from '#lib/api.ts'
+	import type { OpenedPost, SourceKind } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import PostActions from '#lib/components/post-actions.svelte'
 	import Tip from '#lib/components/tip.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import MediaPlayer from '#lib/components/media-player.svelte'
+	import { bindingText } from '#lib/shortcuts/keys.ts'
+	import { shortcutBindings } from '#lib/shortcuts/bindings.ts'
+	import type { MediaPlayerEvents } from '#lib/components/media-player.svelte'
+	import { SEEK_SECONDS } from '#lib/reader/playback.ts'
 	import { articleHtml } from '#lib/reader/html.ts'
 	import { spotifyEpisodeId, youtubeId } from '#lib/reader/media.ts'
 	import { iconButtonClass } from '#lib/reader/styles.ts'
@@ -32,8 +37,12 @@
 		onToggle,
 		onCollection,
 		onSubscribe,
+		playerStart = 0,
+		playerKeys = false,
+		onPlayerReport,
+		onPlayerControls,
 	}: {
-		post: FeedItem
+		post: OpenedPost
 		sourceName: string
 		sourceKind: SourceKind | undefined
 		backHref: string
@@ -41,6 +50,12 @@
 		onSubscribe: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
 		onToggle: () => void
+		/** Where the player continues, in seconds. */
+		playerStart?: number
+		/** The player's API answered, so its keys work: show them. */
+		playerKeys?: boolean
+		onPlayerReport?: MediaPlayerEvents['onReport']
+		onPlayerControls?: MediaPlayerEvents['onControls']
 	} = $props()
 
 	let title = $derived(post.title?.trim() || m.untitledPost)
@@ -53,165 +68,221 @@
 	let when = $derived(formatWhen(post.pubDate))
 </script>
 
+<!-- Focusable, so a click in the reader gives it the focus that Space plays and pauses with. -->
 <article
-	class="@container motion-rise h-full overflow-y-auto px-4 py-4 sm:px-6 md:px-8 2xl:px-12"
+	class="@container motion-rise h-full overflow-y-auto px-4 py-4 outline-none sm:px-6 md:px-8 2xl:px-12"
+	tabindex="-1"
+	data-reader
 >
-	<header class="flex items-start gap-3">
-		<Tip content={m.backToPosts} side="bottom">
-			{#snippet trigger({ props })}<a
-					{...props}
-					href={backHref}
-					class="{iconButtonClass} shrink-0"
-					aria-label={m.backToPosts}
-				>
-					<ArrowLeftIcon size={20} aria-hidden="true" />
-				</a>{/snippet}
-		</Tip>
-		<h1
-			class="min-w-0 flex-1 text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl"
-		>
-			{title}
-		</h1>
-		<div class="hidden shrink-0 items-center gap-1 @2xl:flex">
-			<Tip
-				content={post.favoriteAt ? m.removeFromFavorites : m.addToFavorites}
-				side="bottom"
+	<!-- One centred reading column, so a wide Post pane has no empty band on one side. -->
+	<div class="mx-auto max-w-3xl @7xl:max-w-4xl">
+		<header class="flex items-start gap-3">
+			<Tip content={m.backToPosts} side="bottom" shortcut="post.close">
+				{#snippet trigger({ props })}<a
+						{...props}
+						href={backHref}
+						class="{iconButtonClass} shrink-0"
+						aria-label={m.backToPosts}
+					>
+						<ArrowLeftIcon size={20} aria-hidden="true" />
+					</a>{/snippet}
+			</Tip>
+			<h1
+				class="min-w-0 flex-1 text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl"
 			>
-				{#snippet trigger({ props })}<button
-						{...props}
-						class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
-						aria-label={post.favoriteAt ? m.favorited : m.favorite}
-						aria-pressed={!!post.favoriteAt}
-						disabled={busy}
-						onclick={() => onCollection('favorite')}
-					>
-						<HeartIcon
-							size={19}
-							weight={post.favoriteAt ? 'fill' : 'regular'}
-							aria-hidden="true"
-						/>
-					</button>{/snippet}
-			</Tip>
-			<Tip
-				content={post.laterAt ? m.removeFromLater : m.saveForLater}
-				side="bottom"
-			>
-				{#snippet trigger({ props })}<button
-						{...props}
-						class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
-						aria-label={post.laterAt ? m.savedForLater : m.later}
-						aria-pressed={!!post.laterAt}
-						disabled={busy}
-						onclick={() => onCollection('later')}
-					>
-						<ClockIcon
-							size={19}
-							weight={post.laterAt ? 'fill' : 'regular'}
-							aria-hidden="true"
-						/>
-					</button>{/snippet}
-			</Tip>
-			<Tip content={post.read ? m.markUnread : m.markRead} side="bottom">
-				{#snippet trigger({ props })}<button
-						{...props}
-						type="button"
-						class={iconButtonClass}
-						aria-label={post.read ? m.markUnread : m.markRead}
-						disabled={busy}
-						onclick={onToggle}
-					>
-						<CheckCircleIcon
-							size={20}
-							weight={post.read ? 'fill' : 'regular'}
-							aria-hidden="true"
-						/>
-					</button>{/snippet}
-			</Tip>
-			{#if original}
-				<Tip content={m.openOriginal} side="bottom">
-					{#snippet trigger({ props })}<a
-							{...props}
-							class={iconButtonClass}
-							aria-label={m.openOriginal}
-							href={original}
-							target="_blank"
-							rel="noreferrer"
-						>
-							<ArrowSquareOutIcon size={19} aria-hidden="true" />
-						</a>{/snippet}
-				</Tip>
-			{/if}
-		</div>
-		<div class="shrink-0 @2xl:hidden">
-			<PostActions
 				{title}
-				read={post.read}
-				favorite={!!post.favoriteAt}
-				later={!!post.laterAt}
-				{busy}
-				{onToggle}
-				{onCollection}
-				original={original ?? undefined}
-			/>
-		</div>
-	</header>
-	<p
-		class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-muted"
-	>
-		<span
-			class="inline-flex min-h-8 items-center gap-2 rounded-full bg-sunken px-3 font-semibold text-ink"
-		>
-			<KindIcon kind={sourceKind} size={16} />
-			<span class="sr-only">{kindLabel(sourceKind)}</span>
-			{#if post.sourceUnavailable}<span class="text-muted">
-					{post.sourceUnavailable}
-				</span>{/if}
-			{#if post.subscribed === false && post.canSubscribe}<Tip
-					content={m.unfollowedSourceDescription}
-					describe
+			</h1>
+			<div class="hidden shrink-0 items-center gap-1 @xl:flex">
+				<Tip
+					content={post.favoriteAt ? m.removeFromFavorites : m.addToFavorites}
+					side="bottom"
+					shortcut="post.favorite"
 				>
 					{#snippet trigger({ props })}<button
 							{...props}
-							class="text-muted"
-							onclick={onSubscribe}
+							class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
+							aria-label={post.favoriteAt ? m.favorited : m.favorite}
+							aria-pressed={!!post.favoriteAt}
+							disabled={busy}
+							onclick={() => onCollection('favorite')}
 						>
-							{sourceName}
-							· {m.subscribe}
+							<HeartIcon
+								size={19}
+								weight={post.favoriteAt ? 'fill' : 'regular'}
+								aria-hidden="true"
+							/>
 						</button>{/snippet}
-				</Tip>{:else if post.subscribed === false}<Tip
-					content={m.youNoLongerFollowThisSource}
-					describe
-					focusable
+				</Tip>
+				<Tip
+					content={post.laterAt ? m.removeFromLater : m.saveForLater}
+					side="bottom"
+					shortcut="post.later"
 				>
-					{#snippet trigger({ props })}<span {...props} class="text-muted">
-							{sourceName}
-						</span>{/snippet}
-				</Tip>{:else}<span>{sourceName}</span>{/if}
-		</span>
-		{#if when}
-			<time class="px-1" datetime={post.pubDate}>{when}</time>
+					{#snippet trigger({ props })}<button
+							{...props}
+							class="{iconButtonClass} aria-pressed:border-accent/30 aria-pressed:bg-accent-soft aria-pressed:text-accent"
+							aria-label={post.laterAt ? m.savedForLater : m.later}
+							aria-pressed={!!post.laterAt}
+							disabled={busy}
+							onclick={() => onCollection('later')}
+						>
+							<ClockIcon
+								size={19}
+								weight={post.laterAt ? 'fill' : 'regular'}
+								aria-hidden="true"
+							/>
+						</button>{/snippet}
+				</Tip>
+				<Tip
+					content={post.read ? m.markUnread : m.markRead}
+					side="bottom"
+					shortcut="post.toggleRead"
+				>
+					{#snippet trigger({ props })}<button
+							{...props}
+							type="button"
+							class={iconButtonClass}
+							aria-label={post.read ? m.markUnread : m.markRead}
+							disabled={busy}
+							onclick={onToggle}
+						>
+							<CheckCircleIcon
+								size={20}
+								weight={post.read ? 'fill' : 'regular'}
+								aria-hidden="true"
+							/>
+						</button>{/snippet}
+				</Tip>
+				{#if original}
+					<Tip
+						content={m.openOriginal}
+						side="bottom"
+						shortcut="post.openOriginal"
+					>
+						{#snippet trigger({ props })}<a
+								{...props}
+								class={iconButtonClass}
+								aria-label={m.openOriginal}
+								href={original}
+								target="_blank"
+								rel="noreferrer"
+							>
+								<ArrowSquareOutIcon size={19} aria-hidden="true" />
+							</a>{/snippet}
+					</Tip>
+				{/if}
+			</div>
+			<div class="shrink-0 @xl:hidden">
+				<PostActions
+					{title}
+					read={post.read}
+					favorite={!!post.favoriteAt}
+					later={!!post.laterAt}
+					{busy}
+					{onToggle}
+					{onCollection}
+					original={original ?? undefined}
+				/>
+			</div>
+		</header>
+		<p
+			class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-muted"
+		>
+			<span
+				class="inline-flex min-h-8 items-center gap-2 rounded-full bg-sunken px-3 font-semibold text-ink"
+			>
+				<KindIcon kind={sourceKind} size={16} />
+				<span class="sr-only">{kindLabel(sourceKind)}</span>
+				{#if post.sourceUnavailable}<span class="text-muted">
+						{post.sourceUnavailable}
+					</span>{/if}
+				{#if post.subscribed === false && post.canSubscribe}<Tip
+						content={m.unfollowedSourceDescription}
+						describe
+					>
+						{#snippet trigger({ props })}<button
+								{...props}
+								class="text-muted"
+								onclick={onSubscribe}
+							>
+								{sourceName}
+								· {m.subscribe}
+							</button>{/snippet}
+					</Tip>{:else if post.subscribed === false}<Tip
+						content={m.youNoLongerFollowThisSource}
+						describe
+						focusable
+					>
+						{#snippet trigger({ props })}<span {...props} class="text-muted">
+								{sourceName}
+							</span>{/snippet}
+					</Tip>{:else}<span>{sourceName}</span>{/if}
+			</span>
+			{#if when}
+				<time class="px-1" datetime={post.pubDate}>{when}</time>
+			{/if}
+		</p>
+
+		{#if playable}
+			<div class="mt-5 w-full max-w-[38rem]">
+				{#key post.postId}
+					<MediaPlayer
+						postId={post.postId}
+						link={post.link}
+						{title}
+						start={playerStart}
+						onReport={onPlayerReport}
+						onControls={onPlayerControls}
+					/>
+				{/key}
+				{#if playerKeys}
+					<!-- The player's keys behind a keyboard icon (DESIGN.md → Tooltips). -->
+					<div
+						class="mt-1 hidden justify-end pointer-fine:flex"
+						data-player-keys
+					>
+						<Tip
+							content={m.playerKeysTip(
+								bindingText($shortcutBindings['playback.toggle']),
+								bindingText($shortcutBindings['playback.back']),
+								bindingText($shortcutBindings['playback.forward']),
+								SEEK_SECONDS,
+							)}
+							describe
+							focusable
+						>
+							{#snippet trigger({ props })}<span
+									{...props}
+									role="img"
+									aria-label={m.playerKeys}
+									class="inline-grid size-8 place-items-center rounded-lg text-faint hover:bg-hover hover:text-muted"
+								>
+									<KeyboardIcon size={18} aria-hidden="true" />
+								</span>{/snippet}
+						</Tip>
+					</div>
+				{/if}
+			</div>
 		{/if}
-	</p>
 
-	{#if playable}
-		<div class="mt-5 w-full max-w-[38rem]">
-			<MediaPlayer link={post.link} {title} />
-		</div>
-	{/if}
-
-	{#if html}
-		<!-- articleHtml sanitizes feed markup before it is rendered. -->
-		<div class="prose mt-5 max-w-[75ch] prose-headings:font-sans">
-			{@html html}
-		</div>
-	{:else if snippet}
-		<p class="mt-5 max-w-[75ch] text-lg leading-relaxed text-ink">{snippet}</p>
-	{:else if !playable}
-		<EmptyState
-			title={m.noWrittenContent}
-			description={original
-				? m.noWrittenContentRecovery
-				: m.thisSourceDidNotProvideWrittenContent}
-		/>
-	{/if}
+		{#if html}
+			<!-- articleHtml sanitizes feed markup before it is rendered. -->
+			<div
+				class="prose mt-5 max-w-[75ch] prose-headings:font-sans @7xl:prose-lg"
+			>
+				{@html html}
+			</div>
+		{:else if snippet}
+			<p class="mt-5 max-w-[75ch] text-lg leading-relaxed text-ink">
+				{snippet}
+			</p>
+		{:else if !playable}
+			<EmptyState
+				title={m.noWrittenContent}
+				description={original
+					? m.noWrittenContentRecovery
+					: m.thisSourceDidNotProvideWrittenContent}
+			/>
+		{/if}
+	</div>
 </article>

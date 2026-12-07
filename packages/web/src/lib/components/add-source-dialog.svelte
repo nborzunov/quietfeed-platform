@@ -4,13 +4,17 @@
 	import { Dialog, Label } from 'bits-ui'
 	import { PlusIcon, XIcon } from 'phosphor-svelte'
 	import type { AddSourceState } from '#lib/reader/state.ts'
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
 	import {
 		fieldClass,
 		primaryButtonClass,
+		quietButtonClass,
 		textButtonClass,
+		dialogBodyClass,
+		dialogPanelClass,
 	} from '#lib/reader/styles.ts'
 	import { formatWhen, kindLabel, sourceTitle } from '#lib/reader/text.ts'
 
@@ -21,9 +25,14 @@
 		onPreview,
 		onAdd,
 		onEdit,
+		onKeepEditing,
+		onDiscard,
 	}: {
 		state: AddSourceState
+		/** Opening, or a close request: Escape, the overlay or × (the owner asks before dropping a typed link). */
 		onOpenChange: (open: boolean) => void
+		onKeepEditing: () => void
+		onDiscard: () => void
 		onLinkInput: (link: string) => void
 		onPreview: () => void
 		onEdit: () => void
@@ -40,9 +49,9 @@
 			/>
 			<Dialog.Content
 				onOpenAutoFocus={(event) => event.preventDefault()}
-				class="modal-panel fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1.5rem)] w-[min(34rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[2rem] border border-line/70 bg-canvas p-1.5 shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)] outline-none"
+				class="{dialogPanelClass} w-[min(34rem,calc(100vw-1.5rem))] overflow-y-auto"
 			>
-				<div class="rounded-[calc(2rem-0.375rem)] bg-reader p-5 sm:p-8">
+				<div class="{dialogBodyClass} p-5 sm:p-8">
 					<div class="flex items-start justify-between gap-4">
 						<div>
 							<Dialog.Title
@@ -71,6 +80,7 @@
 						<form
 							class="mt-7 grid gap-2"
 							aria-busy={busy}
+							novalidate
 							onsubmit={(event) => {
 								event.preventDefault()
 								onPreview()
@@ -204,4 +214,22 @@
 			</Dialog.Content>
 		</Dialog.Portal>
 	</Dialog.Root>
+	<ConfirmDialog
+		open={state.discarding}
+		onOpenChange={(open) => {
+			if (!open) onKeepEditing()
+		}}
+		title={m.saveBar.leaveTitle}
+		description={m.discardLinkDescription}
+		onSubmit={onDiscard}
+	>
+		<div class="mt-7 flex flex-wrap justify-end gap-2.5">
+			<Dialog.Close type="button" class={quietButtonClass}>
+				{m.saveBar.keepEditing}
+			</Dialog.Close>
+			<button type="submit" class={primaryButtonClass}>
+				{m.saveBar.discardChanges}
+			</button>
+		</div>
+	</ConfirmDialog>
 {/if}

@@ -20,6 +20,7 @@ import {
     recordSourceNotifications,
 } from "./createNotification.js"
 import { newPostsHook } from "./newPostNotifications.js"
+import { fetchedItems } from "../../test/support/fetchedItems.js"
 
 const OTHER_USER = "grace"
 
@@ -29,7 +30,7 @@ function post(id: string): Post {
         rssLink: RSS_LINK,
         title: `Title ${id}`,
         link: `https://example.com/${id}`,
-        pubDate: "2026-11-23T10:00:00.000Z",
+        publishedAt: new Date("2026-11-23T10:00:00.000Z"),
         content: "",
         contentSnippet: "",
         summary: "",
@@ -48,7 +49,7 @@ function crawlWorld(options: { notifyEmail?: boolean } = {}) {
         fetch: async () => ({
             title: "Example Feed",
             fetchedAt: world.now(),
-            items,
+            items: fetchedItems(items),
         }),
     }
     const notify = {

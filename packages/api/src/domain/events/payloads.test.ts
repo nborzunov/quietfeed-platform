@@ -35,6 +35,12 @@ const samples: EventPayloads = {
         favoriteAt: null,
         laterAt: "2026-11-23T12:00:00.000Z",
     },
+    "userPosts.readChanged": {
+        userId: "u",
+        read: true,
+        rssLinks: ["s"],
+        count: 2,
+    },
 }
 
 test("every event has a schema, and samples round-trip", () => {
@@ -44,6 +50,7 @@ test("every event has a schema, and samples round-trip", () => {
         "source.refreshState",
         "unread.changed",
         "userPost.changed",
+        "userPosts.readChanged",
     ])
     for (const name of Object.keys(samples) as (keyof EventPayloads)[])
         assert.deepEqual(parseEventPayload(name, samples[name]), samples[name])

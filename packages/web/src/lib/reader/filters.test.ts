@@ -3,8 +3,9 @@ import { test } from 'node:test'
 import { get } from 'svelte/store'
 import {
 	createFilters,
-	filterPosts,
 	filterSources,
+	ORGANIZED_SORT,
+	showTopicsChange,
 	sortOptions,
 } from './filters.ts'
 
@@ -61,33 +62,7 @@ test('explicit sort choices cover both directions and persist one selected order
 		'reverse' in JSON.parse(saved.get('reader:reader:sources')!),
 		false,
 	)
-	const posts = sources.map((x) => ({
-		...x,
-		postId: x.rssLink,
-		link: x.rssLink,
-		pubDate: x.latestPostAt,
-		content: '',
-		contentSnippet: '',
-		read: false,
-		favoriteAt: x.latestPostAt,
-		laterAt: x.latestPostAt,
-	}))
-	for (const [first, second] of [
-		['publication', 'publication-asc'],
-		['favorite', 'favorite-asc'],
-		['oldest', 'newest'],
-	]) {
-		filters.set({ sort: first })
-		const normal = filterPosts(posts, get(filters), 'later').map(
-			(x) => x.postId,
-		)
-		filters.set({ sort: second })
-		assert.deepEqual(
-			filterPosts(posts, get(filters), 'later').map((x) => x.postId),
-			normal.toReversed(),
-		)
-	}
-	assert.equal(sortOptions('sources').length, 8)
+	assert.equal(sortOptions('sources').length, 9)
 	assert.deepEqual(
 		sortOptions('posts').map((x) => x.label),
 		['Newest posts', 'Oldest posts'],
@@ -133,4 +108,41 @@ test('opening a view from an unread link turns the Unread filter on and keeps it
 	const reopened = createFilters(storage)
 	reopened.open('reader', 'https://example.com/other')
 	assert.equal(get(reopened).unread, true)
+})
+
+test('"Organized list" comes first and is disabled in the flat list', () => {
+	const [organized] = sortOptions('sources')
+	assert.equal(organized.value, ORGANIZED_SORT)
+	assert.equal(organized.disabled, undefined)
+	const [flat] = sortOptions('sources', '', { showTopics: false })
+	assert.equal(flat.disabled, true)
+	assert.equal(flat.description, 'Turn on Show Topics to use it')
+})
+
+test('turning Show Topics off leaves "Organized list" for Newest posts; on again keeps the sort', () => {
+	assert.deepEqual(showTopicsChange({ sort: ORGANIZED_SORT }, false), {
+		showTopics: false,
+		sort: 'publication',
+	})
+	assert.deepEqual(showTopicsChange({ sort: 'unread' }, false), {
+		showTopics: false,
+	})
+	assert.deepEqual(showTopicsChange({ sort: 'publication' }, true), {
+		showTopics: true,
+	})
+})
+
+test('Show Topics is on by default and remembered in the browser', () => {
+	const saved = new Map<string, string>()
+	const storage = {
+		getItem: (key: string) => saved.get(key) ?? null,
+		setItem: (key: string, value: string) => void saved.set(key, value),
+	}
+	const filters = createFilters(storage)
+	filters.open('reader', 'sources')
+	assert.equal(get(filters).showTopics, true)
+	filters.set({ showTopics: false })
+	const again = createFilters(storage)
+	again.open('reader', 'sources')
+	assert.equal(get(again).showTopics, false)
 })

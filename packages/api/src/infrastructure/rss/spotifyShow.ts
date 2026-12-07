@@ -1,10 +1,16 @@
 import { createSourceFetch } from "./sourceTransport.js"
-import type { FetchedFeed, FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
+import type {
+    FetchedFeed,
+    FetchedFeedItem,
+} from "../../application/feeds/feedFetcher.js"
 import { UnreadableSpotifyShow } from "../../domain/sources/source.js"
 import { showIdFromLink } from "../../domain/sources/sourceLink.js"
 import { feedText } from "./feedText.js"
 
-export async function fetchSpotifyShow(showLink: string, fetchPage: typeof fetch = createSourceFetch()): Promise<FetchedFeed> {
+export async function fetchSpotifyShow(
+    showLink: string,
+    fetchPage: typeof fetch = createSourceFetch(),
+): Promise<FetchedFeed> {
     const showId = showIdFromLink(showLink)
     if (!showId) throw new UnreadableSpotifyShow()
 
@@ -30,10 +36,13 @@ export async function fetchSpotifyShow(showLink: string, fetchPage: typeof fetch
     } catch {
         throw new UnreadableSpotifyShow()
     }
-    if (hostname.toLowerCase().replace(/\.$/, "") !== "open.spotify.com") throw new UnreadableSpotifyShow()
+    if (hostname.toLowerCase().replace(/\.$/, "") !== "open.spotify.com")
+        throw new UnreadableSpotifyShow()
 
     const html = await response.text()
-    const encoded = html.match(/<script[^>]*id="initialState"[^>]*>([^<]+)<\/script>/)
+    const encoded = html.match(
+        /<script[^>]*id="initialState"[^>]*>([^<]+)<\/script>/,
+    )
     if (!encoded) throw new UnreadableSpotifyShow()
 
     let state: unknown
@@ -47,7 +56,12 @@ export async function fetchSpotifyShow(showLink: string, fetchPage: typeof fetch
     return readSpotifyShow(state, showId, new Date(), openGraphImage(html))
 }
 
-function readSpotifyShow(state: unknown, showId: string, fetchedAt: Date, showImageUrl?: string): FetchedFeed {
+function readSpotifyShow(
+    state: unknown,
+    showId: string,
+    fetchedAt: Date,
+    showImageUrl?: string,
+): FetchedFeed {
     const show = spotifyShow(state, showId)
     if (!show) throw new UnreadableSpotifyShow()
 
@@ -70,7 +84,10 @@ function readSpotifyShow(state: unknown, showId: string, fetchedAt: Date, showIm
     }
 }
 
-function spotifyShow(state: unknown, showId: string): Record<string, unknown> | undefined {
+function spotifyShow(
+    state: unknown,
+    showId: string,
+): Record<string, unknown> | undefined {
     if (!isRecord(state)) return undefined
     if (!isRecord(state.entities)) return undefined
     if (!isRecord(state.entities.items)) return undefined
@@ -79,8 +96,16 @@ function spotifyShow(state: unknown, showId: string): Record<string, unknown> | 
     return show
 }
 
-function episode(value: unknown, fallbackImageUrl?: string): FetchedFeedItem | undefined {
-    if (!isRecord(value) || !isRecord(value.entity) || !isRecord(value.entity.data)) return undefined
+function episode(
+    value: unknown,
+    fallbackImageUrl?: string,
+): FetchedFeedItem | undefined {
+    if (
+        !isRecord(value) ||
+        !isRecord(value.entity) ||
+        !isRecord(value.entity.data)
+    )
+        return undefined
     const data = value.entity.data
 
     const id = text(data.id)
@@ -111,7 +136,9 @@ function spotifyImage(data: Record<string, unknown>): string | undefined {
                 continue
             }
             if (!isRecord(entry)) continue
-            const sources = Array.isArray(entry.sources) ? entry.sources : [entry]
+            const sources = Array.isArray(entry.sources)
+                ? entry.sources
+                : [entry]
             for (const source of sources) {
                 if (!isRecord(source)) continue
                 const imageUrl = safeImageUrl(source.url)
@@ -123,7 +150,9 @@ function spotifyImage(data: Record<string, unknown>): string | undefined {
 }
 
 function openGraphImage(html: string): string | undefined {
-    const tag = html.match(/<meta\b(?=[^>]*\bproperty=["']og:image["'])[^>]*>/i)?.[0]
+    const tag = html.match(
+        /<meta\b(?=[^>]*\bproperty=["']og:image["'])[^>]*>/i,
+    )?.[0]
     const value = tag?.match(/\bcontent=["']([^"']+)["']/i)?.[1]
     return safeImageUrl(value?.replaceAll("&amp;", "&"))
 }

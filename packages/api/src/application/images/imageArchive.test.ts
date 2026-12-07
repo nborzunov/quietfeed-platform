@@ -220,7 +220,7 @@ describe("backfill", () => {
             rssLink,
             title: id,
             link: `https://e.com/${id}`,
-            pubDate: "2026-01-01T00:00:00Z",
+            publishedAt: new Date("2026-01-01T00:00:00Z"),
             content: "",
             contentSnippet: "",
             summary: "",

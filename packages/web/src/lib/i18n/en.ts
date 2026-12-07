@@ -2,7 +2,218 @@
 export const locale = 'en-GB' as const
 export const languages = [{ code: 'en', label: 'English' }] as const
 export const messages = {
+	/** Toasts: what an action did, or what failed (DESIGN.md → Toasts). */
+	toast: {
+		/** The toast stack's accessible name. */
+		region: 'Messages',
+		subscribed: (name: string) => `Subscribed to ${name}`,
+		unsubscribed: (name: string) => `Unsubscribed from ${name}`,
+		refreshed: (name: string) => `${name} is up to date`,
+		topicDeleted: (name: string) => `Deleted the Topic “${name}”`,
+		topicMoved: (name: string, place: string) => `Moved ${name} to ${place}`,
+		structureSaved: 'Topics saved',
+		settingsSaved: 'Changes saved',
+		shortcutsReset: 'Every shortcut is back to its default',
+		notifyAllOff: 'Notify is off for every Subscription',
+		notificationsRead: 'All Notifications marked as read',
+	},
 	settings: 'Settings',
+	shortcuts: {
+		title: 'Keyboard shortcuts',
+		/** Settings tab name. */
+		tab: 'Shortcuts',
+		listDescription: 'Change them in Settings → Shortcuts.',
+		close: 'Close keyboard shortcuts',
+		groups: {
+			move: 'Move around',
+			topics: 'Topics',
+			posts: 'Posts',
+			playback: 'Playback',
+			help: 'Help',
+		},
+		/** One name per catalog action (`api/src/domain/shortcuts/shortcutCatalog.ts`). */
+		actions: {
+			'go.newPosts': 'Go to New posts',
+			'go.favorites': 'Go to Favorites',
+			'go.later': 'Go to Later',
+			'go.digests': 'Go to Digests',
+			'go.notifications': 'Go to Notifications',
+			'go.settings': 'Go to Settings',
+			'subscription.next': 'Next Subscription',
+			'subscription.previous': 'Previous Subscription',
+			'post.next': 'Next Post',
+			'post.previous': 'Previous Post',
+			'post.close': 'Close the Post',
+			'kind.all': 'Show all Kinds',
+			'kind.posts': 'Show Posts',
+			'kind.video': 'Show Videos',
+			'kind.podcast': 'Show Podcasts',
+			'search.focus': 'Search',
+			'post.toggleRead': 'Read or unread',
+			'post.favorite': 'Favorite',
+			'post.later': 'Later',
+			'post.openOriginal': 'Open the original',
+			'list.markAllRead': 'Mark all as read',
+			'list.undo': 'Undo Mark all as read',
+			'subscription.refresh': 'Refresh',
+			'source.add': 'Add a Subscription',
+			'help.shortcuts': 'Keyboard shortcuts',
+			'playback.toggle': 'Play or pause',
+			'playback.back': 'Back 10 seconds',
+			'playback.forward': 'Forward 10 seconds',
+			'topics.toggle': 'Expand or collapse the Topic',
+			'topics.show': 'Show Topics',
+			'topics.organize': 'Organize Topics',
+		},
+		/** The Kind tabs as one row of the shortcut list, keyed "1 to 4". */
+		kindTabs: 'Kind tabs',
+		keys: {
+			ctrl: 'Ctrl',
+			alt: 'Alt',
+			shift: 'Shift',
+			meta: 'Meta',
+			escape: 'Esc',
+			enter: 'Enter',
+			tab: 'Tab',
+			space: 'Space',
+			backspace: 'Backspace',
+			delete: 'Delete',
+			insert: 'Insert',
+			home: 'Home',
+			end: 'End',
+			pageup: 'Page Up',
+			pagedown: 'Page Down',
+			arrowup: '↑',
+			arrowdown: '↓',
+			arrowleft: '←',
+			arrowright: '→',
+		},
+		/** Between the keys of a sequence shown as keycaps ("g then n"). */
+		then: 'then',
+		/** Between the first and last key of a range shown as keycaps ("1 to 4"). */
+		to: 'to',
+		chord: (keys: readonly string[]) => keys.join(' + '),
+		sequence: (first: string, second: string) => `${first} then ${second}`,
+		range: (first: string, last: string) => `${first} to ${last}`,
+		noKey: 'No key',
+		recording: 'Press a key…',
+		recordingCancel: 'Esc cancels',
+		/** The binding button's accessible name. */
+		changeKey: (action: string, key: string) =>
+			`${action}: ${key}. Change the key`,
+		changed: (defaultKey: string) => `Changed · default ${defaultKey}`,
+		resetTo: (defaultKey: string) => `Reset to ${defaultKey}`,
+		/** For actions that have no key by default. */
+		changedFromNone: 'Changed · no key by default',
+		/** The hint shown after the first key of a sequence ("g"), before the second. */
+		sequenceHintLabel: 'Then press',
+		removeKey: 'Remove the key',
+		removeKeyAction: (action: string) => `Remove the key for ${action}`,
+		resetAction: (action: string, defaultKey: string) =>
+			`Reset ${action} to ${defaultKey}`,
+		conflict: (key: string, action: string) =>
+			`${key} is used by ${action}. Choose another key.`,
+		reserved: (key: string) =>
+			`${key} is kept for moving around the reader. Choose another key.`,
+		invalid: 'This key can’t be used. Choose another key.',
+		resetAll: 'Reset all shortcuts',
+		resetAllButton: 'Reset all',
+		resetAllTitle: 'Reset all shortcuts?',
+		resetAllDescription: (count: number) =>
+			count === 1
+				? 'Every action goes back to its default key. The key you changed is lost.'
+				: `Every action goes back to its default key. The ${count} keys you changed are lost.`,
+		keepShortcuts: 'Keep my shortcuts',
+		resetting: 'Resetting…',
+	},
+	topics: {
+		organizedList: 'Organized list',
+		topicUnavailable: 'Topic unavailable',
+		/** The Topics didn't load: the column lists Subscriptions without them. */
+		loadFailed: (reason: string) =>
+			`Your Topics couldn’t be loaded, so organizing is paused. ${reason}`,
+		organizedNeedsTopics: 'Turn on Show Topics to use it',
+		showTopics: 'Show Topics',
+		/** The Organize… icon action's accessible name and tooltip. */
+		organizeLabel: 'Organize Subscriptions',
+		expand: (name: string) => `Expand ${name}`,
+		collapse: (name: string) => `Collapse ${name}`,
+		/** A Topic row's link: name and unread total. */
+		openTopic: (name: string, unread: number) =>
+			unread > 0
+				? `Open the Topic ${name}, ${unread} unread`
+				: `Open the Topic ${name}`,
+		/** A Topic path in the flat list ("Tech › Programming"). */
+		path: (names: readonly string[]) => names.join(' › '),
+		inTopic: (path: string) => `in ${path}`,
+		actionsFor: (name: string) => `Topic actions for ${name}`,
+		newTopic: 'New Topic',
+		newTopicInside: 'New Topic inside',
+		newTopicEllipsis: 'New Topic…',
+		rename: 'Rename',
+		moveTo: 'Move to…',
+		moveUp: 'Move up',
+		moveDown: 'Move down',
+		noTopic: 'No Topic',
+		topLevel: 'Top level',
+		editStructure: 'Edit structure…',
+		deleteTopic: 'Delete Topic',
+		delete: 'Delete',
+		topicName: 'Topic name',
+		newTopicName: 'New Topic name',
+		keepTopic: 'Keep Topic',
+		deleteTitle: (name: string) => `Delete the Topic “${name}”?`,
+		deleteDescription: (topics: number, subscriptions: number) => {
+			const parts = [
+				topics > 0 ? `${topics} ${topics === 1 ? 'Topic' : 'Topics'}` : '',
+				subscriptions > 0
+					? `${subscriptions} ${subscriptions === 1 ? 'Subscription' : 'Subscriptions'}`
+					: '',
+			].filter(Boolean)
+			const moves =
+				parts.length > 0
+					? `Its ${parts.join(' and ')} move${topics + subscriptions === 1 ? 's' : ''} up one level. `
+					: ''
+			return `${moves}You stay subscribed to every Source. You can’t undo this.`
+		},
+		topicPostsCaughtUp:
+			'Unread Posts from this Topic’s Subscriptions show up here.',
+		topicPostCount: (count: number) =>
+			`${count} unread ${count === 1 ? 'Post' : 'Posts'}`,
+		structureTitle: 'Organize Subscriptions',
+		structureDescription:
+			'Drag to move, or use a row’s menu. Changes apply when you save.',
+		structureTree: 'Topics and Subscriptions',
+		closeStructure: 'Close Organize Subscriptions',
+		tagNew: 'New',
+		tagRenamed: 'Renamed',
+		tagMoved: 'Moved',
+		toBeDeleted: 'To be deleted on Save',
+		restore: 'Restore',
+		restoreTopic: (name: string) => `Restore ${name}`,
+		unsavedChanges: (count: number) =>
+			`${count} unsaved ${count === 1 ? 'change' : 'changes'}`,
+		noChanges: 'No changes yet',
+		cancel: 'Cancel',
+		save: 'Save',
+		saving: 'Saving…',
+		discardTitle: 'Discard unsaved changes?',
+		discardDescription: 'Your changes to Topics and their order will be lost.',
+		keepEditing: 'Keep editing',
+		discardChanges: 'Discard changes',
+		deleteOnSaveTitle: (count: number) =>
+			`Delete ${count} ${count === 1 ? 'Topic' : 'Topics'}?`,
+		deleteOnSaveDescription: (names: readonly string[]) => {
+			const quoted = names.map((name) => `“${name}”`)
+			const listed =
+				quoted.length > 1
+					? `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`
+					: (quoted[0] ?? '')
+			return `Saving deletes ${listed}. What they contain moves up one level. You stay subscribed to every Source. You can’t undo this.`
+		},
+		deleteAndSave: 'Delete and save',
+		emptyStructure: 'No Subscriptions or Topics yet.',
+	},
 	notify: {
 		tab: 'Notifications',
 		timezone: 'Time zone',
@@ -95,6 +306,10 @@ export const messages = {
 			unread > 0 ? `Notifications, ${unread} unread` : 'Notifications',
 		openPanel: 'Open notifications',
 		markAllRead: 'Mark all read',
+		markAllTitle: (count: number) =>
+			`Mark ${count} ${count === 1 ? 'Notification' : 'Notifications'} as read?`,
+		markAllDescription: 'You can’t mark them unread again.',
+		keepUnread: 'Keep them unread',
 		settings: 'Notification settings',
 		digestHistory: 'Digest history',
 		backToSubscriptions: 'Back to Subscriptions',
@@ -137,6 +352,24 @@ export const messages = {
 	openOriginal: 'Open original',
 	backToSubscriptionList: 'Back to subscriptions',
 	backToPosts: 'Back to posts',
+	newPosts: 'New posts',
+	/** The New posts control's accessible name, with the unread total. */
+	newPostsWithUnread: (count: number) => `New posts, ${count} unread`,
+	unreadPostCount: (count: number) =>
+		`${count} unread ${count === 1 ? 'Post' : 'Posts'}`,
+	backToNewPosts: 'Back to New posts',
+	markAllAsRead: 'Mark all as read',
+	markingAllAsRead: 'Marking all as read…',
+	postsMarkedRead: (count: number) =>
+		`${count} ${count === 1 ? 'Post' : 'Posts'} marked as read`,
+	/** Closing Add a subscription with a link typed. */
+	discardLinkDescription: 'The link you entered will be lost.',
+	undo: 'Undo',
+	dismiss: 'Dismiss',
+	allCaughtUp: 'You’re all caught up',
+	allCaughtUpDescription: 'New Posts from your Subscriptions show up here.',
+	loadingMorePosts: 'Loading more Posts',
+	morePostsFailed: 'More Posts couldn’t load.',
 	unfollowedSourceDescription:
 		'You no longer follow this source. Subscribe to follow it again.',
 	subscribe: 'Subscribe',
@@ -161,7 +394,6 @@ export const messages = {
 	podcast: 'Podcast',
 	clearFilters: 'Clear filters',
 	sortBy: 'Sort by',
-	updated: 'Updated',
 	filterSubscriptionsByKind: 'Filter subscriptions by Kind',
 	unsubscribe: 'Unsubscribe',
 	unsubscribeConfirm: (name: string) => `Unsubscribe from ${name}?`,
@@ -275,10 +507,20 @@ export const messages = {
 		digestNotFound:
 			'This Digest isn’t available. It may belong to another account.',
 		listChanged: 'This list has changed. Try again to load the latest.',
+		topicNotFound: 'This Topic no longer exists. Reload to see your Topics.',
+		invalidTopic:
+			'That change isn’t possible. A Topic needs a name and can’t go inside itself.',
+		staleTopicStructure:
+			'Your Topics changed while you were editing. Close this dialog and reload the page before organizing again.',
 		invalidTimezone: 'Choose a time zone from the list.',
 		invalidDigestSettings: 'Choose a day and time for your Digest.',
 		invalidSettings:
 			'Some of these settings aren’t valid. Check them, then save again.',
+		invalidShortcut: 'This key can’t be used. Choose another key.',
+		shortcutReserved:
+			'This key is kept for moving around the reader. Choose another key.',
+		shortcutConflict:
+			'Another action already uses this key. Choose another key.',
 		notConfirmed: 'Type your account email exactly as shown to confirm.',
 		invalidUnsubscribeLink:
 			'This link doesn’t work. You can choose which emails you get in Settings.',
@@ -385,6 +627,19 @@ export const messages = {
 	addToFavorites: 'Add to Favorites',
 	savedForLater: 'Saved for Later',
 	savedForLaterDescription: 'Saved for Later.',
+	/** A video or podcast row's progress: whole minutes left, at least one. */
+	minutesLeft: (minutes: number) => `${minutes} min left`,
+	/** The same, in the row's description for screen readers. */
+	minutesLeftDescription: (minutes: number) => `${minutes} min left.`,
+	/** Under the player, beside the arrow keys: how far they move. */
+	playerKeys: 'Player keys',
+	playerKeysTip: (
+		toggle: string,
+		back: string,
+		forward: string,
+		seconds: number,
+	) =>
+		`${toggle}: play or pause. ${back} and ${forward}: back or forward ${seconds} seconds`,
 	removeFromLater: 'Remove from Later',
 	saveForLater: 'Save for Later',
 	markUnread: 'Mark unread',
@@ -406,6 +661,12 @@ export const messages = {
 	read: 'Read',
 	unread: 'Unread',
 	inFavorites: 'In Favorites.',
+	/** Tooltips on the small marks of a Post row. */
+	inFavoritesMark: 'In Favorites',
+	/** The Post pane of a wide screen before a Post is open. */
+	choosePostTitle: 'Pick a Post to read',
+	choosePostDescription: 'It opens here, beside the list.',
+	inLaterMark: 'Saved for Later',
 	noMatchingSubscriptions: 'No matching subscriptions',
 	tryAnotherSearchOrClearYourFilters:
 		'Try another search or clear your filters.',
@@ -445,6 +706,10 @@ export const messages = {
 	postOptions: (title: string) => `Post options: ${title}`,
 	availableAt: (date: string) => `Available ${date}`,
 	refreshIn: (minutes: number) => `Refresh in ${minutes} min`,
+	/** The Refresh tooltip: what it does or when it is available, then when the list was last read. */
+	updatedWhen: (relative: string, exact: string) =>
+		`Updated ${relative} (${exact})`,
+	withUpdated: (first: string, updated: string) => `${first}. ${updated}`,
 	missingPostDescription:
 		'This post is not in the source. Go back to the Post list to choose another.',
 	sort: 'Sort',

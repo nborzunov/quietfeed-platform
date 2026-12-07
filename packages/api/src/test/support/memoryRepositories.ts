@@ -18,11 +18,18 @@ import type {
     Session,
     SessionRepository,
 } from "../../domain/auth/sessionRepository.js"
+import { newestFirst, Post, postSummary } from "../../domain/posts/post.js"
 import {
-    newestFirst,
-    Post,
-    publicationsBySource,
-} from "../../domain/posts/post.js"
+    decodeNullablePageCursor,
+    encodePageCursor,
+} from "../../infrastructure/db/pageCursor.js"
+import {
+    comparePostListEntries,
+    comparePostListPositions,
+    isInPostList,
+    positionOf,
+    type PostListEntry,
+} from "../../domain/posts/postList.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { Source } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
@@ -36,6 +43,14 @@ import { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import { MissingUser, type User } from "../../domain/users/user.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
+import { ShortcutSettings } from "../../domain/shortcuts/shortcutSettings.js"
+import type { ShortcutSettingsRepository } from "../../domain/shortcuts/shortcutSettingsRepository.js"
+import type { TopicRepository } from "../../domain/topics/topicRepository.js"
+import {
+    TopicTree,
+    type SubscriptionPlace,
+    type TopicNode,
+} from "../../domain/topics/topicTree.js"
 
 type Seed = {
     sources?: Source[]
@@ -48,6 +63,7 @@ type Seed = {
     digests?: Digest[]
     emailDeliveries?: EmailDelivery[]
     imageAssets?: ImageAsset[]
+    topicTrees?: TopicTree[]
 }
 
 /** Newest-first keyset page over an in-memory list; the cursor is the last item's index key. */
@@ -142,6 +158,49 @@ export function memoryRepositories(
             sourceRows.set(source.rssLink, source)
         },
     }
+    /** The Mark all as read batch of each UserPost it made read (by user key). */
+    const readBatches = new Map<string, string>()
+    /** Every UserPost of a user with what list rules read. */
+    function listedPosts(userId: string) {
+        return [...userPostRows.values()].flatMap((userPost) => {
+            if (userPost.userId !== userId) return []
+            const post = postRows.get(userPost.postId)
+            if (!post) return []
+            const source = sourceRows.get(post.rssLink) ?? null
+            const subscription = subscriptionRows.get(
+                userKey(userId, post.rssLink),
+            )
+            const subscribed =
+                subscription !== undefined && !subscription.removedAt
+            const entry: PostListEntry = {
+                id: post.id,
+                rssLink: post.rssLink,
+                title: post.title,
+                ...(source?.kind ? { kind: source.kind } : {}),
+                ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
+                ...(post.discoveredAt
+                    ? { discoveredAt: post.discoveredAt }
+                    : {}),
+                read: userPost.readState === "read",
+                ...(userPost.favoriteAt
+                    ? { favoriteAt: userPost.favoriteAt }
+                    : {}),
+                ...(userPost.laterAt ? { laterAt: userPost.laterAt } : {}),
+                subscribed,
+            }
+            return [
+                {
+                    entry,
+                    listed: {
+                        userPost,
+                        post: postSummary(post),
+                        source,
+                        subscribed,
+                    },
+                },
+            ]
+        })
+    }
     const posts: PostRepository = {
         async storedIds(rssLink, ids) {
             return new Set(
@@ -150,11 +209,20 @@ export function memoryRepositories(
         },
         async publicationsByLinks(links) {
             const eligible = new Set(links)
-            return publicationsBySource(
-                [...postRows.values()].filter((row) =>
-                    eligible.has(row.rssLink),
-                ),
-            )
+            const byLink = new Map<string, { count: number; latestAt?: Date }>()
+            for (const row of newestFirst([...postRows.values()])) {
+                if (!eligible.has(row.rssLink)) continue
+                const stats = byLink.get(row.rssLink)
+                if (stats) stats.count++
+                else
+                    byLink.set(row.rssLink, {
+                        count: 1,
+                        ...(row.publishedAt
+                            ? { latestAt: row.publishedAt }
+                            : {}),
+                    })
+            }
+            return byLink
         },
         async listByLink(link) {
             return [...postRows.values()].filter((row) => row.rssLink === link)
@@ -343,43 +411,105 @@ export function memoryRepositories(
             }
             return counts
         },
-        async listInActiveSubscription(userId, rssLink) {
-            const subscription = subscriptionRows.get(userKey(userId, rssLink))
-            if (!subscription || subscription.removedAt)
-                return { subscribed: false }
-            const posts = [...userPostRows.values()].flatMap((userPost) => {
-                if (userPost.userId !== userId || userPost.rssLink !== rssLink)
-                    return []
-                const post = postRows.get(userPost.postId)
-                return post ? [{ userPost, post }] : []
-            })
-            return { subscribed: true, posts }
+        async listPage(list, page) {
+            const after = page.cursor
+                ? decodeNullablePageCursor(page.cursor)
+                : undefined
+            const rows = listedPosts(list.userId)
+                .filter(({ entry }) => isInPostList(list, entry))
+                .sort((left, right) =>
+                    comparePostListEntries(list.order)(left.entry, right.entry),
+                )
+                .filter(
+                    ({ entry }) =>
+                        !after ||
+                        comparePostListPositions(
+                            list.order,
+                            positionOf(list.order, entry),
+                            after,
+                        ) > 0,
+                )
+            const items = rows.slice(0, page.limit)
+            const last = items.at(-1)?.entry
+            return {
+                items: items.map(({ listed }) => listed),
+                nextCursor:
+                    rows.length > page.limit && last
+                        ? encodePageCursor(positionOf(list.order, last))
+                        : null,
+            }
         },
-        async listCollection(userId, collection) {
-            return [...userPostRows.values()].flatMap((userPost) => {
-                if (
-                    userPost.userId !== userId ||
-                    !(collection === "favorite"
-                        ? userPost.favoriteAt
-                        : userPost.laterAt)
-                )
-                    return []
-                const post = postRows.get(userPost.postId)
-                if (!post) return []
-                const subscription = subscriptionRows.get(
-                    userKey(userId, post.rssLink),
-                )
-                return [
-                    {
-                        userPost,
-                        post,
-                        source: sourceRows.get(post.rssLink) ?? null,
-                        subscribed:
-                            subscription !== undefined &&
-                            !subscription.removedAt,
-                    },
-                ]
+        async countList(list) {
+            return listedPosts(list.userId).filter(({ entry }) =>
+                isInPostList(list, entry),
+            ).length
+        },
+        async findWithPost(userId, postId) {
+            const userPost = userPostRows.get(userKey(userId, postId))
+            const post = userPost && postRows.get(userPost.postId)
+            if (!userPost || !post) return null
+            const subscription = subscriptionRows.get(
+                userKey(userId, post.rssLink),
+            )
+            return {
+                userPost,
+                post,
+                source: sourceRows.get(post.rssLink) ?? null,
+                subscribed:
+                    subscription !== undefined && !subscription.removedAt,
+            }
+        },
+        async markAllRead(marking, batchId) {
+            const changed: UserPost[] = []
+            for (const { entry, listed } of listedPosts(marking.list.userId)) {
+                if (!marking.covers(entry)) continue
+                const read = new UserPost({
+                    ...listed.userPost,
+                    readState: "read",
+                })
+                const key = userKey(read.userId, read.postId)
+                userPostRows.set(key, read)
+                readBatches.set(key, batchId)
+                changed.push(read)
+            }
+            return changed
+        },
+        async markUnread(userId, batchId) {
+            const changed: UserPost[] = []
+            for (const [key, batch] of readBatches) {
+                const row = userPostRows.get(key)
+                if (batch !== batchId || row?.userId !== userId) continue
+                readBatches.delete(key)
+                if (row.readState !== "read") continue
+                const unread = new UserPost({ ...row, readState: "unread" })
+                userPostRows.set(key, unread)
+                changed.push(unread)
+            }
+            return changed
+        },
+        async setRead(userId, postId, read) {
+            const key = userKey(userId, postId)
+            const row = userPostRows.get(key)
+            if (!row) return null
+            readBatches.delete(key)
+            const next = new UserPost({
+                ...row,
+                readState: read ? "read" : "unread",
             })
+            userPostRows.set(key, next)
+            return next
+        },
+        async savePlayback(userId, postId, record) {
+            const key = userKey(userId, postId)
+            const row = userPostRows.get(key)
+            if (!row) return null
+            const next = record(row)
+            if (next.readState !== row.readState) readBatches.delete(key)
+            userPostRows.set(key, next)
+            return next
+        },
+        async currentTime() {
+            return new Date()
         },
         async find(userId, id) {
             return userPostRows.get(userKey(userId, id)) ?? null
@@ -452,6 +582,7 @@ export function memoryRepositories(
         },
         async toggle(userId, postId, field, at) {
             const key = userKey(userId, postId)
+            if (field === "read") readBatches.delete(key)
             const existing = userPostRows.get(key)
             if (!existing) return null
             const updated =
@@ -493,6 +624,61 @@ export function memoryRepositories(
         },
         async save(user) {
             userRows.set(user.id, user)
+        },
+    }
+    // Kept outside the transaction snapshot: no workflow writes shortcuts in a transaction.
+    const shortcutRows = new Map<string, ShortcutSettings>()
+    const shortcuts: ShortcutSettingsRepository = {
+        async find(userId) {
+            if (!userRows.has(userId)) return null
+            return shortcutRows.get(userId) ?? ShortcutSettings.defaults(userId)
+        },
+        async save(settings) {
+            if (!userRows.has(settings.userId)) return false
+            shortcutRows.set(settings.userId, settings)
+            return true
+        },
+    }
+    // Outside the transaction snapshot: `save` replaces a user's structure in one step.
+    const topicRows = new Map<string, readonly TopicNode[]>(
+        (seed.topicTrees ?? []).map((tree) => [tree.userId, tree.topics]),
+    )
+    const placeRows = new Map<string, Omit<SubscriptionPlace, "rssLink">>(
+        (seed.topicTrees ?? []).flatMap((tree) =>
+            tree.subscriptions.map(
+                ({ rssLink, ...place }) =>
+                    [userKey(tree.userId, rssLink), place] as const,
+            ),
+        ),
+    )
+    const topics: TopicRepository = {
+        async load(userId) {
+            const active = [...subscriptionRows.values()].filter(
+                (row) => row.userId === userId && !row.removedAt,
+            )
+            return new TopicTree({
+                userId,
+                topics: topicRows.get(userId) ?? [],
+                subscriptions: active.map((row, index) => ({
+                    rssLink: row.rssLink,
+                    // Never placed: after the placed ones, in subscription order.
+                    ...(placeRows.get(userKey(userId, row.rssLink)) ?? {
+                        topicId: null,
+                        position: 1_000_000 + index,
+                    }),
+                })),
+            })
+        },
+        async save(previous, next) {
+            const deleted = new Set(
+                previous.deletedIn(next).map((topic) => topic.id),
+            )
+            for (const [key, place] of placeRows)
+                if (place.topicId && deleted.has(place.topicId))
+                    placeRows.set(key, { ...place, topicId: null })
+            for (const { rssLink, ...place } of next.subscriptions)
+                placeRows.set(userKey(next.userId, rssLink), place)
+            topicRows.set(next.userId, next.topics)
         },
     }
     const notificationSettings: NotificationSettingsRepository = {
@@ -858,6 +1044,8 @@ export function memoryRepositories(
         userPosts,
         users,
         notificationSettings,
+        shortcuts,
+        topics,
         notifications,
         digests,
         emailDeliveries,

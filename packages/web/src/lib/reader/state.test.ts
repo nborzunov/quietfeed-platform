@@ -1,5 +1,5 @@
 import { routeKey } from './href.ts'
-import { createFilters, filterPosts } from './filters.ts'
+import { createFilters } from './filters.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { messages as m } from '../i18n/en.ts'
@@ -184,40 +184,11 @@ test('browser preferences survive reopening per user and view, while search stay
 	assert.equal(get(reopened).search, '')
 	reopened.open('grace', 'sources')
 	assert.equal(get(reopened).kind, 'all')
+	// Collections page by publication time until the reader picks another order.
 	reopened.open('ada', 'later')
-	assert.equal(get(reopened).sort, 'oldest')
+	assert.equal(get(reopened).sort, 'publication')
 	reopened.open('ada', 'favorite')
-	assert.equal(get(reopened).sort, 'favorite')
-})
-test('collection title, source and kind filters compose without excluding read Favorites', () => {
-	const filters = createFilters()
-	filters.open('ada', 'favorite')
-	filters.set({
-		search: 'target',
-		kind: 'video',
-		source: 'channel',
-		unread: true,
-	})
-	const base: FeedItem = {
-		postId: 'p',
-		rssLink: 'channel',
-		title: 'Target video',
-		link: 'https://example.com',
-		pubDate: '',
-		content: '',
-		contentSnippet: '',
-		read: true,
-		kind: 'video',
-		favoriteAt: '2026-11-18',
-	}
-	assert.deepEqual(
-		filterPosts(
-			[base, { ...base, postId: 'other', rssLink: 'other' }],
-			get(filters),
-			'favorite',
-		).map((item) => item.postId),
-		['p'],
-	)
+	assert.equal(get(reopened).sort, 'publication')
 })
 test('restoring Source Kind retains an open personal collection and Post', async () => {
 	const visited: string[] = []
@@ -285,4 +256,37 @@ test('changing Notify saves the choice and reloads the feeds; failures surface',
 	})
 	await failing.reader.changeNotify('x', { email: true })
 	assert.equal(get(failing.reader).message, m.errors.server)
+})
+
+test('an empty link shows the inline link error without calling the API', async () => {
+	let previews = 0
+	const { reader } = harness({
+		preview: async () => {
+			previews++
+			return preview
+		},
+	})
+	reader.setAddLink('   ')
+	await reader.previewSource()
+	assert.equal(get(reader).add.message, m.errors.invalidLink)
+	assert.equal(get(reader).add.action, null)
+	assert.equal(previews, 0)
+})
+
+test('closing Add a subscription with a link typed asks first; without one it just closes', () => {
+	const { reader } = harness()
+	reader.requestCloseAdd()
+	assert.equal(get(reader).add.open, true)
+	assert.equal(get(reader).add.discarding, true)
+	reader.keepAdding()
+	assert.equal(get(reader).add.discarding, false)
+	assert.equal(get(reader).add.link, preview.rssLink)
+	reader.requestCloseAdd()
+	reader.discardAdd()
+	assert.equal(get(reader).add.open, false)
+	reader.setAddOpen(true)
+	assert.equal(get(reader).add.link, '')
+	reader.setAddLink('   ')
+	reader.requestCloseAdd()
+	assert.equal(get(reader).add.open, false)
 })

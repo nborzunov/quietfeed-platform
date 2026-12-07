@@ -5,10 +5,13 @@ import { RssFeedFetcher } from "./rssFeedFetcher.js"
 const channelId = "UCQXaIyeRqHjK9EK41b8J3yQ"
 
 test("ordinary RSS loading uses the supplied transport and returns normalized Posts", async () => {
-    const reader = new RssFeedFetcher(async () => new Response(`<?xml version="1.0"?>
+    const reader = new RssFeedFetcher(
+        async () =>
+            new Response(`<?xml version="1.0"?>
         <rss version="2.0"><channel><title>Example</title><link>https://example.com/</link>
         <item><guid>post-1</guid><title>A post</title><link>https://example.com/post</link>
-        <description>Hello</description></item></channel></rss>`))
+        <description>Hello</description></item></channel></rss>`),
+    )
     const feed = await reader.fetch("https://example.invalid/rss")
     assert.equal(feed.kind, "posts")
     assert.equal(feed.title, "Example")
@@ -24,20 +27,37 @@ test("YouTube XML and channel artwork both use the supplied transport", async ()
                 <title>Example channel</title><entry><id>yt:video:C0GdnnJ7uTs</id><yt:videoId>C0GdnnJ7uTs</yt:videoId>
                 <title>A video</title></entry></feed>`)
         }
-        return new Response('<meta property="og:image" content="https://yt3.googleusercontent.com/avatar">')
+        return new Response(
+            '<meta property="og:image" content="https://yt3.googleusercontent.com/avatar">',
+        )
     })
-    const feed = await reader.fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`)
+    const feed = await reader.fetch(
+        `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`,
+    )
     assert.equal(feed.kind, "video")
     assert.equal(feed.items[0]?.id, "C0GdnnJ7uTs")
     assert.equal(feed.imageUrl, "https://yt3.googleusercontent.com/avatar")
 })
 
 test("YouTube handle discovery uses the reader transport", async () => {
-    const reader = new RssFeedFetcher(async () => new Response(`<link href="https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}">`))
-    assert.equal(await reader.resolve("https://www.youtube.com/@example"), `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`)
+    const reader = new RssFeedFetcher(
+        async () =>
+            new Response(
+                `<link href="https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}">`,
+            ),
+    )
+    assert.equal(
+        await reader.resolve("https://www.youtube.com/@example"),
+        `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`,
+    )
 })
 
 test("known Source identity can be resolved without accessing the network", async () => {
-    const reader = new RssFeedFetcher(async () => { throw new Error("network unavailable") })
-    assert.equal(await reader.resolve("https://source.example/feed/#latest"), "https://source.example/feed")
+    const reader = new RssFeedFetcher(async () => {
+        throw new Error("network unavailable")
+    })
+    assert.equal(
+        await reader.resolve("https://source.example/feed/#latest"),
+        "https://source.example/feed",
+    )
 })

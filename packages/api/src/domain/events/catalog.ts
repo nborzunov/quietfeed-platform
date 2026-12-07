@@ -11,6 +11,7 @@ export const EVENT_NAMES = [
     "source.refreshState",
     "posts.discovered",
     "userPost.changed",
+    "userPosts.readChanged",
 ] as const
 
 export type EventName = (typeof EVENT_NAMES)[number]

@@ -321,7 +321,7 @@ test('the Source row menu opens the popover and the list shows a filled bell', a
 	page,
 }, testInfo) => {
 	await readerFixture(page, { notifying: [other], emailOff: true })
-	await page.goto('/')
+	await page.goto('/?source=subscriptions')
 	await expect(
 		page.getByRole('link', { name: /Works in Progress.*Notifications on/ }),
 	).toBeVisible()

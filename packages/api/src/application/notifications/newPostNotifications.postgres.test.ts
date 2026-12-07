@@ -26,6 +26,7 @@ import {
     type NotificationDeps,
 } from "./createNotification.js"
 import { newPostsHook } from "./newPostNotifications.js"
+import { fetchedItems } from "../../test/support/fetchedItems.js"
 
 if (
     process.env.REQUIRE_DATABASE_TESTS === "1" &&
@@ -71,7 +72,7 @@ test(
                     rssLink,
                     title: id,
                     link: `https://example.com/${id}`,
-                    pubDate: start.toISOString(),
+                    publishedAt: start,
                     content: "",
                     contentSnippet: "",
                     summary: "",
@@ -80,7 +81,7 @@ test(
                 fetch: async () => ({
                     title: "Example",
                     fetchedAt: new Date(),
-                    items,
+                    items: fetchedItems(items),
                 }),
             }
             const enqueued: string[] = []
@@ -287,18 +288,18 @@ test(
                         fetch: async () => ({
                             title: "Example",
                             fetchedAt: new Date(),
-                            items: [
+                            items: fetchedItems([
                                 new Post({
                                     id: postId,
                                     rssLink,
                                     title: "x",
                                     link: "https://example.com/x",
-                                    pubDate: start.toISOString(),
+                                    publishedAt: start,
                                     content: "",
                                     contentSnippet: "",
                                     summary: "",
                                 }),
-                            ],
+                            ]),
                         }),
                     },
                     newPosts: newPostsHook({

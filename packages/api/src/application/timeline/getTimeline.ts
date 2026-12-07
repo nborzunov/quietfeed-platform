@@ -64,8 +64,9 @@ export async function getTimeline(
 
         return {
             refresh: source.refresh.state,
-            latestPostAt: publications.get(subscription.rssLink)?.latest
-                .pubDate,
+            latestPostAt: publications
+                .get(subscription.rssLink)
+                ?.latestAt?.toISOString(),
             subscribedAt: subscription.subscribedAt.toISOString(),
             rssLink: subscription.rssLink,
             title: source.title,

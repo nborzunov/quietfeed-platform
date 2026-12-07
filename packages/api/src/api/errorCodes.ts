@@ -33,10 +33,17 @@ export const ERROR_CODES = [
     "notification-not-found",
     "digest-not-found",
     "invalid-cursor",
+    // Topics
+    "topic-not-found",
+    "invalid-topic",
+    "stale-topic-structure",
     // Settings and account
     "invalid-timezone",
     "invalid-digest-settings",
     "invalid-settings",
+    "invalid-shortcut",
+    "shortcut-reserved",
+    "shortcut-conflict",
     "not-confirmed",
     "invalid-token",
     // Sign-in
