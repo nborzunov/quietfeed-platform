@@ -15,7 +15,7 @@
 		MicrophoneIcon,
 		VideoCameraIcon,
 	} from 'phosphor-svelte'
-	import { onDestroy } from 'svelte'
+	import { onDestroy, onMount } from 'svelte'
 	import { get } from 'svelte/store'
 	import type { Attachment } from 'svelte/attachments'
 	import {
@@ -105,7 +105,7 @@
 		post: '[data-reader]',
 	})
 	export const snapshot = { capture: scroll.capture, restore: scroll.restore }
-	$effect(() => scroll.track())
+	onMount(() => scroll.track())
 	beforeNavigate(() => scroll.freeze())
 	afterNavigate(() => scroll.resume())
 
