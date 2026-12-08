@@ -300,6 +300,63 @@ test("a REST answer is judged by its body: JSON sent as text/html is read, JSON 
     assert.equal(JSON.parse(first.next!).via, "wp-paged")
 })
 
+test("a feed without guids keeps its polled ids whatever tracking keys its links carry", async () => {
+    const link = restPageOne[0]!.link
+    const sources = recordedSources({
+        [WORDPRESS_FEED]: {
+            body: recordedText("wordpress-feed.xml")
+                .replace(/<guid[^>]*>[^<]*<\/guid>/g, "")
+                .replace(
+                    `<link>${link}</link>`,
+                    `<link>${link}?utm_source=rss</link>`,
+                ),
+        },
+    })
+    const polled = await new RssFeedFetcher(sources).fetch(WORDPRESS_FEED)
+    const first = await new RssOlderPosts(sources).readPage(
+        WORDPRESS_FEED,
+        undefined,
+    )
+    assert.equal(first.items[0]?.id, polled.items[0]?.id)
+})
+
+test("a feed guid written differently from the REST API's keeps the polled one", async () => {
+    const xml = recordedText("wordpress-feed.xml")
+    const guid = xml.match(/<guid[^>]*>([^<]*)<\/guid>/)!
+    const sources = recordedSources({
+        [WORDPRESS_FEED]: {
+            body: xml.replace(
+                guid[0],
+                `<guid isPermaLink="false">${guid[1]!.replace("https:", "http:")}</guid>`,
+            ),
+        },
+    })
+    const polled = await new RssFeedFetcher(sources).fetch(WORDPRESS_FEED)
+    const first = await new RssOlderPosts(sources).readPage(
+        WORDPRESS_FEED,
+        undefined,
+    )
+    assert.ok(polled.items[0]?.id.startsWith("http:"))
+    assert.equal(first.items[0]?.id, polled.items[0]?.id)
+})
+
+test("an empty REST answer is not WordPress, not a cut-off one", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: "  ",
+                headers: { "content-type": "application/json" },
+            },
+            [postsPage(
+                "https://wordpress.org/news/?rest_route=/wp/v2/posts",
+                1,
+            )]: { status: 404 },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(JSON.parse(first.next!).via, "wp-paged")
+})
+
 test("a WordPress feed with no generator is recognised by its REST API answering", async () => {
     const reader = new RssOlderPosts(recordedSources(FEED_WITHOUT_GENERATOR))
     const first = await reader.readPage(WORDPRESS_FEED, undefined)
@@ -685,6 +742,11 @@ test("an Atom feed ids its Posts by link as polling does, whatever comes before 
         "https://example.com/feed/atom/",
     )
     assert.equal(withSubset.idsAreLinks, true)
+    const quoted = await parseRssFeed(
+        '<?xml version="1.0"?><!DOCTYPE feed [<!ENTITY x "]>"><!-- ] > -->]><feed xmlns="http://www.w3.org/2005/Atom"><title>A</title></feed>',
+        "https://example.com/feed/atom/",
+    )
+    assert.equal(quoted.idsAreLinks, true)
     const started = performance.now()
     await parseRssFeed(
         `<?xml version="1.0"?>${"<!-- c -->".repeat(40)}<!DOCTYPE feed [<!ENTITY a "b">]><rss version="2.0"><channel><title>A</title></channel></rss>`,

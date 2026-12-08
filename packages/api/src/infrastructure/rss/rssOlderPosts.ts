@@ -21,6 +21,8 @@ import { createSourceFetch } from "./sourceTransport.js"
 import { readRssFeed, type ParsedRssFeed } from "./rssFeed.js"
 
 const REQUEST_TIMEOUT_MS = 15_000
+/** How many of the feed's polled ids a REST cursor carries. */
+const POLLED_IDS = 200
 
 /**
  * Where a load continues. Each way of paging a feed's history is one `via`;
@@ -38,7 +40,7 @@ const cursorSchema = z.discriminatedUnion("via", [
         page: z.number().int().min(2),
         image: z.string().optional(),
         idsAreLinks: z.boolean().optional(),
-        /** Polled ids of posts the feed listed without a guid, by `linkKey`. */
+        /** Polled ids of the posts the feed listed, by `linkKey`. */
         ids: z.record(z.string(), z.string()).optional(),
     }),
     /**
@@ -244,19 +246,20 @@ export class RssOlderPosts implements OlderPostsReader {
 }
 
 /**
- * The ids polling gave the feed's items without a guid (their links), by
- * `linkKey`: the REST API names those posts by guid. Items with a guid
- * share it with the API. Empty when every id is a link (`idsAreLinks`).
+ * The id polling gave each item the feed lists, by `linkKey`: on every REST
+ * page a post the feed listed keeps that id, whatever it was (its guid as
+ * the feed wrote it, or its link), so none is stored twice.
  */
 function polledIds(feed: ParsedRssFeed): Record<string, string> {
-    if (feed.idsAreLinks) return {}
     const ids: Record<string, string> = {}
-    for (const item of feed.feed.items)
-        if (item.id === item.link) ids[linkKey(item.link)] = item.id
+    // The newest ones: only they overlap the REST pages near the start,
+    // and the cursor that carries them stays small.
+    for (const item of newestFirst(feed.feed.items).slice(0, POLLED_IDS))
+        if (item.link) ids[linkKey(item.link)] = item.id
     return ids
 }
 
-/** Posts the feed listed without a guid keep the id polling gave them. */
+/** Posts the feed listed keep the id polling gave them. */
 function withPolledIds(
     page: WordPressPostsPage,
     ids: Record<string, string>,
@@ -265,8 +268,8 @@ function withPolledIds(
     return {
         ...page,
         items: page.items.map((item) => {
-            const id = ids[linkKey(item.link)]
-            return id === undefined ? item : { ...item, id }
+            const key = linkKey(item.link)
+            return Object.hasOwn(ids, key) ? { ...item, id: ids[key]! } : item
         }),
     }
 }

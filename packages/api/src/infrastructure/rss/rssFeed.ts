@@ -155,12 +155,19 @@ function after(xml: string, end: string, from: number): number {
     return found < 0 ? -1 : found + end.length
 }
 
-/** Past a `<!DOCTYPE …>`, `[…]` internal subset included. */
+/** Past a `<!DOCTYPE …>`, its `[…]` internal subset, quotes and comments included. */
 function afterDoctype(xml: string, from: number): number {
     let depth = 0
     for (let at = from + 2; at < xml.length; at++) {
         const char = xml[at]
-        if (char === "[") depth++
+        if (char === '"' || char === "'") {
+            at = xml.indexOf(char, at + 1)
+            if (at < 0) return -1
+        } else if (xml.startsWith("<!--", at)) {
+            at = xml.indexOf("-->", at + 4)
+            if (at < 0) return -1
+            at += 2
+        } else if (char === "[") depth++
         else if (char === "]") depth--
         else if (char === ">" && depth <= 0) return at + 1
     }
