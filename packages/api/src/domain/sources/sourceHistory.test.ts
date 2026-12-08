@@ -162,3 +162,12 @@ test("a load cannot have a negative count or a non-positive cap", () => {
         InvalidSourceHistory,
     )
 })
+
+test("a load owns only its own page jobs, not those of an earlier load of the Source", () => {
+    const startedAt = new Date("2026-12-08T10:00:00Z")
+    const history = SourceHistory.start("https://example.com/feed", startedAt)
+
+    assert.equal(history.load, startedAt.getTime())
+    assert.equal(history.owns(startedAt.getTime()), true)
+    assert.equal(history.owns(startedAt.getTime() - 60_000), false)
+})

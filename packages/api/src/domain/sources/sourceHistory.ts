@@ -97,6 +97,19 @@ export class SourceHistory {
     }
 
     /**
+     * Tells this load from earlier loads of the same Source (one that was
+     * erased and subscribed again): the moment it started, in ms.
+     */
+    get load(): number {
+        return this.startedAt.getTime()
+    }
+
+    /** A page job of `load` is one of this load's pages. */
+    owns(load: number): boolean {
+        return this.load === load
+    }
+
+    /**
      * Applies one page read from the cursor: keeps its Posts published before
      * the load started (undated ones too), cut at the cap, and returns them
      * with the progress to store with them. `next` is the reader's cursor for

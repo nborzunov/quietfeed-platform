@@ -25,14 +25,9 @@ export type OlderPostsPageJob = { rssLink: string; load: number; page: number }
 export function nextPageJob(history: SourceHistory): OlderPostsPageJob {
     return {
         rssLink: history.rssLink,
-        load: history.startedAt.getTime(),
+        load: history.load,
         page: history.pages,
     }
-}
-
-/** The job is for this load (not an earlier one of the same Source). */
-function belongsTo(job: OlderPostsPageJob, history: SourceHistory): boolean {
-    return history.startedAt.getTime() === job.load
 }
 
 /** Adds the job that reads one page of a Source's older Posts. */
@@ -136,7 +131,7 @@ export async function loadOlderPostsPage(
     const history = await deps.histories.find(rssLink)
     if (
         !history?.isLoading ||
-        !belongsTo(input, history) ||
+        !history.owns(input.load) ||
         history.pages < input.page
     )
         return { status: "skipped" }
@@ -164,7 +159,7 @@ export async function loadOlderPostsPage(
         const current = await deps.histories.lockForPage(rssLink)
         if (
             !current?.isLoading ||
-            !belongsTo(input, current) ||
+            !current.owns(input.load) ||
             current.pages !== history.pages
         )
             return undefined
@@ -193,7 +188,7 @@ export async function failOlderPosts(
         const current = await deps.histories.lockForPage(input.rssLink)
         if (
             !current?.isLoading ||
-            !belongsTo(input, current) ||
+            !current.owns(input.load) ||
             current.pages !== input.page
         )
             return undefined
@@ -207,7 +202,9 @@ export async function failOlderPosts(
 /**
  * Queues the current page of every load in progress (duplicate jobs
  * collapse), and ends as failed a load whose page job failed for good
- * without recording it. Returns how many pages it queued.
+ * without recording it. Returns how many pages it queued. One load's error
+ * never holds up the others; when every load failed (Redis or the database
+ * is down) it throws, so the reconcile job shows the outage.
  */
 export async function reconcileOlderPosts(
     deps: OlderPostsDeps,
@@ -215,6 +212,8 @@ export async function reconcileOlderPosts(
 ): Promise<number> {
     const loading = await deps.histories.listLoading(limit)
     let queued = 0
+    let lastError: unknown
+    let failures = 0
     for (const history of loading) {
         const job = nextPageJob(history)
         try {
@@ -225,13 +224,15 @@ export async function reconcileOlderPosts(
             await deps.queue.enqueuePage(job)
             queued++
         } catch (error) {
-            // One Source's trouble never holds up the others.
+            failures++
+            lastError = error
             deps.log.warn(
                 { err: error, rssLink: history.rssLink },
                 "could not reconcile a load of older Posts",
             )
         }
     }
+    if (failures > 0 && failures === loading.length) throw lastError
     return queued
 }
 

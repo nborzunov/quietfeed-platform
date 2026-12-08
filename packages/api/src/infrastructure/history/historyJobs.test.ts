@@ -53,7 +53,6 @@ test("page rates become BullMQ limiter windows", () => {
     assert.throws(() => pageRate(0))
 })
 
-/** Loads of `count` Sources, each one page long, read by a reader that records its runs. */
 const STARTED_AT = new Date("2026-12-08T10:00:00Z")
 
 /** Page `page` of the load the test world starts. */
@@ -61,6 +60,7 @@ function pageOf(rssLink: string, page = 0): OlderPostsPageJob {
     return { rssLink, load: STARTED_AT.getTime(), page }
 }
 
+/** Loads of `count` Sources, each one page long, read by a reader that records its runs. */
 function loads(
     count: number,
     options: { pageMs?: number; fail?: boolean; abortable?: boolean } = {},
@@ -296,20 +296,21 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
             load: STARTED_AT.getTime() - 60_000,
         }
 
+        const history = jobs.queue("history")
         await queue.enqueuePage(earlier)
-        await eventually(async () =>
-            assert.equal(
-                await jobs
-                    .queue("history")
-                    .getJob(historyPageJobId(earlier))
-                    .then((job) => job?.getState()),
-                "completed",
-            ),
-        )
-        assert.equal(world.runs.length, 0)
+        await eventually(async () => {
+            const job = await history.getJob(historyPageJobId(earlier))
+            assert.equal(await job?.getState(), "completed")
+            // It read nothing and changed nothing: the load is not its own.
+            assert.deepEqual(job?.returnvalue, { status: "skipped" })
+        })
 
         await queue.enqueuePage(pageOf(rssLink!))
-        await eventually(() => assert.equal(world.runs.length, 1))
+        await eventually(async () => {
+            const job = await history.getJob(historyPageJobId(pageOf(rssLink!)))
+            assert.equal(job?.returnvalue?.status, "stored")
+        })
+        assert.equal(world.runs.length, 1)
     })
 
     test("a shutdown puts the running page back without spending an attempt", async () => {

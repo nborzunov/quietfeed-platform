@@ -92,7 +92,6 @@ function fakeReader(history: Post[], pageSize = 50): FakeReader {
     return reader
 }
 
-/** Page jobs, collapsed by (Source, load, page) like deterministic BullMQ ids. */
 /** Queued pages without their load, which every test world starts once. */
 function pagesOf(jobs: OlderPostsPageJob[]) {
     return jobs.map(({ rssLink, page }) => ({ rssLink, page }))
@@ -102,6 +101,7 @@ function pageId(job: OlderPostsPageJob): string {
     return `${job.rssLink}|${job.load}|${job.page}`
 }
 
+/** Page jobs, collapsed by (Source, load, page) like deterministic BullMQ ids. */
 function memoryQueue() {
     const added = new Set<string>()
     const pending: OlderPostsPageJob[] = []
@@ -672,5 +672,26 @@ test("one load the reconciler cannot handle does not hold up the others", async 
         SourceHistory.start(OTHER_SOURCE, loading!.startedAt),
     )
 
-    assert.equal(await reconcileOlderPosts({ ...w.deps, queue: flaky }), 1)
+    const warnings: string[] = []
+    const log = {
+        ...w.deps.log,
+        warn: (_data: unknown, message: string) => void warnings.push(message),
+    }
+
+    assert.equal(await reconcileOlderPosts({ ...w.deps, queue: flaky, log }), 1)
+    assert.equal(w.queue.calls.length, 1)
+    assert.equal(warnings.length, 1)
+})
+
+test("a reconcile where every load fails throws, so the outage shows", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    w.queue.down = true
+    const log = { ...w.deps.log, warn() {} }
+
+    await assert.rejects(
+        reconcileOlderPosts({ ...w.deps, log }),
+        /Redis is down/,
+    )
 })
