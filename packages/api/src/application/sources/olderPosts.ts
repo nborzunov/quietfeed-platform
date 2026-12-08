@@ -185,9 +185,9 @@ export async function loadOlderPostsPage(
         page = await reader.readPage(rssLink, history.cursor, options)
     } catch (error) {
         if (!(error instanceof InvalidOlderPostsCursor)) throw error
-        // A cursor stored before the last failure that still cannot be read
-        // never will be: the next retry starts again from the newest page.
-        // One this load just read is tried once more the next day.
+        // A stored cursor a retry cannot read never will be: the next retry
+        // starts again from the newest page. A cursor this load just read is
+        // left for the next day's retry to try once more.
         await failOlderPosts(input, error.message, deps, {
             fromStart: input.retryOf !== undefined,
         })
@@ -305,6 +305,7 @@ async function finished(history: SourceHistory, deps: OlderPostsDeps) {
             rssLink: history.rssLink,
             state: history.state,
             loaded: history.loaded,
+            ...(history.error !== undefined ? { error: history.error } : {}),
         },
         "older Posts finished loading",
     )

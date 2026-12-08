@@ -2,9 +2,9 @@ import type { FetchedFeedItem } from "./feedFetcher.js"
 
 /**
  * A stored cursor the reader cannot read (edited, or from an older format).
- * Retrying the page cannot help, so the load fails at once. Its daily retry
- * tries the cursor once more; if that fails too, the retry after it starts
- * again from the newest page (`SourceHistory.failFromStart`).
+ * Retrying the page cannot help, so the load fails at once. A daily retry
+ * that cannot read its stored cursor makes the retry after it start again
+ * from the newest page (`SourceHistory.failFromStart`).
  */
 export class InvalidOlderPostsCursor extends Error {
     constructor() {
