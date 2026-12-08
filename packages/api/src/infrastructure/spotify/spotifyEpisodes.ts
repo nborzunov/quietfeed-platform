@@ -38,13 +38,12 @@ export async function fetchSpotifyShowFromApi(
     const page = await api.episodes(showId, 0)
     const imageUrl = largestImage(show.images)
     const title = show.name?.trim() ?? ""
-    const fetchedAt = now()
     return {
         ...(title.length > 0 ? { title } : {}),
         kind: "podcast",
         ...(imageUrl ? { imageUrl } : {}),
-        fetchedAt,
-        items: episodeItems(page, fetchedAt, imageUrl),
+        fetchedAt: now(),
+        items: episodeItems(page, imageUrl),
     }
 }
 
@@ -52,16 +51,11 @@ export async function fetchSpotifyShowFromApi(
  * A Spotify show's older episodes through the Web API's show episodes
  * endpoint, 50 per page, newest first; the cursor is the next page's
  * `offset`. An episode without artwork gets the show's, as polling gives
- * it. A show Spotify no longer has (or not in the market) reads as a last,
+ * it, when the show can be read. A show Spotify no longer has (or not in the market) reads as a last,
  * empty page.
  */
 export class SpotifyOlderPosts implements OlderPostsReader {
-    readonly #showImages = new Map<string, string | undefined>()
-
-    constructor(
-        private readonly api: SpotifyApi,
-        private readonly now: () => Date = () => new Date(),
-    ) {}
+    constructor(private readonly api: SpotifyApi) {}
 
     async readPage(
         rssLink: string,
@@ -73,30 +67,31 @@ export class SpotifyOlderPosts implements OlderPostsReader {
         if (!showId) return { items: [] }
         const page = await this.api.episodes(showId, offset, options.signal)
         if (!page) return { items: [] }
-        const withoutArtwork = (page.items ?? []).some(
-            (episode) => episode && !largestImage(episode.images),
+        let showImage: string | undefined
+        if (
+            (page.items ?? []).some(
+                (episode) => episode && !largestImage(episode.images),
+            )
         )
-        const showImage = withoutArtwork
-            ? await this.#showImage(showId, options.signal)
-            : undefined
-        const items = episodeItems(page, this.now(), showImage)
+            showImage = await this.#showImage(showId, options.signal)
         const read = page.items?.length ?? 0
         return {
-            items,
+            items: episodeItems(page, showImage),
             ...(page.next && read > 0 ? { next: String(offset + read) } : {}),
         }
     }
 
+    /** The show's artwork, or none when it cannot be read: the page still stores. */
     async #showImage(
         showId: string,
         signal: AbortSignal | undefined,
     ): Promise<string | undefined> {
-        if (this.#showImages.has(showId)) return this.#showImages.get(showId)
-        const show = await this.api.show(showId, signal)
-        const imageUrl = largestImage(show?.images)
-        // A handful of entries: one per show that has loaded older Posts.
-        this.#showImages.set(showId, imageUrl)
-        return imageUrl
+        try {
+            return largestImage((await this.api.show(showId, signal))?.images)
+        } catch (error) {
+            if (signal?.aborted) throw error
+            return undefined
+        }
     }
 }
 
@@ -107,23 +102,21 @@ function parseOffset(cursor: string): number {
 
 function episodeItems(
     page: SpotifyEpisodePage | undefined,
-    now: Date,
     showImageUrl?: string,
 ): FetchedFeedItem[] {
     return (page?.items ?? []).flatMap((episode) =>
-        episode ? toItem(episode, now, showImageUrl) : [],
+        episode ? toItem(episode, showImageUrl) : [],
     )
 }
 
 /** Fields as the show's web page gave them: id, link, plain description, artwork. */
 function toItem(
     episode: SpotifyEpisode,
-    now: Date,
     showImageUrl?: string,
 ): FetchedFeedItem[] {
     const id = episode.id ?? ""
     const title = episode.name?.trim() ?? ""
-    const pubDate = releaseDate(episode.release_date, now)
+    const pubDate = releaseDate(episode.release_date)
     if (!EPISODE_ID.test(id) || title.length === 0 || !pubDate) return []
     const imageUrl = largestImage(episode.images) ?? showImageUrl
     return [
@@ -141,17 +134,16 @@ function toItem(
 /**
  * The API gives a release date without a time (`2026-10-09`, or `2026-10`
  * and `2026` by its precision). It becomes noon UTC of that day (the first
- * of the month or year), so the date reads the same from UTC-11 to UTC+11,
- * and never later than `now`: an episode released today is not dated after
- * the poll that found it, nor before a load that started this morning.
+ * of the month or year), so the date reads the same from UTC-11 to UTC+11
+ * and never changes between reads. An episode released on the day a load
+ * starts is dated after a load started that morning, and left to polling.
  */
-function releaseDate(value: string | undefined, now: Date): string | undefined {
+function releaseDate(value: string | undefined): string | undefined {
     const match = value?.trim().match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/)
     if (!match) return undefined
     const [, year, month = "01", day = "01"] = match
     const date = new Date(`${year}-${month}-${day}T12:00:00.000Z`)
-    if (Number.isNaN(date.getTime())) return undefined
-    return new Date(Math.min(date.getTime(), now.getTime())).toISOString()
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
 }
 
 /** Spotify lists images widest first; the first https one. */

@@ -92,15 +92,13 @@ test("a loaded episode has its title, link, release date, artwork and descriptio
     assert.equal(last.items.at(-1)?.pubDate, "2025-03-01T12:00:00.000Z")
 })
 
-test("an episode released today is dated no later than now", async () => {
-    const [episode] = episodesOf(pageOne)
-    const morning = new Date(`${episode!.release_date}T08:30:00.000Z`)
-    const older = new SpotifyOlderPosts(
-        new SpotifyApi(CREDENTIALS, recordedShow()),
-        () => morning,
+test("a release date stays the same between reads", async () => {
+    const first = await reader().readPage(SHOW_LINK, undefined)
+    const again = await reader().readPage(SHOW_LINK, undefined)
+    assert.deepEqual(
+        first.items.map((item) => item.pubDate),
+        again.items.map((item) => item.pubDate),
     )
-    const page = await older.readPage(SHOW_LINK, undefined)
-    assert.equal(page.items[0]?.pubDate, morning.toISOString())
 })
 
 test("an older episode without artwork gets the show's, as polling gives it", async () => {
@@ -115,6 +113,15 @@ test("an older episode without artwork gets the show's, as polling gives it", as
         page.items[0]?.imageUrl,
         episodesOf(pageOne)[0]!.images[0]!.url,
     )
+    // Artwork the show cannot give leaves the page as it is.
+    const failing = await reader(
+        recordedShow({
+            "episodes:0": { body: bare },
+            show: { status: 500, body: {} },
+        }),
+    ).readPage(SHOW_LINK, undefined)
+    assert.equal(failing.items.length, page.items.length)
+    assert.equal(failing.items[1]?.imageUrl, undefined)
     // Pages whose episodes all have artwork never ask for the show.
     await reader(fetchApi).readPage(SHOW_LINK, "50")
     assert.equal(

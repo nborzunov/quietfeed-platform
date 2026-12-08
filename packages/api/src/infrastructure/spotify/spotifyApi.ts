@@ -121,6 +121,8 @@ export class SpotifyApi {
             url.searchParams.set(name, value)
         url.searchParams.set("market", this.credentials.market)
         for (let renewed = false; ; renewed = true) {
+            // A caller that has left starts no token request.
+            if (signal?.aborted) throw abortReason(signal)
             const token = await untilAborted(this.#currentToken(), signal)
             const reply = await this.#send(
                 url,
