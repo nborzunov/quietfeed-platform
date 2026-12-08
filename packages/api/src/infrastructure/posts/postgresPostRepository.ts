@@ -168,15 +168,15 @@ export class PostgresPostRepository implements PostRepository {
             .orderBy(desc(posts.discoveredAt), asc(posts.id))
     }
 
-    async saveAll(input: Post[]): Promise<void> {
+    async saveAll(input: Post[]): Promise<Post[]> {
         const byId = new Map<string, Post>()
         for (const post of input) {
             byId.set(post.id, post)
         }
         const rows = [...byId.values()]
-        if (rows.length === 0) return
+        if (rows.length === 0) return []
 
-        await this.database.current
+        const saved = await this.database.current
             .insert(posts)
             .values(
                 rows.map((post) => ({
@@ -204,5 +204,11 @@ export class PostgresPostRepository implements PostRepository {
                     imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
                 },
             })
+            // A row this statement inserted has no deleting transaction yet.
+            .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
+        return saved.flatMap(({ id, inserted }) => {
+            const post = inserted ? byId.get(id) : undefined
+            return post ? [post] : []
+        })
     }
 }

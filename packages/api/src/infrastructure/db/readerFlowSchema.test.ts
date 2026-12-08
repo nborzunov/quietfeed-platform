@@ -344,5 +344,111 @@ test(
             await violation(update({ playbackDuration: 0 })),
             "user_posts_playback_check",
         )
+        // A position and its saved time come together; a duration only with a position.
+        assert.equal(
+            await violation(update({ playbackUpdatedAt: null })),
+            "user_posts_playback_check",
+        )
+        assert.equal(
+            await violation(
+                update({ playbackPosition: null, playbackUpdatedAt: null }),
+            ),
+            "user_posts_playback_check",
+        )
+        await update({
+            playbackPosition: null,
+            playbackDuration: null,
+            playbackUpdatedAt: null,
+        })
+        await update({ playbackPosition: 0, playbackUpdatedAt: at })
+    },
+)
+
+test(
+    "migration 0012 keeps only per-user Post states that differ from the default and tightens playback",
+    { skip },
+    async () => {
+        await withDatabaseBefore(
+            "0012_sparse_user_posts",
+            async (pool, migrateRest) => {
+                const feed = "https://example.com/sparse.xml"
+                await pool.query(
+                    `insert into users (id, email, created_at) values ('u', 'u@example.com', now())`,
+                )
+                await pool.query(
+                    `insert into sources (rss_link, last_fetch_at) values ($1, now())`,
+                    [feed],
+                )
+                const rows: [string, string, string][] = [
+                    // [post id, columns, values]
+                    ["default", "read_state", "'read'"],
+                    ["unread", "read_state", "'unread'"],
+                    ["favorite", "read_state, favorite_at", "'read', now()"],
+                    ["later", "read_state, later_at", "'read', now()"],
+                    [
+                        "playback",
+                        "read_state, playback_position, playback_duration, playback_updated_at",
+                        "'read', 30, 600, now()",
+                    ],
+                    ["batch", "read_state, read_batch", "'read', 'b1'"],
+                    // Playback readers never saw as a position: no position, so the default.
+                    [
+                        "half-playback",
+                        "read_state, playback_duration",
+                        "'read', 600",
+                    ],
+                    [
+                        "past-end",
+                        "read_state, playback_position, playback_duration, playback_updated_at",
+                        "'read', 700, 600, now()",
+                    ],
+                    [
+                        "unread-half-playback",
+                        "read_state, playback_position",
+                        "'unread', 30",
+                    ],
+                ]
+                for (const [id, columns, values] of rows) {
+                    await pool.query(
+                        `insert into posts (id, rss_link, title, link, content, content_snippet, summary)
+                         values ($1, $2, 't', 'l', 'c', 's', 's')`,
+                        [id, feed],
+                    )
+                    await pool.query(
+                        `insert into user_posts (user_id, post_id, rss_link, ${columns})
+                         values ('u', $1, $2, ${values})`,
+                        [id, feed],
+                    )
+                }
+
+                await migrateRest()
+
+                const kept = await pool.query<{
+                    post_id: string
+                    read_state: string
+                    playback_position: number | null
+                    playback_duration: number | null
+                }>(
+                    `select post_id, read_state, playback_position, playback_duration
+                     from user_posts order by post_id`,
+                )
+                assert.deepEqual(
+                    kept.rows.map((row) => [
+                        row.post_id,
+                        row.read_state,
+                        row.playback_position,
+                        row.playback_duration,
+                    ]),
+                    [
+                        ["batch", "read", null, null],
+                        ["favorite", "read", null, null],
+                        ["later", "read", null, null],
+                        ["playback", "read", 30, 600],
+                        ["unread", "unread", null, null],
+                        ["unread-half-playback", "unread", null, null],
+                    ],
+                )
+            },
+        )
     },
 )

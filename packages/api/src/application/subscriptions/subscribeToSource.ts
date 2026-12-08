@@ -3,8 +3,6 @@ import { SourceNotLoaded } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
-import { readStateOnSubscribe } from "../../domain/userPosts/postDistribution.js"
-import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { Transaction } from "../transaction.js"
 
 export interface SubscribeToSourceInput {
@@ -17,7 +15,6 @@ export async function subscribeToSource(
     deps: {
         sources: SourceRepository
         subscriptions: SubscriptionRepository
-        userPosts: UserPostRepository
         transaction: Transaction
         sourceLinks: SourceLinkResolver
     },
@@ -30,12 +27,8 @@ export async function subscribeToSource(
     await deps.transaction(async () => {
         const source = await deps.sources.lockForSubscribe(rssLink)
         if (!source?.canSubscribe()) throw new SourceNotLoaded(rssLink)
+        // Nothing else is stored: the Source's Posts start in the default state, read.
         await deps.subscriptions.create(subscription)
-        await deps.userPosts.seedFromSource(
-            subscription.userId,
-            rssLink,
-            readStateOnSubscribe,
-        )
     })
     return subscription
 }

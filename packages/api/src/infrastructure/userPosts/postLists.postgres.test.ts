@@ -27,7 +27,8 @@ const hour = 60 * 60 * 1000
  * A user with three Sources (articles without a Kind, videos, and one they
  * unsubscribed from) and Posts that vary in every field a list reads: some
  * undated, some sharing a publication time, titles with `%` and `_`, read and
- * unread, Favorites and Later, discovered before and after a cutoff.
+ * unread, Favorites and Later, discovered before and after a cutoff. Read
+ * Posts in no collection have no stored row.
  */
 async function seed() {
     const { db, handle } = await connect()
@@ -101,8 +102,9 @@ async function seed() {
             discoveredAt: entry.discoveredAt ?? null,
         })),
     )
+    // Only states that differ from the default are stored; the rest read as read.
     await db.insert(schema.userPosts).values([
-        ...entries.map((entry) => ({
+        ...entries.filter(storesState).map((entry) => ({
             userId,
             postId: entry.id,
             rssLink: entry.rssLink,
@@ -129,6 +131,15 @@ async function seed() {
         entries,
         cutoff,
     }
+}
+
+/** The entry's state differs from the default (read, no Favorite or Later). */
+function storesState(entry: PostListEntry): boolean {
+    return (
+        !entry.read ||
+        entry.favoriteAt !== undefined ||
+        entry.laterAt !== undefined
+    )
 }
 
 async function allPages(
@@ -319,11 +330,36 @@ test(
     { skip },
     async () => {
         const { repository, userId, entries, links } = await seed()
-        const gone = entries.find((entry) => entry.rssLink === links.gone)!
+        const gone = entries.find(
+            (entry) => entry.rssLink === links.gone && storesState(entry),
+        )!
         const found = await repository.findWithPost(userId, gone.id)
         assert.equal(found?.post.content, "c")
         assert.equal(found?.subscribed, false)
         assert.equal(await repository.findWithPost("nobody", gone.id), null)
+        // Found after unsubscribing, with nothing stored: not the reader's.
+        const { db } = await connect()
+        const unseen = `${gone.id}-unseen`
+        await db.insert(schema.posts).values({
+            id: unseen,
+            rssLink: links.gone,
+            title: "Unseen",
+            link: "https://example.com/unseen",
+            content: "c",
+            contentSnippet: "s",
+            summary: "s",
+            discoveredAt: new Date(base.getTime() + hour),
+        })
+        assert.equal(await repository.findWithPost(userId, unseen), null)
+        assert.equal(await repository.find(userId, unseen), null)
+        assert.equal(await repository.toggle(userId, unseen, "favorite"), null)
+        // A followed Source's Post with nothing stored opens in the default state.
+        const plain = entries.find(
+            (entry) => entry.rssLink === links.videos && !storesState(entry),
+        )!
+        const opened = await repository.findWithPost(userId, plain.id)
+        assert.equal(opened?.userPost.readState, "read")
+        assert.equal(opened?.subscribed, true)
     },
 )
 

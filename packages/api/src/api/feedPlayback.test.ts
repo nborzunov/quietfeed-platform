@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { resolveSourceLink } from "../application/sources/resolveSourceLink.js"
+import { Post } from "../domain/posts/post.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
@@ -14,6 +15,17 @@ async function start(t: TestContext) {
     const repositories = memoryRepositories({
         sources: [
             new Source({ rssLink, kind: "video", lastFetchAt: new Date() }),
+        ],
+        posts: [
+            new Post({
+                id: "v",
+                rssLink,
+                title: "A video",
+                link: "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+                content: "",
+                contentSnippet: "",
+                summary: "",
+            }),
         ],
         subscriptions: [new Subscription({ userId: "u1", rssLink })],
         userPosts: [

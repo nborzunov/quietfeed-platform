@@ -251,9 +251,10 @@ test(
                 // The crawl stores its Posts, then waits mid-transaction.
                 posts: Object.assign(Object.create(crawlPosts), {
                     async saveAll(posts: Post[]) {
-                        await crawlPosts.saveAll(posts)
+                        const stored = await crawlPosts.saveAll(posts)
                         reachedPause()
                         await resumed
+                        return stored
                     },
                 }) as PostgresPostRepository,
                 subscriptions: new PostgresSubscriptionRepository(crawlHandle),
@@ -331,7 +332,6 @@ test(
                     subscriptions: new PostgresSubscriptionRepository(
                         subscribeHandle,
                     ),
-                    userPosts: new PostgresUserPostRepository(subscribeHandle),
                     transaction:
                         subscribeHandle.transaction.bind(subscribeHandle),
                     sourceLinks: { resolve: async (link) => link },
@@ -350,9 +350,15 @@ test(
                 .select()
                 .from(schema.userPosts)
                 .where(eq(schema.userPosts.userId, userId))
-            assert.deepEqual(
-                userPosts.map((row) => [row.postId, row.readState]),
-                [[postId, "read"]],
+            // Nothing stored: the Post has the default state, read.
+            assert.deepEqual(userPosts, [])
+            assert.equal(
+                (
+                    await new PostgresUserPostRepository(
+                        new DatabaseHandle(db, pool),
+                    ).find(userId, postId)
+                )?.readState,
+                "read",
             )
         } finally {
             await pool.end()

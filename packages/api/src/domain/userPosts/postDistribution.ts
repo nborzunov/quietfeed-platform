@@ -2,10 +2,34 @@ import type { Post } from "../posts/post.js"
 import type { Subscription } from "../subscriptions/subscription.js"
 import { UserPost } from "./userPost.js"
 
-/** First subscriptions and gaps on resubscription both start caught up. */
-export const readStateOnSubscribe: UserPost["readState"] = "read"
+/*
+ * Subscribing stores nothing: Posts a Source already has, and Posts found while
+ * the reader was unsubscribed, keep the default state, read (ADR 0001).
+ */
 
-/** Newly discovered Posts are unread for everyone already following the Source. */
+/**
+ * The Post is in the reader's feed through its Source: they follow the Source,
+ * or followed it when the Post was found. Posts found after they unsubscribed
+ * are not theirs until they subscribe again. A Post they hold a stored state
+ * for is in their feed whatever this says (a Favorite outlives unsubscribing).
+ * The PostgreSQL repository mirrors this rule in SQL.
+ */
+export function followedWhenFound(
+    subscription: Pick<Subscription, "removedAt"> | null | undefined,
+    post: Pick<Post, "discoveredAt">,
+): boolean {
+    if (!subscription) return false
+    if (!subscription.removedAt) return true
+    return (
+        post.discoveredAt === undefined ||
+        post.discoveredAt.getTime() <= subscription.removedAt.getTime()
+    )
+}
+
+/**
+ * Posts a crawl stores for the first time are unread for everyone already
+ * following the Source. Posts it had stored before keep each reader's state.
+ */
 export function postsForSubscribers(
     subscribers: readonly Subscription[],
     posts: readonly Post[],

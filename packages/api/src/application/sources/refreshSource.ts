@@ -93,10 +93,10 @@ async function fetchAndStoreSource(
     const newPosts = posts.filter((post) => !before.has(post.id))
     const discovery = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
-        await deps.posts.saveAll(posts)
+        const stored = await deps.posts.saveAll(posts)
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
-            postsForSubscribers(subscribers, posts),
+            postsForSubscribers(subscribers, stored),
         )
         // In the same transaction, so a crawl's Posts and their notifications commit together.
         return deps.newPosts?.record(created, subscribers)
