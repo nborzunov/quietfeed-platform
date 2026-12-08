@@ -230,7 +230,10 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
         const prefix = `t-${randomUUID()}`
         const world = loads(1, { fail: true })
         const jobs = runtime(prefix)
-        const queue = bullmqOlderPostsQueue(jobs, { attempts: 1, backoffMs: 10 })
+        const queue = bullmqOlderPostsQueue(jobs, {
+            attempts: 1,
+            backoffMs: 10,
+        })
         const deps = world.deps(queue)
         // Recording the failure fails too (a database blip).
         const failing = {
@@ -248,7 +251,9 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
         await eventually(() => assert.equal(world.runs.length, 1))
         await eventually(async () =>
             assert.equal(
-                await jobs.queue("history").getJob(historyPageJobId(rssLink!, 0)),
+                await jobs
+                    .queue("history")
+                    .getJob(historyPageJobId(rssLink!, 0)),
                 undefined,
             ),
         )

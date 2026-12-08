@@ -274,37 +274,41 @@ test(
     },
 )
 
-test("a page locks its Source before its load, in the order account erasure takes them", { skip }, async () => {
-    const w = await world(10)
-    await w.subscribe(w.users[0])
-    const { handle } = await connect()
-    let release!: () => void
-    const held = new Promise<void>((resolve) => {
-        release = resolve
-    })
-    let locked!: () => void
-    const isLocked = new Promise<void>((resolve) => {
-        locked = resolve
-    })
-    const page = handle.transaction(async () => {
-        await w.repositories.sourceHistories.lockForPage(w.rssLink)
-        locked()
-        await held
-    })
-    await isLocked
-    try {
-        // Erasure's first step, `sources … FOR UPDATE`, waits for the page.
-        await assert.rejects(
-            w.db.execute(
-                sql`select 1 from sources where rss_link = ${w.rssLink} for update nowait`,
-            ),
-            (error: Error) => {
-                assert.match(String(error.cause), /could not obtain lock/)
-                return true
-            },
-        )
-    } finally {
-        release()
-    }
-    await page
-})
+test(
+    "a page locks its Source before its load, in the order account erasure takes them",
+    { skip },
+    async () => {
+        const w = await world(10)
+        await w.subscribe(w.users[0])
+        const { handle } = await connect()
+        let release!: () => void
+        const held = new Promise<void>((resolve) => {
+            release = resolve
+        })
+        let locked!: () => void
+        const isLocked = new Promise<void>((resolve) => {
+            locked = resolve
+        })
+        const page = handle.transaction(async () => {
+            await w.repositories.sourceHistories.lockForPage(w.rssLink)
+            locked()
+            await held
+        })
+        await isLocked
+        try {
+            // Erasure's first step, `sources … FOR UPDATE`, waits for the page.
+            await assert.rejects(
+                w.db.execute(
+                    sql`select 1 from sources where rss_link = ${w.rssLink} for update nowait`,
+                ),
+                (error: Error) => {
+                    assert.match(String(error.cause), /could not obtain lock/)
+                    return true
+                },
+            )
+        } finally {
+            release()
+        }
+        await page
+    },
+)

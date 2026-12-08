@@ -55,7 +55,10 @@ export function bullmqOlderPostsQueue(
                 {
                     jobId: historyPageJobId(rssLink, page),
                     attempts: retry.attempts,
-                    backoff: { ...HISTORY_PAGE_BACKOFF, delay: retry.backoffMs },
+                    backoff: {
+                        ...HISTORY_PAGE_BACKOFF,
+                        delay: retry.backoffMs,
+                    },
                     // A page that died without recording the load as failed
                     // (stalled too often, or recording failed) must not block
                     // its id: the reconciler then queues it again.
