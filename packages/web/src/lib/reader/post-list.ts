@@ -19,7 +19,7 @@ export const UNDO_MS = 8000
 type Counts = Pick<PostListState, 'count' | 'listCount'>
 
 /** A reader's own state on a Post row, which `patch` changes in place. */
-const PERSONAL_FIELDS = ['read', 'favoriteAt', 'laterAt', 'playback'] as const
+type PersonalField = 'read' | 'favoriteAt' | 'laterAt' | 'playback'
 
 /** Most pages `relist` reads again when a load of older Posts ends. */
 const RELIST_PAGES = 20
@@ -230,6 +230,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	let disposed = false
 	/** Older Posts that arrived are being listed. */
 	let catchingUp = false
+	/** While `relist` runs: the fields the reader changed per Post. */
+	let changedDuringRelist: Map<string, Set<PersonalField>> | null = null
 	/** Older Posts arrived while a request was in flight; `finished`: their load ended. */
 	let pendingArrival: { finished: boolean } | null = null
 	/** The list and arrival whose Sources were last hurried, so each asks once. */
@@ -319,8 +321,14 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		catchingUp = true
 		try {
 			if (hidden) await recount(target)
-			else if (finished) await relist(target)
-			else await continueAtEnd(target)
+			else if (finished) {
+				changedDuringRelist = new Map()
+				try {
+					await relist(target)
+				} finally {
+					changedDuringRelist = null
+				}
+			} else await continueAtEnd(target)
 		} catch {
 			// The next arrival tries again; the list keeps what it shows.
 		} finally {
@@ -438,12 +446,12 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			.filter((row) => !seen.has(row.postId) && seen.add(row.postId))
 			.map((row) => {
 				const local = shownNow.get(row.postId)
-				if (!local || local === row) return row
-				// A shown row keeps the reader's own state, which may hold writes
-				// still on their way; other tabs' changes arrive through the
-				// live overlay (`applyLiveItems`). The rest is the server's.
+				const changed = changedDuringRelist?.get(row.postId)
+				if (!local || !changed) return row
+				// What the reader changed while this ran stays (its write may not
+				// have landed when the server was read); the rest is the server's.
 				const merged: PostSummary = { ...row }
-				for (const key of PERSONAL_FIELDS) {
+				for (const key of changed) {
 					if (local[key] === undefined) delete merged[key]
 					else Object.assign(merged, { [key]: local[key] })
 				}
@@ -452,8 +460,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		update({
 			...counts,
 			items,
-			// A page still on its way sets the cursors when it lands.
-			...(pagedIn.length > 0 || current.loadingMore
+			...(pagedIn.length > 0
 				? {}
 				: {
 						nextCursor: page.nextCursor,
@@ -492,6 +499,11 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			(view === 'favorite' && 'favoriteAt' in change && !change.favoriteAt) ||
 			(view === 'later' && 'laterAt' in change && !change.laterAt)
 		if (left) return removeItems(new Set([postId]))
+		if (changedDuringRelist) {
+			const keys = changedDuringRelist.get(postId) ?? new Set()
+			for (const key of Object.keys(change) as PersonalField[]) keys.add(key)
+			changedDuringRelist.set(postId, keys)
+		}
 		update({
 			items: current.items.map((item) => {
 				if (item.postId !== postId) return item

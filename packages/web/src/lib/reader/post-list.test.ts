@@ -1023,12 +1023,12 @@ test('in the oldest-first order older Posts sort first, so the list loads again 
 	assert.deepEqual(h.calls, ['first', 'first'])
 })
 
-test('rows changed or paged in while the list is listed again stay as the reader left them; other rows take the server state', async () => {
+test('fields the reader changed and rows paged in during a relist stay; everything else takes the server state', async () => {
 	const h = endHarness('publication', 2)
 	h.store([dated('c', 10), dated('d', 5)])
 	await h.show()
 	h.store([dated('m', 15)])
-	h.edit('b', { title: 'b, archived image ready' })
+	h.edit('b', { title: 'b, archived image ready', read: true })
 	const release = h.hold()
 	const relisting = h.list.olderPostsArrived(true)
 	await h.list.loadMore()
@@ -1044,8 +1044,7 @@ test('rows changed or paged in while the list is listed again stay as the reader
 	assert.equal(a!.read, true)
 	assert.equal(a!.favoriteAt, '2026-12-08T10:00:00.000Z')
 	assert.equal(b!.title, 'b, archived image ready')
-	// Shown rows keep the reader's own state; other tabs' changes come live.
-	assert.equal(b!.read, false)
+	assert.equal(b!.read, true)
 	assert.equal(get(h.list).count, 5)
 })
 
@@ -1135,14 +1134,15 @@ test('when the old last row is gone, a relist takes the whole list as the server
 	assert.equal(get(h.list).count, 4)
 })
 
-test('a row the reader changed just before a relist keeps that change while the write is on its way', async () => {
+test("a change undone during a relist keeps the reader's value over a server copy read in between", async () => {
 	const h = endHarness('publication', 2)
 	await h.show()
-	h.list.patch('a', { favoriteAt: '2026-12-08T10:00:00.000Z' })
-	await h.list.olderPostsArrived(true)
-	assert.equal(get(h.list).items[0]!.favoriteAt, '2026-12-08T10:00:00.000Z')
-	h.list.patch('a', { favoriteAt: undefined })
-	h.edit('a', { favoriteAt: '2026-12-08T10:00:00.000Z' })
-	await h.list.olderPostsArrived(true)
-	assert.equal('favoriteAt' in get(h.list).items[0]!, false)
+	const release = h.hold()
+	const relisting = h.list.olderPostsArrived(true)
+	h.list.patch('a', { read: true })
+	h.edit('a', { read: true })
+	h.list.patch('a', { read: false })
+	release()
+	await relisting
+	assert.equal(get(h.list).items[0]!.read, false)
 })
