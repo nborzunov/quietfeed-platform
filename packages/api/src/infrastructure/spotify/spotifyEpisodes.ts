@@ -56,8 +56,11 @@ export async function fetchSpotifyShowFromApi(
  * empty page.
  */
 export class SpotifyOlderPosts implements OlderPostsReader {
-    /** One entry per show with older episodes lacking artwork. */
-    readonly #showImages = new Map<string, { url: string; until: number }>()
+    /** One entry per Spotify Source with older episodes lacking artwork. */
+    readonly #showImages = new Map<
+        string,
+        { url: string | undefined; until: number }
+    >()
 
     constructor(
         private readonly api: SpotifyApi,
@@ -100,11 +103,11 @@ export class SpotifyOlderPosts implements OlderPostsReader {
         const cached = this.#showImages.get(showId)
         if (cached && cached.until > this.now()) return cached.url
         const url = largestImage((await this.api.show(showId, signal))?.images)
-        if (url)
-            this.#showImages.set(showId, {
-                url,
-                until: this.now() + SHOW_IMAGE_TTL_MS,
-            })
+        // A show without artwork is remembered too, so it is not asked again.
+        this.#showImages.set(showId, {
+            url,
+            until: this.now() + SHOW_IMAGE_TTL_MS,
+        })
         return url
     }
 }

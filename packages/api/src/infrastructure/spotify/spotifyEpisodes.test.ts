@@ -245,6 +245,26 @@ test("polling a rate-limited show backs off until Retry-After", async () => {
     })
 })
 
+test("the show's artwork for older episodes is read again after an hour", async () => {
+    const bare = structuredClone(pageOne)
+    bare.items[1]!.images = []
+    const fetchApi = recordedShow({ "episodes:0": { body: bare } })
+    let now = 0
+    const older = new SpotifyOlderPosts(
+        new SpotifyApi(CREDENTIALS, fetchApi),
+        () => now,
+    )
+    const showRequests = () =>
+        fetchApi.calls.filter((call) => call.route === "show").length
+    await older.readPage(SHOW_LINK, undefined)
+    now = 3_600_000 - 1
+    await older.readPage(SHOW_LINK, undefined)
+    assert.equal(showRequests(), 1)
+    now = 3_600_000
+    await older.readPage(SHOW_LINK, undefined)
+    assert.equal(showRequests(), 2)
+})
+
 test("a show the API lacks in the market, or refused credentials, fall back to the web page", async () => {
     const cases: Record<string, Reply>[] = [
         { show: { status: 404, body: recorded("not-found.json") } },
