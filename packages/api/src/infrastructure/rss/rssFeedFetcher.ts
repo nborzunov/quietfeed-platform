@@ -20,7 +20,7 @@ import {
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
 import { fetchSpotifyShow } from "./spotifyShow.js"
-import type { SpotifyApi } from "../spotify/spotifyApi.js"
+import { SpotifyApiError, type SpotifyApi } from "../spotify/spotifyApi.js"
 import { fetchSpotifyShowFromApi } from "../spotify/spotifyEpisodes.js"
 import { fetchYoutubeFeed } from "./youtubeFeed.js"
 
@@ -63,6 +63,22 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         return resolveSourceLink(rawRssLink, this.fetchPage, this.trustedHosts)
     }
 
+    /**
+     * A show through the Web API when it is configured; undefined to read its
+     * web page instead: no credentials, credentials Spotify refuses (a
+     * rotated secret), or a show not in the configured market.
+     */
+    async #spotifyFromApi(rssLink: string): Promise<FetchedFeed | undefined> {
+        if (!this.spotify) return undefined
+        try {
+            return await fetchSpotifyShowFromApi(rssLink, this.spotify)
+        } catch (error) {
+            if (error instanceof SpotifyApiError && error.credentialsRefused)
+                return undefined
+            throw error
+        }
+    }
+
     private parser = new Parser<Record<string, never>, RssItem>({
         customFields: {
             item: [
@@ -97,10 +113,11 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
                     options?.existingSourceImageUrl,
                 )
             }
-            if (showIdFromLink(rssLink))
-                return this.spotify
-                    ? await fetchSpotifyShowFromApi(rssLink, this.spotify)
-                    : await fetchSpotifyShow(rssLink, fetchProvider)
+            if (showIdFromLink(rssLink)) {
+                const fromApi = await this.#spotifyFromApi(rssLink)
+                if (fromApi) return fromApi
+                return await fetchSpotifyShow(rssLink, fetchProvider)
+            }
 
             const response = await fetchProvider(rssLink, {
                 headers: {

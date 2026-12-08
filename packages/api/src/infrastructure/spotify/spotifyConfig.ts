@@ -12,7 +12,7 @@ export interface SpotifySettings {
  */
 export function spotifyApiFromConfig(
     settings: SpotifySettings,
-    log: { warn(message: string): void },
+    log: { warn(message: string): void; error(message: string): void },
     fetchApi?: typeof fetch,
 ): SpotifyApi | undefined {
     const { SPOTIFY_CLIENT_ID: clientId, SPOTIFY_CLIENT_SECRET: clientSecret } =
@@ -27,5 +27,7 @@ export function spotifyApiFromConfig(
     return new SpotifyApi(
         { clientId, clientSecret, market: settings.SPOTIFY_MARKET },
         fetchApi,
+        undefined,
+        log,
     )
 }

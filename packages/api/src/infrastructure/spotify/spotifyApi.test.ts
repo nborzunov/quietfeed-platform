@@ -178,3 +178,54 @@ test("a shutdown aborts as an abort, not a provider failure", async () => {
         },
     )
 })
+
+test("one caller's abort never fails another caller waiting on the same token", async () => {
+    let releaseToken!: () => void
+    const tokenHeld = new Promise<void>((resolve) => (releaseToken = resolve))
+    const replayed = recordedShow()
+    const fetchApi = (async (
+        input: string | URL | Request,
+        init?: RequestInit,
+    ) => {
+        const url = new URL(input instanceof Request ? input.url : input)
+        if (url.hostname === "accounts.spotify.com") await tokenHeld
+        return replayed(input, init)
+    }) as typeof fetch
+    const api = new SpotifyApi(CREDENTIALS, fetchApi, () => NOW)
+    const controller = new AbortController()
+    const aborted = api.episodes(SHOW_ID, 0, controller.signal)
+    const polled = api.show(SHOW_ID)
+    controller.abort(new Error("shutting down"))
+    await assert.rejects(aborted, /shutting down/)
+    releaseToken()
+    assert.equal((await polled)?.name, "The Idea Roastery ")
+})
+
+test("a body that cannot be read is a provider failure", async () => {
+    const fetchApi = (async (input: string | URL | Request) => {
+        const url = new URL(input instanceof Request ? input.url : input)
+        if (url.hostname === "accounts.spotify.com")
+            return new Response(JSON.stringify(recorded("token.json")))
+        return new Response("<html>proxy error</html>", { status: 200 })
+    }) as typeof fetch
+    const api = new SpotifyApi(CREDENTIALS, fetchApi, () => NOW)
+    await assert.rejects(api.show(SHOW_ID), (error) => {
+        assert.ok(error instanceof SpotifyApiError)
+        assert.equal(error.status, 200)
+        return true
+    })
+})
+
+test("a token without a lifetime is still reused, for Spotify's usual hour", async () => {
+    const fetchApi = recordedShow({
+        token: {
+            body: { access_token: "BQDnoLifetime", token_type: "Bearer" },
+        },
+    })
+    let now = NOW
+    const api = new SpotifyApi(CREDENTIALS, fetchApi, () => now)
+    await api.show(SHOW_ID)
+    now = NOW + 30 * 60_000
+    await api.episodes(SHOW_ID, 0)
+    assert.equal(fetchApi.calls.filter((c) => c.route === "token").length, 1)
+})

@@ -7,6 +7,10 @@ export const SPOTIFY_PAGE_SIZE = 50
 /** A token is renewed this long before Spotify says it expires. */
 const TOKEN_MARGIN_MS = 60_000
 const TIMEOUT_MS = 15_000
+/** Spotify's app tokens last an hour; used when a token response omits it. */
+const DEFAULT_TOKEN_LIFETIME_MS = 3_600_000
+/** How long refused credentials are not asked again. */
+const TOKEN_REFUSAL_MS = 60_000
 
 /** The owner's Spotify app, for the client credentials flow. */
 export interface SpotifyCredentials {
@@ -25,11 +29,19 @@ export interface SpotifyCredentials {
 export class SpotifyApiError extends SourceUnavailable {
     constructor(
         readonly status: number,
-        reason: string,
+        readonly reason: string,
         retryAt?: number,
     ) {
         super(`Spotify Web API ${status} ${reason}`, retryAt)
         this.name = "SpotifyApiError"
+    }
+
+    /** Spotify refused the owner's app credentials (wrong or rotated secret). */
+    get credentialsRefused(): boolean {
+        return (
+            this.reason === "token" &&
+            (this.status === 400 || this.status === 401)
+        )
     }
 }
 
@@ -69,11 +81,13 @@ type TokenResponse = { access_token?: string; expires_in?: number }
 export class SpotifyApi {
     #token: Token | undefined
     #pending: Promise<Token> | undefined
+    #refused: { error: SpotifyApiError; until: number } | undefined
 
     constructor(
         private readonly credentials: SpotifyCredentials,
         private readonly fetchApi: typeof fetch = fetch,
         private readonly now: () => number = Date.now,
+        private readonly log?: { error(message: string): void },
     ) {}
 
     /** The show's name and artwork; undefined when Spotify has no such show. */
@@ -107,8 +121,8 @@ export class SpotifyApi {
             url.searchParams.set(name, value)
         url.searchParams.set("market", this.credentials.market)
         for (let renewed = false; ; renewed = true) {
-            const token = await this.#currentToken(signal)
-            const response = await this.#send(
+            const token = await untilAborted(this.#currentToken(), signal)
+            const reply = await this.#send(
                 url,
                 {
                     headers: {
@@ -118,32 +132,39 @@ export class SpotifyApi {
                 },
                 signal,
             )
-            if (response.ok) return (await response.json()) as T
-            await response.body?.cancel()
-            if (response.status === 404) return undefined
-            if (response.status === 401 && !renewed) {
+            if (reply.ok) return reply.body as T
+            if (reply.status === 404) return undefined
+            if (reply.status === 401 && !renewed) {
                 // Revoked or expired early: forget it and ask once more.
                 if (this.#token === token) this.#token = undefined
                 continue
             }
-            throw failure(response, this.now())
+            throw reply.failure
         }
     }
 
-    #currentToken(signal: AbortSignal | undefined): Promise<Token> {
+    /**
+     * The current token, or one shared request for a new one. The request
+     * follows no caller's signal, so one caller's abort never fails another;
+     * a token refusal is remembered for a minute, so wrong credentials do not
+     * ask again on every call.
+     */
+    #currentToken(): Promise<Token> {
         if (this.#token && this.#token.expiresAt > this.now())
             return Promise.resolve(this.#token)
-        this.#pending ??= this.#requestToken(signal).finally(() => {
+        if (this.#refused && this.#refused.until > this.now())
+            return Promise.reject(this.#refused.error)
+        this.#pending ??= this.#requestToken().finally(() => {
             this.#pending = undefined
         })
         return this.#pending
     }
 
-    async #requestToken(signal: AbortSignal | undefined): Promise<Token> {
+    async #requestToken(): Promise<Token> {
         const basic = Buffer.from(
             `${this.credentials.clientId}:${this.credentials.clientSecret}`,
         ).toString("base64")
-        const response = await this.#send(
+        const reply = await this.#send(
             SPOTIFY_TOKEN_URL,
             {
                 method: "POST",
@@ -154,45 +175,104 @@ export class SpotifyApi {
                 },
                 body: "grant_type=client_credentials",
             },
-            signal,
+            undefined,
+            "token",
         )
-        if (!response.ok) {
-            await response.body?.cancel()
-            throw failure(response, this.now(), "token")
+        if (!reply.ok) {
+            if (reply.status === 400 || reply.status === 401) {
+                if (!this.#refused)
+                    this.log?.error(
+                        "Spotify refused SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET: shows are polled from their web page and load no older Posts until they are fixed",
+                    )
+                this.#refused = {
+                    error: reply.failure,
+                    until: this.now() + TOKEN_REFUSAL_MS,
+                }
+            }
+            throw reply.failure
         }
-        const body = (await response.json()) as TokenResponse
-        if (typeof body.access_token !== "string" || body.access_token === "")
-            throw new SpotifyApiError(response.status, "token")
+        const body = reply.body as TokenResponse | undefined
+        if (typeof body?.access_token !== "string" || body.access_token === "")
+            throw new SpotifyApiError(reply.status, "token")
         const lifetimeMs =
-            typeof body.expires_in === "number" ? body.expires_in * 1000 : 0
+            typeof body.expires_in === "number" && body.expires_in > 0
+                ? body.expires_in * 1000
+                : DEFAULT_TOKEN_LIFETIME_MS
         const token = {
             value: body.access_token,
-            expiresAt: this.now() + lifetimeMs - TOKEN_MARGIN_MS,
+            // Renewed a minute early, or halfway through a short lifetime.
+            expiresAt:
+                this.now() +
+                lifetimeMs -
+                Math.min(TOKEN_MARGIN_MS, lifetimeMs / 2),
         }
         this.#token = token
+        this.#refused = undefined
         return token
     }
 
+    /** One request and its JSON body; every provider failure is a `SpotifyApiError`. */
     async #send(
         url: URL | string,
         init: RequestInit,
         signal: AbortSignal | undefined,
-    ): Promise<Response> {
+        reason?: string,
+    ): Promise<Reply> {
+        const timeout = AbortSignal.timeout(TIMEOUT_MS)
+        let status = 0
         try {
-            return await this.fetchApi(url, {
+            const response = await this.fetchApi(url, {
                 ...init,
-                signal: signal
-                    ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)])
-                    : AbortSignal.timeout(TIMEOUT_MS),
+                signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
             })
+            status = response.status
+            if (!response.ok) {
+                await response.body?.cancel()
+                return {
+                    ok: false,
+                    status,
+                    failure: failure(response, this.now(), reason),
+                }
+            }
+            return { ok: true, status, body: await response.json() }
         } catch {
             // Shutting down: not a provider failure, so it uses no attempt's verdict.
-            if (signal?.aborted)
-                throw signal.reason ?? new DOMException("Aborted", "AbortError")
+            if (signal?.aborted) throw abortReason(signal)
             // Never pass the fetch error on: its request holds the credentials.
-            throw new SpotifyApiError(0, "network")
+            throw new SpotifyApiError(
+                status,
+                status === 0 ? "network" : "unreadable response",
+            )
         }
     }
+}
+
+type Reply =
+    | { ok: true; status: number; body: unknown }
+    | { ok: false; status: number; failure: SpotifyApiError }
+
+function abortReason(signal: AbortSignal): unknown {
+    return signal.reason ?? new DOMException("Aborted", "AbortError")
+}
+
+/** `promise`, or the caller's abort if that comes first. */
+function untilAborted<T>(
+    promise: Promise<T>,
+    signal: AbortSignal | undefined,
+): Promise<T> {
+    if (!signal) return promise
+    if (signal.aborted) {
+        // Shared with other callers, who handle its outcome; this one has left.
+        promise.catch(() => {})
+        return Promise.reject(abortReason(signal))
+    }
+    return new Promise<T>((resolve, reject) => {
+        const abort = () => reject(abortReason(signal))
+        signal.addEventListener("abort", abort, { once: true })
+        promise.then(resolve, reject).finally(() => {
+            signal.removeEventListener("abort", abort)
+        })
+    })
 }
 
 function failure(

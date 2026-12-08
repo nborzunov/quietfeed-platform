@@ -8,13 +8,14 @@ import {
     type OlderPostsPageJob,
 } from "../../application/sources/olderPosts.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
-import { Source } from "../../domain/sources/source.js"
+import { Source, UnreadableSpotifyShow } from "../../domain/sources/source.js"
 import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import {
     CREDENTIALS,
     recorded,
     recordedShow,
+    type Reply,
     SHOW_ID,
     SHOW_LINK,
 } from "../../test/support/spotifyReplay.js"
@@ -80,15 +81,46 @@ test("a loaded episode has its title, link, release date, artwork and descriptio
         id: episode!.id,
         title: episode!.name,
         link: `https://open.spotify.com/episode/${episode!.id}`,
-        pubDate: `${episode!.release_date}T00:00:00.000Z`,
+        pubDate: `${episode!.release_date}T12:00:00.000Z`,
         content: episode!.description,
         contentSnippet: episode!.description,
         summary: episode!.description,
         imageUrl: episode!.images[0]!.url,
     })
-    // A release date known only to the month starts that month.
+    // A release date known only to the month is the first of that month.
     const last = await reader().readPage(SHOW_LINK, "50")
-    assert.equal(last.items.at(-1)?.pubDate, "2025-03-01T00:00:00.000Z")
+    assert.equal(last.items.at(-1)?.pubDate, "2025-03-01T12:00:00.000Z")
+})
+
+test("an episode released today is dated no later than now", async () => {
+    const [episode] = episodesOf(pageOne)
+    const morning = new Date(`${episode!.release_date}T08:30:00.000Z`)
+    const older = new SpotifyOlderPosts(
+        new SpotifyApi(CREDENTIALS, recordedShow()),
+        () => morning,
+    )
+    const page = await older.readPage(SHOW_LINK, undefined)
+    assert.equal(page.items[0]?.pubDate, morning.toISOString())
+})
+
+test("an older episode without artwork gets the show's, as polling gives it", async () => {
+    const bare = structuredClone(pageOne)
+    bare.items[1]!.images = []
+    const fetchApi = recordedShow({ "episodes:0": { body: bare } })
+    const page = await reader(fetchApi).readPage(SHOW_LINK, undefined)
+    const showImage = recorded<{ images: { url: string }[] }>("show.json")
+        .images[0]!.url
+    assert.equal(page.items[1]?.imageUrl, showImage)
+    assert.equal(
+        page.items[0]?.imageUrl,
+        episodesOf(pageOne)[0]!.images[0]!.url,
+    )
+    // Pages whose episodes all have artwork never ask for the show.
+    await reader(fetchApi).readPage(SHOW_LINK, "50")
+    assert.equal(
+        fetchApi.calls.filter((call) => call.route === "show").length,
+        1,
+    )
 })
 
 test("episodes keep the ids and links the show's web page gave them", async () => {
@@ -177,7 +209,7 @@ test("without credentials, polling keeps reading the show's web page", async () 
     assert.deepEqual(pages, [SHOW_LINK])
 })
 
-test("polling a rate-limited show backs off until Retry-After; a show Spotify no longer has is removed", async () => {
+test("polling a rate-limited show backs off until Retry-After", async () => {
     const limited = new RssFeedFetcher(
         undefined,
         undefined,
@@ -198,22 +230,44 @@ test("polling a rate-limited show backs off until Retry-After; a show Spotify no
         assert.ok(error.retryAt! >= before + 7_000)
         return true
     })
+})
 
-    const gone = new RssFeedFetcher(
-        undefined,
-        undefined,
-        new SpotifyApi(
-            CREDENTIALS,
-            recordedShow({
-                show: { status: 404, body: recorded("not-found.json") },
+test("a show the API lacks in the market, or refused credentials, fall back to the web page", async () => {
+    const cases: Record<string, Reply>[] = [
+        { show: { status: 404, body: recorded("not-found.json") } },
+        {
+            token: {
+                status: 400,
+                body: recorded("token-invalid-client.json"),
+            },
+        },
+    ]
+    for (const routes of cases) {
+        const pages: string[] = []
+        const errors: string[] = []
+        const fetchApi = recordedShow(routes)
+        const feeds = new RssFeedFetcher(
+            async (input) => {
+                pages.push(String(input instanceof Request ? input.url : input))
+                return new Response("<html></html>")
+            },
+            undefined,
+            new SpotifyApi(CREDENTIALS, fetchApi, Date.now, {
+                error: (message) => errors.push(message),
             }),
-        ),
-    )
-    await assert.rejects(gone.fetch(SHOW_LINK), (error) => {
-        assert.ok(error instanceof SourceUnavailable)
-        assert.equal(error.removed, true)
-        return true
-    })
+        )
+        await assert.rejects(feeds.fetch(SHOW_LINK), UnreadableSpotifyShow)
+        await assert.rejects(feeds.fetch(SHOW_LINK), UnreadableSpotifyShow)
+        assert.deepEqual(pages, [SHOW_LINK, SHOW_LINK])
+        if ("token" in routes) {
+            // Refused credentials are logged once and not asked again for a minute.
+            assert.equal(errors.length, 1)
+            assert.equal(
+                fetchApi.calls.filter((call) => call.route === "token").length,
+                1,
+            )
+        }
+    }
 })
 
 test("a show Spotify no longer has reads as a last, empty page", async () => {

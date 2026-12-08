@@ -12,7 +12,10 @@ function settings(values: {
 
 test("the Web API is used only with both the client ID and the secret", () => {
     const warnings: string[] = []
-    const log = { warn: (message: string) => warnings.push(message) }
+    const log = {
+        warn: (message: string) => warnings.push(message),
+        error: (message: string) => warnings.push(message),
+    }
 
     assert.ok(
         spotifyApiFromConfig(
