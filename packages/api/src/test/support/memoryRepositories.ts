@@ -288,6 +288,7 @@ export function memoryRepositories(
             const stored: Post[] = []
             for (const post of input) {
                 const existing = postRows.get(post.id)
+                if (existing && existing.rssLink !== post.rssLink) continue
                 const saved = new Post({
                     ...post,
                     imageUrl: post.imageUrl ?? existing?.imageUrl,
@@ -481,12 +482,6 @@ export function memoryRepositories(
             }
         },
         async markAllRead(marking, batchId) {
-            // Only the latest marking can be undone.
-            for (const [key] of readBatches) {
-                const row = userPostRows.get(key)
-                readBatches.delete(key)
-                if (row) storeState(row)
-            }
             const changed: UserPost[] = []
             for (const { entry, listed } of listedPosts(marking.list.userId)) {
                 if (!marking.covers(entry)) continue
@@ -499,6 +494,18 @@ export function memoryRepositories(
                 readBatches.set(key, batchId)
                 changed.push(read)
             }
+            // Only the latest marking that changed something can be undone.
+            if (changed.length > 0)
+                for (const [key, batch] of readBatches) {
+                    const row = userPostRows.get(key)
+                    if (
+                        batch === batchId ||
+                        row?.userId !== marking.list.userId
+                    )
+                        continue
+                    readBatches.delete(key)
+                    storeState(row)
+                }
             return changed
         },
         async markUnread(userId, batchId) {

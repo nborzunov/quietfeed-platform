@@ -325,6 +325,9 @@ test(
         await crawlAt([post("a", 1)], 1)
         const earlier = await markAll()
         assert.deepEqual(await stored(ada), [["a", "read"]], "kept for Undo")
+        // A marking that changes nothing keeps the earlier Undo.
+        assert.equal((await markAll()).count, 0)
+        assert.deepEqual(await stored(ada), [["a", "read"]])
         await crawlAt([post("b", 0.5)], 2)
         const latest = await markAll()
         assert.deepEqual(await stored(ada), [["b", "read"]])
@@ -347,20 +350,32 @@ test(
 )
 
 test(
-    "PostgreSQL: a Post that moves to another Source is new to it",
+    "PostgreSQL: a Post another Source also lists stays with the Source that first stored it",
     { skip },
     async () => {
-        const { db, deps, post, id } = await world()
+        const { db, deps, post, id, rssLink } = await world()
         const other = `https://example.com/${randomUUID()}/other.xml`
         await db
             .insert(schema.sources)
             .values({ rssLink: other, lastFetchAt: new Date() })
-        const moved = new Post({ ...post("old-001", 1), rssLink: other })
+        const elsewhere = new Post({
+            ...post("old-001", 1),
+            rssLink: other,
+            title: "Changed elsewhere",
+        })
+        assert.deepEqual(await deps.posts.saveAll([elsewhere]), [])
+        const [stored] = await deps.posts.listByIds([id("old-001")])
         assert.deepEqual(
-            (await deps.posts.saveAll([moved, post("old-002", 1)])).map(
-                (saved) => saved.id,
-            ),
-            [id("old-001")],
+            [stored?.rssLink, stored?.title],
+            [rssLink, "Title old-001"],
+        )
+        // Its own Source still updates it.
+        await deps.posts.saveAll([
+            new Post({ ...post("old-001", 1), title: "Renamed" }),
+        ])
+        assert.equal(
+            (await deps.posts.listByIds([id("old-001")]))[0]?.title,
+            "Renamed",
         )
     },
 )

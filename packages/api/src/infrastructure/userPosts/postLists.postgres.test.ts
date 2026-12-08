@@ -288,11 +288,15 @@ test(
                 "unread",
             )
 
-        // Marking again covers what Undo restored; the earlier batch is released.
+        // Marking again covers what Undo restored; one that changes nothing
+        // keeps that batch's Undo.
         const again = await repository.markAllRead(marking, "batch-2")
         assert.equal(again.length, changed.length - 1)
         assert.deepEqual(await repository.markAllRead(marking, "batch-3"), [])
-        assert.deepEqual(await repository.markUnread(userId, "batch-2"), [])
+        assert.equal(
+            (await repository.markUnread(userId, "batch-2")).length,
+            again.length,
+        )
     },
 )
 

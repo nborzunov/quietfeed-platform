@@ -246,7 +246,9 @@ export type MarkAllAsRead = {
  * Mark all as read marks the unread Posts the list shows after its filters, and
  * only those found before the list loaded, so a Post that arrived since is never
  * marked unseen. Works for New posts, a Subscription and a Topic, not for
- * collections.
+ * collections. Undo restores the latest marking that changed something; a
+ * reader's earlier markings can no longer be undone, as the reader offers one
+ * Undo at a time.
  */
 export function markAllAsRead(list: PostList, cutoff: Date): MarkAllAsRead {
     if (list.scope.list === "favorite" || list.scope.list === "later")

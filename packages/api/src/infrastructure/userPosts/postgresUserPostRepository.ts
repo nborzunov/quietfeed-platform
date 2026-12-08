@@ -9,6 +9,7 @@ import {
     isNotNull,
     isNull,
     lte,
+    ne,
     or,
     sql,
     type SQL,
@@ -180,14 +181,14 @@ function afterPosition(list: PostList, position: PostListPosition): SQL {
  * as read made read keeps its batch for Undo, so it stays until another read
  * change or the user's next Mark all as read (`releaseBatches`).
  */
-const isDefaultRow = and(
+const isDefaultState = and(
     eq(userPosts.readState, "read"),
     isNull(userPosts.favoriteAt),
     isNull(userPosts.laterAt),
     // The playback check makes the other playback columns empty with it.
     isNull(userPosts.playbackPosition),
-    isNull(userPosts.readBatch),
 )
+const isDefaultRow = and(isDefaultState, isNull(userPosts.readBatch))
 
 const feedSubscription = alias(subscriptions, "feed_subscription")
 const storedUserPost = alias(userPosts, "stored_user_post")
@@ -522,7 +523,6 @@ export class PostgresUserPostRepository implements UserPostRepository {
             )
         const userId = marking.list.userId
         return this.database.transaction(async () => {
-            await this.releaseBatches(userId)
             const rows = await this.database.current
                 .update(userPosts)
                 .set({ readState: "read", readBatch: batchId })
@@ -534,30 +534,25 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     ),
                 )
                 .returning()
+            if (rows.length > 0) await this.releaseBatches(userId, batchId)
             return rows.map(toUserPost)
         })
     }
 
     /**
-     * Only the latest Mark all as read can be undone: earlier batches stop
-     * holding their rows, and rows they kept only for Undo go.
+     * Only the latest Mark all as read that changed something can be undone
+     * (`markAllAsRead`): earlier batches stop holding their rows, and rows
+     * they kept only for Undo go.
      */
-    private async releaseBatches(userId: string) {
+    private async releaseBatches(userId: string, latest: string) {
         const batched = and(
             eq(userPosts.userId, userId),
             isNotNull(userPosts.readBatch),
+            ne(userPosts.readBatch, latest),
         )
         await this.database.current
             .delete(userPosts)
-            .where(
-                and(
-                    batched,
-                    eq(userPosts.readState, "read"),
-                    isNull(userPosts.favoriteAt),
-                    isNull(userPosts.laterAt),
-                    isNull(userPosts.playbackPosition),
-                ),
-            )
+            .where(and(batched, isDefaultState))
         await this.database.current
             .update(userPosts)
             .set({ readBatch: null })
