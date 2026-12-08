@@ -628,9 +628,8 @@ test("a stored cursor the reader cannot read fails the load at once", async () =
     assert.deepEqual(result, { status: "skipped" })
     const history = await w.repositories.sourceHistories.find(CHANNEL)
     assert.equal(history?.state, "failed")
-    // The Posts stay; the count starts over with the retry, from the newest page.
-    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 50)
-    assert.equal(history?.loaded, 0)
+    assert.equal(history?.loaded, 50)
+    assert.equal(history?.cursor, "50")
 })
 
 test("the reconciler ends as failed a load whose page job died without recording it", async () => {
@@ -993,7 +992,7 @@ test("a retry that fails again announces nothing and archives no images again", 
     assert.equal(w.imageQueue.low.length, images)
 })
 
-test("a cursor the reader cannot read is retried the next day from the newest page", async () => {
+test("a stored cursor still unreadable on its retry makes the next retry start from the newest page", async () => {
     const w = world()
     await w.setUp()
     await w.subscribe(USER_ID)
@@ -1003,9 +1002,20 @@ test("a cursor the reader cannot read is retried the next day from the newest pa
         throw new InvalidOlderPostsCursor()
     }
     await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
-    const failed = await w.repositories.sourceHistories.find(CHANNEL)
-    assert.equal(failed?.state, "failed")
-    assert.equal(failed?.cursor, undefined)
+    // The first failure keeps the cursor: the retry tries it once more.
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.cursor,
+        "50",
+    )
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    await w.drain()
+    const restarted = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(restarted?.state, "failed")
+    assert.equal(restarted?.cursor, undefined)
+    assert.equal(restarted?.loaded, 0)
+    // Posts already loaded stay.
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 50)
 
     w.reader.readPage = readPage
     w.reader.cursors.length = 0

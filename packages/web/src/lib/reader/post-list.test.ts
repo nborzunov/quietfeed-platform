@@ -829,6 +829,7 @@ test('the end of a Subscription says its older Posts failed or stopped at the ca
 	assert.deepEqual(notes('capped', {}, { unread: true }), [])
 	assert.deepEqual(notes('capped', {}, { favorites: true }), [])
 	assert.deepEqual(notes('capped', {}, { sort: 'publication-asc' }), [])
+	assert.deepEqual(notes('capped', {}, { search: 'zzz' }), [])
 })
 
 test('the end of a Topic names its Sources whose older Posts failed or were capped, in its Kind tab', () => {

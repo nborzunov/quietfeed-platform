@@ -949,7 +949,7 @@ export type OlderPostsNote =
  * What the end of the open list says about its Sources' older Posts: that
  * loading them kept failing (it tries again the next day), and that a Source
  * stopped at the cap. Only where older Posts would continue the list (see
- * `awaitsOlderPosts`); a Source below the cap says nothing. A Topic's list
+ * `awaitsOlderPosts`) and no search is typed; a Source below the cap says nothing. A Topic's list
  * names its Sources; the caller passes only the Subscriptions under it.
  */
 export function olderPostsNotes(input: {
@@ -963,7 +963,9 @@ export function olderPostsNotes(input: {
 		'rssLink' | 'feedTitle' | 'kind' | 'olderPosts' | 'olderPostsCap'
 	>[]
 }): OlderPostsNote[] {
-	if (!atOlderPostsEnd(input)) return []
+	// A search narrows the list to its matches: their end is no list's end,
+	// and a search that matches nothing keeps its own empty state.
+	if (input.filters.search.trim() || !atOlderPostsEnd(input)) return []
 	const topic = topicIdOf(input.view) !== null
 	const shown = topic
 		? input.feeds.filter(

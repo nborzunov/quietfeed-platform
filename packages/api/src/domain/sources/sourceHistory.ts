@@ -5,7 +5,8 @@ export const DEFAULT_OLDER_POSTS_CAP = 1_000
 
 /**
  * A failed load tries again this long after it failed ("Will try again
- * tomorrow"), from where it stopped.
+ * tomorrow"), from where it stopped (from the newest page after
+ * `failFromStart`).
  */
 export const OLDER_POSTS_RETRY_AFTER_MS = 24 * 60 * 60 * 1000
 
@@ -20,7 +21,8 @@ export class InvalidSourceHistory extends Error {
  * - `complete`: the Source has no older Posts left.
  * - `capped`: the cap was reached before the oldest Post.
  * - `failed`: the provider kept failing; what was loaded stays, and a day
- *   later the load tries again from its cursor (`retryDue`). It stays
+ *   later the load tries again from its cursor, or from the newest page
+ *   when that cursor can never be read (`retryDue`, `failFromStart`). It stays
  *   failed until a page of that retry stores.
  */
 export type SourceHistoryState = "loading" | "complete" | "capped" | "failed"

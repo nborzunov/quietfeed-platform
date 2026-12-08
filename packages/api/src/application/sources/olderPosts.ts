@@ -185,8 +185,12 @@ export async function loadOlderPostsPage(
         page = await reader.readPage(rssLink, history.cursor, options)
     } catch (error) {
         if (!(error instanceof InvalidOlderPostsCursor)) throw error
-        // Resuming from this cursor can never work: tomorrow's retry starts over.
-        await failOlderPosts(input, error.message, deps, { fromStart: true })
+        // A cursor stored before the last failure that still cannot be read
+        // never will be: the next retry starts again from the newest page.
+        // One this load just read is tried once more the next day.
+        await failOlderPosts(input, error.message, deps, {
+            fromStart: input.retryOf !== undefined,
+        })
         return { status: "skipped" }
     }
     const posts = page.items.map((item) => fetchedPost(rssLink, item))
@@ -234,7 +238,11 @@ export async function failOlderPosts(
         // A retry that stored nothing: readers already see the failure, and
         // no Post arrived, so nothing is announced or archived again.
         deps.log.info(
-            { rssLink: result.next.rssLink, loaded: result.next.loaded },
+            {
+                rssLink: result.next.rssLink,
+                loaded: result.next.loaded,
+                error,
+            },
             "the retry of older Posts failed; it tries again tomorrow",
         )
         return
@@ -244,7 +252,8 @@ export async function failOlderPosts(
 
 /**
  * Queues the current page of every load in progress, and the retry of every
- * load that failed a day ago or more, from its stored cursor (duplicate jobs
+ * load that failed a day ago or more, from its stored cursor, or from the
+ * newest page after `SourceHistory.failFromStart` (duplicate jobs
  * collapse). Ends as failed a load whose page job failed for good without
  * recording it, so its retry waits another day. Returns how many pages it
  * queued. One load's error never holds up the others; when every load failed
