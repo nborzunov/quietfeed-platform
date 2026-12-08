@@ -227,6 +227,79 @@ test("parsing a feed stays fast whatever its text holds", async () => {
     assert.ok(performance.now() - started < 2_000)
 })
 
+test("a feed without guids ids its older Posts by link on every REST page", async () => {
+    const sources = recordedSources({
+        [WORDPRESS_FEED]: {
+            body: recordedText("wordpress-feed.xml").replace(
+                /<guid[^>]*>[^<]*<\/guid>/g,
+                "",
+            ),
+        },
+    })
+    const reader = new RssOlderPosts(sources)
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    const second = await reader.readPage(WORDPRESS_FEED, first.next)
+    assert.deepEqual(
+        second.items.map((item) => item.id),
+        restPageTwo.map((post) => post.link),
+    )
+})
+
+test("a guidless feed item pushed onto a later REST page keeps its polled id, whatever its link's tracking keys", async () => {
+    const xml = recordedText("wordpress-feed.xml")
+    const guid = xml.match(/<guid[^>]*>[^<]*<\/guid>/)![0]
+    const link = restPageOne[0]!.link
+    const tracked = xml
+        .replace(guid, "")
+        .replace(`<link>${link}</link>`, `<link>${link}?utm_source=rss</link>`)
+    const sources = recordedSources({
+        [WORDPRESS_FEED]: { body: tracked },
+        // Posts published since page 1 push the first one onto page 2.
+        [postsPage(WORDPRESS_POSTS, 2)]: {
+            body: JSON.stringify([restPageOne[0], ...restPageTwo]),
+            headers: { "content-type": "application/json" },
+        },
+    })
+    const polled = await new RssFeedFetcher(sources).fetch(WORDPRESS_FEED)
+    const reader = new RssOlderPosts(sources)
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    const second = await reader.readPage(WORDPRESS_FEED, first.next)
+    assert.equal(second.items[0]?.id, polled.items[0]?.id)
+    assert.equal(first.items[0]?.id, polled.items[0]?.id)
+})
+
+test("a REST answer is judged by its body: JSON sent as text/html is read, JSON with notices after it is not WordPress", async () => {
+    const asHtml = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: recordedText("wordpress-posts-page-1.json"),
+                headers: {
+                    "content-type": "text/html; charset=UTF-8",
+                    "x-wp-totalpages": "12",
+                },
+            },
+        }),
+    )
+    assert.equal(
+        (await asHtml.readPage(WORDPRESS_FEED, undefined)).items.length,
+        100,
+    )
+    const noticed = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: `${recordedText("wordpress-posts-page-1.json")}<br /><b>Notice</b>: x`,
+                headers: { "content-type": "application/json" },
+            },
+            [postsPage(
+                "https://wordpress.org/news/?rest_route=/wp/v2/posts",
+                1,
+            )]: { status: 404 },
+        }),
+    )
+    const first = await noticed.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(JSON.parse(first.next!).via, "wp-paged")
+})
+
 test("a WordPress feed with no generator is recognised by its REST API answering", async () => {
     const reader = new RssOlderPosts(recordedSources(FEED_WITHOUT_GENERATOR))
     const first = await reader.readPage(WORDPRESS_FEED, undefined)
@@ -607,6 +680,17 @@ test("an Atom feed ids its Posts by link as polling does, whatever comes before 
         "https://example.com/feed/atom/",
     )
     assert.equal(empty.idsAreLinks, true)
+    const withSubset = await parseRssFeed(
+        '<?xml version="1.0"?><!-- a --><!DOCTYPE feed [<!ENTITY a "b">]><feed xmlns="http://www.w3.org/2005/Atom"><title>A</title></feed>',
+        "https://example.com/feed/atom/",
+    )
+    assert.equal(withSubset.idsAreLinks, true)
+    const started = performance.now()
+    await parseRssFeed(
+        `<?xml version="1.0"?>${"<!-- c -->".repeat(40)}<!DOCTYPE feed [<!ENTITY a "b">]><rss version="2.0"><channel><title>A</title></channel></rss>`,
+        "https://example.com/feed/",
+    )
+    assert.ok(performance.now() - started < 1_000)
     const commented = await parseRssFeed(
         `<?xml version="1.0"?><!-- mirrored from <feed> -->${recordedText("wordpress-feed.xml").replace(/^<\?xml[^>]*\?>/, "")}`,
         WORDPRESS_FEED,

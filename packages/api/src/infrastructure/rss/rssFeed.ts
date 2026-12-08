@@ -36,8 +36,9 @@ export interface ParsedRssFeed {
     feedImage?: string
     /**
      * Polling's ids are the items' links, not guids (`item.guid ?? item.link`):
-     * an Atom feed, whose entries carry no guid the parser reads. Other
-     * items without a guid are matched by link (`RssOlderPosts`).
+     * an Atom feed, whose entries carry no guid the parser reads, or a feed
+     * whose items have none. In a mixed feed, the items without a guid are
+     * matched by link (`RssOlderPosts`).
      */
     idsAreLinks: boolean
 }
@@ -121,21 +122,49 @@ export async function parseRssFeed(
         },
         ...(generator ? { generator } : {}),
         ...(feedImage ? { feedImage } : {}),
-        idsAreLinks: isAtom(xml),
+        idsAreLinks:
+            isAtom(xml) ||
+            (feed.items.length > 0 && feed.items.every((item) => !item.guid)),
         ...(typeof feed.link === "string" && feed.link.trim()
             ? { siteLink: feed.link.trim() }
             : {}),
     }
 }
 
-/** An Atom document: its root is `<feed>`, not `<rss>` or RDF. */
+/**
+ * An Atom document: its root is `<feed>`, not `<rss>` or RDF. Skips the
+ * prolog (declaration, processing instructions, comments, a doctype with
+ * its internal subset) in one pass.
+ */
 function isAtom(xml: string): boolean {
-    // Only the prolog (declaration, comments, doctype) is skipped, by one
-    // anchored match, so a long feed costs one pass at most.
-    const root = xml.match(
-        /^\uFEFF?\s*(?:(?:<\?[^?]*(?:\?(?!>)[^?]*)*\?>|<!--(?:[^-]|-(?!->))*-->|<![^>]*>)\s*)*<([A-Za-z][\w:.-]*)/,
-    )?.[1]
+    let at = 0
+    for (;;) {
+        while (at < xml.length && /[\s\uFEFF]/.test(xml[at]!)) at++
+        if (xml.startsWith("<?", at)) at = after(xml, "?>", at)
+        else if (xml.startsWith("<!--", at)) at = after(xml, "-->", at)
+        else if (xml.startsWith("<!", at)) at = afterDoctype(xml, at)
+        else break
+        if (at < 0) return false
+    }
+    const root = /^<([A-Za-z][\w:.-]*)/.exec(xml.slice(at, at + 200))?.[1]
     return root === "feed" || root?.endsWith(":feed") === true
+}
+
+function after(xml: string, end: string, from: number): number {
+    const found = xml.indexOf(end, from)
+    return found < 0 ? -1 : found + end.length
+}
+
+/** Past a `<!DOCTYPE …>`, `[…]` internal subset included. */
+function afterDoctype(xml: string, from: number): number {
+    let depth = 0
+    for (let at = from + 2; at < xml.length; at++) {
+        const char = xml[at]
+        if (char === "[") depth++
+        else if (char === "]") depth--
+        else if (char === ">" && depth <= 0) return at + 1
+    }
+    return -1
 }
 
 function generatorOf(value: RssChannel["generator"]): string | undefined {

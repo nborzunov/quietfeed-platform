@@ -38,6 +38,8 @@ const cursorSchema = z.discriminatedUnion("via", [
         page: z.number().int().min(2),
         image: z.string().optional(),
         idsAreLinks: z.boolean().optional(),
+        /** Polled ids of posts the feed listed without a guid, by `linkKey`. */
+        ids: z.record(z.string(), z.string()).optional(),
     }),
     /**
      * The feed with `?paged=page`. `before` is the oldest date read so far;
@@ -109,14 +111,17 @@ export class RssOlderPosts implements OlderPostsReader {
             wordpress,
         )) {
             const page = await this.#probe(endpoint, feed, job, wordpress)
-            if (page)
-                return restPage(withFeedIds(page, feed), {
+            if (page) {
+                const ids = polledIds(feed)
+                return restPage(withPolledIds(page, ids), {
                     via: "wp-rest",
                     endpoint,
                     page: 1,
                     ...(feed.feedImage ? { image: feed.feedImage } : {}),
                     ...(feed.idsAreLinks ? { idsAreLinks: true } : {}),
+                    ...(Object.keys(ids).length > 0 ? { ids } : {}),
                 })
+            }
         }
         const items = newestFirst(feed.feed.items)
         if (!wordpress || items.length === 0) return { items }
@@ -173,7 +178,7 @@ export class RssOlderPosts implements OlderPostsReader {
                     signal: requestSignal(job),
                 },
             )
-            return restPage(page, cursor)
+            return restPage(withPolledIds(page, cursor.ids ?? {}), cursor)
         } catch (error) {
             // Posts deleted since the last page leave fewer pages: WordPress
             // answers a page past the end with 400.
@@ -239,21 +244,43 @@ export class RssOlderPosts implements OlderPostsReader {
 }
 
 /**
- * The first REST page holds the Posts polling stored from the feed: each
- * takes the id polling gave the feed item with its link, whatever that was
- * (a guid, or the link of an item without one), so none is stored twice.
+ * The ids polling gave the feed's items without a guid (their links), by
+ * `linkKey`: the REST API names those posts by guid. Items with a guid
+ * share it with the API. Empty when every id is a link (`idsAreLinks`).
  */
-function withFeedIds(
+function polledIds(feed: ParsedRssFeed): Record<string, string> {
+    if (feed.idsAreLinks) return {}
+    const ids: Record<string, string> = {}
+    for (const item of feed.feed.items)
+        if (item.id === item.link) ids[linkKey(item.link)] = item.id
+    return ids
+}
+
+/** Posts the feed listed without a guid keep the id polling gave them. */
+function withPolledIds(
     page: WordPressPostsPage,
-    feed: ParsedRssFeed,
+    ids: Record<string, string>,
 ): WordPressPostsPage {
-    const ids = new Map(feed.feed.items.map((item) => [item.link, item.id]))
+    if (Object.keys(ids).length === 0) return page
     return {
         ...page,
         items: page.items.map((item) => {
-            const id = ids.get(item.link)
+            const id = ids[linkKey(item.link)]
             return id === undefined ? item : { ...item, id }
         }),
+    }
+}
+
+/** A link as the same page: host without www, path without its last slash, no tracking keys. */
+function linkKey(link: string): string {
+    try {
+        const url = new URL(link.trim())
+        for (const key of [...url.searchParams.keys()])
+            if (key.startsWith("utm_")) url.searchParams.delete(key)
+        const query = url.searchParams.toString()
+        return `${url.host.replace(/^www\./, "")}${url.pathname.replace(/\/+$/, "")}${query ? `?${query}` : ""}`
+    } catch {
+        return link.trim()
     }
 }
 
