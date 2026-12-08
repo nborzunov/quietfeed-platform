@@ -90,19 +90,28 @@ async function fetchAndStoreSource(
         rssLink,
         posts.map((post) => post.id),
     )
-    const newPosts = posts.filter((post) => !before.has(post.id))
-    const discovery = await deps.transaction(async () => {
+    const { newPosts, discovery } = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
-        const stored = await deps.posts.saveAll(posts)
+        // New to this Source: a Post another Source stored first stays there.
+        const newPosts = await deps.posts.saveAll(posts)
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
-            postsForSubscribers(subscribers, stored),
+            postsForSubscribers(subscribers, newPosts),
         )
         // In the same transaction, so a crawl's Posts and their notifications commit together.
-        return deps.newPosts?.record(created, subscribers)
+        return {
+            newPosts,
+            discovery: await deps.newPosts?.record(created, subscribers),
+        }
     })
+    const own = new Set([...before, ...newPosts.map((post) => post.id)])
 
-    return { posts, newPosts, storedSource, discovery }
+    return {
+        posts: posts.filter((post) => own.has(post.id)),
+        newPosts,
+        storedSource,
+        discovery,
+    }
 }
 
 type RefreshResult = { posts: Post[]; source?: Source }

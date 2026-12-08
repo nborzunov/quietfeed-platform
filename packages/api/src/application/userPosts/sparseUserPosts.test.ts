@@ -3,6 +3,7 @@ import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
+import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { MissingUserPost, UserPost } from "../../domain/userPosts/userPost.js"
 import { User } from "../../domain/users/user.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
@@ -439,4 +440,43 @@ test("only the latest Mark all as read keeps rows for its Undo", async () => {
         await markPostsUnread({ userId: "ada", batchId: latest.batchId }, deps),
         { count: 1 },
     )
+})
+
+test("a Post another Source stored first stays there: no unread row, no new-Post signal, not in this Source's Posts", async () => {
+    const { store, deps } = world()
+    const tagFeed = "https://example.com/tag.xml"
+    await store.sources.save(
+        new Source({ rssLink: tagFeed, title: "Tag", lastFetchAt: now }),
+    )
+    await store.subscriptions.create(
+        new Subscription({ userId: "grace", rssLink: tagFeed }),
+    )
+    const shared = new Post({ ...post("old-000", 10), rssLink: tagFeed })
+    const fresh = new Post({ ...post("tag-new", 1), rssLink: tagFeed })
+    const crawl = { ...deps, feeds: fetched([shared, fresh]) }
+    const at = (hours: number) => new Date(now.getTime() + hours * hour)
+
+    const posts = await refreshSource(tagFeed, crawl, "automatic", at(1))
+    assert.deepEqual(
+        posts.map((item) => item.id),
+        ["tag-new"],
+    )
+    assert.deepEqual(
+        (await store.userPosts.listByUserAndLink("grace", tagFeed)).map(
+            (row) => row.postId,
+        ),
+        ["tag-new"],
+    )
+    assert.equal(
+        (await store.posts.listByIds(["old-000"]))[0]?.rssLink,
+        rssLink,
+    )
+
+    // Crawling again finds nothing new, so the Source backs off.
+    await refreshSource(tagFeed, crawl, "automatic", at(30))
+    assert.equal(
+        (await store.sources.findByLink(tagFeed))?.refresh.state.emptyCount,
+        1,
+    )
+    assert.equal(await store.userPosts.countUnreadTotal("grace"), 1)
 })
