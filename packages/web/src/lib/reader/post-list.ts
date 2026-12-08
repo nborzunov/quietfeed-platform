@@ -396,8 +396,6 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	 */
 	async function relist(target: Shown) {
 		const mine = revision
-		/** The rows as shown now: a row patched meanwhile is a new object. */
-		const before = new Map(current.items.map((item) => [item.postId, item]))
 		const lastId = current.items.at(-1)?.postId
 		const rows: PostSummary[] = []
 		let first: api.PostPage | undefined
@@ -440,13 +438,12 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			.filter((row) => !seen.has(row.postId) && seen.add(row.postId))
 			.map((row) => {
 				const local = shownNow.get(row.postId)
-				const was = before.get(row.postId)
-				if (!local || !was || local === was) return row
-				// The reader changed this row meanwhile: what they changed stays,
-				// the rest (other tabs, content) is the server's.
+				if (!local || local === row) return row
+				// A shown row keeps the reader's own state, which may hold writes
+				// still on their way; other tabs' changes arrive through the
+				// live overlay (`applyLiveItems`). The rest is the server's.
 				const merged: PostSummary = { ...row }
 				for (const key of PERSONAL_FIELDS) {
-					if (local[key] === was[key]) continue
 					if (local[key] === undefined) delete merged[key]
 					else Object.assign(merged, { [key]: local[key] })
 				}
@@ -455,7 +452,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		update({
 			...counts,
 			items,
-			...(pagedIn.length > 0
+			// A page still on its way sets the cursors when it lands.
+			...(pagedIn.length > 0 || current.loadingMore
 				? {}
 				: {
 						nextCursor: page.nextCursor,

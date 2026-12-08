@@ -1044,6 +1044,8 @@ test('rows changed or paged in while the list is listed again stay as the reader
 	assert.equal(a!.read, true)
 	assert.equal(a!.favoriteAt, '2026-12-08T10:00:00.000Z')
 	assert.equal(b!.title, 'b, archived image ready')
+	// Shown rows keep the reader's own state; other tabs' changes come live.
+	assert.equal(b!.read, false)
 	assert.equal(get(h.list).count, 5)
 })
 
@@ -1131,4 +1133,16 @@ test('when the old last row is gone, a relist takes the whole list as the server
 
 	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'e'])
 	assert.equal(get(h.list).count, 4)
+})
+
+test('a row the reader changed just before a relist keeps that change while the write is on its way', async () => {
+	const h = endHarness('publication', 2)
+	await h.show()
+	h.list.patch('a', { favoriteAt: '2026-12-08T10:00:00.000Z' })
+	await h.list.olderPostsArrived(true)
+	assert.equal(get(h.list).items[0]!.favoriteAt, '2026-12-08T10:00:00.000Z')
+	h.list.patch('a', { favoriteAt: undefined })
+	h.edit('a', { favoriteAt: '2026-12-08T10:00:00.000Z' })
+	await h.list.olderPostsArrived(true)
+	assert.equal('favoriteAt' in get(h.list).items[0]!, false)
 })
