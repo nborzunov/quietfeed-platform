@@ -8,6 +8,7 @@ import {
 	listOrder,
 	listQuery,
 	listSummary,
+	awaitsOlderPosts,
 	NEW_POSTS,
 	UNDO_MS,
 	type PostListState,
@@ -107,6 +108,7 @@ const firstPage = (
 ): PostPage => ({
 	posts,
 	nextCursor: next,
+	endCursor: posts.at(-1)?.postId ?? null,
 	foundBefore: '2026-11-28T12:00:00.000Z',
 	count: posts.length + (next ? 1 : 0),
 	listCount: 9,
@@ -156,7 +158,11 @@ test('each view asks the server for its own list, filters and order', () => {
 test('pages load in order and a stale response never replaces a newer list', async () => {
 	const { list } = harness({
 		'new::::newest:': firstPage([row('a'), row('b')], 'c1'),
-		'new::::newest:c1': { posts: [row('b'), row('c')], nextCursor: null },
+		'new::::newest:c1': {
+			posts: [row('b'), row('c')],
+			nextCursor: null,
+			endCursor: 'c',
+		},
 		'new::video::newest:': firstPage([row('v')]),
 	})
 	await list.show({
@@ -431,6 +437,7 @@ const state = (patch: Partial<PostListState> = {}): PostListState => ({
 	view: NEW_POSTS,
 	items: [],
 	nextCursor: null,
+	endCursor: null,
 	foundBefore: '2026-11-28T12:00:00.000Z',
 	count: 0,
 	listCount: 0,
@@ -580,7 +587,7 @@ test('a failed next page waits for Try again instead of retrying by itself', asy
 			calls.push(page?.cursor ?? 'first')
 			if (page?.cursor && fail) throw new Error('offline')
 			return page?.cursor
-				? { posts: [row('b')], nextCursor: null }
+				? { posts: [row('b')], nextCursor: null, endCursor: 'b' }
 				: firstPage([row('a')], 'c1')
 		},
 		timers: fakeTimers(),
@@ -626,13 +633,19 @@ test('a Post opened while the last one is still being marked read keeps the sele
 	assert.equal(get(list).focusIsNext, false)
 })
 
-test('a Topic lists its unread Posts per Kind tab, a read Post leaves it, and Mark all as read covers it', async () => {
+test('a Topic lists its Posts, read ones too, per Kind tab like a Subscription; a read Post stays and Mark all as read covers the unread ones', async () => {
 	assert.deepEqual(
 		listQuery('topic:tech', filters({ search: 'go', unread: true }), 'video'),
-		{ list: 'topic', topicId: 'tech', kind: 'video', search: 'go' },
+		{
+			list: 'topic',
+			topicId: 'tech',
+			kind: 'video',
+			search: 'go',
+			unread: true,
+		},
 	)
 	const { list, calls } = harness({
-		'topic::::newest:': firstPage([row('a'), row('b')]),
+		'topic::::newest:': firstPage([row('a'), row('b', { read: true })]),
 	})
 	await list.show({
 		userId: 'u',
@@ -644,13 +657,13 @@ test('a Topic lists its unread Posts per Kind tab, a read Post leaves it, and Ma
 	await list.leave()
 	assert.deepEqual(
 		get(list).items.map((item) => item.postId),
-		['b'],
+		['a', 'b'],
 	)
 	await list.markAllRead()
 	assert.ok(calls.includes('read:topic:2026-11-28T12:00:00.000Z'))
 	const summary = listSummary({
 		view: 'topic:tech',
-		state: { ...get(list), items: [row('c')] },
+		state: { ...get(list), items: [row('c')], count: 7, listCount: 9 },
 		filters: filters(),
 		kind: 'all',
 		feeds: [
@@ -664,7 +677,8 @@ test('a Topic lists its unread Posts per Kind tab, a read Post leaves it, and Ma
 		],
 		items: [row('c')],
 	})
-	assert.equal(summary.count, 4)
+	assert.equal(summary.count, 7)
+	assert.equal(summary.listCount, 9)
 	assert.equal(summary.canMarkAll, true)
 })
 
@@ -746,4 +760,142 @@ test('a next page that returns during a new search cannot append old rows', asyn
 		['match'],
 	)
 	list.dispose()
+})
+
+test('a Subscription or a Topic in newest order waits at its end for older Posts, unless a filter hides them', () => {
+	const at = (patch: Partial<PostListState> = {}) => ({
+		...state({ view: 'https://example.com/feed', ...patch }),
+	})
+	const waits = (
+		view: string,
+		patch: Partial<PostListState> = {},
+		filterPatch: Partial<Filters> = {},
+		sourceLoading = true,
+	) =>
+		awaitsOlderPosts({
+			view,
+			state: { ...at(patch), view },
+			filters: filters(filterPatch),
+			kind: 'all',
+			sourceLoading,
+		})
+	const feed = 'https://example.com/feed'
+	assert.equal(waits(feed), true)
+	assert.equal(waits('topic:tech'), true)
+	assert.equal(waits(feed, {}, {}, false), false)
+	assert.equal(waits(feed, { nextCursor: 'more' }), false)
+	assert.equal(waits(feed, { loading: true }), false)
+	assert.equal(waits(feed, { error: 'offline' }), false)
+	assert.equal(waits(feed, { moreError: 'offline' }), false)
+	assert.equal(waits(feed, {}, { unread: true }), false)
+	assert.equal(waits(feed, {}, { favorites: true }), false)
+	assert.equal(waits(feed, {}, { sort: 'publication-asc' }), false)
+	assert.equal(waits(NEW_POSTS), false)
+	assert.equal(waits('favorite'), false)
+})
+
+function endHarness(order = 'publication') {
+	const feed = 'https://example.com/feed'
+	let stored = [row('a'), row('b')]
+	const calls: string[] = []
+	const ends: unknown[] = []
+	let failEnd = false
+	const list = createPostList({
+		listPosts: async (_user, _query, page) => {
+			calls.push(page?.cursor ?? 'first')
+			const after = page?.cursor
+				? stored.findIndex((item) => item.postId === page.cursor) + 1
+				: 0
+			const posts = stored.slice(after)
+			const page_ = {
+				posts,
+				nextCursor: null,
+				endCursor: posts.at(-1)?.postId ?? page?.cursor ?? null,
+			}
+			return page?.cursor
+				? page_
+				: { ...page_, ...firstPage(posts), endCursor: page_.endCursor }
+		},
+		reachListEnd: async (_user, query) => {
+			ends.push(query)
+			if (failEnd) throw new Error('offline')
+			return [feed]
+		},
+		timers: fakeTimers(),
+	})
+	return {
+		list,
+		calls,
+		ends,
+		feed,
+		store(posts: PostSummary[]) {
+			stored = [...stored, ...posts]
+		},
+		failEnd(value: boolean) {
+			failEnd = value
+		},
+		show: (view = feed) =>
+			list.show({
+				userId: 'u',
+				view,
+				filters: filters({ sort: order }),
+				kind: 'all',
+			}),
+	}
+}
+
+test('reaching the end asks once per end for older Posts sooner; a failure stays quiet and asks again', async () => {
+	const h = endHarness()
+	await h.show()
+	await h.list.reachEnd()
+	await h.list.reachEnd()
+	assert.deepEqual(h.ends, [{ list: 'subscription', rssLink: h.feed }])
+
+	h.store([row('c')])
+	await h.list.olderPostsArrived(false)
+	await h.list.reachEnd()
+	assert.equal(h.ends.length, 2)
+
+	h.failEnd(true)
+	h.store([row('d')])
+	await h.list.olderPostsArrived(false)
+	await h.list.reachEnd()
+	await h.list.reachEnd()
+	assert.equal(h.ends.length, 4)
+
+	await h.show('topic:tech')
+	h.failEnd(false)
+	await h.list.reachEnd()
+	assert.deepEqual(h.ends.at(-1), { list: 'topic', topicId: 'tech' })
+	await h.show(NEW_POSTS)
+	await h.list.reachEnd()
+	assert.equal(h.ends.length, 5)
+})
+
+test('a list at its end continues with the older Posts stored since, without loading again', async () => {
+	const h = endHarness()
+	await h.show()
+	h.store([row('c', { read: true }), row('d', { read: true })])
+
+	await h.list.olderPostsArrived(false)
+
+	assert.deepEqual(
+		get(h.list).items.map((item) => item.postId),
+		['a', 'b', 'c', 'd'],
+	)
+	assert.deepEqual(h.calls, ['first', 'b'])
+	assert.equal(get(h.list).endCursor, 'd')
+	assert.equal(get(h.list).loading, false)
+	await h.list.olderPostsArrived(true)
+	assert.deepEqual(h.calls, ['first', 'b', 'd'])
+	assert.equal(get(h.list).items.length, 4)
+})
+
+test('in the oldest-first order older Posts sort first, so the list loads again when their load ends', async () => {
+	const h = endHarness('publication-asc')
+	await h.show()
+	await h.list.olderPostsArrived(false)
+	assert.deepEqual(h.calls, ['first'])
+	await h.list.olderPostsArrived(true)
+	assert.deepEqual(h.calls, ['first', 'first'])
 })

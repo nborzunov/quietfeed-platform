@@ -268,6 +268,8 @@ export async function readerFixture(
 	let deleted = false
 	/** Post ids of each Mark all as read, for its Undo. */
 	const batches = new Map<string, string[]>()
+	/** Reaching the end of a list, as `subscription <rssLink>` or `topic <id>`. */
+	const listEndRequests: string[] = []
 	await page.route(
 		(url) => isFixtureApiUrl(url, options.origin),
 		async (route) => {
@@ -527,6 +529,27 @@ export async function readerFixture(
 							json: { error: 'post-not-found', message: 'Missing' },
 						})
 			}
+			if (url.pathname === '/feed/posts/end') {
+				const body = route.request().postDataJSON()
+				listEndRequests.push(
+					body.list === 'topic'
+						? `topic ${body.topicId}`
+						: `subscription ${body.rssLink}`,
+				)
+				const links =
+					body.list === 'topic' ? topicLinks(body.topicId) : [body.rssLink]
+				return route.fulfill({
+					json: {
+						ok: true,
+						loading: feeds
+							.filter(
+								(feed) =>
+									links.includes(feed.rssLink) && feed.olderPosts === 'loading',
+							)
+							.map((feed) => feed.rssLink),
+					},
+				})
+			}
 			if (url.pathname === '/feed/posts') {
 				const list = fixtureList(url.searchParams, topicLinks)
 				const matching = listed()
@@ -538,13 +561,15 @@ export async function readerFixture(
 				const end = start + (options.pageSize ?? 50)
 				const first = !url.searchParams.has('cursor')
 				const unfiltered = postList({ userId: 'u', scope: list.scope })
+				const shown = matching.slice(start, end)
 				return route.fulfill({
 					json: {
 						ok: true,
-						posts: matching
-							.slice(start, end)
-							.map(({ content: _content, ...post }) => post),
+						posts: shown.map(({ content: _content, ...post }) => post),
 						nextCursor: end < matching.length ? String(end) : null,
+						// The cursor is an offset: Posts stored later sort after it.
+						endCursor:
+							shown.length > 0 || !first ? String(start + shown.length) : null,
 						...(first
 							? {
 									foundBefore: now.toISOString(),
@@ -626,6 +651,29 @@ export async function readerFixture(
 		playbackRequests,
 		topicRequests,
 		topics: () => topicTree,
+		listEndRequests,
+		/** A page of older Posts arrives: read, published before every other Post. */
+		storeOlderPosts(rssLink: string, count: number) {
+			const feed = feeds.find((entry) => entry.rssLink === rssLink)!
+			const known = posts.filter((post) => post.rssLink === rssLink).length
+			for (let index = 0; index < count; index++)
+				posts.push({
+					...posts.find((post) => post.rssLink === rssLink)!,
+					postId: `${feed.feedTitle}-older-${known + index}`,
+					title: `${feed.feedTitle} from the archive ${known + index}`,
+					pubDate: new Date(
+						Date.parse('2025-01-01T00:00:00Z') - (known + index) * 86_400_000,
+					).toISOString(),
+					read: true,
+					favoriteAt: undefined,
+					laterAt: undefined,
+				})
+			feed.postCount += count
+		},
+		/** The Source's older Posts finished loading. */
+		finishOlderPosts(rssLink: string) {
+			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = 'complete'
+		},
 	}
 }
 

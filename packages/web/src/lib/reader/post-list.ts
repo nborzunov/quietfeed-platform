@@ -20,9 +20,11 @@ export const UNDO_MS = 8000
 const SEARCH_DELAY_MS = 250
 
 const isCollection = (view: string) => view === 'favorite' || view === 'later'
-/** New posts and a Topic hold unread Posts only: a read Post leaves them. */
-const holdsUnread = (view: string) =>
-	view === NEW_POSTS || topicIdOf(view) !== null
+/**
+ * New posts holds unread Posts only: a read Post leaves it. A Topic shows read
+ * Posts too, like a Subscription (owner, 2026-12-08).
+ */
+const holdsUnread = (view: string) => view === NEW_POSTS
 
 /** The server list a view shows, narrowed by its filters (the Kind tab narrows New posts). */
 export function listQuery(
@@ -58,6 +60,7 @@ export function listQuery(
 			...(kindTab !== 'all' ? { kind: kindTab } : {}),
 			...searched,
 			...favorites,
+			...(filters.unread ? { unread: true } : {}),
 		}
 	return {
 		list: 'subscription',
@@ -92,6 +95,8 @@ export type PostListState = {
 	view: string | null
 	items: PostSummary[]
 	nextCursor: string | null
+	/** Where the list ends so far; it continues from here when older Posts arrive. */
+	endCursor: string | null
 	/** When the first page loaded; Mark all as read covers Posts found before it. */
 	foundBefore: string | null
 	/** Posts in the list with its filters (first page, kept current locally). */
@@ -126,6 +131,7 @@ type Effects = {
 	markListRead: typeof api.markListRead
 	markPostsUnread: typeof api.markPostsUnread
 	setRead: typeof api.setPostRead
+	reachListEnd: typeof api.reachListEnd
 	/** Read state changed on the server: refresh counts that depend on it. */
 	onChanged: () => void
 	timers: Timers
@@ -141,6 +147,7 @@ const emptyState = (): PostListState => ({
 	view: null,
 	items: [],
 	nextCursor: null,
+	endCursor: null,
 	foundBefore: null,
 	count: 0,
 	listCount: 0,
@@ -182,6 +189,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		markListRead: api.markListRead,
 		markPostsUnread: api.markPostsUnread,
 		setRead: api.setPostRead,
+		reachListEnd: api.reachListEnd,
 		onChanged: () => {},
 		timers: browserTimers,
 		...effects,
@@ -210,6 +218,11 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	let undoLeft = 0
 	let undoStarted = 0
 	let disposed = false
+	/** A continuation from the end is running, or one more was asked for meanwhile. */
+	let continuing = false
+	let continueAgain = false
+	/** The list end whose Sources were last hurried, so one end asks once. */
+	let hurriedEnd = ''
 
 	function clearSearchTimer() {
 		if (searchTimer !== undefined)
@@ -232,6 +245,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				view: target.view,
 				items: page.posts,
 				nextCursor: page.nextCursor,
+				endCursor: page.endCursor ?? null,
 				foundBefore: page.foundBefore ?? null,
 				count: page.count ?? page.posts.length,
 				listCount: page.listCount ?? page.count ?? page.posts.length,
@@ -244,11 +258,51 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				view: target.view,
 				items: [],
 				nextCursor: null,
+				endCursor: null,
 				foundBefore: null,
 				loading: false,
 				error: api.errorMessage(error),
 			})
 		}
+	}
+
+	/**
+	 * Lists what was stored after the list's end since it last loaded, when
+	 * the list is at its end. A list with more pages gets there by paging.
+	 */
+	async function continueAtEnd() {
+		const target = shown
+		if (!target || disposed || current.loading || current.nextCursor) return
+		if (continuing || current.loadingMore) {
+			continueAgain = true
+			return
+		}
+		continueAgain = false
+		continuing = true
+		const mine = revision
+		try {
+			const page = await deps.listPosts(target.userId, target.query, {
+				order: target.order,
+				...(current.endCursor ? { cursor: current.endCursor } : {}),
+			})
+			if (mine !== revision || shown !== target || disposed) return
+			rememberPostKeys(page.posts.map((post) => post.postId))
+			const known = new Set(current.items.map((item) => item.postId))
+			const added = page.posts.filter((item) => !known.has(item.postId))
+			update({
+				items: [...current.items, ...added],
+				nextCursor: page.nextCursor,
+				endCursor: page.endCursor ?? current.endCursor,
+				count: page.count ?? current.count + added.length,
+				listCount: page.listCount ?? current.listCount + added.length,
+				...(page.foundBefore ? { foundBefore: page.foundBefore } : {}),
+			})
+		} catch {
+			// The next page that arrives tries again; the list keeps what it shows.
+		} finally {
+			continuing = false
+		}
+		if (continueAgain) await continueAtEnd()
 	}
 
 	function removeItems(postIds: ReadonlySet<string>) {
@@ -399,12 +453,52 @@ export function createPostList(effects: Partial<Effects> = {}) {
 						...page.posts.filter((item) => !known.has(item.postId)),
 					],
 					nextCursor: page.nextCursor,
+					endCursor: page.endCursor ?? current.endCursor,
 					loadingMore: false,
 				})
 			} catch (error) {
 				if (mine !== revision || shown !== target || disposed) return
 				update({ loadingMore: false, moreError: api.errorMessage(error) })
 			}
+			// Older Posts arrived while this page was on its way.
+			if (continueAgain) await continueAtEnd()
+		},
+		/**
+		 * The reader reached the end of a Subscription's or a Topic's list
+		 * (`awaitsOlderPosts`): its Sources still loading older Posts get their
+		 * next page sooner. Asks once per list end.
+		 */
+		async reachEnd() {
+			const target = shown
+			const query = target?.query
+			if (!target || !query || current.loading || current.nextCursor) return
+			if (query.list !== 'subscription' && query.list !== 'topic') return
+			const end = `${target.key}|${current.endCursor ?? ''}`
+			if (end === hurriedEnd) return
+			hurriedEnd = end
+			try {
+				await deps.reachListEnd(target.userId, {
+					list: query.list,
+					...(query.rssLink ? { rssLink: query.rssLink } : {}),
+					...(query.topicId ? { topicId: query.topicId } : {}),
+				})
+			} catch {
+				// No toast: nothing the reader asked for failed. The pages still
+				// load at the background pace and the list continues as they do.
+				hurriedEnd = ''
+			}
+		},
+		/**
+		 * A page of a shown Source's older Posts was stored (`finished`: the
+		 * load ended). A Subscription's or a Topic's list continues at its end
+		 * in the newest-first order; in the oldest-first order those Posts sort
+		 * first, so the list loads again once the load ends.
+		 */
+		async olderPostsArrived(finished: boolean) {
+			const list = shown?.query.list
+			if (!shown || (list !== 'subscription' && list !== 'topic')) return
+			if (shown.order === 'newest') return continueAtEnd()
+			if (finished) await loadFirst(shown)
 		},
 		/** The current list request, for the polling fallback. */
 		request() {
@@ -586,7 +680,6 @@ export function listSummary(input: {
 	const offersNewPosts =
 		!collection && !filtered && listOrder(view, filters.sort) === 'newest'
 	if (holdsUnread(view)) {
-		// A Topic's caller passes only the Subscriptions under it.
 		const unread = feeds
 			.filter((feed) => kind === 'all' || sourceKind(feed.kind) === kind)
 			.reduce((total, feed) => total + feed.unreadCount, 0)
@@ -602,8 +695,13 @@ export function listSummary(input: {
 			offersNewPosts,
 		}
 	}
+	// A Topic's caller passes only the Subscriptions under it.
 	const feedUnread =
-		feeds.find((feed) => feed.rssLink === view)?.unreadCount ?? 0
+		topicIdOf(view) !== null
+			? feeds
+					.filter((feed) => kind === 'all' || sourceKind(feed.kind) === kind)
+					.reduce((total, feed) => total + feed.unreadCount, 0)
+			: (feeds.find((feed) => feed.rssLink === view)?.unreadCount ?? 0)
 	return {
 		filtered,
 		count: state.count,
@@ -617,4 +715,34 @@ export function listSummary(input: {
 			(!filtered || anyUnreadShown),
 		offersNewPosts,
 	}
+}
+
+/**
+ * The open list waits at its end for older Posts: it is a Subscription's or a
+ * Topic's list in the newest-first order, without a filter that hides them
+ * (older Posts are read and never Favorites), it has no more pages, and a
+ * Source it shows is still loading them. It then ends with "Loading older
+ * posts…" and continues as their pages arrive.
+ */
+export function awaitsOlderPosts(input: {
+	view: string
+	state: PostListState
+	filters: Filters
+	kind: KindFilter
+	/** A Source the list shows is still loading older Posts. */
+	sourceLoading: boolean
+}): boolean {
+	const { view, state, filters, kind } = input
+	const query = listQuery(view, filters, kind)
+	if (query.list !== 'subscription' && query.list !== 'topic') return false
+	if (query.unread || query.favorites) return false
+	if (listOrder(view, filters.sort) !== 'newest') return false
+	return (
+		input.sourceLoading &&
+		state.view === view &&
+		!state.loading &&
+		!state.error &&
+		!state.moreError &&
+		!state.nextCursor
+	)
 }

@@ -76,7 +76,7 @@ _Avoid_: History items, backfill, archive
 A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read. Subscribing stores no per-user state: read is the default.
 
 **Topic**:
-A user's own folder of Subscriptions. Topics nest to any depth; a Subscription is in at most one Topic, and Subscriptions without one stay at the root. A Topic's Post list holds the unread Posts of every Subscription under it. Deleting a Topic moves its contents up one level and never ends a Subscription.
+A user's own folder of Subscriptions. Topics nest to any depth; a Subscription is in at most one Topic, and Subscriptions without one stay at the root. A Topic's Post list holds the Posts of every Subscription under it, read ones too, like a Subscription's list; the Unread filter hides the read ones (owner, 2026-12-08, #57). Deleting a Topic moves its contents up one level and never ends a Subscription.
 _Avoid_: Folder, category, group, tag
 
 **UserPost**:
