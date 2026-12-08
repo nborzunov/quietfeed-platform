@@ -357,6 +357,22 @@ test("an empty REST answer is not WordPress, not a cut-off one", async () => {
     assert.equal(JSON.parse(first.next!).via, "wp-paged")
 })
 
+test("an empty REST answer mid-load goes through the job's retries", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 2)]: {
+                body: "",
+                headers: { "content-type": "application/json" },
+            },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    await assert.rejects(
+        reader.readPage(WORDPRESS_FEED, first.next),
+        UnreadableWordPressPosts,
+    )
+})
+
 test("a WordPress feed with no generator is recognised by its REST API answering", async () => {
     const reader = new RssOlderPosts(recordedSources(FEED_WITHOUT_GENERATOR))
     const first = await reader.readPage(WORDPRESS_FEED, undefined)

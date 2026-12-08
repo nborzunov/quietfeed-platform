@@ -28,6 +28,17 @@ export class UnreadableWordPressPosts extends Error {
     }
 }
 
+/**
+ * The answer was empty (200 with no body): a blip mid-load, retried; on the
+ * first check it only means there is no API to page.
+ */
+export class EmptyWordPressAnswer extends UnreadableWordPressPosts {
+    constructor() {
+        super()
+        this.name = "EmptyWordPressAnswer"
+    }
+}
+
 /** The response is not a WordPress REST API list of posts. */
 export class NotWordPressPosts extends Error {
     constructor() {
@@ -158,6 +169,7 @@ export async function readWordPressPosts(
         // The connection dropped while the answer was read.
         throw new UnreadableWordPressPosts()
     }
+    if (text.trim() === "") throw new EmptyWordPressAnswer()
     let body: unknown
     try {
         body = JSON.parse(text)

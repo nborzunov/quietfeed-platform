@@ -9,6 +9,7 @@ import { parsePublicationDate } from "../../domain/posts/post.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { InvalidRawRssLink } from "../../domain/sources/source.js"
 import {
+    EmptyWordPressAnswer,
     isUnderHome,
     isWordPressGenerator,
     NotWordPressPosts,
@@ -160,6 +161,7 @@ export class RssOlderPosts implements OlderPostsReader {
                 : undefined
         } catch (error) {
             if (job?.aborted) throw error
+            if (error instanceof EmptyWordPressAnswer) return undefined
             if (wordpress && passing(error)) throw error
             return undefined
         }
@@ -252,10 +254,13 @@ export class RssOlderPosts implements OlderPostsReader {
  */
 function polledIds(feed: ParsedRssFeed): Record<string, string> {
     const ids: Record<string, string> = {}
-    // The newest ones: only they overlap the REST pages near the start,
-    // and the cursor that carries them stays small.
-    for (const item of newestFirst(feed.feed.items).slice(0, POLLED_IDS))
-        if (item.link) ids[linkKey(item.link)] = item.id
+    // Every item polling ided by link (its guid could never match), and
+    // the newest others (a guid written differently), which overlap the
+    // REST pages near the start; the cursor that carries them stays small.
+    newestFirst(feed.feed.items).forEach((item, index) => {
+        if (item.link && (item.id === item.link || index < POLLED_IDS))
+            ids[linkKey(item.link)] = item.id
+    })
     return ids
 }
 
