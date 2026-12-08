@@ -248,6 +248,10 @@ export const subscriptions = pgTable(
     ],
 )
 
+/**
+ * A reader's state for a Post, stored only when it differs from the default
+ * (read, in no collection, no playback); no row means the default.
+ */
 export const userPosts = pgTable(
     "user_posts",
     {
@@ -301,10 +305,13 @@ export const userPosts = pgTable(
         index("user_posts_user_id_later_at_idx")
             .on(table.userId, table.laterAt)
             .where(sql`${table.laterAt} is not null`),
+        // A position and the time it was saved come together; a duration only with a position.
         check(
             "user_posts_playback_check",
             sql`(${table.playbackPosition} is null or ${table.playbackPosition} >= 0)
-            and (${table.playbackDuration} is null or ${table.playbackDuration} > 0)`,
+            and (${table.playbackDuration} is null or ${table.playbackDuration} > 0)
+            and (${table.playbackPosition} is null) = (${table.playbackUpdatedAt} is null)
+            and (${table.playbackDuration} is null or ${table.playbackPosition} is not null)`,
         ),
     ],
 )

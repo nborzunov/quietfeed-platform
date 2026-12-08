@@ -3,17 +3,21 @@ import {
     asc,
     desc,
     eq,
+    exists,
     ilike,
     inArray,
     isNotNull,
     isNull,
     lte,
+    ne,
     or,
     sql,
     type SQL,
 } from "drizzle-orm"
+import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core"
 import type { Page, PageRequest } from "../../domain/pagination.js"
 import {
+    holdsChangedStatesOnly,
     positionOf,
     postListSort,
     type MarkAllAsRead,
@@ -172,6 +176,64 @@ function afterPosition(list: PostList, position: PostListPosition): SQL {
         : sql`(${sortTime(list)}, ${posts.id}) < (${at}::timestamptz, ${position.id})`
 }
 
+/**
+ * SQL form of `UserPost.isDefault` for a stored row. A row the latest Mark all
+ * as read made read keeps its batch for Undo, so it stays until another read
+ * change or the user's next Mark all as read (`releaseBatches`).
+ */
+const isDefaultState = and(
+    eq(userPosts.readState, "read"),
+    isNull(userPosts.favoriteAt),
+    isNull(userPosts.laterAt),
+    // The playback check makes the other playback columns empty with it.
+    isNull(userPosts.playbackPosition),
+)
+const isDefaultRow = and(isDefaultState, isNull(userPosts.readBatch))
+
+const feedSubscription = alias(subscriptions, "feed_subscription")
+const storedUserPost = alias(userPosts, "stored_user_post")
+
+/** The user's stored row for the Post in the enclosing query, if any. */
+function storedRowOf(userId: string): SQL {
+    return and(eq(userPosts.userId, userId), eq(userPosts.postId, posts.id))!
+}
+
+/** The user follows the Source of the Post in the enclosing query. */
+function followsSourceOf(userId: string): SQL {
+    return and(
+        eq(subscriptions.userId, userId),
+        eq(subscriptions.rssLink, posts.rssLink),
+        isActiveSubscription,
+    )!
+}
+
+/** A left-joined stored row, or the default state when there is none. */
+function stateOf(
+    userId: string,
+    row: Parameters<typeof toUserPost>[0] | null,
+    post: { id: string; rssLink: string },
+): UserPost {
+    return row
+        ? toUserPost(row)
+        : UserPost.byDefault({ userId, postId: post.id, rssLink: post.rssLink })
+}
+
+/** Columns a Post list row shows: no content, only its first image tag. */
+const listedPostColumns = {
+    id: posts.id,
+    rssLink: posts.rssLink,
+    title: posts.title,
+    link: posts.link,
+    pubDate: posts.pubDate,
+    contentSnippet: posts.contentSnippet,
+    imageUrl: posts.imageUrl,
+    discoveredAt: posts.discoveredAt,
+    // The first <img> tag, so rows keep a thumbnail without the content.
+    leadImageTag: sql<
+        string | null
+    >`substring(${posts.content} from '<[iI][mM][gG][^>]*>')`,
+}
+
 export class PostgresUserPostRepository implements UserPostRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
@@ -182,43 +244,11 @@ export class PostgresUserPostRepository implements UserPostRepository {
         const after = page.cursor
             ? decodeNullablePageCursor(page.cursor)
             : undefined
-        const direction =
-            postListSort(list.order).direction === "asc" ? asc : desc
-        const rows = await this.database.current
-            .select({
-                userPost: joinedUserPostColumns,
-                post: {
-                    id: posts.id,
-                    rssLink: posts.rssLink,
-                    title: posts.title,
-                    link: posts.link,
-                    pubDate: posts.pubDate,
-                    contentSnippet: posts.contentSnippet,
-                    imageUrl: posts.imageUrl,
-                    discoveredAt: posts.discoveredAt,
-                    // The first <img> tag, so rows keep a thumbnail without the content.
-                    leadImageTag: sql<
-                        string | null
-                    >`substring(${posts.content} from '<[iI][mM][gG][^>]*>')`,
-                },
-                source: sources,
-                subscribed: sql<boolean>`${subscriptions.userId} is not null`,
-            })
-            .from(userPosts)
-            .innerJoin(posts, eq(posts.id, userPosts.postId))
-            .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
-            .leftJoin(subscriptions, activeSubscription)
-            .where(and(inPostList(list), after && afterPosition(list, after)))
-            .orderBy(direction(sortTime(list)), direction(posts.id))
-            .limit(page.limit + 1)
-        const items = rows
-            .slice(0, page.limit)
-            .map(({ userPost, post, source, subscribed }) => ({
-                userPost: toUserPost(userPost),
-                post: toPostSummary(post),
-                source: source ? toSource(source) : null,
-                subscribed,
-            }))
+        const rows =
+            list.scope.list === "favorite" || list.scope.list === "later"
+                ? await this.collectionPage(list, page.limit, after)
+                : await this.mergedPage(list, page.limit, after)
+        const items = rows.slice(0, page.limit)
         const last = items.at(-1)
         return {
             items,
@@ -236,17 +266,214 @@ export class PostgresUserPostRepository implements UserPostRepository {
         }
     }
 
-    async countList(list: PostList): Promise<number> {
-        const [row] = await this.database.current
+    /** Favorites and Later: the user's rows, from any Source, subscribed or not. */
+    private async collectionPage(
+        list: PostList,
+        limit: number,
+        after: PostListPosition | undefined,
+    ): Promise<ListedPost[]> {
+        const direction =
+            postListSort(list.order).direction === "asc" ? asc : desc
+        const rows = await this.database.current
             .select({
-                count: sql<number>`cast(count(*) as int)`,
+                userPost: joinedUserPostColumns,
+                post: listedPostColumns,
+                source: sources,
+                subscribed: sql<boolean>`${subscriptions.userId} is not null`,
             })
             .from(userPosts)
             .innerJoin(posts, eq(posts.id, userPosts.postId))
             .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
             .leftJoin(subscriptions, activeSubscription)
-            .where(inPostList(list))
+            .where(and(inPostList(list), after && afterPosition(list, after)))
+            .orderBy(direction(sortTime(list)), direction(posts.id))
+            .limit(limit + 1)
+        return rows.map(({ userPost, post, source, subscribed }) => ({
+            userPost: toUserPost(userPost),
+            post: toPostSummary(post),
+            source: toSource(source),
+            subscribed,
+        }))
+    }
+
+    /**
+     * The Sources a list reads: the user's active Subscriptions in its scope,
+     * of the Kind its filter asks for.
+     */
+    private feedSources(list: PostList) {
+        const { scope, filters } = list
+        return this.database.current
+            .select({ rssLink: subscriptions.rssLink })
+            .from(subscriptions)
+            .innerJoin(sources, eq(sources.rssLink, subscriptions.rssLink))
+            .where(
+                and(
+                    eq(subscriptions.userId, list.userId),
+                    isActiveSubscription,
+                    scope.list === "subscription"
+                        ? eq(subscriptions.rssLink, scope.rssLink)
+                        : scope.list === "topic"
+                          ? scope.rssLinks.length > 0
+                              ? inArray(subscriptions.rssLink, [
+                                    ...scope.rssLinks,
+                                ])
+                              : sql`false`
+                          : undefined,
+                    filters.kind === "posts"
+                        ? or(isNull(sources.kind), eq(sources.kind, "posts"))
+                        : filters.kind
+                          ? eq(sources.kind, filters.kind)
+                          : undefined,
+                ),
+            )
+            .as("feed")
+    }
+
+    /**
+     * New posts, a Subscription and a Topic: each followed Source contributes
+     * only its next page, read through its publication-time index (or, when
+     * the list needs a stored state such as unread, through the user's rows
+     * for that Source), and the pages are merged. The cost grows with the
+     * number of Subscriptions times the page size, never with how many Posts
+     * a Source has. A Post without a stored row has the default state.
+     */
+    private async mergedPage(
+        list: PostList,
+        limit: number,
+        after: PostListPosition | undefined,
+    ): Promise<ListedPost[]> {
+        const db = this.database.current
+        const { userId, filters } = list
+        const direction =
+            postListSort(list.order).direction === "asc" ? asc : desc
+        const at = sortTime(list)
+        const feed = this.feedSources(list)
+        const pageFilters = and(
+            filters.search
+                ? ilike(posts.title, containing(filters.search))
+                : undefined,
+            after && afterPosition(list, after),
+        )
+        const sourcePage = (
+            holdsChangedStatesOnly(list)
+                ? db
+                      .select({ id: posts.id, at: at.as("at") })
+                      .from(userPosts)
+                      .innerJoin(posts, eq(posts.id, userPosts.postId))
+                      .where(
+                          and(
+                              eq(userPosts.userId, userId),
+                              eq(userPosts.rssLink, feed.rssLink),
+                              filters.unreadOnly
+                                  ? eq(userPosts.readState, "unread")
+                                  : undefined,
+                              filters.favoritesOnly
+                                  ? isNotNull(userPosts.favoriteAt)
+                                  : undefined,
+                              pageFilters,
+                          ),
+                      )
+                : db
+                      .select({ id: posts.id, at: at.as("at") })
+                      .from(posts)
+                      .where(and(eq(posts.rssLink, feed.rssLink), pageFilters))
+        )
+            .orderBy(direction(at), direction(posts.id))
+            .limit(limit + 1)
+            .as("source_page")
+        const merged = db
+            .select({ id: sourcePage.id, at: sourcePage.at })
+            .from(feed)
+            .crossJoinLateral(sourcePage)
+            .orderBy(direction(sourcePage.at), direction(sourcePage.id))
+            .limit(limit + 1)
+            .as("merged")
+        const rows = await db
+            .select({
+                userPost: joinedUserPostColumns,
+                post: listedPostColumns,
+                source: sources,
+            })
+            .from(merged)
+            .innerJoin(posts, eq(posts.id, merged.id))
+            .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
+            .leftJoin(userPosts, storedRowOf(userId))
+            .orderBy(direction(merged.at), direction(merged.id))
+        return rows.map(({ userPost, post, source }) => ({
+            userPost: stateOf(userId, userPost, post),
+            post: toPostSummary(post),
+            source: toSource(source),
+            // Only followed Sources contribute.
+            subscribed: true,
+        }))
+    }
+
+    async countList(list: PostList): Promise<number> {
+        if (holdsChangedStatesOnly(list)) {
+            const [row] = await this.database.current
+                .select({
+                    count: sql<number>`cast(count(*) as int)`,
+                })
+                .from(userPosts)
+                .innerJoin(posts, eq(posts.id, userPosts.postId))
+                .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
+                .leftJoin(subscriptions, activeSubscription)
+                .where(inPostList(list))
+            return row?.count ?? 0
+        }
+        const feed = this.feedSources(list)
+        const [row] = await this.database.current
+            .select({ count: sql<number>`cast(count(*) as int)` })
+            .from(feed)
+            .innerJoin(posts, eq(posts.rssLink, feed.rssLink))
+            .where(
+                list.filters.search
+                    ? ilike(posts.title, containing(list.filters.search))
+                    : undefined,
+            )
         return row?.count ?? 0
+    }
+
+    /**
+     * The Post is in the user's feed (`UserPostRepository`): they hold a stored
+     * state for it, or the SQL form of `followedWhenFound`
+     * (domain/userPosts/postDistribution.ts) holds for its Source. Reads `posts`
+     * from the enclosing query.
+     */
+    private inReadersFeed(userId: string): SQL {
+        const db = this.database.current
+        return or(
+            exists(
+                db
+                    .select({ one: sql`1` })
+                    .from(storedUserPost)
+                    .where(
+                        and(
+                            eq(storedUserPost.userId, userId),
+                            eq(storedUserPost.postId, posts.id),
+                        ),
+                    ),
+            ),
+            exists(
+                db
+                    .select({ one: sql`1` })
+                    .from(feedSubscription)
+                    .where(
+                        and(
+                            eq(feedSubscription.userId, userId),
+                            eq(feedSubscription.rssLink, posts.rssLink),
+                            or(
+                                isNull(feedSubscription.removedAt),
+                                isNull(posts.discoveredAt),
+                                lte(
+                                    posts.discoveredAt,
+                                    feedSubscription.removedAt,
+                                ),
+                            ),
+                        ),
+                    ),
+            ),
+        )!
     }
 
     async findWithPost(
@@ -260,19 +487,17 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 source: sources,
                 subscribed: sql<boolean>`${subscriptions.userId} is not null`,
             })
-            .from(userPosts)
-            .innerJoin(posts, eq(posts.id, userPosts.postId))
+            .from(posts)
             .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
-            .leftJoin(subscriptions, activeSubscription)
-            .where(
-                and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)),
-            )
+            .leftJoin(userPosts, storedRowOf(userId))
+            .leftJoin(subscriptions, followsSourceOf(userId))
+            .where(and(eq(posts.id, postId), this.inReadersFeed(userId)))
             .limit(1)
         if (!row) return null
         return {
-            userPost: toUserPost(row.userPost),
+            userPost: stateOf(userId, row.userPost, row.post),
             post: toPost(row.post),
-            source: row.source ? toSource(row.source) : null,
+            source: toSource(row.source),
             subscribed: row.subscribed,
         }
     }
@@ -296,18 +521,42 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     ),
                 ),
             )
-        const rows = await this.database.current
+        const userId = marking.list.userId
+        return this.database.transaction(async () => {
+            const rows = await this.database.current
+                .update(userPosts)
+                .set({ readState: "read", readBatch: batchId })
+                .where(
+                    and(
+                        eq(userPosts.userId, userId),
+                        eq(userPosts.readState, "unread"),
+                        inArray(userPosts.postId, covered),
+                    ),
+                )
+                .returning()
+            if (rows.length > 0) await this.releaseBatches(userId, batchId)
+            return rows.map(toUserPost)
+        })
+    }
+
+    /**
+     * Only the latest Mark all as read that changed something can be undone
+     * (`markAllAsRead`): earlier batches stop holding their rows, and rows
+     * they kept only for Undo go.
+     */
+    private async releaseBatches(userId: string, latest: string) {
+        const batched = and(
+            eq(userPosts.userId, userId),
+            isNotNull(userPosts.readBatch),
+            ne(userPosts.readBatch, latest),
+        )
+        await this.database.current
+            .delete(userPosts)
+            .where(and(batched, isDefaultState))
+        await this.database.current
             .update(userPosts)
-            .set({ readState: "read", readBatch: batchId })
-            .where(
-                and(
-                    eq(userPosts.userId, marking.list.userId),
-                    eq(userPosts.readState, "unread"),
-                    inArray(userPosts.postId, covered),
-                ),
-            )
-            .returning()
-        return rows.map(toUserPost)
+            .set({ readBatch: null })
+            .where(batched)
     }
 
     async markUnread(userId: string, batchId: string): Promise<UserPost[]> {
@@ -330,14 +579,23 @@ export class PostgresUserPostRepository implements UserPostRepository {
         postId: string,
         read: boolean,
     ): Promise<UserPost | null> {
+        if (!read)
+            return this.upsert(
+                userId,
+                postId,
+                { readState: "unread" },
+                { readState: "unread", readBatch: null },
+            )
+        // Reading writes only over a stored row: with none the Post is already read.
         const [row] = await this.database.current
             .update(userPosts)
-            .set({ readState: read ? "read" : "unread", readBatch: null })
+            .set({ readState: "read", readBatch: null })
             .where(
                 and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)),
             )
             .returning()
-        return row ? toUserPost(row) : null
+        if (!row) return this.find(userId, postId)
+        return this.storedOrDropped(toUserPost(row))
     }
 
     async savePlayback(
@@ -346,30 +604,47 @@ export class PostgresUserPostRepository implements UserPostRepository {
         record: (current: UserPost) => UserPost,
     ): Promise<UserPost | null> {
         return this.database.transaction(async () => {
-            const [row] = await this.database.current
-                .select()
-                .from(userPosts)
-                .where(
-                    and(
-                        eq(userPosts.userId, userId),
-                        eq(userPosts.postId, postId),
-                    ),
-                )
-                .for("update")
-            if (!row) return null
+            const locked = () =>
+                this.database.current
+                    .select()
+                    .from(userPosts)
+                    .where(
+                        and(
+                            eq(userPosts.userId, userId),
+                            eq(userPosts.postId, postId),
+                        ),
+                    )
+                    .for("update")
+            let [row] = await locked()
+            if (!row) {
+                // Store the default first, so `record` runs on a locked row
+                // that no other write can change before this one saves.
+                await this.database.current
+                    .insert(userPosts)
+                    .select(this.stateFromDefault(userId, postId, {}))
+                    .onConflictDoNothing({
+                        target: [userPosts.userId, userPosts.postId],
+                    })
+                ;[row] = await locked()
+                if (!row) return null
+            }
             const current = toUserPost(row)
             const next = record(current)
             const readChanged = next.readState !== current.readState
+            const playback = {
+                playbackPosition: next.playback?.position ?? null,
+                playbackDuration: next.playback?.duration ?? null,
+                playbackUpdatedAt: next.playback?.updatedAt ?? null,
+            }
+            const changes = {
+                ...playback,
+                ...(readChanged
+                    ? { readState: next.readState, readBatch: null }
+                    : {}),
+            }
             const [saved] = await this.database.current
                 .update(userPosts)
-                .set({
-                    playbackPosition: next.playback?.position ?? null,
-                    playbackDuration: next.playback?.duration ?? null,
-                    playbackUpdatedAt: next.playback?.updatedAt ?? null,
-                    ...(readChanged
-                        ? { readState: next.readState, readBatch: null }
-                        : {}),
-                })
+                .set(changes)
                 .where(
                     and(
                         eq(userPosts.userId, userId),
@@ -377,7 +652,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     ),
                 )
                 .returning()
-            return saved ? toUserPost(saved) : null
+            return saved ? this.storedOrDropped(toUserPost(saved)) : null
         })
     }
 
@@ -389,16 +664,16 @@ export class PostgresUserPostRepository implements UserPostRepository {
     }
 
     async find(userId: string, postId: string): Promise<UserPost | null> {
-        const rows = await this.database.current
-            .select()
-            .from(userPosts)
-            .where(
-                and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)),
-            )
+        const [row] = await this.database.current
+            .select({
+                userPost: joinedUserPostColumns,
+                post: { id: posts.id, rssLink: posts.rssLink },
+            })
+            .from(posts)
+            .leftJoin(userPosts, storedRowOf(userId))
+            .where(and(eq(posts.id, postId), this.inReadersFeed(userId)))
             .limit(1)
-        const row = rows[0]
-        if (!row) return null
-        return toUserPost(row)
+        return row ? stateOf(userId, row.userPost, row.post) : null
     }
 
     async listByPostIds(
@@ -536,89 +811,110 @@ export class PostgresUserPostRepository implements UserPostRepository {
             : insert()
     }
 
-    async seedFromSource(
-        userId: string,
-        rssLink: string,
-        readState: UserPost["readState"],
-    ): Promise<void> {
-        const db = this.database.current
-        // The order of projected columns follows the insert table's column order.
-        await db
-            .insert(userPosts)
-            .select(
-                db
-                    .select({
-                        favoriteAt: sql`null`.as("favorite_at"),
-                        laterAt: sql`null`.as("later_at"),
-                        userId: sql`${userId}::text`.as("user_id"),
-                        postId: posts.id,
-                        rssLink: posts.rssLink,
-                        readState: sql`${readState}::text`.as("read_state"),
-                        playbackPosition: sql`null`.as("playback_position"),
-                        playbackDuration: sql`null`.as("playback_duration"),
-                        playbackUpdatedAt: sql`null`.as("playback_updated_at"),
-                        readBatch: sql`null`.as("read_batch"),
-                    })
-                    .from(posts)
-                    .where(eq(posts.rssLink, rssLink)),
-            )
-            .onConflictDoNothing({
-                target: [userPosts.userId, userPosts.postId],
-            })
-    }
-
     async toggle(
         userId: string,
         postId: string,
         field: "read" | "favorite" | "later",
         at = new Date(),
     ): Promise<UserPost | null> {
-        const values = {
+        const time = sql`${at.toISOString()}::timestamptz`
+        // Toggled from the default state, for a Post with nothing stored.
+        const fromDefault = {
+            read: { readState: "unread" as const },
+            favorite: { favoriteAt: time },
+            later: { laterAt: time },
+        }
+        const toggled = {
             read: {
                 readState: sql`case when ${userPosts.readState} = 'read' then 'unread' else 'read' end`,
                 readBatch: null,
             },
             favorite: {
-                favoriteAt: sql`case when ${userPosts.favoriteAt} is null then ${at.toISOString()}::timestamptz end`,
+                favoriteAt: sql`case when ${userPosts.favoriteAt} is null then ${time} end`,
             },
             later: {
-                laterAt: sql`case when ${userPosts.laterAt} is null then ${at.toISOString()}::timestamptz end`,
+                laterAt: sql`case when ${userPosts.laterAt} is null then ${time} end`,
             },
         }
-        const [row] = await this.database.current
-            .update(userPosts)
-            .set(values[field])
-            .where(
-                and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)),
-            )
-            .returning()
-        return row ? toUserPost(row) : null
+        return this.upsert(userId, postId, fromDefault[field], toggled[field])
     }
 
-    async update(
-        userPost: UserPost,
-        collection?: "favorite" | "later",
-    ): Promise<void> {
-        const rows = await this.database.current
-            .update(userPosts)
-            .set(
-                collection === "favorite"
-                    ? { favoriteAt: userPost.favoriteAt ?? null }
-                    : collection === "later"
-                      ? { laterAt: userPost.laterAt ?? null }
-                      : { readState: userPost.readState },
-            )
-            .where(
-                and(
-                    eq(userPosts.userId, userPost.userId),
-                    eq(userPosts.postId, userPost.postId),
+    /**
+     * Writes a Post's state in one statement: a stored row gets `changes`,
+     * otherwise the default state with `fromDefault` applied is stored, but
+     * only for a Post in the user's feed (null otherwise). A result equal to
+     * the default is not kept.
+     */
+    private async upsert(
+        userId: string,
+        postId: string,
+        fromDefault: {
+            readState?: "unread"
+            favoriteAt?: SQL
+            laterAt?: SQL
+        },
+        changes: PgUpdateSetSource<typeof userPosts>,
+    ): Promise<UserPost | null> {
+        const [row] = await this.database.current
+            .insert(userPosts)
+            .select(this.stateFromDefault(userId, postId, fromDefault))
+            .onConflictDoUpdate({
+                target: [userPosts.userId, userPosts.postId],
+                set: changes,
+            })
+            .returning()
+        return row ? this.storedOrDropped(toUserPost(row)) : null
+    }
+
+    /**
+     * The row to store for a Post in the user's feed: the default state with
+     * `fromDefault` applied. Selects nothing for a Post outside their feed.
+     */
+    private stateFromDefault(
+        userId: string,
+        postId: string,
+        fromDefault: {
+            readState?: "unread"
+            favoriteAt?: SQL
+            laterAt?: SQL
+        },
+    ) {
+        // The order of projected columns follows the insert table's column order.
+        return this.database.current
+            .select({
+                favoriteAt: sql`${fromDefault.favoriteAt ?? sql`null`}`.as(
+                    "favorite_at",
                 ),
-            )
-            .returning({ userId: userPosts.userId })
-        if (rows.length === 0) {
-            throw new Error(
-                "Cannot update a user post that has not been created",
-            )
-        }
+                laterAt: sql`${fromDefault.laterAt ?? sql`null`}`.as(
+                    "later_at",
+                ),
+                userId: sql`${userId}::text`.as("user_id"),
+                postId: posts.id,
+                rssLink: posts.rssLink,
+                readState: sql`${fromDefault.readState ?? "read"}::text`.as(
+                    "read_state",
+                ),
+                playbackPosition: sql`null`.as("playback_position"),
+                playbackDuration: sql`null`.as("playback_duration"),
+                playbackUpdatedAt: sql`null`.as("playback_updated_at"),
+                readBatch: sql`null`.as("read_batch"),
+            })
+            .from(posts)
+            .where(and(eq(posts.id, postId), this.inReadersFeed(userId)))
+    }
+
+    /** A state written back to the default is not kept (`UserPost.isDefault`). */
+    private async storedOrDropped(userPost: UserPost): Promise<UserPost> {
+        if (userPost.isDefault)
+            await this.database.current
+                .delete(userPosts)
+                .where(
+                    and(
+                        eq(userPosts.userId, userPost.userId),
+                        eq(userPosts.postId, userPost.postId),
+                        isDefaultRow,
+                    ),
+                )
+        return userPost
     }
 }

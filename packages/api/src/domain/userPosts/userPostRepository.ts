@@ -18,6 +18,13 @@ export type ListedPost = {
     subscribed: boolean
 }
 
+/**
+ * Stores a reader's Post state only when it differs from the default
+ * (`UserPost.isDefault`). Reads return the default for a Post in the reader's
+ * feed that has nothing stored; writes start from it and store nothing when
+ * they end at it. A Post is in the reader's feed when they have a stored state
+ * for it or `followedWhenFound` holds.
+ */
 export interface UserPostRepository {
     /**
      * One page of the list in its order (`isInPostList`, `comparePostListEntries`);
@@ -26,16 +33,20 @@ export interface UserPostRepository {
     listPage(list: PostList, page: PageRequest): Promise<Page<ListedPost>>
     /** How many Posts the list holds. */
     countList(list: PostList): Promise<number>
-    /** One of the user's Posts with its content, Source and Subscription state. */
+    /** A Post in the user's feed with its content, Source and Subscription state. */
     findWithPost(userId: string, postId: string): Promise<CollectionPost | null>
-    /** Marks read the unread Posts the marking covers; returns exactly the changed UserPosts. */
+    /**
+     * Marks read the unread Posts the marking covers; returns exactly the
+     * changed UserPosts. Only the latest marking can be undone: an earlier
+     * one's Posts no longer belong to its batch.
+     */
     markAllRead(marking: MarkAllAsRead, batchId: string): Promise<UserPost[]>
     /**
      * Undo of one Mark all as read: its Posts that are still read from it (no
      * read change since) become unread; returns exactly the changed UserPosts.
      */
     markUnread(userId: string, batchId: string): Promise<UserPost[]>
-    /** Sets read state (idempotent). Null when this user has no such UserPost. */
+    /** Sets read state (idempotent). Null when the Post is not in the user's feed. */
     setRead(
         userId: string,
         postId: string,
@@ -43,8 +54,8 @@ export interface UserPostRepository {
     ): Promise<UserPost | null>
     /**
      * Saves a new playback position: `record` turns the current UserPost into
-     * the saved one, with nothing else changing it in between. Null when this
-     * user has no such UserPost.
+     * the saved one, with nothing else changing it in between. Null when the
+     * Post is not in the user's feed.
      */
     savePlayback(
         userId: string,
@@ -53,9 +64,11 @@ export interface UserPostRepository {
     ): Promise<UserPost | null>
     /** The repository's clock: what "now" means for discovery times. */
     currentTime(): Promise<Date>
+    /** The user's state for a Post in their feed; null when it is not in it. */
     find(userId: string, postId: string): Promise<UserPost | null>
-    /** The user's states for the given Posts; Posts without one are left out. */
+    /** The user's stored states for the given Posts; Posts in the default state are left out. */
     listByPostIds(userId: string, postIds: string[]): Promise<UserPost[]>
+    /** The user's stored states for one Source's Posts. */
     listByUserAndLink(userId: string, rssLink: string): Promise<UserPost[]>
     countUnreadByLinks(
         userId: string,
@@ -68,20 +81,13 @@ export interface UserPostRepository {
     ): Promise<Map<string, { total: number; source: number }>>
     /** Unread Posts across the user's active Subscriptions. */
     countUnreadTotal(userId: string): Promise<number>
-    /** Inserts the UserPosts the user does not have yet; returns exactly the ones it inserted. */
+    /** Stores the UserPosts the user has nothing stored for yet; returns exactly the ones it stored. */
     addMissing(userPosts: UserPost[]): Promise<UserPost[]>
-    /** Atomically toggles the current field. Null when this user has no such UserPost. */
+    /** Atomically toggles the current field. Null when the Post is not in the user's feed. */
     toggle(
         userId: string,
         postId: string,
         field: "read" | "favorite" | "later",
         at?: Date,
     ): Promise<UserPost | null>
-    /** Copies existing Post ids into missing UserPosts for a Subscription. */
-    seedFromSource(
-        userId: string,
-        rssLink: string,
-        readState: UserPost["readState"],
-    ): Promise<void>
-    update(userPost: UserPost, collection?: "favorite" | "later"): Promise<void>
 }

@@ -13,7 +13,12 @@ export interface PostRepository {
     storedIds(rssLink: string, postIds: string[]): Promise<Set<string>>
     /** Posts ordered by id after `afterId` (from the start when undefined), for batch sweeps. */
     listAfter(afterId: string | undefined, limit: number): Promise<Post[]>
-    saveAll(posts: Post[]): Promise<void>
+    /**
+     * Stores the Posts and updates the ones already stored under the same
+     * Source (a Post never moves to another Source that lists its id);
+     * returns the ones stored for the first time.
+     */
+    saveAll(posts: Post[]): Promise<Post[]>
     /**
      * Posts discovered within the period from Sources the user was subscribed to at
      * discovery time, newest discovery first. Posts without a discovery time are

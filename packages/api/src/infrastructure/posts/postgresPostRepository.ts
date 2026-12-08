@@ -168,15 +168,15 @@ export class PostgresPostRepository implements PostRepository {
             .orderBy(desc(posts.discoveredAt), asc(posts.id))
     }
 
-    async saveAll(input: Post[]): Promise<void> {
+    async saveAll(input: Post[]): Promise<Post[]> {
         const byId = new Map<string, Post>()
         for (const post of input) {
             byId.set(post.id, post)
         }
         const rows = [...byId.values()]
-        if (rows.length === 0) return
+        if (rows.length === 0) return []
 
-        await this.database.current
+        const saved = await this.database.current
             .insert(posts)
             .values(
                 rows.map((post) => ({
@@ -194,7 +194,6 @@ export class PostgresPostRepository implements PostRepository {
             .onConflictDoUpdate({
                 target: posts.id,
                 set: {
-                    rssLink: sql`excluded.rss_link`,
                     title: sql`excluded.title`,
                     link: sql`excluded.link`,
                     pubDate: sql`excluded.pub_date`,
@@ -203,6 +202,15 @@ export class PostgresPostRepository implements PostRepository {
                     summary: sql`excluded.summary`,
                     imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
                 },
+                // A Post stays with the Source that first stored it: another
+                // Source listing the same id changes nothing.
+                setWhere: sql`${posts.rssLink} = excluded.rss_link`,
             })
+            // A row this statement inserted has no deleting transaction yet.
+            .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
+        return saved.flatMap(({ id, inserted }) => {
+            const post = inserted ? byId.get(id) : undefined
+            return post ? [post] : []
+        })
     }
 }

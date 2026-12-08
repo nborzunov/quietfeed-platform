@@ -4,6 +4,11 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. See [PRODUCT.md](PRODUCT.md) for product context and [DESIGN.md](DESIGN.md) for the visual system.
 
+## Source history integration (#49)
+
+- **Integration branch** is `nborzunov/feat/source-history`; each ticket of [#49](https://github.com/nborzunov/media-crawler-app/issues/49) gets its own worktree, branch and PR into it, in the order the spec lists. Ticket 1, [#50](https://github.com/nborzunov/media-crawler-app/issues/50) (per-user Post state stored only when it differs from the default, per-Source merge for Subscription and Topic lists, migration 0012), is in review on branch `nborzunov/feat/source-history-50-sparse-user-posts`; its PR, reviewed range, checks and speed evidence are recorded on #50. Next is [#52](https://github.com/nborzunov/media-crawler-app/issues/52) once #50 merges.
+- **Known limits of #50**: only the latest Mark all as read per user can be undone (its rows stay until then); a Subscription list's first-page count reads all of that Source's Posts (about 1,000 index entries); the speed evidence is from a local PostgreSQL 18 container, not production. Post ids are global, so a Post two Sources list (a shared guid) stays with the Source that stored it first and the other Source's readers never get it; before #50 such a move failed the crawl. Whether a Post should belong to every Source that lists it is an open owner question on #50.
+
 ## Reader flow integration handoff
 
 - **Working branch** is `nborzunov/feat/reader-flow`. [Reader flow #37](https://github.com/nborzunov/media-crawler-app/issues/37) tracks owner review of the combined pull request into `main`. The integration branch contains the accepted [design #38](https://github.com/nborzunov/media-crawler-app/pull/43), [New posts and paged Post lists #39](https://github.com/nborzunov/media-crawler-app/pull/45), [keyboard shortcuts #40](https://github.com/nborzunov/media-crawler-app/pull/44), [Topics #41](https://github.com/nborzunov/media-crawler-app/pull/47), and [media progress #42](https://github.com/nborzunov/media-crawler-app/pull/46).
@@ -46,7 +51,7 @@ Follow the [development workflow](docs/agents/workflow.md), [coding standards](C
 
 Both the [older design session](docs/history/2026-11-19-design-session.md) and the [handoff history through 2026-11-24](docs/history/2026-11-24-project-handoff.md) preserve earlier decisions and evidence.
 
-**Last reviewed** 2026-12-05.
+**Last reviewed** 2026-12-08.
 
 ## Language
 
@@ -63,14 +68,14 @@ One piece of content from a source. A video and a podcast episode are both posts
 _Avoid_: Item, entry
 
 **Subscription**:
-A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read.
+A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read. Subscribing stores no per-user state: read is the default.
 
 **Topic**:
 A user's own folder of Subscriptions. Topics nest to any depth; a Subscription is in at most one Topic, and Subscriptions without one stay at the root. A Topic's Post list holds the unread Posts of every Subscription under it. Deleting a Topic moves its contents up one level and never ends a Subscription.
 _Avoid_: Folder, category, group, tag
 
 **UserPost**:
-A user's read state for a shared Post. Newly discovered Posts start unread for existing subscribers; refreshing a Source preserves existing read states.
+A user's state for a shared Post: read state, Favorite, Later and playback. The default is read, in no collection, with no playback; only a state that differs from it is stored. Newly discovered Posts start unread for existing subscribers; refreshing a Source preserves existing read states.
 
 **Favorite**:
 A Post a user personally marks as a favorite, independently of its read state or continued Subscription to its Source. Represented by a heart.
