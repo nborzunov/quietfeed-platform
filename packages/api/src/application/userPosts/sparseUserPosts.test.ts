@@ -453,7 +453,18 @@ test("a Post another Source stored first stays there: no unread row, no new-Post
     )
     const shared = new Post({ ...post("old-000", 10), rssLink: tagFeed })
     const fresh = new Post({ ...post("tag-new", 1), rssLink: tagFeed })
-    const crawl = { ...deps, feeds: fetched([shared, fresh]) }
+    const signalled: string[] = []
+    const crawl = {
+        ...deps,
+        feeds: fetched([shared, fresh]),
+        newPosts: {
+            async record(created: readonly UserPost[]) {
+                signalled.push(...created.map((row) => row.postId))
+                return { discovered: [], records: [] }
+            },
+            async announce() {},
+        },
+    }
     const at = (hours: number) => new Date(now.getTime() + hours * hour)
 
     const posts = await refreshSource(tagFeed, crawl, "automatic", at(1))
@@ -479,4 +490,5 @@ test("a Post another Source stored first stays there: no unread row, no new-Post
         1,
     )
     assert.equal(await store.userPosts.countUnreadTotal("grace"), 1)
+    assert.deepEqual(signalled, ["tag-new"])
 })
