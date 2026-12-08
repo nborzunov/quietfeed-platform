@@ -467,6 +467,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				: {
 						nextCursor: page.nextCursor,
 						endCursor: page.endCursor ?? current.endCursor,
+						// A page that failed meanwhile has nothing left to try again.
+						...(page.nextCursor ? {} : { moreError: null }),
 					}),
 		})
 	}

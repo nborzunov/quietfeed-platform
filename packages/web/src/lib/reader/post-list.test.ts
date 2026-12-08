@@ -1169,3 +1169,22 @@ test('a page that fails during a relist can still be tried again', async () => {
 	assert.equal(get(h.list).moreError, null)
 	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'e'])
 })
+
+test("a page that fails before a relist reaches the list's end leaves no error to try again", async () => {
+	const h = endHarness('publication', 2)
+	h.store([dated('c', 10), dated('d', 5), dated('e', 3)])
+	await h.show()
+	await h.list.loadMore()
+	h.remove('e')
+	const release = h.hold()
+	const relisting = h.list.olderPostsArrived(true)
+	h.failList(true)
+	await h.list.loadMore()
+	assert.ok(get(h.list).moreError)
+	h.failList(false)
+	release()
+	await relisting
+	assert.equal(get(h.list).moreError, null)
+	assert.equal(get(h.list).nextCursor, null)
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'd'])
+})
