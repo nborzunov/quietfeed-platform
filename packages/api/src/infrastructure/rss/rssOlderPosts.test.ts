@@ -27,7 +27,6 @@ import { RssFeedFetcher } from "./rssFeedFetcher.js"
 import { RssOlderPosts } from "./rssOlderPosts.js"
 import { parseRssFeed } from "./rssFeed.js"
 import {
-    NotWordPressPosts,
     UnreadableWordPressPosts,
     wordpressPostsEndpoints,
 } from "../wordpress/wordpressPosts.js"
@@ -381,75 +380,105 @@ test("a REST API that answers with no posts (episodes in another post type) is n
     assert.equal(JSON.parse(first.next!).via, "wp-paged")
 })
 
-test("a REST API removed or made private since the load began fails the cursor, so a later retry starts again from the feed", async () => {
-    for (const status of [401, 404, 410]) {
+test("a REST API that refuses the stored cursor, or answers with a page, fails it, so a later retry starts again from the feed", async () => {
+    const refusals = [
+        { status: 401, body: '{"code":"rest_cannot_access"}' },
+        { status: 403, body: "<html>challenge</html>" },
+        { status: 404 },
+        { status: 410 },
+        {
+            body: "<html>home page</html>",
+            headers: { "content-type": "text/html" },
+        },
+    ]
+    for (const reply of refusals) {
         const reader = new RssOlderPosts(
-            recordedSources({
-                [postsPage(WORDPRESS_POSTS, 2)]: {
-                    status,
-                    body: '{"code":"rest_cannot_access"}',
-                },
-            }),
+            recordedSources({ [postsPage(WORDPRESS_POSTS, 2)]: reply }),
         )
         const first = await reader.readPage(WORDPRESS_FEED, undefined)
         await assert.rejects(
             reader.readPage(WORDPRESS_FEED, first.next),
             InvalidOlderPostsCursor,
-            `status ${status}`,
+            JSON.stringify(reply),
         )
     }
 })
 
-test("a REST page behind a bot challenge (403, or an HTML page) goes through the job's retries", async () => {
-    const challenged = [
-        [{ status: 403, body: "<html>challenge</html>" }, SourceUnavailable],
-        [
-            {
-                body: "<html>challenge</html>",
-                headers: { "content-type": "text/html" },
-            },
-            NotWordPressPosts,
-        ],
-        [
-            {
-                body: '[{"guid":',
-                headers: { "content-type": "application/json" },
-            },
-            UnreadableWordPressPosts,
-        ],
-    ] as const
-    for (const [reply, error] of challenged) {
+test("a REST page that fails for now (5xx, rate limit, cut off) goes through the job's retries", async () => {
+    for (const status of [429, 503]) {
         const reader = new RssOlderPosts(
-            recordedSources({ [postsPage(WORDPRESS_POSTS, 2)]: reply }),
+            recordedSources({ [postsPage(WORDPRESS_POSTS, 2)]: { status } }),
         )
         const first = await reader.readPage(WORDPRESS_FEED, undefined)
-        await assert.rejects(reader.readPage(WORDPRESS_FEED, first.next), error)
+        await assert.rejects(
+            reader.readPage(WORDPRESS_FEED, first.next),
+            SourceUnavailable,
+        )
     }
+    const reader = new RssOlderPosts(cutOff(postsPage(WORDPRESS_POSTS, 2)))
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    await assert.rejects(
+        reader.readPage(WORDPRESS_FEED, first.next),
+        UnreadableWordPressPosts,
+    )
 })
 
 test("a WordPress feed whose API answer is cut off is tried again, not given up for ?paged=", async () => {
-    const reader = new RssOlderPosts(
-        recordedSources({
-            [postsPage(WORDPRESS_POSTS, 1)]: {
-                body: '[{"guid":',
-                headers: { "content-type": "application/json" },
-            },
-        }),
-    )
+    const reader = new RssOlderPosts(cutOff(postsPage(WORDPRESS_POSTS, 1)))
     await assert.rejects(
         reader.readPage(WORDPRESS_FEED, undefined),
         UnreadableWordPressPosts,
     )
 })
 
-test("a feed that answers 404 on the first page is retried, not taken as having no history", async () => {
+test("a WordPress feed whose API answers with PHP notices before the JSON pages by ?paged=", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: `<br /><b>Deprecated</b>: notice<br />${recordedText("wordpress-posts-page-1.json")}`,
+                headers: { "content-type": "application/json" },
+            },
+            [postsPage(
+                "https://wordpress.org/news/?rest_route=/wp/v2/posts",
+                1,
+            )]: { status: 404 },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(JSON.parse(first.next!).via, "wp-paged")
+})
+
+test("a REST API that lists another blog's posts (a post's comments feed) is not used", async () => {
+    const post = "https://wordpress.org/news/2026/12/vince"
+    const comments = `${post}/feed/`
+    const sources = recordedSources({
+        [comments]: {
+            body: recordedText("wordpress-feed.xml").replaceAll(
+                "<link>https://wordpress.org/news</link>",
+                `<link>${post}</link>`,
+            ),
+        },
+        [postsPage(`${post}/wp-json/wp/v2/posts`, 1)]: {
+            body: recordedText("wordpress-posts-page-1.json"),
+            headers: { "content-type": "application/json" },
+        },
+        [postsPage(`${post}/?rest_route=/wp/v2/posts`, 1)]: {
+            body: recordedText("wordpress-posts-page-1.json"),
+            headers: { "content-type": "application/json" },
+        },
+    })
+    const first = await new RssOlderPosts(sources).readPage(comments, undefined)
+    assert.equal(first.items.length, 10)
+    assert.equal(JSON.parse(first.next!).via, "wp-paged")
+})
+
+test("a feed that is gone (404) reads as a last, empty page", async () => {
     const reader = new RssOlderPosts(
         recordedSources({ [BLOG_FEED]: { status: 404 } }),
     )
-    await assert.rejects(
-        reader.readPage(BLOG_FEED, undefined),
-        SourceUnavailable,
-    )
+    assert.deepEqual(await reader.readPage(BLOG_FEED, undefined), {
+        items: [],
+    })
 })
 
 test("a blog that serves the previous ?paged= page again ends there", async () => {
@@ -475,7 +504,7 @@ test("the REST API is asked only for a blog's main post feed", () => {
     for (const feed of [
         "https://blog.example.com/feed/",
         "https://blog.example.com/feed/atom/",
-        "https://blog.example.com/rss2/",
+        "https://blog.example.com/feed/rss2/",
         "https://blog.example.com/index.php/feed/",
         "https://www.blog.example.com/?feed=rss2",
         "https://blog.example.com/feed/?utm_source=reader",
@@ -483,18 +512,28 @@ test("the REST API is asked only for a blog's main post feed", () => {
         assert.deepEqual(wordpressPostsEndpoints(home, feed, false), api, feed)
     for (const feed of [
         "https://blog.example.com/category/news/feed/",
-        "https://blog.example.com/tag/x/feed/",
         "https://blog.example.com/comments/feed/",
         "https://blog.example.com/2024/05/post/feed/",
         "https://blog.example.com/?feed=rss2&cat=3",
+        "https://blog.example.com/?m=202301&feed=rss2",
+        "https://blog.example.com/feed/rdf/",
+        "https://blog.example.com/rss",
         "https://other.example.com/feed/",
         "https://blog.example.com/feed.xml",
     ])
         assert.deepEqual(wordpressPostsEndpoints(home, feed, false), [], feed)
-    // Without a channel link, the feed's own path names the home.
+    // Without the home the feed links to, no API is asked.
     assert.deepEqual(
         wordpressPostsEndpoints(
             undefined,
+            "https://blog.example.com/feed/",
+            true,
+        ),
+        [],
+    )
+    assert.deepEqual(
+        wordpressPostsEndpoints(
+            "https://example.com/blog",
             "https://example.com/blog/feed/",
             true,
         ),
@@ -505,17 +544,22 @@ test("the REST API is asked only for a blog's main post feed", () => {
     )
 })
 
-test("an Atom feed ids its Posts by link even before it lists any entry", async () => {
+test("an Atom feed, or a feed without guids, ids its Posts by link as polling does", async () => {
     const empty = await parseRssFeed(
-        '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>A</title></feed>',
+        '<?xml version="1.0"?><!-- from <rss> --><feed xmlns="http://www.w3.org/2005/Atom"><title>A</title></feed>',
         "https://example.com/feed/atom/",
     )
     assert.equal(empty.idsAreLinks, true)
-    const rss = await parseRssFeed(
-        recordedText("wordpress-feed.xml"),
+    const noGuids = await parseRssFeed(
+        '<?xml version="1.0"?><rss version="0.92"><channel><title>A</title><item><title>P</title><link>https://example.com/p</link></item></channel></rss>',
+        "https://example.com/feed/rss/",
+    )
+    assert.equal(noGuids.idsAreLinks, true)
+    const commented = await parseRssFeed(
+        `<?xml version="1.0"?><!-- mirrored from <feed> -->${recordedText("wordpress-feed.xml").replace(/^<\?xml[^>]*\?>/, "")}`,
         WORDPRESS_FEED,
     )
-    assert.equal(rss.idsAreLinks, false)
+    assert.equal(commented.idsAreLinks, false)
 })
 
 test("a ?paged= page holding only Posts newer than those read (many published since) is skipped, not the end", async () => {
@@ -699,3 +743,26 @@ test("every RSS Source other than a YouTube channel or Spotify show is read thro
     assert.ok(readers.readerFor(WORDPRESS_FEED) instanceof RssOlderPosts)
     assert.ok(readers.readerFor(PODCAST_FEED) instanceof RssOlderPosts)
 })
+
+/** The recordings, with `url` answering JSON whose connection drops mid-body. */
+function cutOff(url: string): typeof fetch {
+    const sources = recordedSources({
+        [url]: {
+            body: "placeholder",
+            headers: { "content-type": "application/json" },
+        },
+    })
+    return async (input, init) => {
+        const response = await sources(input, init)
+        const asked = new URL(input instanceof Request ? input.url : input)
+        asked.searchParams.delete("_fields")
+        if (asked.toString() !== url) return response
+        const body = new ReadableStream({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode('[{"guid":'))
+                controller.error(new TypeError("terminated"))
+            },
+        })
+        return new Response(body, { headers: response.headers })
+    }
+}

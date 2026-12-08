@@ -9,6 +9,7 @@ import { parsePublicationDate } from "../../domain/posts/post.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { InvalidRawRssLink } from "../../domain/sources/source.js"
 import {
+    isUnderHome,
     isWordPressGenerator,
     NotWordPressPosts,
     readWordPressPosts,
@@ -64,7 +65,7 @@ type PagedCursor = Extract<Cursor, { via: "wp-paged" }>
  * 100 posts per page, when the Source is the blog's main post feed;
  * through the feed's `?paged=N` pages when the API is closed or the Source
  * is a category, tag or comments feed. Any other feed ends with its first
- * page, and a feed deleted for good (410) reads as a last, empty page. Items keep the
+ * page, and a feed that is gone (404, 410) reads as a last, empty page. Items keep the
  * ids polling gives them: the feed's guid, which the REST API exposes too
  * (the link for an Atom feed).
  */
@@ -97,10 +98,8 @@ export class RssOlderPosts implements OlderPostsReader {
                 requestSignal(job),
             )
         } catch (error) {
-            // Deleted for good (410): nothing older to load. A 404 may be a
-            // blip right after subscribing, so it is retried.
-            if (error instanceof SourceUnavailable && error.status === 410)
-                return { items: [] }
+            // A feed that is gone (404, 410) has nothing older to load.
+            if (gone(error)) return { items: [] }
             throw error
         }
         const wordpress = isWordPressGenerator(feed.generator)
@@ -149,7 +148,9 @@ export class RssOlderPosts implements OlderPostsReader {
                     signal: requestSignal(job),
                 },
             )
-            return page.items.length > 0 ? page : undefined
+            return page.items.length > 0 && isUnderHome(endpoint, page.items)
+                ? page
+                : undefined
         } catch (error) {
             if (job?.aborted) throw error
             if (wordpress && passing(error)) throw error
@@ -178,16 +179,17 @@ export class RssOlderPosts implements OlderPostsReader {
             // answers a page past the end with 400.
             if (error instanceof SourceUnavailable && error.status === 400)
                 return { items: [] }
-            // The API was removed (404, 410) or made private (401) since the
-            // load started: the stored cursor can no longer be read. The load
-            // fails at once; its daily retry reads the cursor once more, and
-            // when that fails too the retry after it starts again from the
-            // feed, which pages by ?paged= (`SourceHistory.failFromStart`).
-            // A 403 (often a bot challenge), a 5xx or an answer that is not
-            // JSON goes through the job's retries.
+            // The API refuses the stored cursor (401, 403, 404, 410) or no
+            // longer answers with posts (redirected to an HTML page). The
+            // load fails; its daily retry reads the cursor once more, so a
+            // challenge that has passed costs a day, and when that fails too
+            // the retry after it starts again from the feed, which pages by
+            // ?paged= (`SourceHistory.failFromStart`). A 5xx, a rate limit or
+            // a cut-off answer goes through the job's retries.
             if (
-                error instanceof SourceUnavailable &&
-                [401, 404, 410].includes(error.status ?? 0)
+                (error instanceof SourceUnavailable &&
+                    [401, 403, 404, 410].includes(error.status ?? 0)) ||
+                error instanceof NotWordPressPosts
             )
                 throw new InvalidOlderPostsCursor()
             throw error

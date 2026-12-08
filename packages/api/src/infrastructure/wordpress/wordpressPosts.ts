@@ -43,72 +43,63 @@ export function isWordPressGenerator(generator: string | undefined): boolean {
 
 /**
  * Where a blog's REST API lists the posts of `rssLink`: only for the blog's
- * main post feed (`<home>/feed/`, `/feed/atom/`, `?feed=rss2`), since the
- * API's posts are not a category, tag or comments feed's items, nor a
- * podcast's hosted elsewhere that links to a WordPress site. A WordPress
- * feed links to the blog's home (a blog installed in a folder has its API
- * there), so the API is under it: at `/wp-json/`, or, without pretty links,
- * at `?rest_route=`, tried only for a feed that says it is WordPress.
+ * main post feed (`<home>/feed/`, `/feed/rss2/`, `/feed/atom/`,
+ * `/index.php/feed/`, `<home>/?feed=rss2`), on the host of the home the
+ * feed links to, since the API's posts are not a category, tag, archive or
+ * comments feed's items, nor those of a podcast hosted elsewhere that links
+ * to a WordPress site. A blog installed in a folder has its API there: at
+ * `/wp-json/`, or, without pretty links, at `?rest_route=`, tried only for
+ * a feed that says it is WordPress. `isUnderHome` then checks the answer.
  */
 export function wordpressPostsEndpoints(
     siteLink: string | undefined,
     rssLink: string,
     wordpress: boolean,
 ): string[] {
-    const feed = httpUrl(rssLink)
-    const feedHome = feed && mainFeedHome(feed)
-    if (!feed || feedHome === undefined) return []
     const site = httpUrl(siteLink)
-    if (site) {
-        // The feed must be the main feed of the blog it links to.
-        const host = (url: URL) => url.hostname.replace(/^www\./, "")
-        if (host(feed) !== host(site)) return []
-        if (trimSlashes(site.pathname) !== feedHome) return []
-    }
-    const home = `${(site ?? feed).origin}${feedHome}`
+    const feed = httpUrl(rssLink)
+    if (!site || !feed) return []
+    const host = (url: URL) => url.hostname.replace(/^www\./, "")
+    if (host(feed) !== host(site)) return []
+    const home = trimSlashes(site.pathname)
+    if (mainFeedHome(feed) !== home) return []
+    const base = `${site.origin}${home}`
     return [
-        `${home}/wp-json/wp/v2/posts`,
-        ...(wordpress ? [`${home}/?rest_route=/wp/v2/posts`] : []),
+        `${base}/wp-json/wp/v2/posts`,
+        ...(wordpress ? [`${base}/?rest_route=/wp/v2/posts`] : []),
     ]
 }
 
-const FEED_TYPES = ["rss2", "rss", "atom", "rdf"]
-/** Query keys that make a WordPress feed a category, tag, author or search feed. */
-const FILTERS = [
-    "cat",
-    "category_name",
-    "tag",
-    "author",
-    "author_name",
-    "s",
-    "p",
-    "page_id",
-    "post_type",
-    "withcomments",
-]
-const MAIN_FEED_PATH = new RegExp(
-    `^(.*?)(?:/index\\.php)?/(?:feed(?:/(?:${FEED_TYPES.join("|")}))?|${FEED_TYPES.join("|")})$`,
-)
+/** Every post's link is under the home `endpoint` belongs to: it lists that blog. */
+export function isUnderHome(
+    endpoint: string,
+    items: readonly { link: string }[],
+): boolean {
+    const url = new URL(endpoint)
+    const home = `${url.origin}${url.pathname.replace(/\/(wp-json\/wp\/v2\/posts)?$/, "")}/`
+    const hostless = (link: string) => link.replace(/^https?:\/\/(www\.)?/, "")
+    return items.every((item) => hostless(item.link).startsWith(hostless(home)))
+}
+
+/** WordPress's main post feeds; RSS 0.92 and RDF are left out (no guids). */
+const MAIN_FEED_PATH = /^(.*?)(?:\/index\.php)?\/feed(?:\/(?:rss2|atom))?$/
+const MAIN_FEED_TYPES = ["rss2", "atom"]
 
 /**
- * The home path of the blog whose main post feed `feed` is (`/feed/`,
- * `/feed/atom/`, `/rss2/`, `/index.php/feed/`, `?feed=rss2`), or undefined
- * for any other feed: a category, tag, author, search or comments feed.
+ * The home path of the blog whose main post feed `feed` would be, or
+ * undefined for a feed with a query other than `feed=` and tracking keys.
  */
 function mainFeedHome(feed: URL): string | undefined {
-    if (FILTERS.some((key) => feed.searchParams.has(key))) return undefined
+    const keys = [...feed.searchParams.keys()].filter(
+        (key) => !key.startsWith("utm_"),
+    )
     const path = trimSlashes(feed.pathname)
-    if (feed.searchParams.has("feed"))
-        return FEED_TYPES.includes(feed.searchParams.get("feed") ?? "")
+    if (keys.length === 0) return path.match(MAIN_FEED_PATH)?.[1]
+    if (keys.length === 1 && keys[0] === "feed")
+        return MAIN_FEED_TYPES.includes(feed.searchParams.get("feed") ?? "")
             ? path.replace(/\/index\.php$/, "")
             : undefined
-    const match = path.match(MAIN_FEED_PATH)
-    if (!match) return undefined
-    const home = match[1]!
-    // `/comments/feed/` and `/category/x/feed/` end in /feed too.
-    if (/\/(?:comments|category|tag|author|search|type)(?:\/|$)/.test(home))
-        return undefined
-    return home
+    return undefined
 }
 
 function trimSlashes(path: string): string {
@@ -152,16 +143,20 @@ export async function readWordPressPosts(
         ...(options.signal ? { signal: options.signal } : {}),
     })
     if (!response.ok) throw new NotWordPressPosts()
-    if (!/json/i.test(response.headers.get("content-type") ?? "")) {
-        await response.body?.cancel()
-        throw new NotWordPressPosts()
+    let text: string
+    try {
+        text = await response.text()
+    } catch (error) {
+        if (options.signal?.aborted) throw error
+        // The connection dropped while the answer was read.
+        throw new UnreadableWordPressPosts()
     }
     let body: unknown
     try {
-        body = await response.json()
-    } catch (error) {
-        if (options.signal?.aborted) throw error
-        throw new UnreadableWordPressPosts()
+        body = JSON.parse(text)
+    } catch {
+        // A whole answer that is not JSON (an HTML page, PHP notices).
+        throw new NotWordPressPosts()
     }
     const posts = restPosts.safeParse(body)
     if (!posts.success) throw new NotWordPressPosts()
