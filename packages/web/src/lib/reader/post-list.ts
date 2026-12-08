@@ -260,6 +260,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				loading: false,
 				loadingMore: false,
 			})
+			// A filtered list's counts are fresh: an arrival has nothing to add.
+			if (target.query.unread || target.query.favorites) pendingArrival = null
 		} catch (error) {
 			if (mine !== revision || shown !== target || disposed) return
 			// The list loads again from the start (Try again): nothing to catch up.
@@ -421,25 +423,32 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		}
 		if (!reached) return continueAtEnd(target, counts)
 		rememberPostKeys(rows.map((post) => post.postId))
-		const through = lastId ? rows.findIndex((row) => row.postId === lastId) : -1
 		const lastAt = lastId
 			? current.items.findIndex((item) => item.postId === lastId)
 			: -1
-		// Pages the reader loaded while this ran, after the old last row. When
-		// that row is gone, `rows` is the whole list and holds them already.
-		const pagedIn =
-			through >= 0 && lastAt >= 0 ? current.items.slice(lastAt + 1) : []
-		const relisted = pagedIn.length > 0 ? rows.slice(0, through + 1) : rows
+		// Pages the reader loaded while this ran, after the old last row: they
+		// follow the relisted rows, which may already hold some of them.
+		const pagedIn = lastAt >= 0 ? current.items.slice(lastAt + 1) : []
 		const shownNow = new Map(current.items.map((item) => [item.postId, item]))
 		const seen = new Set<string>()
-		const items = [...relisted, ...pagedIn]
+		const items = [...rows, ...pagedIn]
+			.filter((row) => !seen.has(row.postId) && seen.add(row.postId))
 			.map((row) => {
 				const local = shownNow.get(row.postId)
-				// A row the reader changed while this ran keeps that change;
-				// any other takes the server's (other tabs, archived images).
-				return local && local !== before.get(row.postId) ? local : row
+				if (!local || local === before.get(row.postId) || local === row)
+					return row
+				// The reader changed this row meanwhile: their state, the server's content.
+				const mine: PostSummary = {
+					...row,
+					read: local.read,
+					favoriteAt: local.favoriteAt,
+					laterAt: local.laterAt,
+					playback: local.playback,
+				}
+				for (const key of ['favoriteAt', 'laterAt', 'playback'] as const)
+					if (mine[key] === undefined) delete mine[key]
+				return mine
 			})
-			.filter((row) => !seen.has(row.postId) && seen.add(row.postId))
 		update({
 			...counts,
 			items,

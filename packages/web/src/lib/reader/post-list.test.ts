@@ -798,13 +798,14 @@ test('a Subscription or a Topic in newest order waits at its end for older Posts
 /** A Post published `day` days into 2026, so rows sort by their day. */
 const dated = (postId: string, day: number, patch: Partial<PostSummary> = {}) =>
 	row(postId, {
-		pubDate: new Date(Date.UTC(2026, 0, day)).toISOString(),
+		pubDate: new Date(Date.UTC(2026, 0, 1) + day * 86_400_000).toISOString(),
 		...patch,
 	})
 
 /**
  * A server whose list sorts by publication time, newest first (or oldest
- * first), in pages of `size`; cursors are the last listed Post's id. `hold`
+ * first), in pages of `size`; cursors are the last listed Post's publication
+ * time, so a removed Post never breaks one. `hold`
  * keeps the next list request (only that one) waiting until `release`.
  */
 function endHarness(order = 'publication', size = 50) {
@@ -830,11 +831,17 @@ function endHarness(order = 'publication', size = 50) {
 			held = null
 			if (wait) await wait
 			if (failList) throw new Error('offline')
-			const after = page?.cursor
-				? all.findIndex((item) => item.postId === page.cursor) + 1
-				: 0
-			const posts = all.slice(after, after + size)
-			const endCursor = posts.at(-1)?.postId ?? page?.cursor ?? null
+			const cursor = page?.cursor
+			const rest = cursor
+				? all.filter((item) =>
+						order === 'publication-asc'
+							? item.pubDate > cursor
+							: item.pubDate < cursor,
+					)
+				: all
+			const after = all.length - rest.length
+			const posts = rest.slice(0, size)
+			const endCursor = posts.at(-1)?.pubDate ?? cursor ?? null
 			const nextCursor = after + size < all.length ? endCursor : null
 			return page?.cursor
 				? { posts, nextCursor, endCursor }
@@ -861,6 +868,9 @@ function endHarness(order = 'publication', size = 50) {
 		ids: () => get(list).items.map((item) => item.postId),
 		store(posts: PostSummary[]) {
 			stored = [...stored, ...posts]
+		},
+		remove(postId: string) {
+			stored = stored.filter((post) => post.postId !== postId)
 		},
 		/** The server's copy of a Post changes (another tab, an archived image). */
 		edit(postId: string, change: Partial<PostSummary>) {
@@ -929,8 +939,8 @@ test('a list at its end continues with the older Posts stored since, without loa
 	await h.list.olderPostsArrived(false)
 
 	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'd'])
-	assert.deepEqual(h.calls, ['first', 'b'])
-	assert.equal(get(h.list).endCursor, 'd')
+	assert.deepEqual(h.calls, ['first', dated('b', 20).pubDate])
+	assert.equal(get(h.list).endCursor, dated('d', 5).pubDate)
 	assert.equal(get(h.list).loading, false)
 	assert.equal(get(h.list).count, 4)
 })
@@ -1032,21 +1042,22 @@ test('rows changed or paged in while the list is listed again stay as the reader
 	assert.equal(get(h.list).count, 5)
 })
 
-test('with the Unread filter, older Posts never show, but the full count follows them when their load ends', async () => {
-	const h = endHarness()
-	await h.list.show({
-		userId: 'u',
-		view: h.feed,
-		filters: filters({ unread: true }),
-		kind: 'all',
+for (const filter of ['unread', 'favorites'] as const)
+	test(`with the ${filter} filter, older Posts never show, but the full count follows them when their load ends`, async () => {
+		const h = endHarness()
+		await h.list.show({
+			userId: 'u',
+			view: h.feed,
+			filters: filters({ [filter]: true }),
+			kind: 'all',
+		})
+		h.store([dated('c', 10, { read: true })])
+		await h.list.olderPostsArrived(false)
+		assert.deepEqual(h.calls, ['first'])
+		await h.list.olderPostsArrived(true)
+		assert.deepEqual(h.ids(), ['a', 'b'])
+		assert.equal(get(h.list).listCount, 3)
 	})
-	h.store([dated('c', 10, { read: true })])
-	await h.list.olderPostsArrived(false)
-	assert.deepEqual(h.calls, ['first'])
-	await h.list.olderPostsArrived(true)
-	assert.deepEqual(h.ids(), ['a', 'b'])
-	assert.equal(get(h.list).listCount, 3)
-})
 
 test('a list too long to list again continues at its end with counts counted once', async () => {
 	const h = endHarness('publication', 1)
@@ -1083,4 +1094,22 @@ test('a long list mid-scroll takes the new counts when its load ends, even if it
 
 	assert.equal(get(h.list).items.length, 23)
 	assert.equal(get(h.list).count, 33)
+})
+
+test('rows paged in during a relist stay even when the old last row is gone', async () => {
+	const h = endHarness('publication', 2)
+	h.store([dated('c', 10), dated('d', 5), dated('e', 3)])
+	await h.show()
+	await h.list.loadMore()
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'd'])
+	h.remove('d')
+	const release = h.hold()
+	const relisting = h.list.olderPostsArrived(true)
+	await h.list.loadMore()
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'd', 'e'])
+	release()
+	await relisting
+
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'e'])
+	assert.equal(get(h.list).count, 4)
 })
