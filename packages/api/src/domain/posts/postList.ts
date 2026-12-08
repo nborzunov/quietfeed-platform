@@ -124,6 +124,20 @@ export function postList(input: {
     }
 }
 
+/**
+ * Only Posts whose state differs from the default (`UserPost.isDefault`) can be
+ * in the list: it holds unread Posts, Favorites or Later only. Such a list is
+ * read from the stored states; any other one from its Sources' Posts.
+ */
+export function holdsChangedStatesOnly(list: PostList): boolean {
+    return (
+        list.scope.list === "favorite" ||
+        list.scope.list === "later" ||
+        list.filters.unreadOnly ||
+        list.filters.favoritesOnly
+    )
+}
+
 /** A Post without a Kind is an article (Posts Kind). */
 export function kindOf(entry: Pick<PostListEntry, "kind">): SourceKind {
     return entry.kind ?? "posts"

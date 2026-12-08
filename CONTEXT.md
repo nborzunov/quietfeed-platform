@@ -7,7 +7,7 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 ## Source history integration (#49)
 
 - **Integration branch** is `nborzunov/feat/source-history`; each ticket of [#49](https://github.com/nborzunov/media-crawler-app/issues/49) gets its own worktree, branch and PR into it, in the order the spec lists. Ticket 1, [#50](https://github.com/nborzunov/media-crawler-app/issues/50) (per-user Post state stored only when it differs from the default, per-Source merge for Subscription and Topic lists, migration 0012), is in review on branch `nborzunov/feat/source-history-50-sparse-user-posts`; its PR, reviewed range, checks and speed evidence are recorded on #50. Next is [#52](https://github.com/nborzunov/media-crawler-app/issues/52) once #50 merges.
-- **Known limits of #50**: rows a Mark all as read made read keep their batch for Undo and are not deleted until their next read change; the speed evidence is from a local PostgreSQL 18 container, not production.
+- **Known limits of #50**: only the latest Mark all as read per user can be undone (its rows stay until then); a Subscription list's first-page count reads all of that Source's Posts (about 1,000 index entries); the speed evidence is from a local PostgreSQL 18 container, not production.
 
 ## Reader flow integration handoff
 

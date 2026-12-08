@@ -35,7 +35,11 @@ export interface UserPostRepository {
     countList(list: PostList): Promise<number>
     /** A Post in the user's feed with its content, Source and Subscription state. */
     findWithPost(userId: string, postId: string): Promise<CollectionPost | null>
-    /** Marks read the unread Posts the marking covers; returns exactly the changed UserPosts. */
+    /**
+     * Marks read the unread Posts the marking covers; returns exactly the
+     * changed UserPosts. Only the latest marking can be undone: an earlier
+     * one's Posts no longer belong to its batch.
+     */
     markAllRead(marking: MarkAllAsRead, batchId: string): Promise<UserPost[]>
     /**
      * Undo of one Mark all as read: its Posts that are still read from it (no

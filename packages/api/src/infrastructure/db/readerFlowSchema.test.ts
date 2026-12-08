@@ -440,7 +440,6 @@ test(
                         row.playback_duration,
                     ]),
                     [
-                        ["batch", "read", null, null],
                         ["favorite", "read", null, null],
                         ["later", "read", null, null],
                         ["playback", "read", 30, 600],

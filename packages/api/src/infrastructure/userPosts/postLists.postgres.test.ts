@@ -269,7 +269,6 @@ test(
             expected.map((entry) => entry.id).sort(),
         )
         assert.ok(changed.every((row) => row.readState === "read"))
-        assert.deepEqual(await repository.markAllRead(marking, "batch-2"), [])
 
         // Read again by hand since: no longer part of the batch.
         const [kept] = changed
@@ -288,6 +287,12 @@ test(
                 (await repository.find(userId, row.postId))?.readState,
                 "unread",
             )
+
+        // Marking again covers what Undo restored; the earlier batch is released.
+        const again = await repository.markAllRead(marking, "batch-2")
+        assert.equal(again.length, changed.length - 1)
+        assert.deepEqual(await repository.markAllRead(marking, "batch-3"), [])
+        assert.deepEqual(await repository.markUnread(userId, "batch-2"), [])
     },
 )
 

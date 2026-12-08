@@ -3,7 +3,12 @@ import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { and, eq } from "drizzle-orm"
 import type { FeedFetcher } from "../../application/feeds/feedFetcher.js"
-import { listPosts, openPost } from "../../application/posts/postLists.js"
+import {
+    listPosts,
+    markListRead,
+    markPostsUnread,
+    openPost,
+} from "../../application/posts/postLists.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { subscribeToSource } from "../../application/subscriptions/subscribeToSource.js"
 import { unsubscribeFromSource } from "../../application/subscriptions/unsubscribeFromSource.js"
@@ -14,6 +19,7 @@ import { Post } from "../../domain/posts/post.js"
 import { MissingUserPost } from "../../domain/userPosts/userPost.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
+import { DatabaseHandle } from "../db/databaseHandle.js"
 import * as schema from "../db/schema.js"
 import { PostgresPostRepository } from "../posts/postgresPostRepository.js"
 import { PostgresSourceRepository } from "../sources/postgresSourceRepository.js"
@@ -285,5 +291,110 @@ test(
             true,
         )
         assert.equal(await deps.userPosts.countUnreadTotal(ada), 0)
+    },
+)
+
+test(
+    "PostgreSQL: only the latest Mark all as read keeps rows for its Undo",
+    { skip },
+    async () => {
+        const { deps, users, stored, crawl, post, rssLink } = await world()
+        const [ada] = users
+        await subscribeToSource({ userId: ada, rawRssLink: rssLink }, deps)
+        const crawlAt = (posts: Post[], hours: number) =>
+            refreshSource(
+                rssLink,
+                { ...deps, feeds: crawl(posts) },
+                "manual",
+                new Date(Date.now() + hours * hour),
+            )
+        const markAll = async () => {
+            const first = await listPosts(
+                { userId: ada, scope: { list: "new" }, page: { limit: 50 } },
+                deps,
+            )
+            return markListRead(
+                {
+                    userId: ada,
+                    scope: { list: "new" },
+                    foundBefore: first.first!.foundBefore,
+                },
+                deps,
+            )
+        }
+        await crawlAt([post("a", 1)], 1)
+        const earlier = await markAll()
+        assert.deepEqual(await stored(ada), [["a", "read"]], "kept for Undo")
+        await crawlAt([post("b", 0.5)], 2)
+        const latest = await markAll()
+        assert.deepEqual(await stored(ada), [["b", "read"]])
+        assert.deepEqual(
+            await markPostsUnread(
+                { userId: ada, batchId: earlier.batchId },
+                deps,
+            ),
+            { count: 0 },
+        )
+        assert.deepEqual(
+            await markPostsUnread(
+                { userId: ada, batchId: latest.batchId },
+                deps,
+            ),
+            { count: 1 },
+        )
+        assert.deepEqual(await stored(ada), [["b", "unread"]])
+    },
+)
+
+test(
+    "PostgreSQL: a Post that moves to another Source is new to it",
+    { skip },
+    async () => {
+        const { db, deps, post, id } = await world()
+        const other = `https://example.com/${randomUUID()}/other.xml`
+        await db
+            .insert(schema.sources)
+            .values({ rssLink: other, lastFetchAt: new Date() })
+        const moved = new Post({ ...post("old-001", 1), rssLink: other })
+        assert.deepEqual(
+            (await deps.posts.saveAll([moved, post("old-002", 1)])).map(
+                (saved) => saved.id,
+            ),
+            [id("old-001")],
+        )
+    },
+)
+
+test(
+    "PostgreSQL: saving playback with nothing stored waits for, and is not undone by, a concurrent write",
+    { skip },
+    async () => {
+        const { deps, users, id, rssLink } = await world()
+        const [ada] = users
+        await subscribeToSource({ userId: ada, rawRssLink: rssLink }, deps)
+        // Its own handle: outside this request's transaction, on another connection.
+        const { db } = await connect()
+        const other = new PostgresUserPostRepository(
+            new DatabaseHandle(db, db.$client),
+        )
+        let concurrent: Promise<unknown> | undefined
+        const saved = await deps.userPosts.savePlayback(
+            ada,
+            id("old-003"),
+            (current) => {
+                // Another request marks it unread while this one holds the row.
+                concurrent = other.toggle(ada, id("old-003"), "read")
+                return current.recordPlayback(
+                    { position: 30, duration: 600 },
+                    new Date(),
+                    "video",
+                )
+            },
+        )
+        assert.equal(saved?.readState, "read")
+        await concurrent
+        const final = await deps.userPosts.find(ada, id("old-003"))
+        assert.equal(final?.readState, "unread")
+        assert.equal(final?.playback?.position, 30)
     },
 )

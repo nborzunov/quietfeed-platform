@@ -176,6 +176,17 @@ export class PostgresPostRepository implements PostRepository {
         const rows = [...byId.values()]
         if (rows.length === 0) return []
 
+        // A Post stored under another Source moves to this one: new to it.
+        const moved = new Set(
+            (
+                await this.database.current
+                    .select({ id: posts.id, rssLink: posts.rssLink })
+                    .from(posts)
+                    .where(inArray(posts.id, [...byId.keys()]))
+            )
+                .filter((row) => row.rssLink !== byId.get(row.id)?.rssLink)
+                .map((row) => row.id),
+        )
         const saved = await this.database.current
             .insert(posts)
             .values(
@@ -207,7 +218,7 @@ export class PostgresPostRepository implements PostRepository {
             // A row this statement inserted has no deleting transaction yet.
             .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
         return saved.flatMap(({ id, inserted }) => {
-            const post = inserted ? byId.get(id) : undefined
+            const post = inserted || moved.has(id) ? byId.get(id) : undefined
             return post ? [post] : []
         })
     }

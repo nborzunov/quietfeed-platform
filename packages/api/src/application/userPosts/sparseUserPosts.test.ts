@@ -400,3 +400,43 @@ test("a stored state that equals the default reads exactly like no state", () =>
         false,
     )
 })
+
+test("only the latest Mark all as read keeps rows for its Undo", async () => {
+    const { store, deps } = world()
+    await subscribe(deps, "ada")
+    const markAll = async () => {
+        const first = await listPosts(
+            { userId: "ada", scope: { list: "new" }, page: { limit: 50 } },
+            deps,
+        )
+        return markListRead(
+            {
+                userId: "ada",
+                scope: { list: "new" },
+                foundBefore: first.first!.foundBefore,
+            },
+            deps,
+        )
+    }
+    await toggleUserPostRead({ userId: "ada", postId: "old-001" }, deps)
+    const earlier = await markAll()
+    await toggleUserPostRead({ userId: "ada", postId: "old-002" }, deps)
+    const latest = await markAll()
+    assert.deepEqual(
+        (await store.userPosts.listByUserAndLink("ada", rssLink)).map(
+            (row) => row.postId,
+        ),
+        ["old-002"],
+    )
+    assert.deepEqual(
+        await markPostsUnread(
+            { userId: "ada", batchId: earlier.batchId },
+            deps,
+        ),
+        { count: 0 },
+    )
+    assert.deepEqual(
+        await markPostsUnread({ userId: "ada", batchId: latest.batchId }, deps),
+        { count: 1 },
+    )
+})

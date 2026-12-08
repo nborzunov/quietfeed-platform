@@ -173,7 +173,8 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
     async delete(userId: string, rssLink: string): Promise<Subscription> {
         const rows = await this.database.current
             .update(subscriptions)
-            .set({ removedAt: new Date() })
+            // The database clock, which also stamps when crawls found Posts.
+            .set({ removedAt: sql`now()` })
             .where(
                 and(
                     eq(subscriptions.userId, userId),

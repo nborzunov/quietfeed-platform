@@ -7,6 +7,7 @@ ALTER TABLE "user_posts" ADD CONSTRAINT "user_posts_playback_check" CHECK (("use
             and ("user_posts"."playback_duration" is null or "user_posts"."playback_duration" > 0)
             and ("user_posts"."playback_position" is null) = ("user_posts"."playback_updated_at" is null)
             and ("user_posts"."playback_duration" is null or "user_posts"."playback_position" is not null));--> statement-breakpoint
--- No row means the default state (read, in no collection, no playback): rows equal to it go. A row a Mark all as read made read keeps its batch for Undo.
+-- No row means the default state (read, in no collection, no playback): rows equal to it go, including rows kept only for the Undo of an earlier Mark all as read.
 DELETE FROM "user_posts"
-WHERE "read_state" = 'read' AND "favorite_at" IS NULL AND "later_at" IS NULL AND "playback_position" IS NULL AND "read_batch" IS NULL;
+WHERE "read_state" = 'read' AND "favorite_at" IS NULL AND "later_at" IS NULL AND "playback_position" IS NULL;--> statement-breakpoint
+UPDATE "user_posts" SET "read_batch" = NULL WHERE "read_batch" IS NOT NULL;

@@ -16,6 +16,7 @@ import {
 import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core"
 import type { Page, PageRequest } from "../../domain/pagination.js"
 import {
+    holdsChangedStatesOnly,
     positionOf,
     postListSort,
     type MarkAllAsRead,
@@ -175,8 +176,9 @@ function afterPosition(list: PostList, position: PostListPosition): SQL {
 }
 
 /**
- * SQL form of `UserPost.isDefault` for a stored row. A row a Mark all as read
- * made read keeps its batch for Undo, so it stays until another read change.
+ * SQL form of `UserPost.isDefault` for a stored row. A row the latest Mark all
+ * as read made read keeps its batch for Undo, so it stays until another read
+ * change or the user's next Mark all as read (`releaseBatches`).
  */
 const isDefaultRow = and(
     eq(userPosts.readState, "read"),
@@ -213,19 +215,6 @@ function stateOf(
     return row
         ? toUserPost(row)
         : UserPost.byDefault({ userId, postId: post.id, rssLink: post.rssLink })
-}
-
-/**
- * The list's Posts all have a stored state: unread, in Favorites or in Later
- * are never the default. Such a list is read from the per-user rows.
- */
-function holdsStoredStatesOnly(list: PostList): boolean {
-    return (
-        list.scope.list === "favorite" ||
-        list.scope.list === "later" ||
-        list.filters.unreadOnly ||
-        list.filters.favoritesOnly
-    )
 }
 
 /** Columns a Post list row shows: no content, only its first image tag. */
@@ -365,7 +354,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
             after && afterPosition(list, after),
         )
         const sourcePage = (
-            holdsStoredStatesOnly(list)
+            holdsChangedStatesOnly(list)
                 ? db
                       .select({ id: posts.id, at: at.as("at") })
                       .from(userPosts)
@@ -419,7 +408,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
     }
 
     async countList(list: PostList): Promise<number> {
-        if (holdsStoredStatesOnly(list)) {
+        if (holdsChangedStatesOnly(list)) {
             const [row] = await this.database.current
                 .select({
                     count: sql<number>`cast(count(*) as int)`,
@@ -531,18 +520,48 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     ),
                 ),
             )
-        const rows = await this.database.current
-            .update(userPosts)
-            .set({ readState: "read", readBatch: batchId })
+        const userId = marking.list.userId
+        return this.database.transaction(async () => {
+            await this.releaseBatches(userId)
+            const rows = await this.database.current
+                .update(userPosts)
+                .set({ readState: "read", readBatch: batchId })
+                .where(
+                    and(
+                        eq(userPosts.userId, userId),
+                        eq(userPosts.readState, "unread"),
+                        inArray(userPosts.postId, covered),
+                    ),
+                )
+                .returning()
+            return rows.map(toUserPost)
+        })
+    }
+
+    /**
+     * Only the latest Mark all as read can be undone: earlier batches stop
+     * holding their rows, and rows they kept only for Undo go.
+     */
+    private async releaseBatches(userId: string) {
+        const batched = and(
+            eq(userPosts.userId, userId),
+            isNotNull(userPosts.readBatch),
+        )
+        await this.database.current
+            .delete(userPosts)
             .where(
                 and(
-                    eq(userPosts.userId, marking.list.userId),
-                    eq(userPosts.readState, "unread"),
-                    inArray(userPosts.postId, covered),
+                    batched,
+                    eq(userPosts.readState, "read"),
+                    isNull(userPosts.favoriteAt),
+                    isNull(userPosts.laterAt),
+                    isNull(userPosts.playbackPosition),
                 ),
             )
-            .returning()
-        return rows.map(toUserPost)
+        await this.database.current
+            .update(userPosts)
+            .set({ readBatch: null })
+            .where(batched)
     }
 
     async markUnread(userId: string, batchId: string): Promise<UserPost[]> {
@@ -590,20 +609,31 @@ export class PostgresUserPostRepository implements UserPostRepository {
         record: (current: UserPost) => UserPost,
     ): Promise<UserPost | null> {
         return this.database.transaction(async () => {
-            const [row] = await this.database.current
-                .select()
-                .from(userPosts)
-                .where(
-                    and(
-                        eq(userPosts.userId, userId),
-                        eq(userPosts.postId, postId),
-                    ),
-                )
-                .for("update")
-            const current = row
-                ? toUserPost(row)
-                : await this.find(userId, postId)
-            if (!current) return null
+            const locked = () =>
+                this.database.current
+                    .select()
+                    .from(userPosts)
+                    .where(
+                        and(
+                            eq(userPosts.userId, userId),
+                            eq(userPosts.postId, postId),
+                        ),
+                    )
+                    .for("update")
+            let [row] = await locked()
+            if (!row) {
+                // Store the default first, so `record` runs on a locked row
+                // that no other write can change before this one saves.
+                await this.database.current
+                    .insert(userPosts)
+                    .select(this.stateFromDefault(userId, postId, {}))
+                    .onConflictDoNothing({
+                        target: [userPosts.userId, userPosts.postId],
+                    })
+                ;[row] = await locked()
+                if (!row) return null
+            }
+            const current = toUserPost(row)
             const next = record(current)
             const readChanged = next.readState !== current.readState
             const playback = {
@@ -617,34 +647,16 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     ? { readState: next.readState, readBatch: null }
                     : {}),
             }
-            const [saved] = row
-                ? await this.database.current
-                      .update(userPosts)
-                      .set(changes)
-                      .where(
-                          and(
-                              eq(userPosts.userId, userId),
-                              eq(userPosts.postId, postId),
-                          ),
-                      )
-                      .returning()
-                : await this.database.current
-                      .insert(userPosts)
-                      .values({
-                          userId,
-                          postId,
-                          rssLink: next.rssLink,
-                          readState: next.readState,
-                          favoriteAt: next.favoriteAt ?? null,
-                          laterAt: next.laterAt ?? null,
-                          ...playback,
-                      })
-                      // Stored by another request since the read: save over it.
-                      .onConflictDoUpdate({
-                          target: [userPosts.userId, userPosts.postId],
-                          set: changes,
-                      })
-                      .returning()
+            const [saved] = await this.database.current
+                .update(userPosts)
+                .set(changes)
+                .where(
+                    and(
+                        eq(userPosts.userId, userId),
+                        eq(userPosts.postId, postId),
+                    ),
+                )
+                .returning()
             return saved ? this.storedOrDropped(toUserPost(saved)) : null
         })
     }
@@ -848,43 +860,52 @@ export class PostgresUserPostRepository implements UserPostRepository {
         },
         changes: PgUpdateSetSource<typeof userPosts>,
     ): Promise<UserPost | null> {
-        const db = this.database.current
-        // The order of projected columns follows the insert table's column order.
-        const [row] = await db
+        const [row] = await this.database.current
             .insert(userPosts)
-            .select(
-                db
-                    .select({
-                        favoriteAt:
-                            sql`${fromDefault.favoriteAt ?? sql`null`}`.as(
-                                "favorite_at",
-                            ),
-                        laterAt: sql`${fromDefault.laterAt ?? sql`null`}`.as(
-                            "later_at",
-                        ),
-                        userId: sql`${userId}::text`.as("user_id"),
-                        postId: posts.id,
-                        rssLink: posts.rssLink,
-                        readState:
-                            sql`${fromDefault.readState ?? "read"}::text`.as(
-                                "read_state",
-                            ),
-                        playbackPosition: sql`null`.as("playback_position"),
-                        playbackDuration: sql`null`.as("playback_duration"),
-                        playbackUpdatedAt: sql`null`.as("playback_updated_at"),
-                        readBatch: sql`null`.as("read_batch"),
-                    })
-                    .from(posts)
-                    .where(
-                        and(eq(posts.id, postId), this.inReadersFeed(userId)),
-                    ),
-            )
+            .select(this.stateFromDefault(userId, postId, fromDefault))
             .onConflictDoUpdate({
                 target: [userPosts.userId, userPosts.postId],
                 set: changes,
             })
             .returning()
         return row ? this.storedOrDropped(toUserPost(row)) : null
+    }
+
+    /**
+     * The row to store for a Post in the user's feed: the default state with
+     * `fromDefault` applied. Selects nothing for a Post outside their feed.
+     */
+    private stateFromDefault(
+        userId: string,
+        postId: string,
+        fromDefault: {
+            readState?: "unread"
+            favoriteAt?: SQL
+            laterAt?: SQL
+        },
+    ) {
+        // The order of projected columns follows the insert table's column order.
+        return this.database.current
+            .select({
+                favoriteAt: sql`${fromDefault.favoriteAt ?? sql`null`}`.as(
+                    "favorite_at",
+                ),
+                laterAt: sql`${fromDefault.laterAt ?? sql`null`}`.as(
+                    "later_at",
+                ),
+                userId: sql`${userId}::text`.as("user_id"),
+                postId: posts.id,
+                rssLink: posts.rssLink,
+                readState: sql`${fromDefault.readState ?? "read"}::text`.as(
+                    "read_state",
+                ),
+                playbackPosition: sql`null`.as("playback_position"),
+                playbackDuration: sql`null`.as("playback_duration"),
+                playbackUpdatedAt: sql`null`.as("playback_updated_at"),
+                readBatch: sql`null`.as("read_batch"),
+            })
+            .from(posts)
+            .where(and(eq(posts.id, postId), this.inReadersFeed(userId)))
     }
 
     /** A state written back to the default is not kept (`UserPost.isDefault`). */

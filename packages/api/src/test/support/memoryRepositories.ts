@@ -481,6 +481,12 @@ export function memoryRepositories(
             }
         },
         async markAllRead(marking, batchId) {
+            // Only the latest marking can be undone.
+            for (const [key] of readBatches) {
+                const row = userPostRows.get(key)
+                readBatches.delete(key)
+                if (row) storeState(row)
+            }
             const changed: UserPost[] = []
             for (const { entry, listed } of listedPosts(marking.list.userId)) {
                 if (!marking.covers(entry)) continue
@@ -531,7 +537,7 @@ export function memoryRepositories(
             return next
         },
         async currentTime() {
-            return new Date()
+            return clock()
         },
         async find(userId, id) {
             const post = postRows.get(id)
