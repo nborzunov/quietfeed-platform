@@ -1,0 +1,1602 @@
+[
+  {
+    "id": 22128,
+    "date": "2026-12-08T16:03:52",
+    "date_gmt": "2026-12-08T16:03:52",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22128"
+    },
+    "link": "https://wordpress.org/news/2026/12/vince/",
+    "title": {
+      "rendered": "WordPress 7.2 &#8220;Vince&#8221;"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress releases are named after jazz musicians who left a lasting mark on music. WordPress 7.2, code-named “Vince,” honors Vince Guaraldi, the gifted San Francisco pianist and composer whose warm,…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 22122,
+    "date": "2026-12-01T15:32:06",
+    "date_gmt": "2026-12-01T15:32:06",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22122"
+    },
+    "link": "https://wordpress.org/news/2026/12/wordpress-7-2-release-candidate-4/",
+    "title": {
+      "rendered": "WordPress 7.2 Release Candidate 4"
+    },
+    "excerpt": {
+      "rendered": "<p>This version of the WordPress software is still under development. Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, it’s recommended …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 22114,
+    "date": "2026-11-24T15:53:15",
+    "date_gmt": "2026-11-24T15:53:15",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22114"
+    },
+    "link": "https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-3/",
+    "title": {
+      "rendered": "WordPress 7.2 Release Candidate 3"
+    },
+    "excerpt": {
+      "rendered": "<p>Release Candidate 3 (“RC3”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this version of…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 22101,
+    "date": "2026-11-23T19:06:10",
+    "date_gmt": "2026-11-23T19:06:10",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22101"
+    },
+    "link": "https://wordpress.org/news/2026/11/7-2-release-celebration/",
+    "title": {
+      "rendered": "Join the WordPress 7.2 Release Celebration Livestream"
+    },
+    "excerpt": {
+      "rendered": "<p>On December 8, 2026, at 16:00 UTC, contributors to WordPress 7.2 will livestream the release, and you’re invited. Expect demos of what’s new and time to hear from the contributors themselves. Anyone …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 22065,
+    "date": "2026-11-20T17:17:24",
+    "date_gmt": "2026-11-20T17:17:24",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22065"
+    },
+    "link": "https://wordpress.org/news/2026/11/global-partners-third-quarter-2026/",
+    "title": {
+      "rendered": "Global Partners Across the Third Quarter of the 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>From July through September 2026, the WordPress Community organized 39 events with the financial support of the project s five Global Partners: Jetpack, WordPress.com, WooCommerce, Bluehost, and Host…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 22026,
+    "date": "2026-11-20T13:48:10",
+    "date_gmt": "2026-11-20T13:48:10",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22026"
+    },
+    "link": "https://wordpress.org/news/2026/11/wp-credits-boost-translation/",
+    "title": {
+      "rendered": "WordPress Credits Boost Translation"
+    },
+    "excerpt": {
+      "rendered": "<p>Contributors to the Costa Rican Spanish locale are making WordPress more accessible to Spanish-speaking communities in Costa Rica. Students from local schools and universities have joined the Polyglo…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 22035,
+    "date": "2026-11-18T17:08:59",
+    "date_gmt": "2026-11-18T17:08:59",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22035"
+    },
+    "link": "https://wordpress.org/news/2026/11/wordpress-7-1-5-release/",
+    "title": {
+      "rendered": "WordPress 7.1.5 Release"
+    },
+    "excerpt": {
+      "rendered": "<p>This security release features fixes for multiple issues. Because this is a security release, it is recommended that you update your sites immediately. You can download WordPress 7.1.5 from WordPress…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 22019,
+    "date": "2026-11-17T16:04:13",
+    "date_gmt": "2026-11-17T16:04:13",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22019"
+    },
+    "link": "https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-1/",
+    "title": {
+      "rendered": "WordPress 7.2 Release Candidate 1"
+    },
+    "excerpt": {
+      "rendered": "<p>The first Release Candidate (“RC1”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this ve…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 22001,
+    "date": "2026-11-13T12:00:00",
+    "date_gmt": "2026-11-13T12:00:00",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=22001"
+    },
+    "link": "https://wordpress.org/news/2026/11/reprint-your-site/",
+    "title": {
+      "rendered": "Copy Your WordPress Site with Reprint"
+    },
+    "excerpt": {
+      "rendered": "<p>Reprint is a free, open-source, PHP-based tool that copies a WordPress site’s files and database. The plugin is available in the WordPress.org Plugin Directory, along with the command-line client use…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21919,
+    "date": "2026-11-11T14:00:00",
+    "date_gmt": "2026-11-11T14:00:00",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21919"
+    },
+    "link": "https://wordpress.org/news/2026/11/wc-asia-2027-penang/",
+    "title": {
+      "rendered": "WordCamp Asia 2027 Is Coming to Penang"
+    },
+    "excerpt": {
+      "rendered": "<p>Next year, WordCamp Asia 2027 heads to Penang, Malaysia. From April 9 to 11, the WordPress community will gather at the Penang Waterfront Convention Centre for three days of contribution, learning, a…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21967,
+    "date": "2026-11-10T16:59:09",
+    "date_gmt": "2026-11-10T16:59:09",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21967"
+    },
+    "link": "https://wordpress.org/news/2026/11/wordpress-7-2-beta-5/",
+    "title": {
+      "rendered": "WordPress 7.2 Beta 5"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.2 Beta 5 is ready for download and testing! This beta release is intended for testing and development only. Please do not install, run, or test this version of WordPress on production or …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21881,
+    "date": "2026-11-09T16:01:18",
+    "date_gmt": "2026-11-09T16:01:18",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21881"
+    },
+    "link": "https://wordpress.org/news/2026/11/wp-credits-reaches-50/",
+    "title": {
+      "rendered": "WordPress Credits Welcomes More Than 50 Institutions"
+    },
+    "excerpt": {
+      "rendered": "<p>More than 50 educational institutions have joined WordPress Credits, giving students worldwide a way to earn academic recognition for contributing to WordPress. The program had two participating inst…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21907,
+    "date": "2026-11-03T15:45:29",
+    "date_gmt": "2026-11-03T15:45:29",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21907"
+    },
+    "link": "https://wordpress.org/news/2026/11/wordpress-7-2-beta-4/",
+    "title": {
+      "rendered": "WordPress 7.2 Beta 4"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.2 Beta 4 is ready for download and testing! This beta release is intended for testing and development only. Please do not install, run, or test this version of WordPress on production or …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21896,
+    "date": "2026-10-28T17:13:02",
+    "date_gmt": "2026-10-28T17:13:02",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21896"
+    },
+    "link": "https://wordpress.org/news/2026/10/wordpress-7-1-4/",
+    "title": {
+      "rendered": "WordPress 7.1.4"
+    },
+    "excerpt": {
+      "rendered": "<p>This security release features fixes for multiple issues. Because this is a security release, it is recommended that you update your sites immediately. You can download WordPress 7.1.4 from WordPress…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21890,
+    "date": "2026-10-27T15:49:21",
+    "date_gmt": "2026-10-27T15:49:21",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21890"
+    },
+    "link": "https://wordpress.org/news/2026/10/wordpress-7-2-beta-2/",
+    "title": {
+      "rendered": "WordPress 7.2 Beta 2 "
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.2 Beta 2 is ready for download and testing! This beta release is intended for testing and development only. Please do not install, run, or test this version of WordPress on production or …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21835,
+    "date": "2026-10-21T13:44:09",
+    "date_gmt": "2026-10-21T13:44:09",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21835"
+    },
+    "link": "https://wordpress.org/news/2026/10/critical-php-security-release/",
+    "title": {
+      "rendered": "Critical PHP Security Release"
+    },
+    "excerpt": {
+      "rendered": "<p>The PHP project has announced a security release that fixes two critical security vulnerabilities discovered in PHP. Due to the critical severity of the issues, site owners are encouraged to immediat…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21813,
+    "date": "2026-10-20T16:02:09",
+    "date_gmt": "2026-10-20T16:02:09",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21813"
+    },
+    "link": "https://wordpress.org/news/2026/10/wordpress-7-2-beta-1-is-ready-for-download-and-testing/",
+    "title": {
+      "rendered": "WordPress 7.2 Beta 1 is Ready for Download and Testing"
+    },
+    "excerpt": {
+      "rendered": "<p>This beta release is intended for testing and development only. Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, use a test environme…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21753,
+    "date": "2026-10-06T17:00:00",
+    "date_gmt": "2026-10-06T17:00:00",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21753"
+    },
+    "link": "https://wordpress.org/news/2026/10/wordpress-7-1-3-maintenance-and-security-release/",
+    "title": {
+      "rendered": "WordPress 7.1.3 Maintenance and Security Release"
+    },
+    "excerpt": {
+      "rendered": "<p>This security and maintenance release features 7 security fixes and 4 bug fixes. Because this is a security release, it is recommended that you update your sites immediately. You can download WordPre…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21731,
+    "date": "2026-09-22T14:01:20",
+    "date_gmt": "2026-09-22T14:01:20",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21731"
+    },
+    "link": "https://wordpress.org/news/2026/09/wordpress-7-1-2-release/",
+    "title": {
+      "rendered": "WordPress 7.1.2 Release"
+    },
+    "excerpt": {
+      "rendered": "<p>This security release features a fix for a critical severity security vulnerability. Because this is a security release, it is recommended that you update your sites immediately. You can download Wor…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21709,
+    "date": "2026-09-21T14:28:41",
+    "date_gmt": "2026-09-21T14:28:41",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21709"
+    },
+    "link": "https://wordpress.org/news/2026/09/owa-president/",
+    "title": {
+      "rendered": "WordPress Takes Its Turn Leading the Open Website Alliance"
+    },
+    "excerpt": {
+      "rendered": "<p>I’m happy to announce that I am now serving as president of the Open Website Alliance (OWA), representing the WordPress Foundation. The Alliance brings together the community organizations behind Dru…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21717,
+    "date": "2026-09-17T19:53:09",
+    "date_gmt": "2026-09-17T19:53:09",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21717"
+    },
+    "link": "https://wordpress.org/news/2026/09/wordpress-7-1-1-maintenance-and-security-release/",
+    "title": {
+      "rendered": "WordPress 7.1.1 Maintenance and Security Release"
+    },
+    "excerpt": {
+      "rendered": "<p>This security and maintenance release features 17 bug fixes on Core, 19 bug fixes for the Block Editor, and 11 security fixes. Because this is a security release, it is recommended that you update yo…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21627,
+    "date": "2026-09-07T23:19:34",
+    "date_gmt": "2026-09-07T23:19:34",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21627"
+    },
+    "link": "https://wordpress.org/news/2026/09/108-student-websites/",
+    "title": {
+      "rendered": "Students Built 108 Websites in Two Weeks in Bangladesh"
+    },
+    "excerpt": {
+      "rendered": "<p>In July, students at two campuses in Kishoreganj, Bangladesh, built 108 websites. In eastern Uganda, a workshop that arrived to find no electricity at the school ran anyway, for more than 100 learner…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21341,
+    "date": "2026-08-27T17:00:32",
+    "date_gmt": "2026-08-27T17:00:32",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21341"
+    },
+    "link": "https://wordpress.org/news/2026/08/open-weight/",
+    "title": {
+      "rendered": "WordPress Signs the Open Weights and American AI Leadership Letter"
+    },
+    "excerpt": {
+      "rendered": "<p>We’re proud to announce that WordPress has signed Open Weights and American AI Leadership, an open letter asking US policymakers to not place early restrictions on open weight AI models. These are ar…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21264,
+    "date": "2026-08-20T05:51:52",
+    "date_gmt": "2026-08-20T05:51:52",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21264"
+    },
+    "link": "https://wordpress.org/news/2026/08/wcus-2026-recap/",
+    "title": {
+      "rendered": "AI Creates Opportunity While Artists Ship at WordCamp US 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp US (WCUS) 2026 just wrapped up after 4 days at the Phoenix Convention Center in Phoenix, Arizona. Over 1,100 people from around the world registered to attend, and thousands more watched onl…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21420,
+    "date": "2026-08-19T23:33:49",
+    "date_gmt": "2026-08-19T23:33:49",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21420"
+    },
+    "link": "https://wordpress.org/news/2026/08/mary-lou/",
+    "title": {
+      "rendered": "WordPress 7.1 “Mary Lou”"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.1, “Mary Lou,” is here—celebrating the pioneering jazz pianist, composer, and arranger Mary Lou Williams and her spirit of reinvention and collaboration. This release brings a more flexib…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21282,
+    "date": "2026-08-13T16:29:42",
+    "date_gmt": "2026-08-13T16:29:42",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21282"
+    },
+    "link": "https://wordpress.org/news/2026/08/browser-extension/",
+    "title": {
+      "rendered": "Introducing the WordPress Browser Extension"
+    },
+    "excerpt": {
+      "rendered": "<p>The official WordPress Browser Extension is now available for Google Chrome and Chromium-based browsers in the Chrome Web Store and for Safari on macOS in the Mac App Store. This new open source exte…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21371,
+    "date": "2026-08-12T14:45:53",
+    "date_gmt": "2026-08-12T14:45:53",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21371"
+    },
+    "link": "https://wordpress.org/news/2026/08/wordpress-7-0-4-release/",
+    "title": {
+      "rendered": "WordPress 7.0.4 Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.0.4 is now available WordPress 7.0.4 is now available which features a security fix. Because this is a security release, it is recommended that you update your sites immediately. You can …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21327,
+    "date": "2026-08-06T18:55:30",
+    "date_gmt": "2026-08-06T18:55:30",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21327"
+    },
+    "link": "https://wordpress.org/news/2026/08/wordpress-7-0-3-release/",
+    "title": {
+      "rendered": "WordPress 7.0.3 release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.0.3 is now available WordPress 7.0.3 is now available which features several security fixes. Because this is a security release, it is recommended that you update your sites immediately. …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21248,
+    "date": "2026-08-05T15:37:33",
+    "date_gmt": "2026-08-05T15:37:33",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21248"
+    },
+    "link": "https://wordpress.org/news/2026/08/wordpress-7-1-release-candidate-1/",
+    "title": {
+      "rendered": "WordPress 7.1 Release Candidate 1"
+    },
+    "excerpt": {
+      "rendered": "<p>The first Release Candidate (“RC1”) for WordPress 7.1 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this ve…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21243,
+    "date": "2026-07-29T15:30:58",
+    "date_gmt": "2026-07-29T15:30:58",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21243"
+    },
+    "link": "https://wordpress.org/news/2026/07/wordpress-7-1-beta-4/",
+    "title": {
+      "rendered": "WordPress 7.1 Beta 4"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.1 Beta 4 is ready for download and testing! This beta release is intended for testing and development only. Please do not install, run, or test this version of WordPress on production or …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21177,
+    "date": "2026-07-22T15:23:14",
+    "date_gmt": "2026-07-22T15:23:14",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21177"
+    },
+    "link": "https://wordpress.org/news/2026/07/wordpress-7-1-beta-3/",
+    "title": {
+      "rendered": "WordPress 7.1 Beta 3"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.1 Beta 3 is ready for download and testing! This beta release is intended for testing and development only. Please do not install, run, or test this version of WordPress on production or …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21167,
+    "date": "2026-07-17T18:45:54",
+    "date_gmt": "2026-07-17T18:45:54",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21167"
+    },
+    "link": "https://wordpress.org/news/2026/07/wordpress-7-0-2-release/",
+    "title": {
+      "rendered": "WordPress 7.0.2 Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.0.2 is now available. The 7.0.2 security release addresses one critical and one high severity security issue. Because this is a security release, it is recommended that you update your si…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20987,
+    "date": "2026-07-15T15:53:33",
+    "date_gmt": "2026-07-15T15:53:33",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20987"
+    },
+    "link": "https://wordpress.org/news/2026/07/wordpress-7-1-beta-1/",
+    "title": {
+      "rendered": "WordPress 7.1 Beta 1"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.1 Beta 1 is ready for download and testing! This beta release is intended for testing and development only. Please do not install, run, or test this version of WordPress on production or …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21007,
+    "date": "2026-07-13T13:07:07",
+    "date_gmt": "2026-07-13T13:07:07",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21007"
+    },
+    "link": "https://wordpress.org/news/2026/07/wcus-2026-guide/",
+    "title": {
+      "rendered": "Your Guide to WordCamp US 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp US 2026 returns for another year, this time in Phoenix, Arizona, for four days, August 16 to 19. It comes at a moment of real energy for WordPress, as artificial intelligence reshapes everyd…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 21005,
+    "date": "2026-07-09T17:33:42",
+    "date_gmt": "2026-07-09T17:33:42",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=21005"
+    },
+    "link": "https://wordpress.org/news/2026/07/wordpress-7-0-1-maintenance-release/",
+    "title": {
+      "rendered": "WordPress 7.0.1 Maintenance Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.0.1 is now available! This minor release includes fixes for 31 bugs throughout Core and the Block Editor, addressing issues affecting multiple areas of WordPress including the block edito…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20951,
+    "date": "2026-06-29T20:29:26",
+    "date_gmt": "2026-06-29T20:29:26",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20951"
+    },
+    "link": "https://wordpress.org/news/2026/06/ai-leaders-graduates/",
+    "title": {
+      "rendered": "The First AI Leaders Graduates"
+    },
+    "excerpt": {
+      "rendered": "<p>On June 23, around 40 students from the University of Illinois Chicago (UIC), Louisiana Tech University, and the University of Louisiana at Lafayette were celebrated in Chicago as the first cohort to…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20930,
+    "date": "2026-06-22T15:07:00",
+    "date_gmt": "2026-06-22T15:07:00",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20930"
+    },
+    "link": "https://wordpress.org/news/2026/06/open-web-merch/",
+    "title": {
+      "rendered": "Browse the New Mercantile Swag Store"
+    },
+    "excerpt": {
+      "rendered": "<p>Mercantile, the official swag store of the WordPress project, has a newly redesigned storefront with a catalog that now sits front and center, and a design tuned to hold up across a wide range of scr…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20927,
+    "date": "2026-06-19T16:55:00",
+    "date_gmt": "2026-06-19T16:55:00",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20927"
+    },
+    "link": "https://wordpress.org/news/2026/06/kim-parsell-wcus-scholarship/",
+    "title": {
+      "rendered": "Kim Parsell Memorial Scholarship Opens for WordCamp US 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>Applications are now open for the 2026 Kim Parsell Memorial Scholarship, which supports one active WordPress contributor who identifies as a woman and has not previously attended WordCamp US. The sch…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20910,
+    "date": "2026-06-18T17:01:21",
+    "date_gmt": "2026-06-18T17:01:21",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20910"
+    },
+    "link": "https://wordpress.org/news/2026/06/global-partners-first-half-2026/",
+    "title": {
+      "rendered": "Global Partners Across the First Half of the 2026 WordPress Event Season"
+    },
+    "excerpt": {
+      "rendered": "<p>This post recaps how the WordPress project s five Global Partners — Jetpack, WordPress.com, WooCommerce, Bluehost, and Hostinger — supported community events during the first half of 2026. Across mor…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20793,
+    "date": "2026-06-06T17:44:14",
+    "date_gmt": "2026-06-06T17:44:14",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20793"
+    },
+    "link": "https://wordpress.org/news/2026/06/wceu-2026-recap/",
+    "title": {
+      "rendered": "What Happened at WordCamp Europe 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp Europe 2026 brought the WordPress community to Kraków for three days of contribution and conversation, from CERN going live on WordPress to WordPress 7.0, AI, and a closing fireside chat on …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20783,
+    "date": "2026-06-05T18:51:15",
+    "date_gmt": "2026-06-05T18:51:15",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20783"
+    },
+    "link": "https://wordpress.org/news/2026/06/pts/",
+    "title": {
+      "rendered": "Protect The Shire"
+    },
+    "excerpt": {
+      "rendered": "<p>tl;dr: Temporary 24-hour cooldown period for plugin/theme releases before auto-updates. AI can give defenders an edge. We want to secure all 78K plugins and themes on WordPress.org. One of the things…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20747,
+    "date": "2026-05-27T17:40:10",
+    "date_gmt": "2026-05-27T17:40:10",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20747"
+    },
+    "link": "https://wordpress.org/news/2026/05/wp23/",
+    "title": {
+      "rendered": "WP23"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress at 23 is simultaneously both the strongest and most precarious it’s ever been. Last week, we shipped WordPress 7 to the world. In seven days, 46% of all WordPresses, tens of millions across…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20721,
+    "date": "2026-05-26T12:52:13",
+    "date_gmt": "2026-05-26T12:52:13",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20721"
+    },
+    "link": "https://wordpress.org/news/2026/05/wceu-2026-sessions/",
+    "title": {
+      "rendered": "Looking Ahead to WordCamp Europe 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>June 4-6, 2026 | ICE Kraków Congress Centre, Kraków, Poland WordCamp Europe 2026 will bring the WordPress community together in Kraków, Poland, from June 4–6 for Contributor Day, two conference days,…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20583,
+    "date": "2026-05-20T18:41:06",
+    "date_gmt": "2026-05-20T18:41:06",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20583"
+    },
+    "link": "https://wordpress.org/news/2026/05/armstrong/",
+    "title": {
+      "rendered": "WordPress 7.0 “Armstrong”"
+    },
+    "excerpt": {
+      "rendered": "<p>Explore AI abilities directly in your website, all managed from a central hub. Slide seamlessly through the sleek, new admin theme implemented across the dashboard. Ignite creative flow with new bloc…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20570,
+    "date": "2026-05-14T16:47:15",
+    "date_gmt": "2026-05-14T16:47:15",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20570"
+    },
+    "link": "https://wordpress.org/news/2026/05/wordpress-7-0-release-candidate-4/",
+    "title": {
+      "rendered": "WordPress 7.0 Release Candidate 4"
+    },
+    "excerpt": {
+      "rendered": "<p>The fourth Release Candidate (“RC4”) for WordPress 7.0 is ready for download and testing! This version of the WordPress software is under development. Please do not install, run, or test this version…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20548,
+    "date": "2026-05-14T13:56:36",
+    "date_gmt": "2026-05-14T13:56:36",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20548"
+    },
+    "link": "https://wordpress.org/news/2026/05/wcus-2026-get-tickets/",
+    "title": {
+      "rendered": "Get Your WordCamp US 2026 Tickets"
+    },
+    "excerpt": {
+      "rendered": "<p>August 16–19, 2026, Phoenix Convention Center – Phoenix, Arizona Tickets are now available for WordCamp US 2026, taking place August 16–19, 2026, at the Phoenix Convention Center in Phoenix, Arizona.…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20538,
+    "date": "2026-05-08T18:18:48",
+    "date_gmt": "2026-05-08T18:18:48",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20538"
+    },
+    "link": "https://wordpress.org/news/2026/05/wordpress-7-0-release-candidate-3/",
+    "title": {
+      "rendered": "WordPress 7.0 Release Candidate 3"
+    },
+    "excerpt": {
+      "rendered": "<p>The third Release Candidate (“RC3”) for WordPress 7.0 is ready for download and testing! This version of the WordPress software is under development. Please do not install, run, or test this version …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20503,
+    "date": "2026-05-04T18:10:10",
+    "date_gmt": "2026-05-04T18:10:10",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20503"
+    },
+    "link": "https://wordpress.org/news/2026/05/wcus-2026-get-involved/",
+    "title": {
+      "rendered": "Get Involved With WordCamp US 2026 in Phoenix"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp US 2026 will take place August 16–19 in Phoenix, Arizona, and applications are now open for sponsors, speakers, and volunteers. WordCamp US is the flagship gathering for the WordPress commun…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20458,
+    "date": "2026-04-29T13:14:55",
+    "date_gmt": "2026-04-29T13:14:55",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20458"
+    },
+    "link": "https://wordpress.org/news/2026/04/student-clubs-build-momentum/",
+    "title": {
+      "rendered": "WordPress Student Clubs Build Momentum"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress Student Clubs are beginning to take shape as a new way to carry the momentum of WordPress Campus Connect beyond one-time workshops. What starts as an introduction to WordPress and open sour…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20385,
+    "date": "2026-04-11T18:21:14",
+    "date_gmt": "2026-04-11T18:21:14",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20385"
+    },
+    "link": "https://wordpress.org/news/2026/04/celebrating-wcasia-2026/",
+    "title": {
+      "rendered": "Celebrating Community at WordCamp Asia 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp Asia 2026 brought the global WordPress community to Mumbai, India, from April 9–11, gathering contributors, organizers, sponsors, speakers, and attendees at the Jio World Convention Centre f…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20368,
+    "date": "2026-04-07T13:57:21",
+    "date_gmt": "2026-04-07T13:57:21",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20368"
+    },
+    "link": "https://wordpress.org/news/2026/04/watch-wc-asia-2026-live/",
+    "title": {
+      "rendered": "How to Watch WordCamp Asia 2026 Live"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp Asia 2026 will be available to watch live across three days of streaming, making it easy for the global WordPress community to follow along from anywhere. This year’s live streamed programmi…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20341,
+    "date": "2026-04-02T16:10:35",
+    "date_gmt": "2026-04-02T16:10:35",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20341"
+    },
+    "link": "https://wordpress.org/news/2026/04/wcasia-2026-sessions/",
+    "title": {
+      "rendered": "From AI to Open Source at WordCamp Asia 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>April 9-11, 2026 | Jio World Convention Centre, Mumbai, India WordCamp Asia 2026 brings the WordPress community to Mumbai, India, from April 9 to 11, with a schedule shaped around artificial intellig…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20324,
+    "date": "2026-03-26T18:37:28",
+    "date_gmt": "2026-03-26T18:37:28",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20324"
+    },
+    "link": "https://wordpress.org/news/2026/03/wordpress-7-0-release-candidate-2/",
+    "title": {
+      "rendered": "WordPress 7.0 Release Candidate 2"
+    },
+    "excerpt": {
+      "rendered": "<p>The second Release Candidate (“RC2”) for WordPress 7.0 is ready for download and testing! This version of the WordPress software is under development. Please do not install, run, or test this version…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20214,
+    "date": "2026-03-25T15:27:24",
+    "date_gmt": "2026-03-25T15:27:24",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20214"
+    },
+    "link": "https://wordpress.org/news/2026/03/wp-packages/",
+    "title": {
+      "rendered": "WP Packages is Working the Way Open Source Should"
+    },
+    "excerpt": {
+      "rendered": "<p>When WP Engine acquired WPackagist on March 12, the WordPress developer community faced a familiar question: what happens when critical open source infrastructure ends up under corporate control? The…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20229,
+    "date": "2026-03-24T19:32:15",
+    "date_gmt": "2026-03-24T19:32:15",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20229"
+    },
+    "link": "https://wordpress.org/news/2026/03/wordpress-7-0-release-candidate-1/",
+    "title": {
+      "rendered": "WordPress 7.0 Release Candidate 1"
+    },
+    "excerpt": {
+      "rendered": "<p>The first Release Candidate (“RC1”) for WordPress 7.0 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this ve…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20189,
+    "date": "2026-03-12T15:49:14",
+    "date_gmt": "2026-03-12T15:49:14",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20189"
+    },
+    "link": "https://wordpress.org/news/2026/03/wordpress-7-0-beta-5/",
+    "title": {
+      "rendered": "WordPress 7.0 Beta 5"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.0 Beta 5 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this version of WordPress on production …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20184,
+    "date": "2026-03-11T15:34:58",
+    "date_gmt": "2026-03-11T15:34:58",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20184"
+    },
+    "link": "https://wordpress.org/news/2026/03/wordpress-6-9-4-release/",
+    "title": {
+      "rendered": "WordPress 6.9.4 Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.9.4 is now available WordPress 6.9.2 and WordPress 6.9.3 were released yesterday, addressing 10 security issues and a bug that affected template file loading on a limited number of sites.…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19831,
+    "date": "2026-03-11T13:00:00",
+    "date_gmt": "2026-03-11T13:00:00",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19831"
+    },
+    "link": "https://wordpress.org/news/2026/03/announcing-my-wordpress/",
+    "title": {
+      "rendered": "Your Browser Becomes Your WordPress"
+    },
+    "excerpt": {
+      "rendered": "<p>For nearly two decades, WordPress has been known for a simple, powerful idea: that anyone should be able to get online and start creating with minimal friction. The famous five-minute install capture…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20166,
+    "date": "2026-03-10T23:41:33",
+    "date_gmt": "2026-03-10T23:41:33",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20166"
+    },
+    "link": "https://wordpress.org/news/2026/03/wordpress-6-9-3-and-7-0-beta-4/",
+    "title": {
+      "rendered": "WordPress 6.9.3 and 7.0 beta 4"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.9.2 was released earlier today and addressed 10 security issues. A few users have subsequently reported an issue where the front end of their site was appearing blank after updating to 6.…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20142,
+    "date": "2026-03-10T15:43:19",
+    "date_gmt": "2026-03-10T15:43:19",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20142"
+    },
+    "link": "https://wordpress.org/news/2026/03/wordpress-6-9-2-release/",
+    "title": {
+      "rendered": "WordPress 6.9.2 Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.9.2 is now available This is a security release that features several fixes. Because this is a security release, it is recommended that you update your sites immediately. You can download…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20098,
+    "date": "2026-03-05T14:47:00",
+    "date_gmt": "2026-03-05T14:47:00",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20098"
+    },
+    "link": "https://wordpress.org/news/2026/03/wordpress-7-0-beta-3/",
+    "title": {
+      "rendered": "WordPress 7.0 Beta 3"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.0 Beta 3 is available for download and testing! This beta version of the WordPress software is still under development. Please do not install, run, or test this version of WordPress on pr…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 20025,
+    "date": "2026-02-26T16:32:56",
+    "date_gmt": "2026-02-26T16:32:56",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=20025"
+    },
+    "link": "https://wordpress.org/news/2026/02/wordpress-7-0-beta-2/",
+    "title": {
+      "rendered": "WordPress 7.0 Beta 2"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.0 Beta 2 is now ready for testing! This beta version of the WordPress software is under development. Please do not install, run, or test this version of WordPress on production or mission…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19908,
+    "date": "2026-02-20T15:39:10",
+    "date_gmt": "2026-02-20T15:39:10",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19908"
+    },
+    "link": "https://wordpress.org/news/2026/02/wordpress-7-0-beta-1/",
+    "title": {
+      "rendered": "WordPress 7.0 Beta 1"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 7.0 Beta 1 is ready for download and testing! This beta release is intended for testing and development only. Please do not install, run, or test this version of WordPress on production or …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19874,
+    "date": "2026-02-04T19:03:18",
+    "date_gmt": "2026-02-04T19:03:18",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19874"
+    },
+    "link": "https://wordpress.org/news/2026/02/ai-leaders-credential/",
+    "title": {
+      "rendered": "Piloting the AI Leaders Micro-Credential"
+    },
+    "excerpt": {
+      "rendered": "<p>Today, we are happy to announce our first WordPress-focused micro-credential, designed to help students build practical AI skills, earn a recognized credential, and connect more directly to job oppor…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19862,
+    "date": "2026-02-03T18:07:31",
+    "date_gmt": "2026-02-03T18:07:31",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19862"
+    },
+    "link": "https://wordpress.org/news/2026/02/wordpress-6-9-1-maintenance-release/",
+    "title": {
+      "rendered": "WordPress 6.9.1 Maintenance Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.9.1 is now available! This minor release includes fixes for 49 bugs throughout Core and the Block Editor, addressing issues affecting multiple areas of WordPress including the block edito…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19798,
+    "date": "2026-01-30T17:13:55",
+    "date_gmt": "2026-01-30T17:13:55",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19798"
+    },
+    "link": "https://wordpress.org/news/2026/01/new-ai-agent-skill/",
+    "title": {
+      "rendered": "New AI Agent Skill for WordPress"
+    },
+    "excerpt": {
+      "rendered": "<p>Faster Way For AI Agents To Test AI code agents are getting better at writing WordPress plugins and themes, but testing can still be the slow part. WordPress contributor Brandon Payton has published …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19738,
+    "date": "2026-01-21T12:07:00",
+    "date_gmt": "2026-01-21T12:07:00",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19738"
+    },
+    "link": "https://wordpress.org/news/2026/01/wordcamp-asia-2026/",
+    "title": {
+      "rendered": "Be Part of WordCamp Asia 2026"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp Asia is back in 2026, this time in Mumbai, India, and it’s building on a year that showed just how ambitious and connected the WordPress community has become. Now is the time to get involved…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19636,
+    "date": "2026-01-20T17:14:55",
+    "date_gmt": "2026-01-20T17:14:55",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19636"
+    },
+    "link": "https://wordpress.org/news/2026/01/wordpress-education-programs-new-home/",
+    "title": {
+      "rendered": "A New Home for WordPress Education Programs"
+    },
+    "excerpt": {
+      "rendered": "<p>Over the past few weeks, a new space has taken shape on WordPress.org for students who want to learn, build, and contribute. WordPress Education programs bring together initiatives that help students…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19673,
+    "date": "2026-01-15T16:53:33",
+    "date_gmt": "2026-01-15T16:53:33",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19673"
+    },
+    "link": "https://wordpress.org/news/2026/01/wordpress-playground-speed-stability-momentum/",
+    "title": {
+      "rendered": "WordPress Playground Brings Speed, Stability, and Momentum"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress Playground had a busy year in 2025, with updates that make it more capable for day-to-day development, plugin previews, and learning environments. The project’s latest year-in-review highli…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19534,
+    "date": "2025-12-10T17:16:48",
+    "date_gmt": "2025-12-10T17:16:48",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19534"
+    },
+    "link": "https://wordpress.org/news/2025/12/2026-global-partner-program/",
+    "title": {
+      "rendered": "2026 Global Partner Program Announcement"
+    },
+    "excerpt": {
+      "rendered": "<p>Become a driving force behind WordPress innovation by joining the Global Community Sponsorship Program: a comprehensive initiative that supports the events and people powering our open source mission…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19447,
+    "date": "2025-12-03T18:26:05",
+    "date_gmt": "2025-12-03T18:26:05",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19447"
+    },
+    "link": "https://wordpress.org/news/2025/12/sotw-2025/",
+    "title": {
+      "rendered": "State of the Word 2025: Innovation Shaped by Community"
+    },
+    "excerpt": {
+      "rendered": "<p>State of the Word 2025 brought the WordPress community together for an afternoon that felt both reflective and forward-moving, blending stories of global growth with technical milestones and glimpses…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19398,
+    "date": "2025-12-02T20:12:21",
+    "date_gmt": "2025-12-02T20:12:21",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19398"
+    },
+    "link": "https://wordpress.org/news/2025/12/gene/",
+    "title": {
+      "rendered": "WordPress 6.9 “Gene”"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.9, code-named Gene, brings major upgrades to how teams collaborate and create. The Notes feature introduces block-level commenting to streamline reviewing and polishing content, navigatin…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19373,
+    "date": "2025-11-25T15:33:10",
+    "date_gmt": "2025-11-25T15:33:10",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19373"
+    },
+    "link": "https://wordpress.org/news/2025/11/wordpress-6-9-release-candidate-3/",
+    "title": {
+      "rendered": "WordPress 6.9 Release Candidate 3"
+    },
+    "excerpt": {
+      "rendered": "<p>The third Release Candidate (“RC3”) for WordPress 6.9 is ready for download and testing! This version of the WordPress software is under development. Please do not install, run, or test this version …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19350,
+    "date": "2025-11-18T15:26:53",
+    "date_gmt": "2025-11-18T15:26:53",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19350"
+    },
+    "link": "https://wordpress.org/news/2025/11/wordpress-6-9-release-candidate-2/",
+    "title": {
+      "rendered": "WordPress 6.9 Release Candidate 2"
+    },
+    "excerpt": {
+      "rendered": "<p>The second Release Candidate (“RC2”) for WordPress 6.9 is ready for download and testing! This version of the WordPress software is under development. Please do not install, run, or test this version…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19317,
+    "date": "2025-11-11T15:34:48",
+    "date_gmt": "2025-11-11T15:34:48",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19317"
+    },
+    "link": "https://wordpress.org/news/2025/11/wordpress-6-9-release-candidate-1/",
+    "title": {
+      "rendered": "WordPress 6.9 Release Candidate 1"
+    },
+    "excerpt": {
+      "rendered": "<p>The first Release Candidate (“RC1”) for WordPress 6.9 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this ve…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19263,
+    "date": "2025-11-04T15:34:27",
+    "date_gmt": "2025-11-04T15:34:27",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19263"
+    },
+    "link": "https://wordpress.org/news/2025/11/wordpress-6-9-beta-3/",
+    "title": {
+      "rendered": "WordPress 6.9 Beta 3"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.9 Beta 3 is available for download and testing! This beta version of the WordPress software is still under development. Please don t install, run, or test this version of WordPress on pro…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19253,
+    "date": "2025-10-28T15:23:27",
+    "date_gmt": "2025-10-28T15:23:27",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19253"
+    },
+    "link": "https://wordpress.org/news/2025/10/wordpress-6-9-beta-2/",
+    "title": {
+      "rendered": "WordPress 6.9 Beta 2"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.9 Beta 2 is now ready for testing! This beta version of the WordPress software is under development. Please do not install, run, or test this version of WordPress on production or mission…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19204,
+    "date": "2025-09-30T19:31:04",
+    "date_gmt": "2025-09-30T19:31:04",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19204"
+    },
+    "link": "https://wordpress.org/news/2025/09/wordpress-6-8-3-release/",
+    "title": {
+      "rendered": "WordPress 6.8.3 Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8.3 is now available! This is a security release that features two fixes. Because this is a security release, it is recommended that you update your sites immediately. You can download Wo…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19074,
+    "date": "2025-08-30T03:03:52",
+    "date_gmt": "2025-08-30T03:03:52",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19074"
+    },
+    "link": "https://wordpress.org/news/2025/08/portland-welcomes-wcus-2025/",
+    "title": {
+      "rendered": "Portland Welcomes WordCamp US 2025: A Community Gathering"
+    },
+    "excerpt": {
+      "rendered": "<p>A full house of attendees gathered in Portland, Oregon, for WordCamp US 2025, with thousands more tuning in online. Over four days, the flagship WordPress event brought together contributors, innovat…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 19004,
+    "date": "2025-08-06T20:03:43",
+    "date_gmt": "2025-08-06T20:03:43",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=19004"
+    },
+    "link": "https://wordpress.org/news/2025/08/portland-are-you-ready-the-wcus-2025-schedule-has-arrived/",
+    "title": {
+      "rendered": "Portland, Are You Ready? The WCUS 2025 Schedule Has Arrived!"
+    },
+    "excerpt": {
+      "rendered": "<p>We’re excited to announce that the full schedule for WordCamp US 2025 has been published! From August 26–29 in Portland, Oregon, join web creators, innovators, and community leaders for four days of …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18997,
+    "date": "2025-08-05T19:11:05",
+    "date_gmt": "2025-08-05T19:11:05",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18997"
+    },
+    "link": "https://wordpress.org/news/2025/08/maintenance-releases-for-wordpress-branches-4-7-to-6-7/",
+    "title": {
+      "rendered": "Maintenance Releases for WordPress branches 4.7 to 6.7"
+    },
+    "excerpt": {
+      "rendered": "<p>Following on from the WordPress 6.8.2 maintenance release last month, the included update to the root security certificate bundle has been backported to all branches back to 4.7. This ensures that wh…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18903,
+    "date": "2025-07-15T15:41:50",
+    "date_gmt": "2025-07-15T15:41:50",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18903"
+    },
+    "link": "https://wordpress.org/news/2025/07/wordpress-6-8-2-maintenance-release/",
+    "title": {
+      "rendered": "WordPress 6.8.2 Maintenance Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8.2 is now available! This minor release includes fixes for 20 Core tickets and 15 Block Editor issues. For a full list of bug fixes, please refer to the release candidate announcement. W…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18911,
+    "date": "2025-07-14T18:57:47",
+    "date_gmt": "2025-07-14T18:57:47",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18911"
+    },
+    "link": "https://wordpress.org/news/2025/07/kim-parsell-2025-wcus-scholarship-applications-open/",
+    "title": {
+      "rendered": "Celebrating Kim Parsell: 2025 WordCamp US Scholarship Applications Open"
+    },
+    "excerpt": {
+      "rendered": "<p>The WordPress Foundation is pleased to announce the return of the Kim Parsell Memorial Scholarship for WordCamp US 2025. Applications are being accepted until July 25, 2025. Remembering Kim Parsell K…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18913,
+    "date": "2025-07-10T16:56:52",
+    "date_gmt": "2025-07-10T16:56:52",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18913"
+    },
+    "link": "https://wordpress.org/news/2025/07/introducing-wordpress-credits-a-new-contribution-internship-program-for-university-students/",
+    "title": {
+      "rendered": "Introducing WordPress Credits: A New Contribution Internship Program for University Students"
+    },
+    "excerpt": {
+      "rendered": "<p>The WordPress Foundation is proud to launch WordPress Credits, a contribution-focused internship program that brings university students into the heart of the WordPress open source project. While Wor…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18884,
+    "date": "2025-06-27T18:14:33",
+    "date_gmt": "2025-06-27T18:14:33",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18884"
+    },
+    "link": "https://wordpress.org/news/2025/06/wordcamp-us-2025-see-you-in-portland-oregon/",
+    "title": {
+      "rendered": "WordCamp US 2025: See You in Portland, Oregon!"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp US 2025 is heading to vibrant Portland, Oregon, from August 26–29, 2025! Join fellow open source enthusiasts, developers, designers, and WordPress professionals from across the United States…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18872,
+    "date": "2025-06-19T15:26:06",
+    "date_gmt": "2025-06-19T15:26:06",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18872"
+    },
+    "link": "https://wordpress.org/news/2025/06/dropping-security-updates-for-wordpress-versions-4-1-through-4-6/",
+    "title": {
+      "rendered": "Dropping security updates for WordPress versions 4.1 through 4.6"
+    },
+    "excerpt": {
+      "rendered": "<p>As of July 2025, the WordPress Security Team will no longer provide security updates for WordPress versions 4.1 through 4.6. These versions were first released nine or more years ago and over 99% of …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18776,
+    "date": "2025-06-07T19:19:18",
+    "date_gmt": "2025-06-07T19:19:18",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18776"
+    },
+    "link": "https://wordpress.org/news/2025/06/wceu-2025-a-community-celebration-in-the-swiss-sun/",
+    "title": {
+      "rendered": "WCEU 2025: A Community Celebration in the Swiss Sun"
+    },
+    "excerpt": {
+      "rendered": "<p>Over 1,723 attendees from 84 countries gathered at the Messe and Congress Center Basel in Switzerland, and 20,353 more joined online for WordCamp Europe 2025. I’m personally very excited There’s so m…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18769,
+    "date": "2025-05-27T16:28:01",
+    "date_gmt": "2025-05-27T16:28:01",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18769"
+    },
+    "link": "https://wordpress.org/news/2025/05/announcing-the-formation-of-the-wordpress-ai-team/",
+    "title": {
+      "rendered": "Announcing the Formation of the WordPress AI Team"
+    },
+    "excerpt": {
+      "rendered": "<p>Today, I’m pleased to announce the formation of a new WordPress AI Team, a dedicated group focused on accelerating and coordinating artificial intelligence projects across the WordPress ecosystem. AI…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18726,
+    "date": "2025-05-07T12:40:19",
+    "date_gmt": "2025-05-07T12:40:19",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18726"
+    },
+    "link": "https://wordpress.org/news/2025/05/wordpress-campus-connect-expands/",
+    "title": {
+      "rendered": "WordPress Campus Connect Expands"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress Campus Connect, initially launched in October 2024 as a pilot program, has now been formally established as an official event series due to its resounding success. The inaugural program, sp…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18721,
+    "date": "2025-04-30T17:17:09",
+    "date_gmt": "2025-04-30T17:17:09",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18721"
+    },
+    "link": "https://wordpress.org/news/2025/04/wordpress-6-8-1-maintenance-release/",
+    "title": {
+      "rendered": "WordPress 6.8.1 Maintenance Release"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8.1 is now available! This minor release includes fixes for 15 bugs throughout Core and the Block Editor addressing issues affecting multiple areas of WordPress including the block editor…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18716,
+    "date": "2025-04-22T02:07:36",
+    "date_gmt": "2025-04-22T02:07:36",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18716"
+    },
+    "link": "https://wordpress.org/news/2025/04/jubilee/",
+    "title": {
+      "rendered": "WordPress Jubilee"
+    },
+    "excerpt": {
+      "rendered": "<p>As I said, we re dropping all the human blocks. Community guidelines, directory guidelines, and such will need to be followed going forward, but whatever blocks were in place before are now cleared. …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18701,
+    "date": "2025-04-15T17:00:45",
+    "date_gmt": "2025-04-15T17:00:45",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18701"
+    },
+    "link": "https://wordpress.org/news/2025/04/cecil/",
+    "title": {
+      "rendered": "WordPress 6.8 “Cecil”"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8, code-named “Cecil,” refines your creative workflow with a streamlined Style Book, now available in select Classic themes. Enjoy faster navigation via speculative loading, stronger secu…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18683,
+    "date": "2025-04-14T19:16:10",
+    "date_gmt": "2025-04-14T19:16:10",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18683"
+    },
+    "link": "https://wordpress.org/news/2025/04/wordcamp-europe-2025-sali-basel/",
+    "title": {
+      "rendered": "WordCamp Europe 2025: Sali, Basel!"
+    },
+    "excerpt": {
+      "rendered": "<p>WordCamp Europe 2025 will be held in gorgeous Basel, Switzerland, from June 5 to 7. It will bring together open source enthusiasts, developers, and WordPress professionals from across the region—and …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18673,
+    "date": "2025-04-08T15:54:49",
+    "date_gmt": "2025-04-08T15:54:49",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18673"
+    },
+    "link": "https://wordpress.org/news/2025/04/wordpress-6-8-release-candidate-3/",
+    "title": {
+      "rendered": "WordPress 6.8 Release Candidate 3"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8 RC 3 is ready for download and testing! The scheduled final release date for WordPress 6.8 is April 15, 2025. Your help testing over the next week is vital to ensuring the final release…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18662,
+    "date": "2025-04-01T15:53:20",
+    "date_gmt": "2025-04-01T15:53:20",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18662"
+    },
+    "link": "https://wordpress.org/news/2025/04/wordpress-6-8-release-candidate-2/",
+    "title": {
+      "rendered": "WordPress 6.8 Release Candidate 2"
+    },
+    "excerpt": {
+      "rendered": "<p>The second Release Candidate (“RC2”) for WordPress 6.8 is ready for download and testing! This version of the WordPress software is under development. Please do not install, run, or test this version…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18639,
+    "date": "2025-03-25T16:19:41",
+    "date_gmt": "2025-03-25T16:19:41",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18639"
+    },
+    "link": "https://wordpress.org/news/2025/03/wordpress-6-8-release-candidate-1/",
+    "title": {
+      "rendered": "WordPress 6.8 Release Candidate 1"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8 RC 1 is ready for download and testing! The scheduled final release date for WordPress 6.8 is April 15, 2025. Your help testing over the next three weeks is vital to ensuring the final …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18634,
+    "date": "2025-03-18T15:35:14",
+    "date_gmt": "2025-03-18T15:35:14",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18634"
+    },
+    "link": "https://wordpress.org/news/2025/03/wordpress-6-8-beta-3/",
+    "title": {
+      "rendered": "WordPress 6.8 Beta 3"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8 Beta 3 is ready for download and testing! The scheduled final release date for WordPress 6.8 is April 15, 2025. Your help testing Beta and RC versions over the next four weeks is vital …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18619,
+    "date": "2025-03-11T15:46:13",
+    "date_gmt": "2025-03-11T15:46:13",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18619"
+    },
+    "link": "https://wordpress.org/news/2025/03/wordpress-6-8-beta-2/",
+    "title": {
+      "rendered": "WordPress 6.8 Beta 2"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8 Beta 2 is ready for download and testing! The scheduled final release date for WordPress 6.8 is April 15, 2025. Your help testing Beta and RC versions over the next five weeks is vital …</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18582,
+    "date": "2025-03-04T17:09:45",
+    "date_gmt": "2025-03-04T17:09:45",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18582"
+    },
+    "link": "https://wordpress.org/news/2025/03/wordpress-6-8-beta-1/",
+    "title": {
+      "rendered": "WordPress 6.8 Beta 1"
+    },
+    "excerpt": {
+      "rendered": "<p>WordPress 6.8 Beta 1 is ready for download and testing! The scheduled final release date for WordPress 6.8 is April 15, 2025. Your help testing Beta and RC versions over the next six weeks is vital t…</p>\n",
+      "protected": false
+    }
+  },
+  {
+    "id": 18515,
+    "date": "2025-02-22T15:04:04",
+    "date_gmt": "2025-02-22T15:04:04",
+    "guid": {
+      "rendered": "https://wordpress.org/news/?p=18515"
+    },
+    "link": "https://wordpress.org/news/2025/02/shaping-tomorrow-at-wordcamp-asia-2025/",
+    "title": {
+      "rendered": "Shaping Tomorrow at WordCamp Asia 2025"
+    },
+    "excerpt": {
+      "rendered": "<p>Over 1,400 attendees from 71 countries gathered at the Philippine International Convention Center in Manila, and nearly 15,000 more joined online, for WordCamp Asia 2025. It s the people. It s the fr…</p>\n",
+      "protected": false
+    }
+  }
+]

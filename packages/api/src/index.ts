@@ -53,6 +53,7 @@ import {
 import { databasePlugin } from "./infrastructure/db/databasePlugin.js"
 import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
 import { RssFeedFetcher } from "./infrastructure/rss/rssFeedFetcher.js"
+import { createSourceFetch } from "./infrastructure/rss/sourceTransport.js"
 import { olderPostsHook } from "./application/sources/olderPosts.js"
 import { olderPostsReaders } from "./infrastructure/history/olderPostsReaders.js"
 import { spotifyApiFromConfig } from "./infrastructure/spotify/spotifyConfig.js"
@@ -203,6 +204,7 @@ const olderPosts = {
     readers: olderPostsReaders({
         youtubeApiKey: config.YOUTUBE_API_KEY,
         spotify,
+        fetchSource: createSourceFetch({ trustedHosts }),
         log: historyLog,
     }),
     queue: bullmqOlderPostsQueue(app.jobs),

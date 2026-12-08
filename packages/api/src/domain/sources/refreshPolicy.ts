@@ -95,6 +95,8 @@ export class SourceUnavailable extends Error {
         message: string,
         readonly retryAt?: number,
         readonly removed = false,
+        /** The provider's HTTP status, when it answered with one. */
+        readonly status?: number,
     ) {
         super(message)
     }
