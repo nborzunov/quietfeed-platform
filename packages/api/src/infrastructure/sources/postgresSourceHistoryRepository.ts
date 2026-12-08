@@ -6,7 +6,7 @@ import {
 } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { sourceHistories } from "../db/schema.js"
+import { sourceHistories, sources } from "../db/schema.js"
 
 function toState(value: string): SourceHistoryState {
     if (
@@ -66,6 +66,14 @@ export class PostgresSourceHistoryRepository implements SourceHistoryRepository 
     }
 
     async lockForPage(rssLink: string): Promise<SourceHistory | null> {
+        // The Source row first, as account erasure locks it before deleting
+        // this row: the other order deadlocks with it. KEY SHARE is what the
+        // page's Post inserts take anyway, and a crawl's upsert never waits on it.
+        await this.database.current
+            .select({ rssLink: sources.rssLink })
+            .from(sources)
+            .where(eq(sources.rssLink, rssLink))
+            .for("key share")
         const [row] = await this.database.current
             .select()
             .from(sourceHistories)

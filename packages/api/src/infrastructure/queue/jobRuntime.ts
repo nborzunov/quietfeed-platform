@@ -53,6 +53,8 @@ export interface EnqueueOptions {
     /** 1 is the highest; jobs without one run before any prioritized job. */
     priority?: number
     backoff?: { type: "exponential" | "fixed"; delay: number }
+    /** Drops the job once it fails for good, instead of keeping it dead-lettered. */
+    removeOnFail?: boolean
 }
 
 export interface JobRuntimeOptions {

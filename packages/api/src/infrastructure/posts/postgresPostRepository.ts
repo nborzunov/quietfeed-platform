@@ -6,6 +6,7 @@ import {
     gt,
     gte,
     inArray,
+    isNotNull,
     isNull,
     lt,
     or,
@@ -242,5 +243,19 @@ export class PostgresPostRepository implements PostRepository {
             .onConflictDoNothing({ target: posts.id })
             .returning({ id: posts.id })
         return inserted.flatMap(({ id }) => byId.get(id) ?? [])
+    }
+
+    async olderImageUrls(rssLink: string): Promise<string[]> {
+        const rows = await this.database.current
+            .selectDistinct({ imageUrl: posts.imageUrl })
+            .from(posts)
+            .where(
+                and(
+                    eq(posts.rssLink, rssLink),
+                    isNull(posts.discoveredAt),
+                    isNotNull(posts.imageUrl),
+                ),
+            )
+        return rows.flatMap((row) => row.imageUrl ?? [])
     }
 }

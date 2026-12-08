@@ -8,9 +8,10 @@ import { deliveryWorld, USER_ID } from "../../test/support/deliveryFixtures.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
 import { memoryImageArchiveQueue } from "../../test/support/memoryImageArchive.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
-import type {
-    OlderPostsReader,
-    OlderPostsReaders,
+import {
+    InvalidOlderPostsCursor,
+    type OlderPostsReader,
+    type OlderPostsReaders,
 } from "../feeds/olderPostsReader.js"
 import { imageArchiveRequests } from "../../infrastructure/images/imageJobs.js"
 import {
@@ -568,4 +569,21 @@ test("a page that waits on its provider does not hold up polling of other Source
 
     release()
     assert.equal((await page).status, "stored")
+})
+
+test("a stored cursor the reader cannot read fails the load at once", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
+    w.reader.readPage = async () => {
+        throw new InvalidOlderPostsCursor()
+    }
+
+    const result = await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
+
+    assert.deepEqual(result, { status: "skipped" })
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "failed")
+    assert.equal(history?.loaded, 50)
 })

@@ -225,4 +225,38 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
         })
         assert.equal(world.runs.length, 2)
     })
+
+    test("a page that died without recording its failure does not block the reconciler", async () => {
+        const prefix = `t-${randomUUID()}`
+        const world = loads(1, { fail: true })
+        const jobs = runtime(prefix)
+        const queue = bullmqOlderPostsQueue(jobs, { attempts: 1, backoffMs: 10 })
+        const deps = world.deps(queue)
+        // Recording the failure fails too (a database blip).
+        const failing = {
+            ...deps,
+            transaction: async () => {
+                throw new Error("database unavailable")
+            },
+        }
+        registerHistoryJobs(jobs, failing, { log: quiet })
+        jobs.start()
+        await jobs.schedulersReady()
+        const [rssLink] = world.links
+
+        await queue.enqueuePage(rssLink!, 0)
+        await eventually(() => assert.equal(world.runs.length, 1))
+        await eventually(async () =>
+            assert.equal(
+                await jobs.queue("history").getJob(historyPageJobId(rssLink!, 0)),
+                undefined,
+            ),
+        )
+        assert.equal(
+            (await world.store.sourceHistories.find(rssLink!))?.state,
+            "loading",
+        )
+        await queue.enqueuePage(rssLink!, 0)
+        await eventually(() => assert.equal(world.runs.length, 2))
+    })
 })

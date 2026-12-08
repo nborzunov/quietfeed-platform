@@ -1,12 +1,15 @@
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
-import { postImageOrigins } from "../../domain/images/imageOrigins.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import { fetchedPost } from "../feeds/fetchedPost.js"
-import type { OlderPostsReaders } from "../feeds/olderPostsReader.js"
+import {
+    InvalidOlderPostsCursor,
+    type OlderPostsPage,
+    type OlderPostsReaders,
+} from "../feeds/olderPostsReader.js"
 import type { ImageArchiveRequests } from "../images/imageArchive.js"
 import type { Transaction } from "../transaction.js"
 
@@ -26,7 +29,7 @@ export interface OlderPostsLog {
 
 export interface OlderPostsDeps {
     histories: SourceHistoryRepository
-    posts: Pick<PostRepository, "addOlder" | "listByLink">
+    posts: Pick<PostRepository, "addOlder" | "olderImageUrls">
     readers: OlderPostsReaders
     queue: OlderPostsQueue
     transaction: Transaction
@@ -119,7 +122,14 @@ export async function loadOlderPostsPage(
         await failOlderPosts(input, "No reader for this Source", deps)
         return { status: "skipped" }
     }
-    const page = await reader.readPage(rssLink, history.cursor, options)
+    let page: OlderPostsPage
+    try {
+        page = await reader.readPage(rssLink, history.cursor, options)
+    } catch (error) {
+        if (!(error instanceof InvalidOlderPostsCursor)) throw error
+        await failOlderPosts(input, error.message, deps)
+        return { status: "skipped" }
+    }
     const posts = page.items.map((item) => fetchedPost(rssLink, item))
     const result = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(rssLink)
@@ -181,10 +191,10 @@ async function finished(history: SourceHistory, deps: OlderPostsDeps) {
     await publishOlderPosts(deps, history)
     if (!deps.images) return
     try {
-        const posts = await deps.posts.listByLink(history.rssLink)
-        const origins = posts.flatMap(postImageOrigins)
-        if (origins.length > 0)
-            await deps.images.request(origins, { priority: "low" })
+        // Thumbnails only; the daily image backfill covers images in content.
+        const urls = await deps.posts.olderImageUrls(history.rssLink)
+        if (urls.length > 0)
+            await deps.images.request(urls, { priority: "low" })
     } catch (error) {
         // The daily image backfill archives what this missed.
         deps.log.warn(

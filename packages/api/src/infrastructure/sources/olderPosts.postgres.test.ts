@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import type { OlderPostsReaders } from "../../application/feeds/olderPostsReader.js"
 import {
     loadOlderPostsPage,
@@ -273,3 +273,38 @@ test(
         assert.equal(await w.repositories.sourceHistories.find(w.rssLink), null)
     },
 )
+
+test("a page locks its Source before its load, in the order account erasure takes them", { skip }, async () => {
+    const w = await world(10)
+    await w.subscribe(w.users[0])
+    const { handle } = await connect()
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+        release = resolve
+    })
+    let locked!: () => void
+    const isLocked = new Promise<void>((resolve) => {
+        locked = resolve
+    })
+    const page = handle.transaction(async () => {
+        await w.repositories.sourceHistories.lockForPage(w.rssLink)
+        locked()
+        await held
+    })
+    await isLocked
+    try {
+        // Erasure's first step, `sources … FOR UPDATE`, waits for the page.
+        await assert.rejects(
+            w.db.execute(
+                sql`select 1 from sources where rss_link = ${w.rssLink} for update nowait`,
+            ),
+            (error: Error) => {
+                assert.match(String(error.cause), /could not obtain lock/)
+                return true
+            },
+        )
+    } finally {
+        release()
+    }
+    await page
+})

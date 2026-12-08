@@ -40,7 +40,13 @@ export function historyPageJobId(rssLink: string, page: number): string {
     return deterministicJobId("history.page", rssLink, page)
 }
 
-export function bullmqOlderPostsQueue(jobs: JobRuntime): OlderPostsQueue {
+export function bullmqOlderPostsQueue(
+    jobs: JobRuntime,
+    retry: { attempts: number; backoffMs: number } = {
+        attempts: HISTORY_PAGE_ATTEMPTS,
+        backoffMs: HISTORY_PAGE_BACKOFF.delay,
+    },
+): OlderPostsQueue {
     return {
         async enqueuePage(rssLink, page) {
             await jobs.enqueue<HistoryPageJobData>(
@@ -48,8 +54,12 @@ export function bullmqOlderPostsQueue(jobs: JobRuntime): OlderPostsQueue {
                 { rssLink, page },
                 {
                     jobId: historyPageJobId(rssLink, page),
-                    attempts: HISTORY_PAGE_ATTEMPTS,
-                    backoff: HISTORY_PAGE_BACKOFF,
+                    attempts: retry.attempts,
+                    backoff: { ...HISTORY_PAGE_BACKOFF, delay: retry.backoffMs },
+                    // A page that died without recording the load as failed
+                    // (stalled too often, or recording failed) must not block
+                    // its id: the reconciler then queues it again.
+                    removeOnFail: true,
                 },
             )
         },
@@ -90,7 +100,8 @@ export function registerHistoryJobs(
                 : result
         } catch (error) {
             const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1)
-            if (lastAttempt)
+            // A shutdown is no verdict on the provider: the job runs again.
+            if (lastAttempt && !signal.aborted)
                 await failOlderPosts(
                     job.data,
                     error instanceof Error ? error.message : String(error),

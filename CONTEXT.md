@@ -6,7 +6,8 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 ## Source history integration (#49)
 
-- **Integration branch** is `nborzunov/feat/source-history`; each ticket of [#49](https://github.com/nborzunov/media-crawler-app/issues/49) gets its own worktree, branch and PR into it, in the order the spec lists. Ticket 1, [#50](https://github.com/nborzunov/media-crawler-app/issues/50) (per-user Post state stored only when it differs from the default, per-Source merge for Subscription and Topic lists, migration 0012), is in review on branch `nborzunov/feat/source-history-50-sparse-user-posts`; its PR, reviewed range, checks and speed evidence are recorded on #50. Next is [#52](https://github.com/nborzunov/media-crawler-app/issues/52) once #50 merges.
+- **Integration branch** is `nborzunov/feat/source-history`; each ticket of [#49](https://github.com/nborzunov/media-crawler-app/issues/49) gets its own worktree, branch and PR into it, in the order the spec lists. Ticket 1, [#50](https://github.com/nborzunov/media-crawler-app/issues/50) (per-user Post state stored only when it differs from the default, per-Source merge for Subscription and Topic lists, migration 0012), merged into the integration branch (PR #59); its PR, reviewed range, checks and speed evidence are recorded on #50.
+- **Ticket 2, [#52](https://github.com/nborzunov/media-crawler-app/issues/52)** (older Posts on a Source's first Subscription, proven with YouTube; migration 0013 `source_histories`) is in review on branch `nborzunov/feat/source-history-52-youtube-history`; its PR, reviewed range and checks are recorded on #52. Handoff for #57/#58 and the platform tickets: the machinery is `SourceHistory` (domain), `application/sources/olderPosts.ts` (start hook, one page per `history.page` job, fail, reconcile), and `infrastructure/history/` (BullMQ wiring, reader registry). A platform adds an `OlderPostsReader` and a branch in `olderPostsReaders.ts`. `GET /feed` already returns each Subscription's `olderPosts` state (`loading`, `complete`, `capped`, `failed`) and `source.olderPosts` events carry it, which #58 can show. "Move a Source's next page to the front" (#57) can use a BullMQ priority on `history.page` jobs, since their ids are (Source, page). Failed loads are not retried later yet (#58's "Will try again tomorrow"). Sources subscribed before #52 never load older Posts, because only a first Subscription ever starts a load. The manual check with a real channel waits for the owner's `YOUTUBE_API_KEY` and runs in #49's real-stack check; the YouTube fixtures follow the documented API format and should be re-recorded then with `src/infrastructure/youtube/recordResponses.ts`.
 - **Known limits of #50**: only the latest Mark all as read per user can be undone (its rows stay until then); a Subscription list's first-page count reads all of that Source's Posts (about 1,000 index entries); the speed evidence is from a local PostgreSQL 18 container, not production. Post ids are global, so a Post two Sources list (a shared guid) stays with the Source that stored it first and the other Source's readers never get it; before #50 such a move failed the crawl. Whether a Post should belong to every Source that lists it is an open owner question on #50.
 
 ## Reader flow integration handoff
@@ -66,6 +67,10 @@ _Avoid_: Type, category, topic
 **Post**:
 One piece of content from a source. A video and a podcast episode are both posts.
 _Avoid_: Item, entry
+
+**Older Posts**:
+A Source's Posts from before its first Subscription, loaded once in the background after it, up to 1,000. They are ordinary Posts: read for everyone, never notified, and never in a Digest. While they load, the Source shows as refreshing.
+_Avoid_: History items, backfill, archive
 
 **Subscription**:
 A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read. Subscribing stores no per-user state: read is the default.

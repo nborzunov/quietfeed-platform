@@ -1,6 +1,17 @@
 import type { FetchedFeedItem } from "./feedFetcher.js"
 
 /**
+ * A stored cursor the reader cannot read (edited, or from an older format).
+ * Retrying cannot help, so the load fails at once.
+ */
+export class InvalidOlderPostsCursor extends Error {
+    constructor() {
+        super("The stored older-Posts cursor cannot be read")
+        this.name = "InvalidOlderPostsCursor"
+    }
+}
+
+/**
  * One page of a Source's older Posts, newest first, as the platform lists
  * them. Item ids must match the ids polling gives the same Posts.
  */
@@ -15,7 +26,8 @@ export interface OlderPostsPage {
  * undefined for the first (newest) page, then the previous page's `next`.
  * A Source the platform no longer has (a deleted channel) reads as a last,
  * empty page. Throws on provider failures (quota, network, 5xx); the job
- * retries them with backoff.
+ * retries them with backoff. Throws `InvalidOlderPostsCursor` for a cursor
+ * it cannot read, and rethrows an abort from `signal` as it is.
  */
 export interface OlderPostsReader {
     readPage(

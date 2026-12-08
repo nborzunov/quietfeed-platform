@@ -121,12 +121,9 @@ export class SourceHistory {
         const kept = older.slice(0, room)
         const loaded = this.loaded + kept.length
         const cut = older.length > room
-        const state: SourceHistoryState =
-            loaded >= cap && (cut || next !== undefined)
-                ? "capped"
-                : next === undefined
-                  ? "complete"
-                  : "loading"
+        let state: SourceHistoryState = "loading"
+        if (loaded >= cap && (cut || next !== undefined)) state = "capped"
+        else if (next === undefined) state = "complete"
         return {
             posts: kept,
             history: new SourceHistory({

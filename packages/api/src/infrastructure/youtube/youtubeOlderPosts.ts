@@ -1,7 +1,8 @@
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
-import type {
-    OlderPostsPage,
-    OlderPostsReader,
+import {
+    InvalidOlderPostsCursor,
+    type OlderPostsPage,
+    type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
 import { channelIdFromLink } from "../../domain/sources/sourceLink.js"
 import { feedText } from "../rss/feedText.js"
@@ -61,9 +62,9 @@ export class YouTubeOlderPosts implements OlderPostsReader {
         cursor: string | undefined,
         options: { signal?: AbortSignal } = {},
     ): Promise<OlderPostsPage> {
-        const position = cursor
-            ? parseCursor(cursor)
-            : await this.#uploads(rssLink, options.signal)
+        let position: Cursor | undefined
+        if (cursor) position = parseCursor(cursor)
+        else position = await this.#uploads(rssLink, options.signal)
         if (!position) return { items: [] }
         const list = await this.#get<PlaylistItemList>(
             "playlistItems",
@@ -126,7 +127,9 @@ export class YouTubeOlderPosts implements OlderPostsReader {
                     ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
                     : AbortSignal.timeout(15_000),
             })
-        } catch {
+        } catch (error) {
+            // Shutting down: not a provider failure, so it uses no attempt's verdict.
+            if (signal?.aborted) throw signal.reason ?? error
             // The URL holds the key; never pass the fetch error on.
             throw new YouTubeApiError(0, "network")
         }
@@ -141,9 +144,14 @@ export class YouTubeOlderPosts implements OlderPostsReader {
 }
 
 function parseCursor(cursor: string): Cursor {
-    const parsed = JSON.parse(cursor) as Partial<Cursor>
-    if (typeof parsed.playlistId !== "string")
-        throw new Error("Invalid YouTube cursor")
+    let parsed: Partial<Cursor>
+    try {
+        parsed = JSON.parse(cursor) as Partial<Cursor>
+    } catch {
+        throw new InvalidOlderPostsCursor()
+    }
+    if (typeof parsed?.playlistId !== "string")
+        throw new InvalidOlderPostsCursor()
     return {
         playlistId: parsed.playlistId,
         ...(typeof parsed.pageToken === "string"

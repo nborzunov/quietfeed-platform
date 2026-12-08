@@ -6,7 +6,8 @@ export interface SourceHistoryRepository {
     find(rssLink: string): Promise<SourceHistory | null>
     /**
      * Call inside the page transaction: reads the load and locks it until the
-     * transaction ends, so two runs of one page cannot both store it.
+     * transaction ends, so two runs of one page cannot both store it. Locks
+     * the Source row (key share) before it, in the order account erasure uses.
      */
     lockForPage(rssLink: string): Promise<SourceHistory | null>
     save(history: SourceHistory): Promise<void>

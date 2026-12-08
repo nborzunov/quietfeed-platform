@@ -25,6 +25,8 @@ export interface PostRepository {
      * lists them); leaves stored ones untouched. Returns the ones it stored.
      */
     addOlder(posts: Post[]): Promise<Post[]>
+    /** Image URLs of a Source's Posts that have no discovery time (loaded older Posts). */
+    olderImageUrls(rssLink: string): Promise<string[]>
     /**
      * Posts discovered within the period from Sources the user was subscribed to at
      * discovery time, newest discovery first. Posts without a discovery time are

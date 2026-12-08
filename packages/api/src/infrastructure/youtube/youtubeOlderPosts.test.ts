@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
+import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
 import { YouTubeApiError, YouTubeOlderPosts } from "./youtubeOlderPosts.js"
 import { fetchYoutubeFeed } from "../rss/youtubeFeed.js"
 
@@ -210,4 +211,34 @@ test("quota and other API errors throw for the job to retry, without the key", a
         assert.ok(!error.message.includes(KEY))
         return true
     })
+})
+
+test("a cursor it cannot read is refused, not retried as a provider failure", async () => {
+    const reader = new YouTubeOlderPosts(KEY, recordedChannel())
+    await assert.rejects(
+        reader.readPage(RSS_LINK, "not json"),
+        InvalidOlderPostsCursor,
+    )
+    await assert.rejects(
+        reader.readPage(RSS_LINK, "{}"),
+        InvalidOlderPostsCursor,
+    )
+})
+
+test("a shutdown aborts the request as an abort, not a provider failure", async () => {
+    const controller = new AbortController()
+    const reader = new YouTubeOlderPosts(KEY, (async (
+        _input: unknown,
+        init?: RequestInit,
+    ) => {
+        controller.abort(new Error("shutting down"))
+        throw init?.signal?.reason ?? new Error("aborted")
+    }) as typeof fetch)
+    await assert.rejects(
+        reader.readPage(RSS_LINK, undefined, { signal: controller.signal }),
+        (error) => {
+            assert.ok(!(error instanceof YouTubeApiError))
+            return true
+        },
+    )
 })
