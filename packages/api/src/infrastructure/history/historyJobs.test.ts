@@ -80,14 +80,17 @@ function loads(
         ),
     })
     const runs: { start: number; end: number }[] = []
+    /** Sources in the order their pages started. */
+    const order: string[] = []
     let active = 0
     let maxActive = 0
     let started = 0
     const gate = { open: undefined as Promise<void> | undefined }
     const readers: OlderPostsReaders = {
         readerFor: () => ({
-            async readPage(_link, _cursor, read) {
+            async readPage(link, _cursor, read) {
                 const start = Date.now()
+                order.push(link)
                 started++
                 active++
                 maxActive = Math.max(maxActive, active)
@@ -113,6 +116,7 @@ function loads(
         links,
         store,
         runs,
+        order,
         gate,
         maxActive: () => maxActive,
         started: () => started,
@@ -190,6 +194,60 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
                 (await world.store.sourceHistories.find(rssLink))?.state,
                 "complete",
             )
+    })
+
+    test("a hurried page runs before the other waiting pages, at most two pages a second", async () => {
+        const prefix = `t-${randomUUID()}`
+        const world = loads(5)
+        let release!: () => void
+        world.gate.open = new Promise<void>((resolve) => {
+            release = resolve
+        })
+        const jobs = runtime(prefix)
+        const queue = bullmqOlderPostsQueue(jobs)
+        registerHistoryJobs(jobs, world.deps(queue), {
+            log: quiet,
+            pagesPerSecond: 2,
+        })
+        jobs.start()
+        await jobs.schedulersReady()
+        for (const rssLink of world.links)
+            await queue.enqueuePage(pageOf(rssLink))
+        await eventually(() => assert.equal(world.started(), 1))
+
+        const [first, ...waiting] = world.links
+        // Already running: left where it is.
+        await queue.hurryPage(pageOf(first!))
+        await queue.hurryPage(pageOf(waiting.at(-1)!))
+        release()
+
+        await eventually(() => assert.equal(world.runs.length, 5))
+        assert.deepEqual(world.order, [
+            first,
+            waiting.at(-1),
+            ...waiting.slice(0, -1),
+        ])
+        const starts = world.runs.map((run) => run.start).sort((a, b) => a - b)
+        for (let index = 2; index < starts.length; index++)
+            assert.ok(
+                starts[index]! - starts[index - 2]! >= 950,
+                `three pages started within a second: ${starts.join(", ")}`,
+            )
+    })
+
+    test("a hurried page whose job was lost is queued again at the front", async () => {
+        const prefix = `t-${randomUUID()}`
+        const world = loads(1)
+        const jobs = runtime(prefix)
+        const queue = bullmqOlderPostsQueue(jobs)
+        const [link] = world.links
+
+        await queue.hurryPage(pageOf(link!))
+
+        const job = await jobs
+            .queue("history")
+            .getJob(historyPageJobId(pageOf(link!)))
+        assert.equal(await job?.isWaiting(), true)
     })
 
     test("a page that waits on its provider does not delay the crawl", async () => {

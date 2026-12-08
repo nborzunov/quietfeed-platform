@@ -36,6 +36,7 @@
 	import StructureDialog from '#lib/components/topics/structure-dialog.svelte'
 	import { createReaderState } from '#lib/reader/state.ts'
 	import {
+		awaitsOlderPosts,
 		createPostList,
 		listSummary,
 		NEW_POSTS,
@@ -60,6 +61,7 @@
 		createReaderLive,
 		isRefreshing,
 		listShowsSources,
+		olderPostsLoading,
 		pendingPostCount,
 	} from '#lib/reader/live.ts'
 	import NewPostsBar from '#lib/components/new-posts-bar.svelte'
@@ -249,7 +251,13 @@
 			request: postList.request,
 		}),
 		onBulkRead: reloadListShowing,
-		onOlderPosts: reloadListShowing,
+		// A page of older Posts was stored: a list showing that Source continues.
+		onOlderPosts: (rssLinks, finished) => {
+			if (
+				listShowsSources(listView, scopeFeeds(data.feeds), data.kind, rssLinks)
+			)
+				void postList.olderPostsArrived(finished)
+		},
 	})
 	let accountId = $derived(data.account?.id)
 	/** Keeps the Subscriptions badge and the reader live while signed in. */
@@ -500,6 +508,22 @@
 			items: liveItems,
 		}),
 	)
+	/** The open list ends with "Loading older posts…" while a Source it shows loads them. */
+	let awaitingOlder = $derived.by(() => {
+		const feeds = scopeFeeds(liveFeeds)
+		const loading = feeds
+			.filter((feed) => olderPostsLoading($live, feed.rssLink, feed))
+			.map((feed) => feed.rssLink)
+		return awaitsOlderPosts({
+			view: listView,
+			state: $postList,
+			filters: $filters,
+			kind: data.kind,
+			sourceLoading:
+				loading.length > 0 &&
+				listShowsSources(listView, feeds, data.kind, loading),
+		})
+	})
 	let backHref = $derived(readerHref({ kind: data.kind, source: data.source }))
 </script>
 
@@ -762,6 +786,9 @@
 									loadingMore={$postList.loadingMore}
 									moreError={$postList.moreError}
 									onLoadMore={(options) => void postList.loadMore(options)}
+									{awaitingOlder}
+									olderPages={$postList.olderPages}
+									onReachEnd={() => void postList.reachEnd()}
 									canMarkAll={summary.canMarkAll}
 									markingAll={$postList.markingAll}
 									onMarkAll={() => void postList.markAllRead()}

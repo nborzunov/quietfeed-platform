@@ -483,12 +483,13 @@ export function memoryRepositories(
                 )
             const items = rows.slice(0, page.limit)
             const last = items.at(-1)?.entry
+            const endCursor = last
+                ? encodePageCursor(positionOf(list.order, last))
+                : (page.cursor ?? null)
             return {
                 items: items.map(({ listed }) => listed),
-                nextCursor:
-                    rows.length > page.limit && last
-                        ? encodePageCursor(positionOf(list.order, last))
-                        : null,
+                nextCursor: rows.length > page.limit ? endCursor : null,
+                endCursor,
             }
         },
         async countList(list) {
@@ -1063,6 +1064,12 @@ export function memoryRepositories(
                         left.updatedAt.getTime() - right.updatedAt.getTime(),
                 )
                 .slice(0, limit)
+        },
+        async listLoadingOf(links) {
+            return links.flatMap((link) => {
+                const row = historyRows.get(link)
+                return row?.isLoading ? [row] : []
+            })
         },
         async statesByLinks(links) {
             return new Map(

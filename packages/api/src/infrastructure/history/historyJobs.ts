@@ -47,20 +47,36 @@ export function bullmqOlderPostsQueue(
         backoffMs: HISTORY_PAGE_BACKOFF.delay,
     },
 ): OlderPostsQueue {
+    const add = (page: OlderPostsPageJob, options: { lifo?: boolean } = {}) =>
+        jobs.enqueue<HistoryPageJobData>(
+            "history.page",
+            { rssLink: page.rssLink, load: page.load, page: page.page },
+            {
+                jobId: historyPageJobId(page),
+                attempts: retry.attempts,
+                backoff: {
+                    ...HISTORY_PAGE_BACKOFF,
+                    delay: retry.backoffMs,
+                },
+                ...options,
+            },
+        )
     return {
         async enqueuePage(page) {
-            await jobs.enqueue<HistoryPageJobData>(
-                "history.page",
-                { rssLink: page.rssLink, load: page.load, page: page.page },
-                {
-                    jobId: historyPageJobId(page),
-                    attempts: retry.attempts,
-                    backoff: {
-                        ...HISTORY_PAGE_BACKOFF,
-                        delay: retry.backoffMs,
-                    },
-                },
-            )
+            await add(page)
+        },
+        async hurryPage(page) {
+            const job = await jobs
+                .queue("history")
+                .getJob(historyPageJobId(page))
+            // Lost (Redis was down when it was due): queue it at the front.
+            if (!job) return void (await add(page, { lifo: true }))
+            // Running, retrying after a failure, or done: leave it be. The
+            // worker's limiter still paces it with every other page.
+            if (!(await job.isWaiting())) return
+            // To the front of the wait list; BullMQ leaves a job that just
+            // became active where it is.
+            await job.changePriority({ priority: 0, lifo: true })
         },
         async pageFailed(page) {
             const job = await jobs

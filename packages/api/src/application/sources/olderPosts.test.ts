@@ -109,16 +109,29 @@ function memoryQueue() {
     const calls: OlderPostsPageJob[] = []
     /** Page ids whose job failed for good (dead-lettered). */
     const failed = new Set<string>()
+    /** Every page a reader hurried. */
+    const hurried: OlderPostsPageJob[] = []
     const queue: OlderPostsQueue & {
         pending: typeof pending
         calls: typeof calls
+        hurried: typeof hurried
         down: boolean
         failed: Set<string>
     } = {
         pending,
         calls,
+        hurried,
         down: false,
         failed,
+        async hurryPage(job) {
+            if (queue.down) throw new Error("Redis is down")
+            hurried.push(job)
+            const id = pageId(job)
+            const at = pending.findIndex((entry) => pageId(entry) === id)
+            if (at >= 0) pending.splice(at, 1)
+            added.add(id)
+            pending.unshift(job)
+        },
         async pageFailed(job) {
             if (queue.down) throw new Error("Redis is down")
             return failed.has(pageId(job))
@@ -352,6 +365,7 @@ test("a second subscriber, or a resubscription, never starts another load", asyn
     await w.subscribe(USER_ID)
     await w.drain()
     const readsAfterFirst = w.reader.cursors.length
+    const eventsAfterFirst = w.eventsNamed("source.olderPosts").length
 
     await w.subscribe(SECOND_USER)
     await unsubscribeFromSource(
@@ -362,7 +376,7 @@ test("a second subscriber, or a resubscription, never starts another load", asyn
 
     assert.deepEqual(w.queue.pending, [])
     assert.equal(w.reader.cursors.length, readsAfterFirst)
-    assert.equal(w.eventsNamed("source.olderPosts").length, 2)
+    assert.equal(w.eventsNamed("source.olderPosts").length, eventsAfterFirst)
 })
 
 test("a Source whose platform has no reader (no API key) loads nothing older", async () => {
@@ -699,5 +713,95 @@ test("a reconcile where every load fails throws, so the outage shows", async () 
     await assert.rejects(
         reconcileOlderPosts({ ...w.deps, log }),
         /Redis is down/,
+    )
+})
+
+test("a reader at the end of a list moves each loading Source's next page ahead of other waiting pages", async () => {
+    const w = world()
+    await w.setUp()
+    await w.repositories.sourceHistories.start(
+        SourceHistory.start(OTHER_SOURCE, w.startedAt),
+    )
+    await w.deps.queue.enqueuePage({
+        rssLink: OTHER_SOURCE,
+        load: w.startedAt.getTime(),
+        page: 0,
+    })
+    await w.subscribe(USER_ID)
+    assert.deepEqual(pagesOf(w.queue.pending), [
+        { rssLink: OTHER_SOURCE, page: 0 },
+        { rssLink: CHANNEL, page: 0 },
+    ])
+
+    const hook = olderPostsHook({
+        ...w.deps,
+        subscriptions: w.repositories.subscriptions,
+    })
+    assert.deepEqual(await hook.hurry([CHANNEL]), [CHANNEL])
+
+    assert.deepEqual(pagesOf(w.queue.pending), [
+        { rssLink: CHANNEL, page: 0 },
+        { rssLink: OTHER_SOURCE, page: 0 },
+    ])
+    // The page after the hurried one waits its turn again.
+    const job = w.queue.pending.shift()!
+    await loadOlderPostsPage(job, w.deps)
+    assert.deepEqual(pagesOf(w.queue.pending), [
+        { rssLink: OTHER_SOURCE, page: 0 },
+        { rssLink: CHANNEL, page: 1 },
+    ])
+})
+
+test("Sources that finished, or never loaded older Posts, are not hurried", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await w.drain()
+    const hook = olderPostsHook({
+        ...w.deps,
+        subscriptions: w.repositories.subscriptions,
+    })
+
+    assert.deepEqual(await hook.hurry([CHANNEL, OTHER_SOURCE]), [])
+    assert.deepEqual(w.queue.hurried, [])
+})
+
+test("every stored page tells subscribers, so a list at its end continues", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await w.drain()
+
+    assert.deepEqual(w.eventsNamed("source.olderPosts"), [
+        { rssLink: CHANNEL, state: "loading", loaded: 0 },
+        { rssLink: CHANNEL, state: "loading", loaded: 50 },
+        { rssLink: CHANNEL, state: "loading", loaded: 100 },
+        { rssLink: CHANNEL, state: "complete", loaded: 120 },
+    ])
+})
+
+test("a page the queue cannot move ahead still loads in the background; the error is logged", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    w.queue.down = true
+    const warnings: string[] = []
+    const hook = olderPostsHook({
+        ...w.deps,
+        log: {
+            ...w.deps.log,
+            warn: (_data: unknown, message: string) =>
+                void warnings.push(message),
+        },
+        subscriptions: w.repositories.subscriptions,
+    })
+
+    assert.deepEqual(await hook.hurry([CHANNEL]), [CHANNEL])
+    assert.deepEqual(warnings, ["could not move a page of older Posts ahead"])
+    w.queue.down = false
+    await w.drain()
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "complete",
     )
 })

@@ -102,7 +102,11 @@ function setup(
 			refresh: async () => {},
 		},
 		fetchTimeline: async () => server.feeds,
-		fetchPage: async () => ({ posts: server.items, nextCursor: null }),
+		fetchPage: async () => ({
+			posts: server.items,
+			nextCursor: null,
+			endCursor: null,
+		}),
 	})
 	return {
 		live,
@@ -340,8 +344,8 @@ test('a reload drops the overlay but keeps running refreshes; stop releases ever
 	assert.equal(h.realtime.listeners(), 0)
 })
 
-test('a Source loading its older Posts shows as refreshing until the load ends, then its list loads again', () => {
-	const reloads: string[][] = []
+test('a Source loading its older Posts shows as refreshing until the load ends, and each stored page reaches its list', () => {
+	const reloads: [string[], boolean][] = []
 	const realtime = fakeRealtime()
 	const live = createReaderLive({
 		context: () => ({
@@ -354,7 +358,7 @@ test('a Source loading its older Posts shows as refreshing until the load ends, 
 		}),
 		realtime,
 		unread: { set: () => {}, refresh: async () => {} },
-		onOlderPosts: (links) => reloads.push(links),
+		onOlderPosts: (links, finished) => reloads.push([links, finished]),
 	})
 	live.start()
 	// From GET /feed when the page loaded.
@@ -370,7 +374,7 @@ test('a Source loading its older Posts shows as refreshing until the load ends, 
 		loaded: 0,
 	})
 	assert.equal(isRefreshing(get(live), link, feed()), true)
-	assert.deepEqual(reloads, [])
+	assert.deepEqual(reloads, [[[link], false]])
 	// A crawl finishing meanwhile does not end it.
 	realtime.emit('source.refreshState', {
 		rssLink: link,
@@ -389,7 +393,10 @@ test('a Source loading its older Posts shows as refreshing until the load ends, 
 		false,
 	)
 	assert.equal(applyLiveFeeds([feed()], get(live))[0]!.olderPosts, 'complete')
-	assert.deepEqual(reloads, [[link]])
+	assert.deepEqual(reloads, [
+		[[link], false],
+		[[link], true],
+	])
 })
 
 test('the polling fallback reads the older-Posts state from REST', async () => {
@@ -400,4 +407,59 @@ test('the polling fallback reads the older-Posts state from REST', async () => {
 	assert.equal(isRefreshing(get(h.live), link), true)
 	h.live.loaded()
 	assert.equal(isRefreshing(get(h.live), link), false)
+})
+
+test('without the event stream, each poll lets a list continue while older Posts load, and once more when they end', async () => {
+	const arrivals: [string[], boolean][] = []
+	const realtime = fakeRealtime()
+	let feeds = [feed({ olderPosts: 'loading' })]
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [],
+			// What `GET /feed` said when the page loaded.
+			feeds: [feed({ olderPosts: 'loading' })],
+			kind: 'all' as const,
+			request: () => null,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		fetchTimeline: async () => feeds,
+		onOlderPosts: (links, finished) => arrivals.push([links, finished]),
+	})
+	live.start()
+	await realtime.refetch()
+	feeds = [feed({ olderPosts: 'complete' })]
+	await realtime.refetch()
+	await realtime.refetch()
+
+	assert.deepEqual(arrivals, [
+		[[link], false],
+		[[link], true],
+	])
+})
+
+test('without the event stream, a load that ended before the first poll still lets its list continue', async () => {
+	const arrivals: [string[], boolean][] = []
+	const realtime = fakeRealtime()
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [],
+			feeds: [feed({ olderPosts: 'loading' })],
+			kind: 'all' as const,
+			request: () => null,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		fetchTimeline: async () => [feed({ olderPosts: 'complete' })],
+		onOlderPosts: (links, finished) => arrivals.push([links, finished]),
+	})
+	live.start()
+	await realtime.refetch()
+	await realtime.refetch()
+
+	assert.deepEqual(arrivals, [[[link], true]])
 })

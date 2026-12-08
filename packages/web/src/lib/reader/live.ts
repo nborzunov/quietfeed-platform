@@ -158,6 +158,15 @@ export function isRefreshing(
 	feed?: Pick<TimelineFeed, 'olderPosts'> | null,
 ): boolean {
 	if (live.refresh[rssLink]?.status === 'refreshing') return true
+	return olderPostsLoading(live, rssLink, feed)
+}
+
+/** The Source is still loading its older Posts, as last pushed or as `GET /feed` said. */
+export function olderPostsLoading(
+	live: ReaderLive,
+	rssLink: string,
+	feed?: Pick<TimelineFeed, 'olderPosts'> | null,
+): boolean {
 	return (live.olderPosts[rssLink] ?? feed?.olderPosts) === 'loading'
 }
 
@@ -184,8 +193,11 @@ type Options = {
 	fetchTimeline?: (userId: string) => Promise<TimelineFeed[]>
 	/** Many Posts' read state changed in these Sources: the open list should load again. */
 	onBulkRead?: (rssLinks: string[]) => void
-	/** A Source's older Posts finished loading: a list showing it should load again. */
-	onOlderPosts?: (rssLinks: string[]) => void
+	/**
+	 * A page of a Source's older Posts was stored, or (`finished`) the load
+	 * ended: a list showing it continues.
+	 */
+	onOlderPosts?: (rssLinks: string[], finished: boolean) => void
 	fetchPage?: (
 		userId: string,
 		query: PostListQuery,
@@ -237,7 +249,7 @@ export function createReaderLive(options: Options) {
 
 	/** The polling fallback: the same overlay, filled from REST (the list's first page). */
 	async function refetch() {
-		const { account, source, items, request } = options.context()
+		const { account, source, items, request, feeds: known } = options.context()
 		if (!account) return
 		void unread.refresh()
 		const listed = request()
@@ -248,6 +260,8 @@ export function createReaderLive(options: Options) {
 				: null,
 		])
 		const posts = page?.posts
+		/** Loads still running (pages may have arrived) and loads that ended since. */
+		const older = { loading: [] as string[], ended: [] as string[] }
 		if (feeds)
 			patch((live) => {
 				const counts = { ...live.unread }
@@ -255,6 +269,16 @@ export function createReaderLive(options: Options) {
 				const olderPosts = { ...live.olderPosts }
 				for (const feed of feeds) {
 					counts[feed.rssLink] = feed.unreadCount
+					if (feed.olderPosts === 'loading') older.loading.push(feed.rssLink)
+					else if (
+						feed.olderPosts &&
+						olderPostsLoading(
+							live,
+							feed.rssLink,
+							known.find((entry) => entry.rssLink === feed.rssLink),
+						)
+					)
+						older.ended.push(feed.rssLink)
 					if (feed.olderPosts) olderPosts[feed.rssLink] = feed.olderPosts
 					refresh[feed.rssLink] = {
 						status: feed.refresh?.error ? 'failed' : 'succeeded',
@@ -264,6 +288,9 @@ export function createReaderLive(options: Options) {
 				}
 				return { ...live, unread: counts, refresh, olderPosts }
 			})
+		// Without the event stream, each poll may bring pages of older Posts.
+		if (older.loading.length > 0) options.onOlderPosts?.(older.loading, false)
+		if (older.ended.length > 0) options.onOlderPosts?.(older.ended, true)
 		if (posts) {
 			const shown = new Set(items.map((item) => item.postId))
 			rememberUserPosts(posts.filter((post) => shown.has(post.postId)))
@@ -306,7 +333,7 @@ export function createReaderLive(options: Options) {
 						...live,
 						olderPosts: { ...live.olderPosts, [event.rssLink]: event.state },
 					}))
-					if (event.state !== 'loading') options.onOlderPosts?.([event.rssLink])
+					options.onOlderPosts?.([event.rssLink], event.state !== 'loading')
 				}),
 				realtime.on('posts.discovered', (event) => {
 					discover(event.rssLink, event.postIds)

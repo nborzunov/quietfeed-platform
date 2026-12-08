@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm"
+import { and, asc, eq, inArray } from "drizzle-orm"
 import {
     InvalidSourceHistory,
     SourceHistory,
@@ -97,6 +97,20 @@ export class PostgresSourceHistoryRepository implements SourceHistoryRepository 
             .where(eq(sourceHistories.state, "loading"))
             .orderBy(asc(sourceHistories.updatedAt))
             .limit(limit)
+        return rows.map(toHistory)
+    }
+
+    async listLoadingOf(rssLinks: string[]): Promise<SourceHistory[]> {
+        if (rssLinks.length === 0) return []
+        const rows = await this.database.current
+            .select()
+            .from(sourceHistories)
+            .where(
+                and(
+                    inArray(sourceHistories.rssLink, rssLinks),
+                    eq(sourceHistories.state, "loading"),
+                ),
+            )
         return rows.map(toHistory)
     }
 

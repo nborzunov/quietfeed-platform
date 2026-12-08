@@ -30,6 +30,7 @@ import {
 } from "../../domain/userPosts/userPost.js"
 import type {
     CollectionPost,
+    ListedPage,
     ListedPost,
     UserPostRepository,
 } from "../../domain/userPosts/userPostRepository.js"
@@ -237,10 +238,7 @@ const listedPostColumns = {
 export class PostgresUserPostRepository implements UserPostRepository {
     constructor(private readonly database: DatabaseHandle) {}
 
-    async listPage(
-        list: PostList,
-        page: PageRequest,
-    ): Promise<Page<ListedPost>> {
+    async listPage(list: PostList, page: PageRequest): Promise<ListedPage> {
         const after = page.cursor
             ? decodeNullablePageCursor(page.cursor)
             : undefined
@@ -250,19 +248,20 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 : await this.mergedPage(list, page.limit, after)
         const items = rows.slice(0, page.limit)
         const last = items.at(-1)
+        const endCursor = last
+            ? encodePageCursor(
+                  positionOf(list.order, {
+                      id: last.post.id,
+                      publishedAt: last.post.publishedAt,
+                      favoriteAt: last.userPost.favoriteAt,
+                      laterAt: last.userPost.laterAt,
+                  }),
+              )
+            : (page.cursor ?? null)
         return {
             items,
-            nextCursor:
-                rows.length > page.limit && last
-                    ? encodePageCursor(
-                          positionOf(list.order, {
-                              id: last.post.id,
-                              publishedAt: last.post.publishedAt,
-                              favoriteAt: last.userPost.favoriteAt,
-                              laterAt: last.userPost.laterAt,
-                          }),
-                      )
-                    : null,
+            nextCursor: rows.length > page.limit ? endCursor : null,
+            endCursor,
         }
     }
 

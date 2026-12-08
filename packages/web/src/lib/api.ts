@@ -191,7 +191,7 @@ export type PostListOrder =
 export type PostListQuery = {
 	list: PostListName
 	rssLink?: string
-	/** The Topic, for `list: 'topic'`: unread Posts of every Subscription under it. */
+	/** The Topic, for `list: 'topic'`: the Posts of every Subscription under it. */
 	topicId?: string
 	kind?: SourceKind
 	search?: string
@@ -204,6 +204,11 @@ export type PostListQuery = {
 export type PostPage = {
 	posts: PostSummary[]
 	nextCursor: string | null
+	/**
+	 * Where the list ends so far: listing from it later returns Posts stored
+	 * after the end since (older Posts that arrived while the reader waited).
+	 */
+	endCursor: string | null
 	/** First page only: when the list loaded, for Mark all as read. */
 	foundBefore?: string
 	/** First page only: Posts in the list with its filters. */
@@ -505,6 +510,38 @@ export async function listPosts(
 		fetchImpl,
 	)
 	return body
+}
+
+/** A list whose end can bring older Posts sooner. */
+export type ListEndQuery = Pick<PostListQuery, 'rssLink' | 'topicId'> & {
+	list: 'subscription' | 'topic'
+}
+
+/**
+ * The reader reached the end of a Subscription's or a Topic's list: the next
+ * page of each of its Sources still loading older Posts comes sooner. Returns
+ * those Sources.
+ */
+export async function reachListEnd(
+	userId: string,
+	query: ListEndQuery,
+	fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+	const body = await request<{ ok: true; loading: string[] }>(
+		'/feed/posts/end',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				userId,
+				list: query.list,
+				...(query.rssLink ? { rssLink: query.rssLink } : {}),
+				...(query.topicId ? { topicId: query.topicId } : {}),
+			}),
+		},
+		fetchImpl,
+	)
+	return body.loading
 }
 
 /** Opening a Post loads its content. */

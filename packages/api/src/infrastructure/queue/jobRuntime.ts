@@ -54,6 +54,8 @@ export interface EnqueueOptions {
     attempts?: number
     /** 1 is the highest; jobs without one run before any prioritized job. */
     priority?: number
+    /** Ahead of the other waiting jobs without a priority, not behind them. */
+    lifo?: boolean
     backoff?: { type: "exponential" | "fixed"; delay: number }
 }
 

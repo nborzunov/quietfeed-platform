@@ -176,8 +176,7 @@ export const messages = {
 					: ''
 			return `${moves}You stay subscribed to every Source. You can’t undo this.`
 		},
-		topicPostsCaughtUp:
-			'Unread Posts from this Topic’s Subscriptions show up here.',
+		topicHasNoPostsYet: 'Posts from this Topic’s Subscriptions show up here.',
 		topicPostCount: (count: number) =>
 			`${count} unread ${count === 1 ? 'Post' : 'Posts'}`,
 		structureTitle: 'Organize Subscriptions',
@@ -369,6 +368,8 @@ export const messages = {
 	allCaughtUp: 'You’re all caught up',
 	allCaughtUpDescription: 'New Posts from your Subscriptions show up here.',
 	loadingMorePosts: 'Loading more Posts',
+	/** The end of a list whose Sources are still loading their older Posts. */
+	loadingOlderPosts: 'Loading older posts…',
 	morePostsFailed: 'More Posts couldn’t load.',
 	unfollowedSourceDescription:
 		'You no longer follow this source. Subscribe to follow it again.',
