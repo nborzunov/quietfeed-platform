@@ -83,6 +83,8 @@ export async function readerFixture(
 		topics?: { topics: TopicNode[]; places?: Record<string, string> }
 		/** Source links still loading their older Posts (`olderPosts: 'loading'`). */
 		loadingOlderPosts?: string[]
+		/** Source links whose older Posts failed or stopped at the cap (1,000). */
+		olderPostsStates?: Record<string, 'failed' | 'capped' | 'complete'>
 	} = {},
 ) {
 	/** The saved shortcuts, changed in place like the API would. */
@@ -133,7 +135,13 @@ export async function readerFixture(
 		lastFetchAt: new Date(+now - 7 * 60000).toISOString(),
 		refresh: { manualAt: +now - 60000 },
 		...(options.loadingOlderPosts?.includes(feed.rssLink)
-			? { olderPosts: 'loading' as const }
+			? { olderPosts: 'loading' as const, olderPostsCap: 1000 }
+			: {}),
+		...(options.olderPostsStates?.[feed.rssLink]
+			? {
+					olderPosts: options.olderPostsStates[feed.rssLink],
+					olderPostsCap: 1000,
+				}
 			: {}),
 	}))
 	const posts: OpenedPost[] = [
@@ -673,6 +681,10 @@ export async function readerFixture(
 		/** The Source's older Posts finished loading. */
 		finishOlderPosts(rssLink: string) {
 			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = 'complete'
+		},
+		/** The Source's older-Posts load is now in this state (a retry moved it on). */
+		setOlderPosts(rssLink: string, state: 'loading' | 'complete' | 'failed') {
+			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = state
 		},
 	}
 }

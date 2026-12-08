@@ -219,3 +219,91 @@ test('a list whose Sources load nothing older, or with the Unread filter, never 
 	await expect(list.getByText('Loading older posts…')).toHaveCount(0)
 	expect(fixture.listEndRequests).toEqual([])
 })
+
+const failedNote = 'Couldn’t load older posts. Will try again tomorrow.'
+const capNotice =
+	'Showing the 1,000 most recent posts from before you subscribed.'
+
+test('a Source whose older Posts kept failing ends its list with a quiet note, no toast, until a retry works @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	const fixture = await readerFixture(page, {
+		olderPostsStates: { [channel]: 'failed' },
+	})
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+	const list = page.getByRole('region', { name: 'Posts' })
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
+	const note = list.getByRole('status').filter({ hasText: failedNote })
+	await expect(note).toBeVisible()
+	// The reader didn't start it: no toast, no refresh failure, no waiting row.
+	await expect(page.getByRole('alert')).toHaveCount(0)
+	await expect(page.locator('[data-toast]')).toHaveCount(0)
+	await expect(list.getByText('Loading older posts…')).toHaveCount(0)
+	await expect(page.getByRole('button', { name: 'Refreshing…' })).toHaveCount(0)
+	expect(fixture.listEndRequests).toEqual([])
+	await page.screenshot({ path: testInfo.outputPath('older-posts-failed.png') })
+
+	// The next day's retry stored its pages: the note goes away.
+	fixture.storeOlderPosts(channel, 2)
+	fixture.setOlderPosts(channel, 'complete')
+	await poll(page, 1)
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+	await expect(list.getByText(failedNote)).toHaveCount(0)
+
+	// The Unread filter hides older Posts, so it says nothing about them.
+	fixture.setOlderPosts(channel, 'failed')
+	await page.goto(`/?source=${encodeURIComponent(channel)}&unread=1`)
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
+	await expect(list.getByText(failedNote)).toHaveCount(0)
+})
+
+test('a Source that stopped at the cap says so at the end of its list; one below the cap says nothing @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	await readerFixture(page, {
+		olderPostsStates: { [channel]: 'capped', [source]: 'complete' },
+	})
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+	const list = page.getByRole('region', { name: 'Posts' })
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
+	await expect(list.getByText(capNotice)).toBeVisible()
+	await expect(list.getByText(failedNote)).toHaveCount(0)
+	await page.screenshot({ path: testInfo.outputPath('older-posts-capped.png') })
+
+	await page.goto(sourceUrl)
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+	await expect(list.getByText(/most recent posts/)).toHaveCount(0)
+})
+
+test('a Topic names its Sources whose older Posts failed or stopped at the cap @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	await readerFixture(page, {
+		olderPostsStates: { [channel]: 'failed', [source]: 'capped' },
+		topics: {
+			topics: [{ id: 'eng', parentId: null, name: 'Engineering', position: 0 }],
+			places: { [source]: 'eng', [channel]: 'eng' },
+		},
+	})
+	await page.goto(`/?source=${encodeURIComponent('topic:eng')}`)
+	const list = page.getByRole('region', { name: 'Posts' })
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(4)
+	await expect(
+		list.getByRole('status').filter({
+			hasText:
+				'Couldn’t load older posts from Practical Engineering. Will try again tomorrow.',
+		}),
+	).toBeVisible()
+	await expect(
+		list.getByText(
+			'Showing the 1,000 most recent posts of Increment from before you subscribed.',
+		),
+	).toBeVisible()
+	await list
+		.locator('[data-older-posts-note="capped"]')
+		.scrollIntoViewIfNeeded()
+	await page.screenshot({ path: testInfo.outputPath('older-posts-topic.png') })
+})

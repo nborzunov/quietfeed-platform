@@ -9,6 +9,7 @@ import {
 	listQuery,
 	listSummary,
 	awaitsOlderPosts,
+	olderPostsNotes,
 	NEW_POSTS,
 	UNDO_MS,
 	type PostListState,
@@ -793,6 +794,91 @@ test('a Subscription or a Topic in newest order waits at its end for older Posts
 	assert.equal(waits(feed, {}, { sort: 'publication-asc' }), false)
 	assert.equal(waits(NEW_POSTS), false)
 	assert.equal(waits('favorite'), false)
+})
+
+test('the end of a Subscription says its older Posts failed or stopped at the cap; a Source below the cap says nothing', () => {
+	const feed = 'https://example.com/feed'
+	const notes = (
+		olderPosts: 'loading' | 'complete' | 'capped' | 'failed' | undefined,
+		patch: Partial<PostListState> = {},
+		filterPatch: Partial<Filters> = {},
+	) =>
+		olderPostsNotes({
+			view: feed,
+			state: state({ view: feed, ...patch }),
+			filters: filters(filterPatch),
+			kind: 'all',
+			feeds: [
+				{
+					rssLink: feed,
+					feedTitle: 'Feed',
+					...(olderPosts ? { olderPosts, olderPostsCap: 250 } : {}),
+				},
+				{ rssLink: 'other', olderPosts: 'failed' },
+			],
+		})
+	assert.deepEqual(notes('failed'), [{ kind: 'failed', sources: [] }])
+	assert.deepEqual(notes('capped'), [{ kind: 'capped', cap: 250, sources: [] }])
+	assert.deepEqual(notes('complete'), [])
+	assert.deepEqual(notes('loading'), [])
+	assert.deepEqual(notes(undefined), [])
+	// Only at the list's true end, where older Posts would continue it.
+	assert.deepEqual(notes('failed', { nextCursor: 'more' }), [])
+	assert.deepEqual(notes('failed', { loading: true }), [])
+	assert.deepEqual(notes('failed', { error: 'offline' }), [])
+	assert.deepEqual(notes('capped', {}, { unread: true }), [])
+	assert.deepEqual(notes('capped', {}, { favorites: true }), [])
+	assert.deepEqual(notes('capped', {}, { sort: 'publication-asc' }), [])
+})
+
+test('the end of a Topic names its Sources whose older Posts failed or were capped, in its Kind tab', () => {
+	const topicNotes = (kind: 'all' | 'video') =>
+		olderPostsNotes({
+			view: 'topic:tech',
+			state: state({ view: 'topic:tech' }),
+			filters: filters(),
+			kind,
+			feeds: [
+				{
+					rssLink: 'a',
+					feedTitle: 'Alpha',
+					kind: 'video',
+					olderPosts: 'failed',
+				},
+				{
+					rssLink: 'b',
+					feedTitle: 'Beta',
+					kind: 'posts',
+					olderPosts: 'failed',
+				},
+				{
+					rssLink: 'c',
+					feedTitle: 'Gamma',
+					kind: 'video',
+					olderPosts: 'capped',
+					olderPostsCap: 1000,
+				},
+				{ rssLink: 'd', feedTitle: 'Delta', olderPosts: 'complete' },
+			],
+		})
+	assert.deepEqual(topicNotes('all'), [
+		{ kind: 'failed', sources: ['Alpha', 'Beta'] },
+		{ kind: 'capped', cap: 1000, sources: ['Gamma'] },
+	])
+	assert.deepEqual(topicNotes('video'), [
+		{ kind: 'failed', sources: ['Alpha'] },
+		{ kind: 'capped', cap: 1000, sources: ['Gamma'] },
+	])
+	assert.deepEqual(
+		olderPostsNotes({
+			view: NEW_POSTS,
+			state: state(),
+			filters: filters(),
+			kind: 'all',
+			feeds: [{ rssLink: 'a', olderPosts: 'failed' }],
+		}),
+		[],
+	)
 })
 
 /** A Post published `day` days into 2026, so rows sort by their day. */
