@@ -64,7 +64,7 @@ type PagedCursor = Extract<Cursor, { via: "wp-paged" }>
  * 100 posts per page, when the Source is the blog's main post feed;
  * through the feed's `?paged=N` pages when the API is closed or the Source
  * is a category, tag or comments feed. Any other feed ends with its first
- * page, and a feed that is gone reads as a last, empty page. Items keep the
+ * page, and a feed deleted for good (410) reads as a last, empty page. Items keep the
  * ids polling gives them: the feed's guid, which the REST API exposes too
  * (the link for an Atom feed).
  */
@@ -97,7 +97,10 @@ export class RssOlderPosts implements OlderPostsReader {
                 requestSignal(job),
             )
         } catch (error) {
-            if (gone(error)) return { items: [] }
+            // Deleted for good (410): nothing older to load. A 404 may be a
+            // blip right after subscribing, so it is retried.
+            if (error instanceof SourceUnavailable && error.status === 410)
+                return { items: [] }
             throw error
         }
         const wordpress = isWordPressGenerator(feed.generator)
@@ -175,13 +178,16 @@ export class RssOlderPosts implements OlderPostsReader {
             // answers a page past the end with 400.
             if (error instanceof SourceUnavailable && error.status === 400)
                 return { items: [] }
-            // The API was closed or made private since the load started:
-            // the stored cursor can no longer be read, so the load fails and
-            // its retry starts again from the feed, which pages by ?paged=.
+            // The API was removed (404, 410) or made private (401) since the
+            // load started: the stored cursor can no longer be read. The load
+            // fails at once; its daily retry reads the cursor once more, and
+            // when that fails too the retry after it starts again from the
+            // feed, which pages by ?paged= (`SourceHistory.failFromStart`).
+            // A 403 (often a bot challenge), a 5xx or an answer that is not
+            // JSON goes through the job's retries.
             if (
-                (error instanceof SourceUnavailable &&
-                    [401, 403, 404, 410].includes(error.status ?? 0)) ||
-                error instanceof NotWordPressPosts
+                error instanceof SourceUnavailable &&
+                [401, 404, 410].includes(error.status ?? 0)
             )
                 throw new InvalidOlderPostsCursor()
             throw error

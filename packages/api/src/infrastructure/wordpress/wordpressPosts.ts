@@ -20,6 +20,14 @@ const restPost = z.object({
 type RestPost = z.infer<typeof restPost>
 const restPosts = z.array(restPost)
 
+/** The answer could not be read (cut off): trying again may work. */
+export class UnreadableWordPressPosts extends Error {
+    constructor() {
+        super("The WordPress REST API answer could not be read")
+        this.name = "UnreadableWordPressPosts"
+    }
+}
+
 /** The response is not a WordPress REST API list of posts. */
 export class NotWordPressPosts extends Error {
     constructor() {
@@ -47,35 +55,60 @@ export function wordpressPostsEndpoints(
     rssLink: string,
     wordpress: boolean,
 ): string[] {
-    const site = httpUrl(siteLink)
     const feed = httpUrl(rssLink)
-    if (!site || !feed || !isMainFeed(feed, site)) return []
-    const home = `${site.origin}${trimSlashes(site.pathname)}`
+    const feedHome = feed && mainFeedHome(feed)
+    if (!feed || feedHome === undefined) return []
+    const site = httpUrl(siteLink)
+    if (site) {
+        // The feed must be the main feed of the blog it links to.
+        const host = (url: URL) => url.hostname.replace(/^www\./, "")
+        if (host(feed) !== host(site)) return []
+        if (trimSlashes(site.pathname) !== feedHome) return []
+    }
+    const home = `${(site ?? feed).origin}${feedHome}`
     return [
         `${home}/wp-json/wp/v2/posts`,
         ...(wordpress ? [`${home}/?rest_route=/wp/v2/posts`] : []),
     ]
 }
 
-const FEED_TYPES = new Set(["rss2", "rss", "atom", "rdf"])
+const FEED_TYPES = ["rss2", "rss", "atom", "rdf"]
+/** Query keys that make a WordPress feed a category, tag, author or search feed. */
+const FILTERS = [
+    "cat",
+    "category_name",
+    "tag",
+    "author",
+    "author_name",
+    "s",
+    "p",
+    "page_id",
+    "post_type",
+    "withcomments",
+]
+const MAIN_FEED_PATH = new RegExp(
+    `^(.*?)(?:/index\\.php)?/(?:feed(?:/(?:${FEED_TYPES.join("|")}))?|${FEED_TYPES.join("|")})$`,
+)
 
-/** `feed` is the post feed of the blog at `site`, not one of its sub-feeds. */
-function isMainFeed(feed: URL, site: URL): boolean {
-    const host = (url: URL) => url.hostname.replace(/^www\./, "")
-    if (host(feed) !== host(site)) return false
-    const home = trimSlashes(site.pathname)
+/**
+ * The home path of the blog whose main post feed `feed` is (`/feed/`,
+ * `/feed/atom/`, `/rss2/`, `/index.php/feed/`, `?feed=rss2`), or undefined
+ * for any other feed: a category, tag, author, search or comments feed.
+ */
+function mainFeedHome(feed: URL): string | undefined {
+    if (FILTERS.some((key) => feed.searchParams.has(key))) return undefined
     const path = trimSlashes(feed.pathname)
-    const query = [...feed.searchParams.keys()]
-    if (query.length === 0)
-        return (
-            path === `${home}/feed` ||
-            [...FEED_TYPES].some((type) => path === `${home}/feed/${type}`)
-        )
-    return (
-        path === home &&
-        query.length === 1 &&
-        FEED_TYPES.has(feed.searchParams.get("feed") ?? "")
-    )
+    if (feed.searchParams.has("feed"))
+        return FEED_TYPES.includes(feed.searchParams.get("feed") ?? "")
+            ? path.replace(/\/index\.php$/, "")
+            : undefined
+    const match = path.match(MAIN_FEED_PATH)
+    if (!match) return undefined
+    const home = match[1]!
+    // `/comments/feed/` and `/category/x/feed/` end in /feed too.
+    if (/\/(?:comments|category|tag|author|search|type)(?:\/|$)/.test(home))
+        return undefined
+    return home
 }
 
 function trimSlashes(path: string): string {
@@ -119,12 +152,16 @@ export async function readWordPressPosts(
         ...(options.signal ? { signal: options.signal } : {}),
     })
     if (!response.ok) throw new NotWordPressPosts()
+    if (!/json/i.test(response.headers.get("content-type") ?? "")) {
+        await response.body?.cancel()
+        throw new NotWordPressPosts()
+    }
     let body: unknown
     try {
         body = await response.json()
     } catch (error) {
         if (options.signal?.aborted) throw error
-        throw new NotWordPressPosts()
+        throw new UnreadableWordPressPosts()
     }
     const posts = restPosts.safeParse(body)
     if (!posts.success) throw new NotWordPressPosts()

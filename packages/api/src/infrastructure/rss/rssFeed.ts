@@ -36,7 +36,7 @@ export interface ParsedRssFeed {
     feedImage?: string
     /**
      * Polling's ids are the items' links, not guids: an Atom feed, whose
-     * entries carry no guid the parser reads.
+     * entries carry no guid the parser reads (`item.guid ?? item.link`).
      */
     idsAreLinks: boolean
 }
@@ -120,12 +120,17 @@ export async function parseRssFeed(
         },
         ...(generator ? { generator } : {}),
         ...(feedImage ? { feedImage } : {}),
-        idsAreLinks:
-            feed.items.length > 0 && feed.items.every((item) => !item.guid),
+        idsAreLinks: isAtom(xml),
         ...(typeof feed.link === "string" && feed.link.trim()
             ? { siteLink: feed.link.trim() }
             : {}),
     }
+}
+
+/** An Atom document: its root is `<feed>`, not `<rss>` or RDF. */
+function isAtom(xml: string): boolean {
+    const root = xml.match(/<(?![?!])([A-Za-z][\w:.-]*)/)?.[1]
+    return root === "feed" || root?.endsWith(":feed") === true
 }
 
 function generatorOf(value: RssChannel["generator"]): string | undefined {

@@ -25,6 +25,12 @@ import {
 import { olderPostsReaders } from "../history/olderPostsReaders.js"
 import { RssFeedFetcher } from "./rssFeedFetcher.js"
 import { RssOlderPosts } from "./rssOlderPosts.js"
+import { parseRssFeed } from "./rssFeed.js"
+import {
+    NotWordPressPosts,
+    UnreadableWordPressPosts,
+    wordpressPostsEndpoints,
+} from "../wordpress/wordpressPosts.js"
 
 type RecordedPost = {
     guid: { rendered: string }
@@ -375,20 +381,141 @@ test("a REST API that answers with no posts (episodes in another post type) is n
     assert.equal(JSON.parse(first.next!).via, "wp-paged")
 })
 
-test("a REST API closed since the load began fails the cursor, so the retry starts again from the feed", async () => {
+test("a REST API removed or made private since the load began fails the cursor, so a later retry starts again from the feed", async () => {
+    for (const status of [401, 404, 410]) {
+        const reader = new RssOlderPosts(
+            recordedSources({
+                [postsPage(WORDPRESS_POSTS, 2)]: {
+                    status,
+                    body: '{"code":"rest_cannot_access"}',
+                },
+            }),
+        )
+        const first = await reader.readPage(WORDPRESS_FEED, undefined)
+        await assert.rejects(
+            reader.readPage(WORDPRESS_FEED, first.next),
+            InvalidOlderPostsCursor,
+            `status ${status}`,
+        )
+    }
+})
+
+test("a REST page behind a bot challenge (403, or an HTML page) goes through the job's retries", async () => {
+    const challenged = [
+        [{ status: 403, body: "<html>challenge</html>" }, SourceUnavailable],
+        [
+            {
+                body: "<html>challenge</html>",
+                headers: { "content-type": "text/html" },
+            },
+            NotWordPressPosts,
+        ],
+        [
+            {
+                body: '[{"guid":',
+                headers: { "content-type": "application/json" },
+            },
+            UnreadableWordPressPosts,
+        ],
+    ] as const
+    for (const [reply, error] of challenged) {
+        const reader = new RssOlderPosts(
+            recordedSources({ [postsPage(WORDPRESS_POSTS, 2)]: reply }),
+        )
+        const first = await reader.readPage(WORDPRESS_FEED, undefined)
+        await assert.rejects(reader.readPage(WORDPRESS_FEED, first.next), error)
+    }
+})
+
+test("a WordPress feed whose API answer is cut off is tried again, not given up for ?paged=", async () => {
     const reader = new RssOlderPosts(
         recordedSources({
-            [postsPage(WORDPRESS_POSTS, 2)]: {
-                status: 401,
-                body: '{"code":"rest_cannot_access"}',
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: '[{"guid":',
+                headers: { "content-type": "application/json" },
+            },
+        }),
+    )
+    await assert.rejects(
+        reader.readPage(WORDPRESS_FEED, undefined),
+        UnreadableWordPressPosts,
+    )
+})
+
+test("a feed that answers 404 on the first page is retried, not taken as having no history", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({ [BLOG_FEED]: { status: 404 } }),
+    )
+    await assert.rejects(
+        reader.readPage(BLOG_FEED, undefined),
+        SourceUnavailable,
+    )
+})
+
+test("a blog that serves the previous ?paged= page again ends there", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            ...REST_CLOSED,
+            [`${WORDPRESS_FEED}?paged=3`]: {
+                body: recordedText("wordpress-feed-paged-2.xml"),
             },
         }),
     )
     const first = await reader.readPage(WORDPRESS_FEED, undefined)
-    await assert.rejects(
-        reader.readPage(WORDPRESS_FEED, first.next),
-        InvalidOlderPostsCursor,
+    const second = await reader.readPage(WORDPRESS_FEED, first.next)
+    assert.equal(second.items.length, 10)
+    assert.deepEqual(await reader.readPage(WORDPRESS_FEED, second.next), {
+        items: [],
+    })
+})
+
+test("the REST API is asked only for a blog's main post feed", () => {
+    const home = "https://blog.example.com/"
+    const api = ["https://blog.example.com/wp-json/wp/v2/posts"]
+    for (const feed of [
+        "https://blog.example.com/feed/",
+        "https://blog.example.com/feed/atom/",
+        "https://blog.example.com/rss2/",
+        "https://blog.example.com/index.php/feed/",
+        "https://www.blog.example.com/?feed=rss2",
+        "https://blog.example.com/feed/?utm_source=reader",
+    ])
+        assert.deepEqual(wordpressPostsEndpoints(home, feed, false), api, feed)
+    for (const feed of [
+        "https://blog.example.com/category/news/feed/",
+        "https://blog.example.com/tag/x/feed/",
+        "https://blog.example.com/comments/feed/",
+        "https://blog.example.com/2024/05/post/feed/",
+        "https://blog.example.com/?feed=rss2&cat=3",
+        "https://other.example.com/feed/",
+        "https://blog.example.com/feed.xml",
+    ])
+        assert.deepEqual(wordpressPostsEndpoints(home, feed, false), [], feed)
+    // Without a channel link, the feed's own path names the home.
+    assert.deepEqual(
+        wordpressPostsEndpoints(
+            undefined,
+            "https://example.com/blog/feed/",
+            true,
+        ),
+        [
+            "https://example.com/blog/wp-json/wp/v2/posts",
+            "https://example.com/blog/?rest_route=/wp/v2/posts",
+        ],
     )
+})
+
+test("an Atom feed ids its Posts by link even before it lists any entry", async () => {
+    const empty = await parseRssFeed(
+        '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>A</title></feed>',
+        "https://example.com/feed/atom/",
+    )
+    assert.equal(empty.idsAreLinks, true)
+    const rss = await parseRssFeed(
+        recordedText("wordpress-feed.xml"),
+        WORDPRESS_FEED,
+    )
+    assert.equal(rss.idsAreLinks, false)
 })
 
 test("a ?paged= page holding only Posts newer than those read (many published since) is skipped, not the end", async () => {
