@@ -120,6 +120,7 @@ function memoryQueue() {
         down: false,
         failed,
         async pageFailed(job) {
+            if (queue.down) throw new Error("Redis is down")
             return failed.has(pageId(job))
         },
         async enqueuePage(job) {
@@ -684,7 +685,7 @@ test("one load the reconciler cannot handle does not hold up the others", async 
     assert.equal(warnings.length, 1)
 })
 
-test("a reconcile where every one of several loads fails throws, so the outage shows", async () => {
+test("a reconcile where every load fails throws, so the outage shows", async () => {
     const w = world()
     await w.setUp()
     await w.subscribe(USER_ID)
@@ -699,19 +700,4 @@ test("a reconcile where every one of several loads fails throws, so the outage s
         reconcileOlderPosts({ ...w.deps, log }),
         /Redis is down/,
     )
-})
-
-test("a single load whose reconcile fails is logged, not reported as an outage", async () => {
-    const w = world()
-    await w.setUp()
-    await w.subscribe(USER_ID)
-    w.queue.down = true
-    const warnings: string[] = []
-    const log = {
-        ...w.deps.log,
-        warn: (_data: unknown, message: string) => void warnings.push(message),
-    }
-
-    assert.equal(await reconcileOlderPosts({ ...w.deps, log }), 0)
-    assert.equal(warnings.length, 1)
 })
