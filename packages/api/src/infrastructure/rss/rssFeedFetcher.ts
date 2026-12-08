@@ -20,6 +20,8 @@ import {
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
 import { fetchSpotifyShow } from "./spotifyShow.js"
+import type { SpotifyApi } from "../spotify/spotifyApi.js"
+import { fetchSpotifyShowFromApi } from "../spotify/spotifyEpisodes.js"
 import { fetchYoutubeFeed } from "./youtubeFeed.js"
 
 type ImageValue =
@@ -41,13 +43,19 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     constructor(
         private readonly fetchPage: typeof fetch = createSourceFetch(),
         private readonly trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
+        /** Polls Spotify shows through the Web API; without it, through the show's web page. */
+        private readonly spotify?: SpotifyApi,
     ) {}
 
     /** The production reader, optionally with dev/test-only trusted feed hosts. */
-    static guarded(trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS) {
+    static guarded(
+        trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
+        spotify?: SpotifyApi,
+    ) {
         return new RssFeedFetcher(
             createSourceFetch({ trustedHosts }),
             trustedHosts,
+            spotify,
         )
     }
 
@@ -90,7 +98,9 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
                 )
             }
             if (showIdFromLink(rssLink))
-                return await fetchSpotifyShow(rssLink, fetchProvider)
+                return this.spotify
+                    ? await fetchSpotifyShowFromApi(rssLink, this.spotify)
+                    : await fetchSpotifyShow(rssLink, fetchProvider)
 
             const response = await fetchProvider(rssLink, {
                 headers: {

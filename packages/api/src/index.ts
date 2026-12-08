@@ -55,6 +55,7 @@ import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
 import { RssFeedFetcher } from "./infrastructure/rss/rssFeedFetcher.js"
 import { olderPostsHook } from "./application/sources/olderPosts.js"
 import { olderPostsReaders } from "./infrastructure/history/olderPostsReaders.js"
+import { spotifyApiFromConfig } from "./infrastructure/spotify/spotifyConfig.js"
 import {
     bullmqOlderPostsQueue,
     registerHistoryJobs,
@@ -166,7 +167,8 @@ if (trustedHosts.size > 0)
         { hosts: [...trustedHosts] },
         "DEV_TRUSTED_FEED_HOSTS: these feed hosts bypass the private-address guard (never in production)",
     )
-const sourceReader = RssFeedFetcher.guarded(trustedHosts)
+const spotify = spotifyApiFromConfig(config, app.log)
+const sourceReader = RssFeedFetcher.guarded(trustedHosts, spotify)
 
 const policy = deliveryPolicy({
     maxAttempts: DEFAULT_ATTEMPTS,
@@ -200,6 +202,7 @@ const olderPosts = {
     posts: app.repositories.posts,
     readers: olderPostsReaders({
         youtubeApiKey: config.YOUTUBE_API_KEY,
+        spotify,
         log: historyLog,
     }),
     queue: bullmqOlderPostsQueue(app.jobs),

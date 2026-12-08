@@ -51,6 +51,11 @@ const schema = Type.Object({
     IMAGE_PUBLIC_BASE_URL: Type.Optional(Type.String({ minLength: 1 })),
     /** YouTube Data API key for loading a channel's older videos; without it channels load only what polling finds. */
     YOUTUBE_API_KEY: Type.Optional(Type.String({ minLength: 1 })),
+    /** The owner's Spotify app (client credentials flow). With both set, shows are polled through the Web API and load their older episodes; without them, shows are polled from their web page and load nothing older. */
+    SPOTIFY_CLIENT_ID: Type.Optional(Type.String({ minLength: 1 })),
+    SPOTIFY_CLIENT_SECRET: Type.Optional(Type.String({ minLength: 1 })),
+    /** Country (ISO 3166-1 alpha-2) the Spotify catalog is read in; an app token needs one. */
+    SPOTIFY_MARKET: Type.String({ default: "US", pattern: "^[A-Z]{2}$" }),
     /** Most older Posts one Source loads after its first Subscription. */
     OLDER_POSTS_CAP: Type.Integer({ default: 1_000, minimum: 1 }),
     /** Pages of older Posts read per second across all instances. */
