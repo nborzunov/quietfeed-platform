@@ -805,7 +805,7 @@ const dated = (postId: string, day: number, patch: Partial<PostSummary> = {}) =>
 /**
  * A server whose list sorts by publication time, newest first (or oldest
  * first), in pages of `size`; cursors are the last listed Post's id. `hold`
- * keeps the next list request waiting until `release`.
+ * keeps the next list request (only that one) waiting until `release`.
  */
 function endHarness(order = 'publication', size = 50) {
 	const feed = 'https://example.com/feed'
@@ -826,7 +826,9 @@ function endHarness(order = 'publication', size = 50) {
 			calls.push(page?.cursor ?? 'first')
 			// The request reads the list now, then answers when released.
 			const all = sorted()
-			if (held) await held.promise
+			const wait = held?.promise
+			held = null
+			if (wait) await wait
 			if (failList) throw new Error('offline')
 			const after = page?.cursor
 				? all.findIndex((item) => item.postId === page.cursor) + 1
@@ -860,6 +862,12 @@ function endHarness(order = 'publication', size = 50) {
 		store(posts: PostSummary[]) {
 			stored = [...stored, ...posts]
 		},
+		/** The server's copy of a Post changes (another tab, an archived image). */
+		edit(postId: string, change: Partial<PostSummary>) {
+			stored = stored.map((post) =>
+				post.postId === postId ? { ...post, ...change } : post,
+			)
+		},
 		failEnd(value: boolean) {
 			failEnd = value
 		},
@@ -871,14 +879,8 @@ function endHarness(order = 'publication', size = 50) {
 			const promise = new Promise<void>((resolve) => {
 				release = resolve
 			})
-			held = {
-				promise,
-				release: () => {
-					held = null
-					release()
-				},
-			}
-			return held.release
+			held = { promise, release }
+			return release
 		},
 		show: (view = feed) =>
 			list.show({
@@ -1006,7 +1008,31 @@ test('in the oldest-first order older Posts sort first, so the list loads again 
 	assert.deepEqual(h.calls, ['first', 'first'])
 })
 
-test('a list with the Unread or Favorites filter, which hide older Posts, never lists them again', async () => {
+test('rows changed or paged in while the list is listed again stay as the reader left them; other rows take the server state', async () => {
+	const h = endHarness('publication', 2)
+	h.store([dated('c', 10), dated('d', 5)])
+	await h.show()
+	h.store([dated('m', 15)])
+	h.edit('b', { title: 'b, archived image ready' })
+	const release = h.hold()
+	const relisting = h.list.olderPostsArrived(true)
+	await h.list.loadMore()
+	assert.deepEqual(h.ids(), ['a', 'b', 'm', 'c'])
+	const cursor = get(h.list).nextCursor
+	h.list.patch('a', { read: true, favoriteAt: '2026-12-08T10:00:00.000Z' })
+	release()
+	await relisting
+
+	assert.deepEqual(h.ids(), ['a', 'b', 'm', 'c'])
+	assert.equal(get(h.list).nextCursor, cursor)
+	const [a, b] = get(h.list).items
+	assert.equal(a!.read, true)
+	assert.equal(a!.favoriteAt, '2026-12-08T10:00:00.000Z')
+	assert.equal(b!.title, 'b, archived image ready')
+	assert.equal(get(h.list).count, 5)
+})
+
+test('with the Unread filter, older Posts never show, but the full count follows them when their load ends', async () => {
 	const h = endHarness()
 	await h.list.show({
 		userId: 'u',
@@ -1014,27 +1040,12 @@ test('a list with the Unread or Favorites filter, which hide older Posts, never 
 		filters: filters({ unread: true }),
 		kind: 'all',
 	})
+	h.store([dated('c', 10, { read: true })])
 	await h.list.olderPostsArrived(false)
-	await h.list.olderPostsArrived(true)
 	assert.deepEqual(h.calls, ['first'])
-})
-
-test('rows changed or paged in while the list is listed again stay as the reader left them', async () => {
-	const h = endHarness('publication', 2)
-	h.store([dated('c', 10), dated('d', 5)])
-	await h.show()
-	h.store([dated('m', 15)])
-	const release = h.hold()
-	const relisting = h.list.olderPostsArrived(true)
-	const paging = h.list.loadMore()
-	h.list.patch('a', { read: true, favoriteAt: '2026-12-08T10:00:00.000Z' })
-	release()
-	await Promise.all([relisting, paging])
-
-	assert.deepEqual(h.ids(), ['a', 'b', 'm', 'c'])
-	const a = get(h.list).items[0]!
-	assert.equal(a.read, true)
-	assert.equal(a.favoriteAt, '2026-12-08T10:00:00.000Z')
+	await h.list.olderPostsArrived(true)
+	assert.deepEqual(h.ids(), ['a', 'b'])
+	assert.equal(get(h.list).listCount, 3)
 })
 
 test('a list too long to list again continues at its end with counts counted once', async () => {
@@ -1054,4 +1065,22 @@ test('a list too long to list again continues at its end with counts counted onc
 	assert.equal(get(h.list).items.length, 25)
 	assert.equal(get(h.list).count, 27)
 	assert.equal(get(h.list).listCount, 27)
+})
+
+test('a long list mid-scroll takes the new counts when its load ends, even if it cannot list again', async () => {
+	const h = endHarness('publication', 1)
+	h.store(
+		Array.from({ length: 30 }, (_, index) =>
+			dated(`p${index}`, 19 - index * 0.5),
+		),
+	)
+	await h.show()
+	for (let page = 0; page < 22; page++) await h.list.loadMore()
+	assert.ok(get(h.list).nextCursor)
+	h.store([dated('x1', -20)])
+
+	await h.list.olderPostsArrived(true)
+
+	assert.equal(get(h.list).items.length, 23)
+	assert.equal(get(h.list).count, 33)
 })
