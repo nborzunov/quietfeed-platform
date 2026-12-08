@@ -93,12 +93,19 @@ function fakeReader(history: Post[], pageSize = 50): FakeReader {
 function memoryQueue() {
     const added = new Set<string>()
     const pending: { rssLink: string; page: number }[] = []
+    /** Page ids whose job failed for good (dead-lettered). */
+    const failed = new Set<string>()
     const queue: OlderPostsQueue & {
         pending: typeof pending
         down: boolean
+        failed: Set<string>
     } = {
         pending,
         down: false,
+        failed,
+        async pageFailed(rssLink, page) {
+            return failed.has(`${rssLink}|${page}`)
+        },
         async enqueuePage(rssLink, page) {
             if (queue.down) throw new Error("Redis is down")
             const id = `${rssLink}|${page}`
@@ -586,4 +593,21 @@ test("a stored cursor the reader cannot read fails the load at once", async () =
     const history = await w.repositories.sourceHistories.find(CHANNEL)
     assert.equal(history?.state, "failed")
     assert.equal(history?.loaded, 50)
+})
+
+test("the reconciler ends as failed a load whose page job died without recording it", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
+    // Page 1 stalled too often and BullMQ failed it; the load still says loading.
+    w.queue.pending.length = 0
+    w.queue.failed.add(`${CHANNEL}|1`)
+
+    assert.equal(await reconcileOlderPosts(w.deps), 0)
+
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "failed")
+    assert.equal(history?.loaded, 50)
+    assert.deepEqual(w.queue.pending, [])
 })

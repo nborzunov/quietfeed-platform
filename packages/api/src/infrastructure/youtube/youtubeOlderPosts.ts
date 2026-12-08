@@ -63,8 +63,9 @@ export class YouTubeOlderPosts implements OlderPostsReader {
         options: { signal?: AbortSignal } = {},
     ): Promise<OlderPostsPage> {
         let position: Cursor | undefined
-        if (cursor) position = parseCursor(cursor)
-        else position = await this.#uploads(rssLink, options.signal)
+        if (cursor === undefined)
+            position = await this.#uploads(rssLink, options.signal)
+        else position = parseCursor(cursor)
         if (!position) return { items: [] }
         const list = await this.#get<PlaylistItemList>(
             "playlistItems",
@@ -129,7 +130,8 @@ export class YouTubeOlderPosts implements OlderPostsReader {
             })
         } catch (error) {
             // Shutting down: not a provider failure, so it uses no attempt's verdict.
-            if (signal?.aborted) throw signal.reason ?? error
+            if (signal?.aborted)
+                throw signal.reason ?? new DOMException("Aborted", "AbortError")
             // The URL holds the key; never pass the fetch error on.
             throw new YouTubeApiError(0, "network")
         }
@@ -150,7 +152,9 @@ function parseCursor(cursor: string): Cursor {
     } catch {
         throw new InvalidOlderPostsCursor()
     }
-    if (typeof parsed?.playlistId !== "string")
+    if (typeof parsed?.playlistId !== "string" || parsed.playlistId === "")
+        throw new InvalidOlderPostsCursor()
+    if (parsed.pageToken !== undefined && typeof parsed.pageToken !== "string")
         throw new InvalidOlderPostsCursor()
     return {
         playlistId: parsed.playlistId,

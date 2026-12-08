@@ -13,6 +13,7 @@ import {
     startRedisContainer,
     type RedisContainer,
 } from "../../test/support/redisContainer.js"
+import { reconcileOlderPosts } from "../../application/sources/olderPosts.js"
 import { JobRuntime } from "../queue/jobRuntime.js"
 import {
     closeRedisConnection,
@@ -52,7 +53,7 @@ test("page rates become BullMQ limiter windows", () => {
 /** Loads of `count` Sources, each one page long, read by a reader that records its runs. */
 function loads(
     count: number,
-    options: { pageMs?: number; fail?: boolean } = {},
+    options: { pageMs?: number; fail?: boolean; abortable?: boolean } = {},
 ) {
     const links = Array.from(
         { length: count },
@@ -71,14 +72,22 @@ function loads(
     const runs: { start: number; end: number }[] = []
     let active = 0
     let maxActive = 0
+    let started = 0
     const gate = { open: undefined as Promise<void> | undefined }
     const readers: OlderPostsReaders = {
         readerFor: () => ({
-            async readPage() {
+            async readPage(_link, _cursor, read) {
                 const start = Date.now()
+                started++
                 active++
                 maxActive = Math.max(maxActive, active)
                 try {
+                    if (options.abortable)
+                        await new Promise<void>((_resolve, reject) => {
+                            read?.signal?.addEventListener("abort", () =>
+                                reject(new Error("aborted")),
+                            )
+                        })
                     if (gate.open) await gate.open
                     await sleep(options.pageMs ?? 20)
                     if (options.fail) throw new Error("quotaExceeded")
@@ -96,6 +105,7 @@ function loads(
         runs,
         gate,
         maxActive: () => maxActive,
+        started: () => started,
         deps(queue: OlderPostsDeps["queue"]): OlderPostsDeps {
             return {
                 histories: store.sourceHistories,
@@ -226,7 +236,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
         assert.equal(world.runs.length, 2)
     })
 
-    test("a page that died without recording its failure does not block the reconciler", async () => {
+    test("a page that died without recording its failure ends as failed at the next reconcile", async () => {
         const prefix = `t-${randomUUID()}`
         const world = loads(1, { fail: true })
         const jobs = runtime(prefix)
@@ -248,20 +258,49 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
         const [rssLink] = world.links
 
         await queue.enqueuePage(rssLink!, 0)
-        await eventually(() => assert.equal(world.runs.length, 1))
         await eventually(async () =>
-            assert.equal(
-                await jobs
-                    .queue("history")
-                    .getJob(historyPageJobId(rssLink!, 0)),
-                undefined,
-            ),
+            assert.equal(await queue.pageFailed(rssLink!, 0), true),
         )
         assert.equal(
             (await world.store.sourceHistories.find(rssLink!))?.state,
             "loading",
         )
+
+        assert.equal(await reconcileOlderPosts(deps), 0)
+        assert.equal(
+            (await world.store.sourceHistories.find(rssLink!))?.state,
+            "failed",
+        )
+        // The dead-lettered job stays counted.
+        assert.equal(await jobs.queue("history").getFailedCount(), 1)
+    })
+
+    test("a shutdown puts the running page back without spending an attempt", async () => {
+        const prefix = `t-${randomUUID()}`
+        const world = loads(1, { abortable: true })
+        const jobs = runtime(prefix)
+        const queue = bullmqOlderPostsQueue(jobs, {
+            attempts: 1,
+            backoffMs: 10,
+        })
+        registerHistoryJobs(jobs, world.deps(queue), { log: quiet })
+        jobs.start()
+        await jobs.schedulersReady()
+        const [rssLink] = world.links
         await queue.enqueuePage(rssLink!, 0)
-        await eventually(() => assert.equal(world.runs.length, 2))
+        await eventually(() => assert.equal(world.started(), 1))
+
+        await jobs.close()
+
+        const other = runtime(prefix)
+        const job = await other
+            .queue("history")
+            .getJob(historyPageJobId(rssLink!, 0))
+        assert.equal(await job?.getState(), "delayed")
+        assert.equal(job?.attemptsMade, 0)
+        assert.equal(
+            (await world.store.sourceHistories.find(rssLink!))?.state,
+            "loading",
+        )
     })
 })

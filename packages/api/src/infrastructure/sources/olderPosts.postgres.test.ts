@@ -89,6 +89,9 @@ async function world(historyLength = 120) {
             async enqueuePage(link, page) {
                 queued.push({ rssLink: link, page })
             },
+            async pageFailed() {
+                return false
+            },
         },
         transaction: repositories.transaction,
         cap: 1_000,
@@ -281,34 +284,62 @@ test(
         const w = await world(10)
         await w.subscribe(w.users[0])
         const { handle } = await connect()
-        let release!: () => void
-        const held = new Promise<void>((resolve) => {
-            release = resolve
-        })
-        let locked!: () => void
-        const isLocked = new Promise<void>((resolve) => {
-            locked = resolve
-        })
-        const page = handle.transaction(async () => {
-            await w.repositories.sourceHistories.lockForPage(w.rssLink)
-            locked()
-            await held
-        })
-        await isLocked
-        try {
-            // Erasure's first step, `sources … FOR UPDATE`, waits for the page.
-            await assert.rejects(
-                w.db.execute(
-                    sql`select 1 from sources where rss_link = ${w.rssLink} for update nowait`,
-                ),
-                (error: Error) => {
-                    assert.match(String(error.cause), /could not obtain lock/)
-                    return true
-                },
-            )
-        } finally {
-            release()
+        const gate = () => {
+            let open!: () => void
+            const opened = new Promise<void>((resolve) => {
+                open = resolve
+            })
+            return { open, opened }
         }
-        await page
+        const historyHeld = gate()
+        const releaseHistory = gate()
+        // Another transaction holds the load row, so the page waits on it.
+        const holder = handle.transaction(async () => {
+            await w.repositories.sourceHistories.find(w.rssLink)
+            await handle.current.execute(
+                sql`select 1 from source_histories where rss_link = ${w.rssLink} for update`,
+            )
+            historyHeld.open()
+            await releaseHistory.opened
+        })
+        await historyHeld.opened
+        const page = handle.transaction(() =>
+            w.repositories.sourceHistories.lockForPage(w.rssLink),
+        )
+        try {
+            // While it waits on the load row, the page already holds its Source:
+            // erasure's first step, `sources … FOR UPDATE`, cannot take it.
+            await waitFor(async () => {
+                await assert.rejects(
+                    w.db.execute(
+                        sql`select 1 from sources where rss_link = ${w.rssLink} for update nowait`,
+                    ),
+                    (error: Error) => {
+                        assert.match(
+                            String(error.cause),
+                            /could not obtain lock/,
+                        )
+                        return true
+                    },
+                )
+            })
+        } finally {
+            releaseHistory.open()
+        }
+        await holder
+        assert.equal((await page)?.rssLink, w.rssLink)
     },
 )
+
+async function waitFor(check: () => Promise<void>, timeoutMs = 5_000) {
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+        try {
+            await check()
+            return
+        } catch (error) {
+            if (Date.now() > deadline) throw error
+            await new Promise((resolve) => setTimeout(resolve, 25))
+        }
+    }
+}

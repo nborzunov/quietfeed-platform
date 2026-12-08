@@ -20,6 +20,12 @@ export interface OlderPostsQueue {
      * page twice, from a retry or the reconciler, keeps one job.
      */
     enqueuePage(rssLink: string, page: number): Promise<void>
+    /**
+     * The page's job failed for good without the load recording it (it
+     * stalled too often, or recording the failure failed): its id stays
+     * taken, so queuing it again would do nothing.
+     */
+    pageFailed(rssLink: string, page: number): Promise<boolean>
 }
 
 export interface OlderPostsLog {
@@ -167,15 +173,27 @@ export async function failOlderPosts(
     if (failed) await finished(failed, deps)
 }
 
-/** Queues the current page of every load in progress; duplicate jobs collapse. */
+/**
+ * Queues the current page of every load in progress (duplicate jobs
+ * collapse), and ends as failed a load whose page job failed for good
+ * without recording it. Returns how many pages it queued.
+ */
 export async function reconcileOlderPosts(
-    deps: Pick<OlderPostsDeps, "histories" | "queue">,
+    deps: OlderPostsDeps,
     limit = 500,
 ): Promise<number> {
     const loading = await deps.histories.listLoading(limit)
-    for (const history of loading)
-        await deps.queue.enqueuePage(history.rssLink, history.pages)
-    return loading.length
+    let queued = 0
+    for (const history of loading) {
+        const page = { rssLink: history.rssLink, page: history.pages }
+        if (await deps.queue.pageFailed(page.rssLink, page.page)) {
+            await failOlderPosts(page, "The page job failed", deps)
+            continue
+        }
+        await deps.queue.enqueuePage(page.rssLink, page.page)
+        queued++
+    }
+    return queued
 }
 
 /** After the last page: tell subscribers, then archive images at low priority. */

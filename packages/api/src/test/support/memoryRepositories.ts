@@ -291,17 +291,12 @@ export function memoryRepositories(
                 )
         },
         async olderImageUrls(link) {
-            return [
-                ...new Set(
-                    [...postRows.values()].flatMap((post) =>
-                        post.rssLink === link &&
-                        !post.discoveredAt &&
-                        post.imageUrl
-                            ? [post.imageUrl]
-                            : [],
-                    ),
-                ),
-            ]
+            const urls = new Set<string>()
+            for (const post of postRows.values()) {
+                if (post.rssLink !== link || post.discoveredAt) continue
+                if (post.imageUrl) urls.add(post.imageUrl)
+            }
+            return [...urls]
         },
         async addOlder(input) {
             const stored: Post[] = []

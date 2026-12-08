@@ -1,3 +1,4 @@
+import { DelayedError } from "bullmq"
 import {
     failOlderPosts,
     loadOlderPostsPage,
@@ -59,12 +60,14 @@ export function bullmqOlderPostsQueue(
                         ...HISTORY_PAGE_BACKOFF,
                         delay: retry.backoffMs,
                     },
-                    // A page that died without recording the load as failed
-                    // (stalled too often, or recording failed) must not block
-                    // its id: the reconciler then queues it again.
-                    removeOnFail: true,
                 },
             )
+        },
+        async pageFailed(rssLink, page) {
+            const job = await jobs
+                .queue("history")
+                .getJob(historyPageJobId(rssLink, page))
+            return job ? await job.isFailed() : false
         },
     }
 }
@@ -73,7 +76,8 @@ export function bullmqOlderPostsQueue(
  * The older-Posts queue: one page per job, one job at a time across every
  * instance, at most `pagesPerSecond` pages started per second, on its own
  * queue so it never delays the crawl. The reconciler re-queues loads whose
- * next page was never queued (Redis was down at the time).
+ * next page was never queued (Redis was down at the time), and ends as
+ * failed a load whose page job failed for good without recording it.
  */
 export function registerHistoryJobs(
     jobs: JobRuntime,
@@ -91,28 +95,37 @@ export function registerHistoryJobs(
             options.pagesPerSecond ?? DEFAULT_OLDER_POSTS_PAGES_PER_SECOND,
         ),
     })
-    jobs.handle<HistoryPageJobData>("history.page", async (job, { signal }) => {
-        try {
-            const result = await loadOlderPostsPage(job.data, deps, { signal })
-            return result.status === "stored"
-                ? {
-                      status: result.status,
-                      state: result.history.state,
-                      loaded: result.history.loaded,
-                  }
-                : result
-        } catch (error) {
-            const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1)
-            // A shutdown is no verdict on the provider: the job runs again.
-            if (lastAttempt && !signal.aborted)
-                await failOlderPosts(
-                    job.data,
-                    error instanceof Error ? error.message : String(error),
-                    deps,
-                )
-            throw error
-        }
-    })
+    jobs.handle<HistoryPageJobData>(
+        "history.page",
+        async (job, { signal, token }) => {
+            let result
+            try {
+                result = await loadOlderPostsPage(job.data, deps, { signal })
+            } catch (error) {
+                if (signal.aborted && token) {
+                    // A shutdown is no verdict on the provider: the page runs
+                    // again soon without spending one of its attempts.
+                    await job.moveToDelayed(Date.now() + 1_000, token)
+                    throw new DelayedError()
+                }
+                const lastAttempt =
+                    job.attemptsMade + 1 >= (job.opts.attempts ?? 1)
+                if (lastAttempt)
+                    await failOlderPosts(
+                        job.data,
+                        error instanceof Error ? error.message : String(error),
+                        deps,
+                    )
+                throw error
+            }
+            if (result.status !== "stored") return result
+            return {
+                status: result.status,
+                state: result.history.state,
+                loaded: result.history.loaded,
+            }
+        },
+    )
     jobs.handle("history.reconcile", async () => {
         const queued = await reconcileOlderPosts(deps)
         if (queued > 0)

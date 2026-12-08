@@ -17,6 +17,8 @@ export interface JobLog {
 export interface JobContext {
     /** Aborts when the instance shuts down; long handlers stop at a safe point. */
     signal: AbortSignal
+    /** The worker's lock token, for moving the job (`job.moveToDelayed`). */
+    token?: string
 }
 
 export type JobHandler<Data = unknown> = (
@@ -53,8 +55,6 @@ export interface EnqueueOptions {
     /** 1 is the highest; jobs without one run before any prioritized job. */
     priority?: number
     backoff?: { type: "exponential" | "fixed"; delay: number }
-    /** Drops the job once it fails for good, instead of keeping it dead-lettered. */
-    removeOnFail?: boolean
 }
 
 export interface JobRuntimeOptions {
@@ -189,7 +189,7 @@ export class JobRuntime {
         const settings = this.#settings.get(name) ?? {}
         const worker = new Worker(
             name,
-            (job, _token, signal) => this.#run(job, signal),
+            (job, token, signal) => this.#run(job, signal, token),
             {
                 connection: this.options.worker,
                 prefix: this.options.prefix,
@@ -224,7 +224,11 @@ export class JobRuntime {
         return worker
     }
 
-    async #run(job: Job, workerSignal?: AbortSignal): Promise<unknown> {
+    async #run(
+        job: Job,
+        workerSignal?: AbortSignal,
+        token?: string,
+    ): Promise<unknown> {
         const handler = this.#handlers.get(job.name as JobName)
         if (!handler) {
             throw new UnrecoverableError(`No handler for job ${job.name}`)
@@ -233,7 +237,10 @@ export class JobRuntime {
             ? AbortSignal.any([workerSignal, this.#shutdown.signal])
             : this.#shutdown.signal
         const started = Date.now()
-        const result = await handler(job as Job<never>, { signal })
+        const result = await handler(job as Job<never>, {
+            signal,
+            ...(token ? { token } : {}),
+        })
         this.options.log.debug(
             {
                 queue: job.queueName,
