@@ -823,10 +823,15 @@ function endHarness(order = 'publication', size = 50) {
 				: right.pubDate.localeCompare(left.pubDate),
 		)
 	const list = createPostList({
-		listPosts: async (_user, _query, page) => {
+		listPosts: async (_user, query, page) => {
 			calls.push(page?.cursor ?? 'first')
 			// The request reads the list now, then answers when released.
-			const all = sorted()
+			const everything = sorted()
+			const all = everything.filter(
+				(item) =>
+					(!query.unread || !item.read) &&
+					(!query.favorites || !!item.favoriteAt),
+			)
 			const wait = held?.promise
 			held = null
 			if (wait) await wait
@@ -850,7 +855,7 @@ function endHarness(order = 'publication', size = 50) {
 						nextCursor,
 						endCursor,
 						count: all.length,
-						listCount: all.length,
+						listCount: everything.length,
 					}
 		},
 		reachListEnd: async (_user, query) => {
@@ -1043,12 +1048,15 @@ test('rows changed or paged in while the list is listed again stay as the reader
 })
 
 for (const filter of ['unread', 'favorites'] as const)
-	test(`with the ${filter} filter, older Posts never show, but the full count follows them when their load ends`, async () => {
+	test(`with the ${filter} filter, older Posts never show, but the full count follows them when their load ends, even mid-load`, async () => {
 		const h = endHarness()
+		const shown = filters({ [filter]: true })
+		h.edit('a', { favoriteAt: '2026-12-08T10:00:00.000Z' })
+		h.edit('b', { favoriteAt: '2026-12-08T10:00:00.000Z' })
 		await h.list.show({
 			userId: 'u',
 			view: h.feed,
-			filters: filters({ [filter]: true }),
+			filters: shown,
 			kind: 'all',
 		})
 		h.store([dated('c', 10, { read: true })])
@@ -1056,7 +1064,18 @@ for (const filter of ['unread', 'favorites'] as const)
 		assert.deepEqual(h.calls, ['first'])
 		await h.list.olderPostsArrived(true)
 		assert.deepEqual(h.ids(), ['a', 'b'])
+		assert.equal(get(h.list).count, 2)
 		assert.equal(get(h.list).listCount, 3)
+
+		// The load ends while the list loads again, after it read the counts.
+		const release = h.hold()
+		const reloading = h.list.reload()
+		h.store([dated('d', 5, { read: true })])
+		await h.list.olderPostsArrived(true)
+		release()
+		await reloading
+		await new Promise((done) => setTimeout(done, 0))
+		assert.equal(get(h.list).listCount, 4)
 	})
 
 test('a list too long to list again continues at its end with counts counted once', async () => {
@@ -1096,7 +1115,7 @@ test('a long list mid-scroll takes the new counts when its load ends, even if it
 	assert.equal(get(h.list).count, 33)
 })
 
-test('rows paged in during a relist stay even when the old last row is gone', async () => {
+test('when the old last row is gone, a relist takes the whole list as the server has it', async () => {
 	const h = endHarness('publication', 2)
 	h.store([dated('c', 10), dated('d', 5), dated('e', 3)])
 	await h.show()
