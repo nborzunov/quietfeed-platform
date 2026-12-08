@@ -1005,3 +1005,53 @@ test('in the oldest-first order older Posts sort first, so the list loads again 
 	await h.list.olderPostsArrived(true)
 	assert.deepEqual(h.calls, ['first', 'first'])
 })
+
+test('a list with the Unread or Favorites filter, which hide older Posts, never lists them again', async () => {
+	const h = endHarness()
+	await h.list.show({
+		userId: 'u',
+		view: h.feed,
+		filters: filters({ unread: true }),
+		kind: 'all',
+	})
+	await h.list.olderPostsArrived(false)
+	await h.list.olderPostsArrived(true)
+	assert.deepEqual(h.calls, ['first'])
+})
+
+test('rows changed or paged in while the list is listed again stay as the reader left them', async () => {
+	const h = endHarness('publication', 2)
+	h.store([dated('c', 10), dated('d', 5)])
+	await h.show()
+	h.store([dated('m', 15)])
+	const release = h.hold()
+	const relisting = h.list.olderPostsArrived(true)
+	const paging = h.list.loadMore()
+	h.list.patch('a', { read: true, favoriteAt: '2026-12-08T10:00:00.000Z' })
+	release()
+	await Promise.all([relisting, paging])
+
+	assert.deepEqual(h.ids(), ['a', 'b', 'm', 'c'])
+	const a = get(h.list).items[0]!
+	assert.equal(a.read, true)
+	assert.equal(a.favoriteAt, '2026-12-08T10:00:00.000Z')
+})
+
+test('a list too long to list again continues at its end with counts counted once', async () => {
+	const h = endHarness('publication', 1)
+	h.store(
+		Array.from({ length: 22 }, (_, index) =>
+			dated(`p${index}`, 19 - index * 0.5),
+		),
+	)
+	await h.show()
+	while (get(h.list).nextCursor) await h.list.loadMore()
+	assert.equal(get(h.list).items.length, 24)
+	h.store([dated('x1', -20), dated('x2', -21), dated('x3', -22)])
+
+	await h.list.olderPostsArrived(true)
+
+	assert.equal(get(h.list).items.length, 25)
+	assert.equal(get(h.list).count, 27)
+	assert.equal(get(h.list).listCount, 27)
+})

@@ -16,6 +16,8 @@ import { sourceKind } from './text.ts'
 export const NEW_POSTS = ''
 /** How long the Undo toast of Mark all as read stays, unless it has hover or focus. */
 export const UNDO_MS = 8000
+type Counts = Pick<PostListState, 'count' | 'listCount'>
+
 /** Most pages `relist` reads again when a load of older Posts ends. */
 const RELIST_PAGES = 20
 /** Search waits for a pause in typing before it asks the server. */
@@ -258,9 +260,10 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				loading: false,
 				loadingMore: false,
 			})
-			await afterBusy()
 		} catch (error) {
 			if (mine !== revision || shown !== target || disposed) return
+			// The list loads again from the start (Try again): nothing to catch up.
+			pendingArrival = null
 			update({
 				view: target.view,
 				items: [],
@@ -270,7 +273,10 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				loading: false,
 				error: api.errorMessage(error),
 			})
+			return
 		}
+		// Not awaited: `show` and `reload` resolve when their list is in.
+		void afterBusy()
 	}
 
 	/**
@@ -278,25 +284,34 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	 * the load ended. Handled after the request in flight, as that request may
 	 * have been read before they were stored.
 	 */
-	async function olderPostsArrived(finished: boolean) {
+	async function olderPostsArrived(finished: boolean, replayed = false) {
 		const target = shown
-		const list = target?.query.list
-		if (!target || disposed || (list !== 'subscription' && list !== 'topic'))
+		const query = target?.query
+		if (
+			!target ||
+			!query ||
+			disposed ||
+			(query.list !== 'subscription' && query.list !== 'topic') ||
+			// Older Posts are read and never Favorites: these filters hide them.
+			query.unread ||
+			query.favorites
+		)
 			return
 		// The end row asks again for the Source's next page (`reachEnd`).
-		update({ olderPages: current.olderPages + 1 })
+		if (!replayed) update({ olderPages: current.olderPages + 1 })
 		if (current.loading || current.loadingMore || catchingUp) {
 			pendingArrival = {
 				finished: finished || (pendingArrival?.finished ?? false),
 			}
 			return
 		}
-		if (current.error) return
 		if (target.order !== 'newest') {
 			// Older Posts sort first: the list loads again once they all arrived.
 			if (finished) await loadFirst(target)
 			return
 		}
+		// A list showing its load error waits for Try again.
+		if (current.error) return
 		catchingUp = true
 		try {
 			if (finished) await relist(target)
@@ -313,14 +328,15 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	async function afterBusy() {
 		const next = pendingArrival
 		pendingArrival = null
-		if (next) await olderPostsArrived(next.finished)
+		if (next) await olderPostsArrived(next.finished, true)
 	}
 
 	/**
 	 * Lists what was stored after the list's end since it last loaded, when
 	 * the list is at its end. A list with more pages gets there by paging.
+	 * `counts`: the list's counts are already known (`relist`).
 	 */
-	async function continueAtEnd(target: Shown) {
+	async function continueAtEnd(target: Shown, counts?: Counts) {
 		if (current.nextCursor) return
 		// An API without end cursors would list the first page again.
 		if (!current.endCursor && current.items.length > 0) return
@@ -333,16 +349,14 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		rememberPostKeys(page.posts.map((post) => post.postId))
 		const known = new Set(current.items.map((item) => item.postId))
 		const added = page.posts.filter((item) => !known.has(item.postId))
-		// A search narrows the list: its full count is known again at `relist`.
-		const filtered = current.count !== current.listCount
 		update({
 			items: [...current.items, ...added],
 			nextCursor: page.nextCursor,
 			endCursor: page.endCursor ?? current.endCursor,
-			count: page.count ?? current.count + added.length,
+			// Every added Post is in the list with and without its search.
+			count: counts?.count ?? page.count ?? current.count + added.length,
 			listCount:
-				page.listCount ??
-				(filtered ? current.listCount : current.listCount + added.length),
+				counts?.listCount ?? page.listCount ?? current.listCount + added.length,
 			...(page.foundBefore && !current.foundBefore
 				? { foundBefore: page.foundBefore }
 				: {}),
@@ -350,11 +364,12 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	}
 
 	/**
-	 * The load ended: lists the shown rows again in place, from the start
-	 * through the last shown row, so older Posts that sort between them (from
-	 * another Source of a Topic, or before undated rows) show and the counts
-	 * are right. The rows already shown stay, and so does the scroll position.
-	 * A list longer than `RELIST_PAGES` pages continues at its end instead.
+	 * The load ended: lists the shown rows again from the start through the
+	 * last shown row, so older Posts that sort between them (from another
+	 * Source of a Topic, or before undated rows) show and the counts are
+	 * right. Rows already shown keep their local state, rows paged in
+	 * meanwhile stay after them, and the scroll position stays. A list longer
+	 * than `RELIST_PAGES` pages continues at its end instead.
 	 */
 	async function relist(target: Shown) {
 		const mine = revision
@@ -373,26 +388,40 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			rows.push(...page.posts)
 			if (lastId && page.posts.some((post) => post.postId === lastId))
 				reached = true
-			if (!page.nextCursor || reached) break
+			// The last page: every Post of the list is in `rows`.
+			if (!page.nextCursor) reached = true
+			if (reached) break
 		}
 		if (!first || !page) return
-		const counts = {
+		const counts: Counts = {
 			count: first.count ?? current.count,
 			listCount: first.listCount ?? current.listCount,
 		}
-		if (!reached) {
-			update(counts)
-			return continueAtEnd(target)
-		}
+		if (!reached) return continueAtEnd(target, counts)
 		rememberPostKeys(rows.map((post) => post.postId))
+		const shownNow = new Map(current.items.map((item) => [item.postId, item]))
+		const lastAt = lastId
+			? current.items.findIndex((item) => item.postId === lastId)
+			: -1
+		// Pages the reader loaded while this ran, after the old last row.
+		const pagedIn = lastAt >= 0 ? current.items.slice(lastAt + 1) : []
+		const through = lastId ? rows.findIndex((row) => row.postId === lastId) : -1
+		const relisted =
+			pagedIn.length > 0 && through >= 0 ? rows.slice(0, through + 1) : rows
 		const seen = new Set<string>()
+		const items = [...relisted, ...pagedIn]
+			// A shown row keeps its local state (read, Favorite, Later, playback).
+			.map((row) => shownNow.get(row.postId) ?? row)
+			.filter((row) => !seen.has(row.postId) && seen.add(row.postId))
 		update({
 			...counts,
-			items: rows.filter(
-				(row) => !seen.has(row.postId) && seen.add(row.postId),
-			),
-			nextCursor: page.nextCursor,
-			endCursor: page.endCursor ?? current.endCursor,
+			items,
+			...(pagedIn.length > 0
+				? {}
+				: {
+						nextCursor: page.nextCursor,
+						endCursor: page.endCursor ?? current.endCursor,
+					}),
 		})
 	}
 
