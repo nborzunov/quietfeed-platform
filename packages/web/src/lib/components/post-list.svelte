@@ -48,6 +48,7 @@
 		moreError,
 		onLoadMore,
 		awaitingOlder,
+		olderPages,
 		onReachEnd,
 		canMarkAll,
 		markingAll,
@@ -93,6 +94,8 @@
 		onLoadMore: (options?: { retry?: boolean }) => void
 		/** The list waits at its end for older Posts (`awaitsOlderPosts`). */
 		awaitingOlder: boolean
+		/** Pages of older Posts that arrived; each lets the row ask again while in view. */
+		olderPages: number
 		/** The "Loading older posts…" row came into view. */
 		onReachEnd: () => void
 		canMarkAll: boolean
@@ -368,7 +371,7 @@
 						<li
 							class="grid min-h-16 place-items-center py-3"
 							data-older-posts
-							{@attach nearEnd(onReachEnd, items.length)}
+							{@attach nearEnd(onReachEnd, items.length, olderPages)}
 						>
 							<span
 								class="inline-flex items-center gap-2 text-sm text-muted"

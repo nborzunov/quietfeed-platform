@@ -438,6 +438,7 @@ const state = (patch: Partial<PostListState> = {}): PostListState => ({
 	items: [],
 	nextCursor: null,
 	endCursor: null,
+	olderPages: 0,
 	foundBefore: '2026-11-28T12:00:00.000Z',
 	count: 0,
 	listCount: 0,
@@ -794,27 +795,54 @@ test('a Subscription or a Topic in newest order waits at its end for older Posts
 	assert.equal(waits('favorite'), false)
 })
 
-function endHarness(order = 'publication') {
+/** A Post published `day` days into 2026, so rows sort by their day. */
+const dated = (postId: string, day: number, patch: Partial<PostSummary> = {}) =>
+	row(postId, {
+		pubDate: new Date(Date.UTC(2026, 0, day)).toISOString(),
+		...patch,
+	})
+
+/**
+ * A server whose list sorts by publication time, newest first (or oldest
+ * first), in pages of `size`; cursors are the last listed Post's id. `hold`
+ * keeps the next list request waiting until `release`.
+ */
+function endHarness(order = 'publication', size = 50) {
 	const feed = 'https://example.com/feed'
-	let stored = [row('a'), row('b')]
+	let stored = [dated('a', 30), dated('b', 20)]
 	const calls: string[] = []
 	const ends: unknown[] = []
 	let failEnd = false
+	let failList = false
+	let held: { release: () => void; promise: Promise<void> } | null = null
+	const sorted = () =>
+		stored.toSorted((left, right) =>
+			order === 'publication-asc'
+				? left.pubDate.localeCompare(right.pubDate)
+				: right.pubDate.localeCompare(left.pubDate),
+		)
 	const list = createPostList({
 		listPosts: async (_user, _query, page) => {
 			calls.push(page?.cursor ?? 'first')
+			// The request reads the list now, then answers when released.
+			const all = sorted()
+			if (held) await held.promise
+			if (failList) throw new Error('offline')
 			const after = page?.cursor
-				? stored.findIndex((item) => item.postId === page.cursor) + 1
+				? all.findIndex((item) => item.postId === page.cursor) + 1
 				: 0
-			const posts = stored.slice(after)
-			const page_ = {
-				posts,
-				nextCursor: null,
-				endCursor: posts.at(-1)?.postId ?? page?.cursor ?? null,
-			}
+			const posts = all.slice(after, after + size)
+			const endCursor = posts.at(-1)?.postId ?? page?.cursor ?? null
+			const nextCursor = after + size < all.length ? endCursor : null
 			return page?.cursor
-				? page_
-				: { ...page_, ...firstPage(posts), endCursor: page_.endCursor }
+				? { posts, nextCursor, endCursor }
+				: {
+						...firstPage(posts),
+						nextCursor,
+						endCursor,
+						count: all.length,
+						listCount: all.length,
+					}
 		},
 		reachListEnd: async (_user, query) => {
 			ends.push(query)
@@ -828,11 +856,29 @@ function endHarness(order = 'publication') {
 		calls,
 		ends,
 		feed,
+		ids: () => get(list).items.map((item) => item.postId),
 		store(posts: PostSummary[]) {
 			stored = [...stored, ...posts]
 		},
 		failEnd(value: boolean) {
 			failEnd = value
+		},
+		failList(value: boolean) {
+			failList = value
+		},
+		hold() {
+			let release!: () => void
+			const promise = new Promise<void>((resolve) => {
+				release = resolve
+			})
+			held = {
+				promise,
+				release: () => {
+					held = null
+					release()
+				},
+			}
+			return held.release
 		},
 		show: (view = feed) =>
 			list.show({
@@ -844,20 +890,21 @@ function endHarness(order = 'publication') {
 	}
 }
 
-test('reaching the end asks once per end for older Posts sooner; a failure stays quiet and asks again', async () => {
+test('reaching the end asks once per end for older Posts sooner, again after each arrival; a failure stays quiet and asks again', async () => {
 	const h = endHarness()
 	await h.show()
 	await h.list.reachEnd()
 	await h.list.reachEnd()
 	assert.deepEqual(h.ends, [{ list: 'subscription', rssLink: h.feed }])
 
-	h.store([row('c')])
+	// A page arrived that shows nothing new (a search, or rows mid-Topic): ask again.
 	await h.list.olderPostsArrived(false)
+	await h.list.reachEnd()
 	await h.list.reachEnd()
 	assert.equal(h.ends.length, 2)
 
 	h.failEnd(true)
-	h.store([row('d')])
+	h.store([dated('d', 5)])
 	await h.list.olderPostsArrived(false)
 	await h.list.reachEnd()
 	await h.list.reachEnd()
@@ -875,20 +922,79 @@ test('reaching the end asks once per end for older Posts sooner; a failure stays
 test('a list at its end continues with the older Posts stored since, without loading again', async () => {
 	const h = endHarness()
 	await h.show()
-	h.store([row('c', { read: true }), row('d', { read: true })])
+	h.store([dated('c', 10, { read: true }), dated('d', 5, { read: true })])
 
 	await h.list.olderPostsArrived(false)
 
-	assert.deepEqual(
-		get(h.list).items.map((item) => item.postId),
-		['a', 'b', 'c', 'd'],
-	)
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'd'])
 	assert.deepEqual(h.calls, ['first', 'b'])
 	assert.equal(get(h.list).endCursor, 'd')
 	assert.equal(get(h.list).loading, false)
+	assert.equal(get(h.list).count, 4)
+})
+
+test('when the load ends, older Posts that sort between shown rows show in place and the counts are right', async () => {
+	const h = endHarness('publication', 2)
+	h.store([dated('c', 10), dated('d', 5)])
+	await h.show()
+	await h.list.loadMore()
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'd'])
+	// Another Source of a Topic stores a Post between b and c.
+	h.store([dated('m', 15)])
+	await h.list.olderPostsArrived(false)
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'd'])
+
 	await h.list.olderPostsArrived(true)
-	assert.deepEqual(h.calls, ['first', 'b', 'd'])
-	assert.equal(get(h.list).items.length, 4)
+
+	assert.deepEqual(h.ids(), ['a', 'b', 'm', 'c', 'd'])
+	assert.equal(get(h.list).count, 5)
+	assert.equal(get(h.list).listCount, 5)
+	assert.equal(get(h.list).loading, false)
+})
+
+test('older Posts that arrive while a page is on its way are listed after it', async () => {
+	const h = endHarness('publication', 2)
+	h.store([dated('c', 10)])
+	await h.show()
+	const release = h.hold()
+	const more = h.list.loadMore()
+	// Stored after the page was read; its event comes while the page is on its way.
+	h.store([dated('d', 5)])
+	await h.list.olderPostsArrived(true)
+	release()
+	await more
+
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'd'])
+})
+
+test('older Posts never fill a list whose first page failed, nor continue a list without an end cursor', async () => {
+	const h = endHarness()
+	h.failList(true)
+	await h.show()
+	h.failList(false)
+	h.store([dated('c', 10)])
+	await h.list.olderPostsArrived(false)
+	assert.deepEqual(h.ids(), [])
+	assert.ok(get(h.list).error)
+
+	const old = createPostList({
+		listPosts: async () => ({
+			...firstPage([row('a')]),
+			endCursor: undefined as unknown as null,
+		}),
+		timers: fakeTimers(),
+	})
+	await old.show({
+		userId: 'u',
+		view: 'https://example.com/feed',
+		filters: filters(),
+		kind: 'all',
+	})
+	await old.olderPostsArrived(false)
+	assert.deepEqual(
+		get(old).items.map((item) => item.postId),
+		['a'],
+	)
 })
 
 test('in the oldest-first order older Posts sort first, so the list loads again when their load ends', async () => {

@@ -787,6 +787,7 @@
 									moreError={$postList.moreError}
 									onLoadMore={(options) => void postList.loadMore(options)}
 									{awaitingOlder}
+									olderPages={$postList.olderPages}
 									onReachEnd={() => void postList.reachEnd()}
 									canMarkAll={summary.canMarkAll}
 									markingAll={$postList.markingAll}

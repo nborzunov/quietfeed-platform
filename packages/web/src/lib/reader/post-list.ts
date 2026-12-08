@@ -16,6 +16,8 @@ import { sourceKind } from './text.ts'
 export const NEW_POSTS = ''
 /** How long the Undo toast of Mark all as read stays, unless it has hover or focus. */
 export const UNDO_MS = 8000
+/** Most pages `relist` reads again when a load of older Posts ends. */
+const RELIST_PAGES = 20
 /** Search waits for a pause in typing before it asks the server. */
 const SEARCH_DELAY_MS = 250
 
@@ -97,6 +99,8 @@ export type PostListState = {
 	nextCursor: string | null
 	/** Where the list ends so far; it continues from here when older Posts arrive. */
 	endCursor: string | null
+	/** Pages of older Posts that arrived while the list was shown; each lets the end row ask again. */
+	olderPages: number
 	/** When the first page loaded; Mark all as read covers Posts found before it. */
 	foundBefore: string | null
 	/** Posts in the list with its filters (first page, kept current locally). */
@@ -148,6 +152,7 @@ const emptyState = (): PostListState => ({
 	items: [],
 	nextCursor: null,
 	endCursor: null,
+	olderPages: 0,
 	foundBefore: null,
 	count: 0,
 	listCount: 0,
@@ -218,10 +223,11 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	let undoLeft = 0
 	let undoStarted = 0
 	let disposed = false
-	/** A continuation from the end is running, or one more was asked for meanwhile. */
-	let continuing = false
-	let continueAgain = false
-	/** The list end whose Sources were last hurried, so one end asks once. */
+	/** Older Posts that arrived are being listed. */
+	let catchingUp = false
+	/** Older Posts arrived while a request was in flight; `finished`: their load ended. */
+	let pendingArrival: { finished: boolean } | null = null
+	/** The list and arrival whose Sources were last hurried, so each asks once. */
 	let hurriedEnd = ''
 
 	function clearSearchTimer() {
@@ -252,6 +258,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				loading: false,
 				loadingMore: false,
 			})
+			await afterBusy()
 		} catch (error) {
 			if (mine !== revision || shown !== target || disposed) return
 			update({
@@ -267,42 +274,126 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	}
 
 	/**
+	 * Older Posts of a shown Source arrived: a page was stored, or (`finished`)
+	 * the load ended. Handled after the request in flight, as that request may
+	 * have been read before they were stored.
+	 */
+	async function olderPostsArrived(finished: boolean) {
+		const target = shown
+		const list = target?.query.list
+		if (!target || disposed || (list !== 'subscription' && list !== 'topic'))
+			return
+		// The end row asks again for the Source's next page (`reachEnd`).
+		update({ olderPages: current.olderPages + 1 })
+		if (current.loading || current.loadingMore || catchingUp) {
+			pendingArrival = {
+				finished: finished || (pendingArrival?.finished ?? false),
+			}
+			return
+		}
+		if (current.error) return
+		if (target.order !== 'newest') {
+			// Older Posts sort first: the list loads again once they all arrived.
+			if (finished) await loadFirst(target)
+			return
+		}
+		catchingUp = true
+		try {
+			if (finished) await relist(target)
+			else await continueAtEnd(target)
+		} catch {
+			// The next arrival tries again; the list keeps what it shows.
+		} finally {
+			catchingUp = false
+		}
+		await afterBusy()
+	}
+
+	/** Older Posts that arrived while the list was busy. */
+	async function afterBusy() {
+		const next = pendingArrival
+		pendingArrival = null
+		if (next) await olderPostsArrived(next.finished)
+	}
+
+	/**
 	 * Lists what was stored after the list's end since it last loaded, when
 	 * the list is at its end. A list with more pages gets there by paging.
 	 */
-	async function continueAtEnd() {
-		const target = shown
-		if (!target || disposed || current.loading || current.nextCursor) return
-		if (continuing || current.loadingMore) {
-			continueAgain = true
-			return
-		}
-		continueAgain = false
-		continuing = true
+	async function continueAtEnd(target: Shown) {
+		if (current.nextCursor) return
+		// An API without end cursors would list the first page again.
+		if (!current.endCursor && current.items.length > 0) return
 		const mine = revision
-		try {
-			const page = await deps.listPosts(target.userId, target.query, {
+		const page = await deps.listPosts(target.userId, target.query, {
+			order: target.order,
+			...(current.endCursor ? { cursor: current.endCursor } : {}),
+		})
+		if (mine !== revision || shown !== target || disposed) return
+		rememberPostKeys(page.posts.map((post) => post.postId))
+		const known = new Set(current.items.map((item) => item.postId))
+		const added = page.posts.filter((item) => !known.has(item.postId))
+		// A search narrows the list: its full count is known again at `relist`.
+		const filtered = current.count !== current.listCount
+		update({
+			items: [...current.items, ...added],
+			nextCursor: page.nextCursor,
+			endCursor: page.endCursor ?? current.endCursor,
+			count: page.count ?? current.count + added.length,
+			listCount:
+				page.listCount ??
+				(filtered ? current.listCount : current.listCount + added.length),
+			...(page.foundBefore && !current.foundBefore
+				? { foundBefore: page.foundBefore }
+				: {}),
+		})
+	}
+
+	/**
+	 * The load ended: lists the shown rows again in place, from the start
+	 * through the last shown row, so older Posts that sort between them (from
+	 * another Source of a Topic, or before undated rows) show and the counts
+	 * are right. The rows already shown stay, and so does the scroll position.
+	 * A list longer than `RELIST_PAGES` pages continues at its end instead.
+	 */
+	async function relist(target: Shown) {
+		const mine = revision
+		const lastId = current.items.at(-1)?.postId
+		const rows: PostSummary[] = []
+		let first: api.PostPage | undefined
+		let page: api.PostPage | undefined
+		let reached = !lastId
+		for (let pages = 0; pages < RELIST_PAGES; pages++) {
+			page = await deps.listPosts(target.userId, target.query, {
 				order: target.order,
-				...(current.endCursor ? { cursor: current.endCursor } : {}),
+				...(page?.nextCursor ? { cursor: page.nextCursor } : {}),
 			})
 			if (mine !== revision || shown !== target || disposed) return
-			rememberPostKeys(page.posts.map((post) => post.postId))
-			const known = new Set(current.items.map((item) => item.postId))
-			const added = page.posts.filter((item) => !known.has(item.postId))
-			update({
-				items: [...current.items, ...added],
-				nextCursor: page.nextCursor,
-				endCursor: page.endCursor ?? current.endCursor,
-				count: page.count ?? current.count + added.length,
-				listCount: page.listCount ?? current.listCount + added.length,
-				...(page.foundBefore ? { foundBefore: page.foundBefore } : {}),
-			})
-		} catch {
-			// The next page that arrives tries again; the list keeps what it shows.
-		} finally {
-			continuing = false
+			first ??= page
+			rows.push(...page.posts)
+			if (lastId && page.posts.some((post) => post.postId === lastId))
+				reached = true
+			if (!page.nextCursor || reached) break
 		}
-		if (continueAgain) await continueAtEnd()
+		if (!first || !page) return
+		const counts = {
+			count: first.count ?? current.count,
+			listCount: first.listCount ?? current.listCount,
+		}
+		if (!reached) {
+			update(counts)
+			return continueAtEnd(target)
+		}
+		rememberPostKeys(rows.map((post) => post.postId))
+		const seen = new Set<string>()
+		update({
+			...counts,
+			items: rows.filter(
+				(row) => !seen.has(row.postId) && seen.add(row.postId),
+			),
+			nextCursor: page.nextCursor,
+			endCursor: page.endCursor ?? current.endCursor,
+		})
 	}
 
 	function removeItems(postIds: ReadonlySet<string>) {
@@ -393,6 +484,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				key,
 			}
 			shown = target
+			// Arrivals for the list this one replaces: it loads fresh.
+			pendingArrival = null
 			clearSearchTimer()
 			if (shown.view !== current.view) {
 				update({
@@ -461,19 +554,21 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				update({ loadingMore: false, moreError: api.errorMessage(error) })
 			}
 			// Older Posts arrived while this page was on its way.
-			if (continueAgain) await continueAtEnd()
+			await afterBusy()
 		},
 		/**
 		 * The reader reached the end of a Subscription's or a Topic's list
 		 * (`awaitsOlderPosts`): its Sources still loading older Posts get their
-		 * next page sooner. Asks once per list end.
+		 * next page sooner. Asks once per list end, and again after each arrival.
 		 */
 		async reachEnd() {
 			const target = shown
 			const query = target?.query
 			if (!target || !query || current.loading || current.nextCursor) return
 			if (query.list !== 'subscription' && query.list !== 'topic') return
-			const end = `${target.key}|${current.endCursor ?? ''}`
+			// The row first shows at the list's true end; after that only
+			// arrivals move it, so one ask per list and arrival.
+			const end = `${target.key}|${current.olderPages}`
 			if (end === hurriedEnd) return
 			hurriedEnd = end
 			try {
@@ -490,16 +585,12 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		},
 		/**
 		 * A page of a shown Source's older Posts was stored (`finished`: the
-		 * load ended). A Subscription's or a Topic's list continues at its end
-		 * in the newest-first order; in the oldest-first order those Posts sort
-		 * first, so the list loads again once the load ends.
+		 * load ended). A Subscription's or a Topic's list in the newest-first
+		 * order continues at its end, and lists its rows again in place when
+		 * the load ends; in the oldest-first order those Posts sort first, so
+		 * the list loads again once the load ends.
 		 */
-		async olderPostsArrived(finished: boolean) {
-			const list = shown?.query.list
-			if (!shown || (list !== 'subscription' && list !== 'topic')) return
-			if (shown.order === 'newest') return continueAtEnd()
-			if (finished) await loadFirst(shown)
-		},
+		olderPostsArrived,
 		/** The current list request, for the polling fallback. */
 		request() {
 			return !current.loading && shown
