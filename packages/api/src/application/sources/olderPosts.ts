@@ -203,8 +203,8 @@ export async function failOlderPosts(
  * Queues the current page of every load in progress (duplicate jobs
  * collapse), and ends as failed a load whose page job failed for good
  * without recording it. Returns how many pages it queued. One load's error
- * never holds up the others; when every load failed (Redis or the database
- * is down) it throws, so the reconcile job shows the outage.
+ * never holds up the others; when every one of several loads failed (Redis
+ * or the database is down) it throws, so the reconcile job shows the outage.
  */
 export async function reconcileOlderPosts(
     deps: OlderPostsDeps,
@@ -232,7 +232,7 @@ export async function reconcileOlderPosts(
             )
         }
     }
-    if (failures > 0 && failures === loading.length) throw lastError
+    if (failures > 1 && failures === loading.length) throw lastError
     return queued
 }
 
