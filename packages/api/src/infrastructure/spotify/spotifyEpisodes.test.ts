@@ -113,20 +113,26 @@ test("an older episode without artwork gets the show's, as polling gives it", as
         page.items[0]?.imageUrl,
         episodesOf(pageOne)[0]!.images[0]!.url,
     )
-    // Artwork the show cannot give leaves the page as it is.
-    const failing = await reader(
-        recordedShow({
-            "episodes:0": { body: bare },
-            show: { status: 500, body: {} },
-        }),
-    ).readPage(SHOW_LINK, undefined)
-    assert.equal(failing.items.length, page.items.length)
-    assert.equal(failing.items[1]?.imageUrl, undefined)
-    // Pages whose episodes all have artwork never ask for the show.
-    await reader(fetchApi).readPage(SHOW_LINK, "50")
+    // A show request that fails fails the page, so the job retries it.
+    await assert.rejects(
+        reader(
+            recordedShow({
+                "episodes:0": { body: bare },
+                show: { status: 500, body: {} },
+            }),
+        ).readPage(SHOW_LINK, undefined),
+        SpotifyApiError,
+    )
+    // Pages whose episodes all have artwork never ask for the show, and
+    // the artwork is read once an hour.
+    const older = reader(fetchApi)
+    await older.readPage(SHOW_LINK, "50")
+    await older.readPage(SHOW_LINK, undefined)
+    await older.readPage(SHOW_LINK, undefined)
+    // One for the first reader above, one for this one.
     assert.equal(
         fetchApi.calls.filter((call) => call.route === "show").length,
-        1,
+        2,
     )
 })
 

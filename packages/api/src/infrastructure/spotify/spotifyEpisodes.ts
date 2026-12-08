@@ -18,6 +18,7 @@ import type {
 } from "./spotifyApi.js"
 
 const EPISODE_ID = /^[A-Za-z0-9]{22}$/
+const SHOW_IMAGE_TTL_MS = 3_600_000
 
 /**
  * Polls a Spotify show through the Web API: its name and artwork, and the
@@ -51,11 +52,17 @@ export async function fetchSpotifyShowFromApi(
  * A Spotify show's older episodes through the Web API's show episodes
  * endpoint, 50 per page, newest first; the cursor is the next page's
  * `offset`. An episode without artwork gets the show's, as polling gives
- * it, when the show can be read. A show Spotify no longer has (or not in the market) reads as a last,
+ * it. A show Spotify no longer has (or not in the market) reads as a last,
  * empty page.
  */
 export class SpotifyOlderPosts implements OlderPostsReader {
-    constructor(private readonly api: SpotifyApi) {}
+    /** One entry per show with older episodes lacking artwork. */
+    readonly #showImages = new Map<string, { url: string; until: number }>()
+
+    constructor(
+        private readonly api: SpotifyApi,
+        private readonly now: () => number = Date.now,
+    ) {}
 
     async readPage(
         rssLink: string,
@@ -81,17 +88,24 @@ export class SpotifyOlderPosts implements OlderPostsReader {
         }
     }
 
-    /** The show's artwork, or none when it cannot be read: the page still stores. */
+    /**
+     * The show's artwork, read once an hour per show. A failure fails the
+     * page, so its job retries: older Posts are stored once and never get
+     * artwork later.
+     */
     async #showImage(
         showId: string,
         signal: AbortSignal | undefined,
     ): Promise<string | undefined> {
-        try {
-            return largestImage((await this.api.show(showId, signal))?.images)
-        } catch (error) {
-            if (signal?.aborted) throw error
-            return undefined
-        }
+        const cached = this.#showImages.get(showId)
+        if (cached && cached.until > this.now()) return cached.url
+        const url = largestImage((await this.api.show(showId, signal))?.images)
+        if (url)
+            this.#showImages.set(showId, {
+                url,
+                until: this.now() + SHOW_IMAGE_TTL_MS,
+            })
+        return url
     }
 }
 
@@ -135,15 +149,18 @@ function toItem(
  * The API gives a release date without a time (`2026-10-09`, or `2026-10`
  * and `2026` by its precision). It becomes noon UTC of that day (the first
  * of the month or year), so the date reads the same from UTC-11 to UTC+11
- * and never changes between reads. An episode released on the day a load
- * starts is dated after a load started that morning, and left to polling.
+ * and never changes between reads (a poll's upsert would move it). An
+ * episode polled the morning of its release is dated a few hours ahead. An
+ * episode released on the day a load starts is dated after a load started
+ * that morning, and left to polling.
  */
 function releaseDate(value: string | undefined): string | undefined {
     const match = value?.trim().match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/)
     if (!match) return undefined
     const [, year, month = "01", day = "01"] = match
     const date = new Date(`${year}-${month}-${day}T12:00:00.000Z`)
-    return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
+    if (Number.isNaN(date.getTime())) return undefined
+    return date.toISOString()
 }
 
 /** Spotify lists images widest first; the first https one. */

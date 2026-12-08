@@ -229,3 +229,15 @@ test("a token without a lifetime is still reused, for Spotify's usual hour", asy
     await api.episodes(SHOW_ID, 0)
     assert.equal(fetchApi.calls.filter((c) => c.route === "token").length, 1)
 })
+
+test("a caller that has already left starts no token request", async () => {
+    const fetchApi = recordedShow()
+    const api = new SpotifyApi(CREDENTIALS, fetchApi, () => NOW)
+    const controller = new AbortController()
+    controller.abort(new Error("shutting down"))
+    await assert.rejects(
+        api.episodes(SHOW_ID, 0, controller.signal),
+        /shutting down/,
+    )
+    assert.equal(fetchApi.calls.length, 0)
+})
