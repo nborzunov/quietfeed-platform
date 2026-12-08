@@ -20,12 +20,15 @@ export async function subscribeToSource(
         sourceLinks: SourceLinkResolver
         /** Starts loading older Posts on a Source's first Subscription; absent means none. */
         olderPosts?: OlderPostsHook
+        /** The clock the Subscription is stamped with; the system clock by default. */
+        now?: () => Date
     },
 ): Promise<Subscription> {
     const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
     const subscription = new Subscription({
         userId: input.userId,
         rssLink,
+        subscribedAt: deps.now?.(),
     })
     const history = await deps.transaction(async () => {
         const source = await deps.sources.lockForSubscribe(rssLink)

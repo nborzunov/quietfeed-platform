@@ -319,7 +319,7 @@ export function memoryRepositories(
                     imageUrl: post.imageUrl ?? existing?.imageUrl,
                     discoveredAt: existing
                         ? existing.discoveredAt
-                        : (post.discoveredAt ?? new Date()),
+                        : (post.discoveredAt ?? clock()),
                 })
                 postRows.set(post.id, saved)
                 if (!existing) stored.push(saved)
