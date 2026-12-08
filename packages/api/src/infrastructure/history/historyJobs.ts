@@ -63,11 +63,15 @@ export function bullmqOlderPostsQueue(
                 },
             )
         },
-        async pageFailed(rssLink, page) {
+        async pageFailed(rssLink, page, since) {
             const job = await jobs
                 .queue("history")
                 .getJob(historyPageJobId(rssLink, page))
-            return job ? await job.isFailed() : false
+            if (!job || !(await job.isFailed())) return false
+            if (job.timestamp >= since.getTime()) return true
+            // Left by an earlier load of this Source: free its id.
+            await job.remove()
+            return false
         },
     }
 }
@@ -110,7 +114,7 @@ export function registerHistoryJobs(
                 }
                 const lastAttempt =
                     job.attemptsMade + 1 >= (job.opts.attempts ?? 1)
-                if (lastAttempt)
+                if (lastAttempt && !signal.aborted)
                     await failOlderPosts(
                         job.data,
                         error instanceof Error ? error.message : String(error),

@@ -259,7 +259,10 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
         await queue.enqueuePage(rssLink!, 0)
         await eventually(async () =>
-            assert.equal(await queue.pageFailed(rssLink!, 0), true),
+            assert.equal(
+                await queue.pageFailed(rssLink!, 0, new Date(0)),
+                true,
+            ),
         )
         assert.equal(
             (await world.store.sourceHistories.find(rssLink!))?.state,

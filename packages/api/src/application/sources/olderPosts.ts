@@ -23,9 +23,10 @@ export interface OlderPostsQueue {
     /**
      * The page's job failed for good without the load recording it (it
      * stalled too often, or recording the failure failed): its id stays
-     * taken, so queuing it again would do nothing.
+     * taken, so queuing it again would do nothing. A failed job added before
+     * `since` (an earlier load of the Source) is removed and does not count.
      */
-    pageFailed(rssLink: string, page: number): Promise<boolean>
+    pageFailed(rssLink: string, page: number, since: Date): Promise<boolean>
 }
 
 export interface OlderPostsLog {
@@ -186,7 +187,13 @@ export async function reconcileOlderPosts(
     let queued = 0
     for (const history of loading) {
         const page = { rssLink: history.rssLink, page: history.pages }
-        if (await deps.queue.pageFailed(page.rssLink, page.page)) {
+        if (
+            await deps.queue.pageFailed(
+                page.rssLink,
+                page.page,
+                history.startedAt,
+            )
+        ) {
             await failOlderPosts(page, "The page job failed", deps)
             continue
         }
