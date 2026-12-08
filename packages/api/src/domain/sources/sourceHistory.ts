@@ -208,4 +208,24 @@ export class SourceHistory {
             error,
         })
     }
+
+    /**
+     * The reader cannot read the stored cursor (its format changed, or the
+     * provider expired it), so resuming from it can never work: the load
+     * fails and its daily retry starts again from the newest page. It
+     * counts its Posts again as it meets them (Posts already stored are
+     * not stored twice), so the cap still counts each Post once.
+     */
+    failFromStart(error: string, now: Date): SourceHistory {
+        const failed = this.fail(error, now)
+        return new SourceHistory({
+            rssLink: failed.rssLink,
+            state: failed.state,
+            pages: failed.pages,
+            loaded: 0,
+            startedAt: failed.startedAt,
+            updatedAt: failed.updatedAt,
+            error,
+        })
+    }
 }

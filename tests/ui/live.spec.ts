@@ -272,6 +272,11 @@ test('a Source that stopped at the cap says so at the end of its list; one below
 	await expect(list.getByText(failedNote)).toHaveCount(0)
 	await page.screenshot({ path: testInfo.outputPath('older-posts-capped.png') })
 
+	// A search that matches nothing says so, rather than only the notice.
+	await page.getByPlaceholder('Search posts').fill('zzz')
+	await expect(list.getByText('No matching posts')).toBeVisible()
+	await expect(list.getByText(capNotice)).toHaveCount(0)
+
 	await page.goto(sourceUrl)
 	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
 	await expect(list.getByText(/most recent posts/)).toHaveCount(0)

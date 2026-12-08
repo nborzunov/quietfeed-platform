@@ -292,7 +292,7 @@
 				</div>
 			{/each}
 		</div>
-	{:else if items.length === 0 && !awaitingOlder && olderNotes.length === 0}
+	{:else if items.length === 0 && !awaitingOlder && (olderNotes.length === 0 || listCount > 0)}
 		<EmptyState
 			class="min-h-0 flex-1 overflow-y-auto"
 			illustration={listCount > 0

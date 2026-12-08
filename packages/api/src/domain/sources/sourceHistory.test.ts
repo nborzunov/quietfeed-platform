@@ -259,3 +259,21 @@ test("a page job belongs to the load as it stands: its pages while loading, its 
     )
     assert.throws(() => complete.fail("late", failedAt), InvalidSourceHistory)
 })
+
+test("a cursor the reader cannot read is never retried: the retry starts again from the newest page", () => {
+    let history = SourceHistory.start(rssLink, startedAt)
+    ;({ history } = history.takePage(older(50), "c1", 60, startedAt))
+    const failed = history.failFromStart("cursor unreadable", startedAt)
+
+    assert.equal(failed.state, "failed")
+    assert.equal(failed.cursor, undefined)
+    assert.equal(failed.loaded, 0)
+    // Page numbers go on, so the retry's jobs never reuse a finished page's id.
+    assert.equal(failed.pages, 1)
+    const retried = new Date(startedAt.getTime() + OLDER_POSTS_RETRY_AFTER_MS)
+    assert.equal(failed.retryDue(retried), true)
+    // Meeting the same 50 Posts again counts them once against the cap.
+    const { history: again } = failed.takePage(older(50), "c1", 60, retried)
+    assert.equal(again.loaded, 50)
+    assert.equal(again.state, "loading")
+})

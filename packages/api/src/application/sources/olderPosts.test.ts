@@ -628,7 +628,9 @@ test("a stored cursor the reader cannot read fails the load at once", async () =
     assert.deepEqual(result, { status: "skipped" })
     const history = await w.repositories.sourceHistories.find(CHANNEL)
     assert.equal(history?.state, "failed")
-    assert.equal(history?.loaded, 50)
+    // The Posts stay; the count starts over with the retry, from the newest page.
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 50)
+    assert.equal(history?.loaded, 0)
 })
 
 test("the reconciler ends as failed a load whose page job died without recording it", async () => {
@@ -972,4 +974,48 @@ test("a load that fails never backs off or marks the Source's polling", async ()
     assert.equal(timeline?.olderPosts, "failed")
     assert.equal(timeline?.refresh?.error, undefined)
     assert.equal(timeline?.refresh?.retryAt, undefined)
+})
+
+test("a retry that fails again announces nothing and archives no images again", async () => {
+    const w = await failedWorld()
+    const events = w.eventsNamed("source.olderPosts").length
+    const images = w.imageQueue.low.length
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    w.reader.failures = 3
+    await w.drain(3)
+
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "failed",
+    )
+    assert.equal(w.eventsNamed("source.olderPosts").length, events)
+    assert.equal(w.imageQueue.low.length, images)
+})
+
+test("a cursor the reader cannot read is retried the next day from the newest page", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
+    const readPage = w.reader.readPage
+    w.reader.readPage = async () => {
+        throw new InvalidOlderPostsCursor()
+    }
+    await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
+    const failed = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(failed?.state, "failed")
+    assert.equal(failed?.cursor, undefined)
+
+    w.reader.readPage = readPage
+    w.reader.cursors.length = 0
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    assert.equal(await reconcileOlderPosts(w.deps), 1)
+    await w.drain()
+
+    assert.deepEqual(w.reader.cursors, [undefined, "50", "100"])
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "complete")
+    assert.equal(history?.loaded, 120)
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 120)
 })

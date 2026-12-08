@@ -185,7 +185,8 @@ export async function loadOlderPostsPage(
         page = await reader.readPage(rssLink, history.cursor, options)
     } catch (error) {
         if (!(error instanceof InvalidOlderPostsCursor)) throw error
-        await failOlderPosts(input, error.message, deps)
+        // Resuming from this cursor can never work: tomorrow's retry starts over.
+        await failOlderPosts(input, error.message, deps, { fromStart: true })
         return { status: "skipped" }
     }
     const posts = page.items.map((item) => fetchedPost(rssLink, item))
@@ -216,16 +217,29 @@ export async function failOlderPosts(
     input: OlderPostsPageJob,
     error: string,
     deps: OlderPostsDeps,
+    options: { fromStart?: boolean } = {},
 ): Promise<void> {
-    const failed = await deps.transaction(async () => {
+    const result = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(input.rssLink)
         if (!current?.ownsPage(input) || current.pages !== input.page)
             return undefined
-        const next = current.fail(error, deps.now())
+        const next = options.fromStart
+            ? current.failFromStart(error, deps.now())
+            : current.fail(error, deps.now())
         await deps.histories.save(next)
-        return next
+        return { next, retried: current.state === "failed" }
     })
-    if (failed) await finished(failed, deps)
+    if (!result) return
+    if (result.retried) {
+        // A retry that stored nothing: readers already see the failure, and
+        // no Post arrived, so nothing is announced or archived again.
+        deps.log.info(
+            { rssLink: result.next.rssLink, loaded: result.next.loaded },
+            "the retry of older Posts failed; it tries again tomorrow",
+        )
+        return
+    }
+    await finished(result.next, deps)
 }
 
 /**
