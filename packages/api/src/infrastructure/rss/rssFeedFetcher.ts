@@ -20,6 +20,8 @@ import {
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
 import { fetchSpotifyShow } from "./spotifyShow.js"
+import { SpotifyApiError, type SpotifyApi } from "../spotify/spotifyApi.js"
+import { fetchSpotifyShowFromApi } from "../spotify/spotifyEpisodes.js"
 import { fetchYoutubeFeed } from "./youtubeFeed.js"
 
 type ImageValue =
@@ -41,18 +43,40 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     constructor(
         private readonly fetchPage: typeof fetch = createSourceFetch(),
         private readonly trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
+        /** Polls Spotify shows through the Web API; without it, through the show's web page. */
+        private readonly spotify?: SpotifyApi,
     ) {}
 
     /** The production reader, optionally with dev/test-only trusted feed hosts. */
-    static guarded(trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS) {
+    static guarded(
+        trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
+        spotify?: SpotifyApi,
+    ) {
         return new RssFeedFetcher(
             createSourceFetch({ trustedHosts }),
             trustedHosts,
+            spotify,
         )
     }
 
     resolve(rawRssLink: string): Promise<string> {
         return resolveSourceLink(rawRssLink, this.fetchPage, this.trustedHosts)
+    }
+
+    /**
+     * A show through the Web API when it is configured; undefined to read its
+     * web page instead: no credentials, credentials Spotify refuses (a
+     * rotated secret), or a show not in the configured market.
+     */
+    async #spotifyFromApi(rssLink: string): Promise<FetchedFeed | undefined> {
+        if (!this.spotify) return undefined
+        try {
+            return await fetchSpotifyShowFromApi(rssLink, this.spotify)
+        } catch (error) {
+            if (error instanceof SpotifyApiError && error.credentialsRefused)
+                return undefined
+            throw error
+        }
     }
 
     private parser = new Parser<Record<string, never>, RssItem>({
@@ -89,8 +113,11 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
                     options?.existingSourceImageUrl,
                 )
             }
-            if (showIdFromLink(rssLink))
+            if (showIdFromLink(rssLink)) {
+                const fromApi = await this.#spotifyFromApi(rssLink)
+                if (fromApi) return fromApi
                 return await fetchSpotifyShow(rssLink, fetchProvider)
+            }
 
             const response = await fetchProvider(rssLink, {
                 headers: {

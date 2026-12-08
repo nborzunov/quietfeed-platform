@@ -1,0 +1,5 @@
+# Spotify Web API responses
+
+Responses the Spotify tests replay, in the shape the Spotify Web API returns them: the client credentials token (`POST https://accounts.spotify.com/api/token`), Get Show (`GET /v1/shows/{id}`), Get Show Episodes (`GET /v1/shows/{id}/episodes`, `limit=50`, paged by `offset`; a `null` item stands for an episode Spotify cannot return in the market) and its error bodies (`401` expired token, `404`, `429` rate limit, `invalid_client`).
+
+They were written from the API reference because no credentials were available when the reader was built. Replace them with live recordings once the owner's app is set: `SPOTIFY_CLIENT_ID=… SPOTIFY_CLIENT_SECRET=… pnpm --filter api exec tsx src/infrastructure/spotify/recordResponses.ts <show id>` writes `show.json`, `episodes-page-1.json` and `episodes-page-2.json` here, without the credentials or the token. Pick a show with between 51 and 100 episodes so page 2 is the last, and keep the test expectations in step with the recorded episodes (the `null` item and the month-precision date in page 2 are written by hand).
