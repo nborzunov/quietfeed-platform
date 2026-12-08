@@ -460,7 +460,9 @@ export function createPostList(effects: Partial<Effects> = {}) {
 		update({
 			...counts,
 			items,
-			...(pagedIn.length > 0
+			// A page still on its way keeps the cursor it reads from (its Try
+			// again needs it) and sets the cursors when it lands.
+			...(pagedIn.length > 0 || current.loadingMore
 				? {}
 				: {
 						nextCursor: page.nextCursor,

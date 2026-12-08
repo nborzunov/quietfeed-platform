@@ -1146,3 +1146,26 @@ test("a change undone during a relist keeps the reader's value over a server cop
 	await relisting
 	assert.equal(get(h.list).items[0]!.read, false)
 })
+
+test('a page that fails during a relist can still be tried again', async () => {
+	const h = endHarness('publication', 2)
+	h.store([dated('c', 10), dated('d', 5), dated('e', 3)])
+	await h.show()
+	await h.list.loadMore()
+	const cursor = get(h.list).nextCursor
+	assert.ok(cursor)
+	h.remove('d')
+	const relisting = h.list.olderPostsArrived(true)
+	const release = h.hold()
+	const paging = h.list.loadMore()
+	await relisting
+	h.failList(true)
+	release()
+	await paging
+	assert.ok(get(h.list).moreError)
+	assert.equal(get(h.list).nextCursor, cursor)
+	h.failList(false)
+	await h.list.loadMore({ retry: true })
+	assert.equal(get(h.list).moreError, null)
+	assert.deepEqual(h.ids(), ['a', 'b', 'c', 'e'])
+})
