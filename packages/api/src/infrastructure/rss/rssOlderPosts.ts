@@ -110,7 +110,7 @@ export class RssOlderPosts implements OlderPostsReader {
         )) {
             const page = await this.#probe(endpoint, feed, job, wordpress)
             if (page)
-                return restPage(page, {
+                return restPage(withFeedIds(page, feed), {
                     via: "wp-rest",
                     endpoint,
                     page: 1,
@@ -235,6 +235,25 @@ export class RssOlderPosts implements OlderPostsReader {
             last: items.at(-1)!.id,
             before: cursor.before,
         })
+    }
+}
+
+/**
+ * The first REST page holds the Posts polling stored from the feed: each
+ * takes the id polling gave the feed item with its link, whatever that was
+ * (a guid, or the link of an item without one), so none is stored twice.
+ */
+function withFeedIds(
+    page: WordPressPostsPage,
+    feed: ParsedRssFeed,
+): WordPressPostsPage {
+    const ids = new Map(feed.feed.items.map((item) => [item.link, item.id]))
+    return {
+        ...page,
+        items: page.items.map((item) => {
+            const id = ids.get(item.link)
+            return id === undefined ? item : { ...item, id }
+        }),
     }
 }
 

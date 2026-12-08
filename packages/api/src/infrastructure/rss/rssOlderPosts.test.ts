@@ -27,6 +27,7 @@ import { RssFeedFetcher } from "./rssFeedFetcher.js"
 import { RssOlderPosts } from "./rssOlderPosts.js"
 import { parseRssFeed } from "./rssFeed.js"
 import {
+    isUnderHome,
     UnreadableWordPressPosts,
     wordpressPostsEndpoints,
 } from "../wordpress/wordpressPosts.js"
@@ -168,6 +169,62 @@ test("a guid WordPress escapes (&#038;) gets the id polling gives it from the fe
     const older = new Set(second.items.map((item) => item.id))
     for (const item of polled.items)
         assert.ok(older.has(item.id), `${item.id} is on REST page 2`)
+})
+
+test("a feed item without a guid keeps the id polling gave it (its link) when the REST API lists it", async () => {
+    const xml = recordedText("wordpress-feed.xml")
+    const firstGuid = xml.match(/<guid[^>]*>[^<]*<\/guid>/)![0]
+    const sources = recordedSources({
+        [WORDPRESS_FEED]: { body: xml.replace(firstGuid, "") },
+    })
+    const polled = await new RssFeedFetcher(sources).fetch(WORDPRESS_FEED)
+    assert.equal(polled.items[0]?.id, polled.items[0]?.link)
+    const first = await new RssOlderPosts(sources).readPage(
+        WORDPRESS_FEED,
+        undefined,
+    )
+    assert.deepEqual(
+        first.items.slice(0, 10).map((item) => item.id),
+        polled.items.map((item) => item.id),
+    )
+})
+
+test("a REST answer cut off on a closed connection is retried; one that is not JSON is not WordPress", async () => {
+    const cut = recordedText("wordpress-posts-page-2.json").slice(0, 500)
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 2)]: {
+                body: cut,
+                headers: { "content-type": "application/json" },
+            },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    await assert.rejects(
+        reader.readPage(WORDPRESS_FEED, first.next),
+        UnreadableWordPressPosts,
+    )
+})
+
+test("an API on an internationalised domain is matched to its home by host, not by text", () => {
+    assert.ok(
+        isUnderHome("https://xn--bcher-kva.example/wp-json/wp/v2/posts", [
+            { link: "https://bücher.example/2024/01/post/" },
+            { link: "https://www.bücher.example/2024/02/other/" },
+        ]),
+    )
+    assert.ok(
+        !isUnderHome("https://example.com/blog/wp-json/wp/v2/posts", [
+            { link: "https://example.com/blogroll/" },
+        ]),
+    )
+})
+
+test("parsing a feed stays fast whatever its text holds", async () => {
+    const odd = `<?xml version="1.0"?><rss version="2.0"><channel><title>x</title><description><![CDATA[>${"<?".repeat(200_000)}]]></description></channel></rss>`
+    const started = performance.now()
+    await parseRssFeed(odd, "https://example.com/feed/")
+    assert.ok(performance.now() - started < 2_000)
 })
 
 test("a WordPress feed with no generator is recognised by its REST API answering", async () => {
@@ -544,17 +601,12 @@ test("the REST API is asked only for a blog's main post feed", () => {
     )
 })
 
-test("an Atom feed, or a feed without guids, ids its Posts by link as polling does", async () => {
+test("an Atom feed ids its Posts by link as polling does, whatever comes before its root", async () => {
     const empty = await parseRssFeed(
         '<?xml version="1.0"?><!-- from <rss> --><feed xmlns="http://www.w3.org/2005/Atom"><title>A</title></feed>',
         "https://example.com/feed/atom/",
     )
     assert.equal(empty.idsAreLinks, true)
-    const noGuids = await parseRssFeed(
-        '<?xml version="1.0"?><rss version="0.92"><channel><title>A</title><item><title>P</title><link>https://example.com/p</link></item></channel></rss>',
-        "https://example.com/feed/rss/",
-    )
-    assert.equal(noGuids.idsAreLinks, true)
     const commented = await parseRssFeed(
         `<?xml version="1.0"?><!-- mirrored from <feed> -->${recordedText("wordpress-feed.xml").replace(/^<\?xml[^>]*\?>/, "")}`,
         WORDPRESS_FEED,

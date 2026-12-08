@@ -36,8 +36,8 @@ export interface ParsedRssFeed {
     feedImage?: string
     /**
      * Polling's ids are the items' links, not guids (`item.guid ?? item.link`):
-     * an Atom feed, whose entries carry no guid the parser reads, or a feed
-     * whose items have none.
+     * an Atom feed, whose entries carry no guid the parser reads. Other
+     * items without a guid are matched by link (`RssOlderPosts`).
      */
     idsAreLinks: boolean
 }
@@ -121,9 +121,7 @@ export async function parseRssFeed(
         },
         ...(generator ? { generator } : {}),
         ...(feedImage ? { feedImage } : {}),
-        idsAreLinks:
-            isAtom(xml) ||
-            (feed.items.length > 0 && feed.items.every((item) => !item.guid)),
+        idsAreLinks: isAtom(xml),
         ...(typeof feed.link === "string" && feed.link.trim()
             ? { siteLink: feed.link.trim() }
             : {}),
@@ -132,8 +130,11 @@ export async function parseRssFeed(
 
 /** An Atom document: its root is `<feed>`, not `<rss>` or RDF. */
 function isAtom(xml: string): boolean {
-    const body = xml.replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<![^>]*>/g, "")
-    const root = body.match(/<([A-Za-z][\w:.-]*)/)?.[1]
+    // Only the prolog (declaration, comments, doctype) is skipped, by one
+    // anchored match, so a long feed costs one pass at most.
+    const root = xml.match(
+        /^\uFEFF?\s*(?:(?:<\?[^?]*(?:\?(?!>)[^?]*)*\?>|<!--(?:[^-]|-(?!->))*-->|<![^>]*>)\s*)*<([A-Za-z][\w:.-]*)/,
+    )?.[1]
     return root === "feed" || root?.endsWith(":feed") === true
 }
 

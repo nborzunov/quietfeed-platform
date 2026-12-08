@@ -76,9 +76,16 @@ export function isUnderHome(
     items: readonly { link: string }[],
 ): boolean {
     const url = new URL(endpoint)
-    const home = `${url.origin}${url.pathname.replace(/\/(wp-json\/wp\/v2\/posts)?$/, "")}/`
-    const hostless = (link: string) => link.replace(/^https?:\/\/(www\.)?/, "")
-    return items.every((item) => hostless(item.link).startsWith(hostless(home)))
+    const home = trimSlashes(
+        url.pathname.replace(/\/wp-json\/wp\/v2\/posts\/?$/, ""),
+    )
+    const host = (value: URL) => value.hostname.replace(/^www\./, "")
+    return items.every((item) => {
+        const link = httpUrl(item.link)
+        if (!link || host(link) !== host(url)) return false
+        const path = trimSlashes(link.pathname)
+        return path === home || path.startsWith(`${home}/`)
+    })
 }
 
 /** WordPress's main post feeds; RSS 0.92 and RDF are left out (no guids). */
@@ -143,6 +150,11 @@ export async function readWordPressPosts(
         ...(options.signal ? { signal: options.signal } : {}),
     })
     if (!response.ok) throw new NotWordPressPosts()
+    if (/^text\/html/i.test(response.headers.get("content-type") ?? "")) {
+        // A web page (a site's catch-all route): not read any further.
+        await response.body?.cancel()
+        throw new NotWordPressPosts()
+    }
     let text: string
     try {
         text = await response.text()
@@ -155,7 +167,9 @@ export async function readWordPressPosts(
     try {
         body = JSON.parse(text)
     } catch {
-        // A whole answer that is not JSON (an HTML page, PHP notices).
+        // JSON that stops short was cut off (a connection closed early);
+        // anything else is not JSON (PHP notices before it, a page).
+        if (/^[[{]/.test(text.trimStart())) throw new UnreadableWordPressPosts()
         throw new NotWordPressPosts()
     }
     const posts = restPosts.safeParse(body)
