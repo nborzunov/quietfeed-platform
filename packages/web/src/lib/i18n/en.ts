@@ -134,8 +134,8 @@ export const messages = {
 			`Your Topics couldn’t be loaded, so organizing is paused. ${reason}`,
 		organizedNeedsTopics: 'Turn on Show Topics to use it',
 		showTopics: 'Show Topics',
-		/** The Organize… icon action's accessible name and tooltip. */
-		organizeLabel: 'Organize Subscriptions',
+		/** The Subscriptions sort menu's item that opens the structure dialog. */
+		organizeItem: 'Organize Subscriptions…',
 		expand: (name: string) => `Expand ${name}`,
 		collapse: (name: string) => `Collapse ${name}`,
 		/** A Topic row's link: name and unread total. */
@@ -428,7 +428,7 @@ export const messages = {
 		'It may be incomplete or no longer valid. You can choose which emails you get in Settings.',
 	emailUnsubscribeManageNotifications: 'Manage notifications',
 	skipToContent: 'Skip to content',
-	mediaCrawler: 'Media crawler',
+	mediaCrawler: 'Media Crawler',
 	yourReadingSpace: 'Your reading space',
 	everythingYouFollowInOneReader: 'Everything you follow, in one reader.',
 	readerIntroduction:

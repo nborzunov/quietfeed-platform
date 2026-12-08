@@ -7,6 +7,7 @@
 		beforeNavigate,
 		goto,
 		invalidateAll,
+		replaceState,
 	} from '$app/navigation'
 	import { navigating, page } from '$app/state'
 	import {
@@ -65,6 +66,7 @@
 	import NewPostsBar from '#lib/components/new-posts-bar.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import {
+		ADD_PARAM,
 		readerHref,
 		routeKey,
 		SUBSCRIPTIONS_VIEW,
@@ -321,6 +323,13 @@
 				unread: unreadFromParam(page.url.searchParams.get(UNREAD_PARAM)),
 			})
 			void showList()
+			// The rail's Add on pages outside the reader arrives here with `?add=1`.
+			if (page.url.searchParams.has(ADD_PARAM)) {
+				const url = new URL(page.url.href)
+				url.searchParams.delete(ADD_PARAM)
+				replaceState(url, page.state)
+				reader.setAddOpen(true)
+			}
 		}
 		followOpenedPost()
 		// Opening a Post reads its single-Post Notification, every time.
@@ -613,7 +622,7 @@
 		{@attach trackPlayback}
 		{@attach trackTopics}
 		{@attach releaseTopics}
-		class="mobile-app-shell grid h-[100dvh] min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_4.5rem] overflow-hidden md:grid-cols-[4.25rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
+		class="app-shell mobile-app-shell"
 	>
 		<Rail
 			view={data.source}
@@ -692,6 +701,8 @@
 									value={$sourceFilters}
 									onChange={sourceFilters.set}
 									scope="sources"
+									onOrganize={() => openStructure(null)}
+									organizeDisabled={!!data.topicsError}
 								/>
 							{/snippet}
 						</SourceColumn>

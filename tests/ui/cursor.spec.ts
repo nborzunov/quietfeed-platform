@@ -160,7 +160,8 @@ test('Topic tree and structure dialog controls show a pointer', async ({
 		page.getByRole('button', { name: 'Collapse Engineering' }),
 	).toBeVisible()
 	await expectCursors(page, 'topic tree')
-	await page.getByRole('button', { name: 'Organize Subscriptions' }).click()
+	await page.getByRole('button', { name: 'Sort sources' }).first().click()
+	await page.getByRole('menuitem', { name: /Organize Subscriptions…/ }).click()
 	await expect(page.locator('[data-structure-dialog]')).toBeVisible()
 	await expectCursors(page, 'structure dialog')
 })

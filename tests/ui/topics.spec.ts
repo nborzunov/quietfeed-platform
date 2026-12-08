@@ -49,6 +49,12 @@ async function openColumn(page: Page) {
 	await expect(topicRow(page, 'Engineering')).toBeVisible()
 }
 
+/** Organize… lives in the Subscriptions sort menu, after Organized list. */
+async function organize(page: Page) {
+	await column(page).getByRole('button', { name: 'Sort sources' }).click()
+	await page.getByRole('menuitem', { name: /Organize Subscriptions…/ }).click()
+}
+
 /** Opens the column's Filters popover; its switches are on the page. */
 async function openFilters(page: Page) {
 	await column(page).getByRole('button', { name: 'Filter sources' }).click()
@@ -379,9 +385,7 @@ test('dragging in the structure dialog changes the draft until Save', async ({
 }, info) => {
 	const fixture = await readerFixture(page, { topics })
 	await openColumn(page)
-	await column(page)
-		.getByRole('button', { name: 'Organize Subscriptions' })
-		.click()
+	await organize(page)
 	const dialog = page.locator('[data-structure-dialog]')
 	const row = (name: string) => dialog.locator(`[data-structure-row="${name}"]`)
 	await dragRow(page, row('Works in Progress'), row('Writing'), {
@@ -401,9 +405,7 @@ test('the structure dialog and the Topic delete confirm keep their content while
 }) => {
 	await readerFixture(page, { topics })
 	await openColumn(page)
-	await column(page)
-		.getByRole('button', { name: 'Organize Subscriptions' })
-		.click()
+	await organize(page)
 	const dialog = page.locator('[data-structure-dialog]')
 	await expect(dialog.locator('[data-structure-row]').first()).toBeVisible()
 	let frames = watchDialogClosing(page)
@@ -428,9 +430,7 @@ test('a structure draft stays open when another tab changes the Topics', async (
 }) => {
 	const fixture = await readerFixture(page, { topics })
 	await openColumn(page)
-	await column(page)
-		.getByRole('button', { name: 'Organize Subscriptions' })
-		.click()
+	await organize(page)
 	const dialog = page.locator('[data-structure-dialog]')
 	await dialog.getByRole('button', { name: 'New Topic' }).click()
 	await dialog
@@ -456,9 +456,7 @@ test('the structure dialog keeps a draft until Save, asks before discarding and 
 }) => {
 	const fixture = await readerFixture(page, { topics })
 	await openColumn(page)
-	await column(page)
-		.getByRole('button', { name: 'Organize Subscriptions' })
-		.click()
+	await organize(page)
 	const dialog = page.locator('[data-structure-dialog]')
 	await expect(
 		dialog.getByRole('heading', { name: 'Organize Subscriptions' }),
@@ -537,12 +535,13 @@ test('Topic actions answer to the keys the reader gives them', async ({
 	).toHaveAttribute('aria-selected', 'true')
 	await page.keyboard.press('Escape')
 	await expect(dialog).toHaveCount(0)
-	await column(page)
-		.getByRole('button', { name: 'Organize Subscriptions' })
-		.hover()
+	await column(page).getByRole('button', { name: 'Sort sources' }).click()
 	await expect(
-		page.locator('[data-tooltip-content]').locator('kbd'),
+		page
+			.getByRole('menuitem', { name: /Organize Subscriptions…/ })
+			.locator('kbd'),
 	).toHaveText(['e'])
+	await page.keyboard.press('Escape')
 })
 
 test(
@@ -573,9 +572,7 @@ test(
 			filters.getByRole('switch', { name: 'Show Topics' }),
 		).toBeHidden()
 		await page.screenshot({ path: info.outputPath('flat-list.png') })
-		await column(page)
-			.getByRole('button', { name: 'Organize Subscriptions' })
-			.click()
+		await organize(page)
 		const dialog = page.locator('[data-structure-dialog]')
 		await dialog
 			.getByRole('button', { name: 'Topic actions for Writing' })

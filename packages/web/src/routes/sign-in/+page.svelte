@@ -76,6 +76,8 @@
 				{m.emailAddress}
 				<input
 					id="email"
+					aria-invalid={$signIn.error}
+					aria-describedby={$signIn.error ? 'sign-in-error' : undefined}
 					class={fieldClass}
 					value={$signIn.email}
 					oninput={(event) => signIn.setEmail(event.currentTarget.value)}
@@ -85,6 +87,15 @@
 					disabled={$signIn.busy}
 				/>
 			</label>
+			{#if $signIn.error}
+				<p
+					id="sign-in-error"
+					class="text-sm leading-relaxed text-accent"
+					role="alert"
+				>
+					{$signIn.message}
+				</p>
+			{/if}
 			<button class="{primaryButtonClass} mt-3 w-full" disabled={$signIn.busy}>
 				{#if $signIn.busy}<Spinner />{/if}
 				<span>{$signIn.busy ? m.sendingCode : m.sendSignInCode}</span>
@@ -102,6 +113,8 @@
 				{m.sixDigitCode}
 				<input
 					id="code"
+					aria-invalid={$signIn.error}
+					aria-describedby={$signIn.error ? 'sign-in-error' : undefined}
 					class="{fieldClass} text-center font-mono text-xl tracking-[0.3em]"
 					value={$signIn.code}
 					oninput={(event) => {
@@ -115,6 +128,15 @@
 					disabled={$signIn.busy}
 				/>
 			</label>
+			{#if $signIn.error}
+				<p
+					id="sign-in-error"
+					class="text-sm leading-relaxed text-accent"
+					role="alert"
+				>
+					{$signIn.message}
+				</p>
+			{/if}
 			<button class="{primaryButtonClass} mt-3 w-full" disabled={$signIn.busy}>
 				{#if $signIn.busy}<Spinner />{/if}
 				<span>{$signIn.busy ? m.signingIn : m.signIn}</span>
@@ -140,8 +162,8 @@
 		</form>
 	{/if}
 
-	{#if $signIn.message}
-		<p class="mt-4 text-sm leading-relaxed text-accent" role="status">
+	{#if $signIn.message && !$signIn.error}
+		<p class="mt-4 text-sm leading-relaxed text-muted" role="status">
 			{$signIn.message}
 		</p>
 	{/if}

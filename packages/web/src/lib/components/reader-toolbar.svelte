@@ -6,6 +6,7 @@
 		CheckIcon,
 		MagnifyingGlassIcon,
 		SlidersHorizontalIcon,
+		TreeStructureIcon,
 		XIcon,
 	} from 'phosphor-svelte'
 	import Tip from '#lib/components/tip.svelte'
@@ -29,12 +30,18 @@
 		scope,
 		view = '',
 		sources = [],
+		onOrganize,
+		organizeDisabled = false,
 	}: {
 		value: Filters
 		onChange: (patch: Partial<Filters>) => void
 		scope: 'sources' | 'posts'
 		view?: string
 		sources?: { value: string; label: string }[]
+		/** Subscriptions only: opens the structure dialog from the sort menu, beside Organized list. */
+		onOrganize?: () => void
+		/** The Topics didn't load, so organizing is paused. */
+		organizeDisabled?: boolean
 	} = $props()
 	let collection = $derived(view === 'favorite' || view === 'later')
 	let activeCount = $derived(
@@ -237,7 +244,18 @@
 													aria-hidden="true"
 												/>{/if}
 										</span>
-									</DropdownMenu.RadioItem>{#if sort.value === ORGANIZED_SORT}<DropdownMenu.Separator
+									</DropdownMenu.RadioItem>{#if sort.value === ORGANIZED_SORT}
+										<!-- Organize… sits with the order it edits, at the top where the menu never scrolls it away. -->
+										{#if onOrganize}<DropdownMenu.Item
+												class={menuItemClass}
+												disabled={organizeDisabled}
+												onSelect={onOrganize}
+												data-organize
+											>
+												<TreeStructureIcon size={18} aria-hidden="true" />
+												<span class="flex-1">{m.topics.organizeItem}</span>
+												<KeyHint action="topics.organize" variant="surface" />
+											</DropdownMenu.Item>{/if}<DropdownMenu.Separator
 											class="my-1 h-px bg-line/70"
 										/>{/if}{/each}
 							</DropdownMenu.RadioGroup>

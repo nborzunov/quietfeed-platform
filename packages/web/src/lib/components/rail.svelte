@@ -19,6 +19,7 @@
 	import { menuClass, menuItemClass } from '#lib/reader/styles.ts'
 	let {
 		view,
+		elsewhere = false,
 		email,
 		addOpen,
 		unread,
@@ -29,7 +30,10 @@
 		onShortcuts,
 		onSignOut,
 	}: {
+		/** The open reader view; `''` with `elsewhere` on pages outside the reader. */
 		view: string
+		/** A page outside the reader (Notifications, Digests): no destination is current. */
+		elsewhere?: boolean
 		email: string
 		addOpen: boolean
 		unread: number
@@ -43,6 +47,9 @@
 		onShortcuts: () => void
 		onSignOut: () => void
 	} = $props()
+	let subscriptionsCurrent = $derived(
+		!elsewhere && view !== 'favorite' && view !== 'later',
+	)
 	const iconButton =
 		'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-muted transition-colors hover:text-ink aria-[current=page]:text-accent disabled:opacity-45 md:grid md:size-11 md:min-h-0 md:flex-none md:place-items-center md:p-0 md:hover:bg-hover'
 	const navLabel = 'text-xs font-semibold leading-none md:sr-only'
@@ -78,21 +85,15 @@
 			{#snippet trigger({ props })}<a
 					{...props}
 					href="/"
-					class="{iconButton} {view !== 'favorite' && view !== 'later'
-						? 'md:bg-accent-soft'
-						: ''}"
+					class="{iconButton} {subscriptionsCurrent ? 'md:bg-accent-soft' : ''}"
 					aria-label={unread > 0
 						? m.unreadCount(m.subscriptions, unread)
 						: m.subscriptions}
-					aria-current={view !== 'favorite' && view !== 'later'
-						? 'page'
-						: undefined}
+					aria-current={subscriptionsCurrent ? 'page' : undefined}
 				>
 					<BooksIcon
 						size={24}
-						weight={view !== 'favorite' && view !== 'later'
-							? 'fill'
-							: 'regular'}
+						weight={subscriptionsCurrent ? 'fill' : 'regular'}
 						aria-hidden="true"
 					/><span class={navLabel}>{m.subscriptions}</span>
 					<CountBadge

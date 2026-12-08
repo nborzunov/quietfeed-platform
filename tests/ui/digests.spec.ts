@@ -293,3 +293,35 @@ test('an unknown Digest shows an unavailable state with a way back', async ({
 	).toHaveAttribute('href', '/digests')
 	await page.screenshot({ path: testInfo.outputPath('digest-missing.png') })
 })
+
+test('pages outside the reader keep the rail, its count and Add', async ({
+	page,
+	isMobile,
+}) => {
+	await digestFixture(page)
+	await page.goto('/')
+	const nav = page.getByRole('navigation', { name: 'Main navigation' })
+	const link = nav.getByRole('link', { name: /^Subscriptions/ })
+	await expect(link).toHaveAccessibleName(/^Subscriptions, \d+ unread$/)
+	if (isMobile) {
+		await nav.locator('[data-mobile-more]').click()
+		await page.locator('[data-mobile-bell-menu]').click()
+		await expect(page).toHaveURL(/\/notifications$/)
+	} else {
+		await nav.getByRole('button', { name: /^Notifications/ }).click()
+		await page.getByRole('link', { name: 'Digest history' }).click()
+		await expect(page).toHaveURL(/\/digests$/)
+	}
+	await expect(link).toHaveAccessibleName(/^Subscriptions, \d+ unread$/)
+	await expect(link).not.toHaveAttribute('aria-current', 'page')
+	if (isMobile) {
+		await nav.locator('[data-mobile-more]').click()
+		await page.getByRole('menuitem', { name: /Add a subscription/ }).click()
+	} else {
+		await nav.getByRole('button', { name: 'Add a subscription' }).click()
+	}
+	await expect(
+		page.getByRole('textbox', { name: 'Link to subscribe' }),
+	).toBeVisible()
+	expect(new URL(page.url()).searchParams.has('add')).toBe(false)
+})
