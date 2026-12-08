@@ -34,6 +34,11 @@ export interface ParsedRssFeed {
     siteLink?: string
     /** The feed's artwork, which polling gives an item without its own. */
     feedImage?: string
+    /**
+     * Polling's ids are the items' links, not guids: an Atom feed, whose
+     * entries carry no guid the parser reads.
+     */
+    idsAreLinks: boolean
 }
 
 const parser = new Parser<RssChannel, RssItem>({
@@ -115,6 +120,8 @@ export async function parseRssFeed(
         },
         ...(generator ? { generator } : {}),
         ...(feedImage ? { feedImage } : {}),
+        idsAreLinks:
+            feed.items.length > 0 && feed.items.every((item) => !item.guid),
         ...(typeof feed.link === "string" && feed.link.trim()
             ? { siteLink: feed.link.trim() }
             : {}),

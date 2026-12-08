@@ -13,6 +13,13 @@
     },
     "file": "wordpress-feed-paged-2.xml"
   },
+  "https://wordpress.org/news/feed/atom/": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/atom+xml; charset=UTF-8"
+    },
+    "file": "wordpress-feed-atom.xml"
+  },
   "https://wordpress.org/news/feed/?paged=13": {
     "status": 200,
     "headers": {
@@ -57,12 +64,6 @@
       "content-type": "application/xml"
     },
     "file": "blog-feed.xml"
-  },
-  "https://blog.rust-lang.org/wp-json/wp/v2/posts?per_page=100&page=1&_fields=id%2Cguid%2Clink%2Cdate%2Cdate_gmt%2Ctitle%2Cexcerpt": {
-    "status": 404,
-    "headers": {
-      "content-type": "text/html; charset=utf-8"
-    }
   },
   "https://www.relay.fm/cortex/feed": {
     "status": 200,

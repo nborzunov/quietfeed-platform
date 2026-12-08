@@ -108,6 +108,8 @@ await record(
     "wordpress-feed-paged-2.xml",
     shortenXml,
 )
+// The Atom feed, whose entries polling ids by link.
+await record(`${WORDPRESS_FEED}atom/`, "wordpress-feed-atom.xml", shortenXml)
 // Page 13 lists posts whose guid WordPress escapes (`&#038;`) in both answers.
 await record(
     `${WORDPRESS_FEED}?paged=13`,

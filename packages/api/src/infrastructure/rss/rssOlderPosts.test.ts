@@ -248,11 +248,8 @@ test("a feed that is not WordPress finishes with its first page", async () => {
     assert.equal(page.items.length, 10)
     assert.deepEqual(page.items, polled.items)
     assert.equal(page.next, undefined)
-    // It checked for a REST API once, and found none.
-    assert.deepEqual(sources.urls, [
-        BLOG_FEED,
-        postsPage("https://blog.rust-lang.org/wp-json/wp/v2/posts", 1),
-    ])
+    // Not a blog's main WordPress feed (`<home>/feed/`): no API is asked.
+    assert.deepEqual(sources.urls, [BLOG_FEED])
 })
 
 test("a podcast feed that lists its whole history is complete with its first page", async () => {
@@ -277,17 +274,149 @@ test("a WordPress REST API that fails for now is tried again, not given up for ?
     )
 })
 
-test("for a feed that is not WordPress, a failing API check only means there is none", async () => {
+test("for a feed that does not say it is WordPress, a failing API check only means there is none", async () => {
     const reader = new RssOlderPosts(
         recordedSources({
-            [postsPage("https://blog.rust-lang.org/wp-json/wp/v2/posts", 1)]: {
-                status: 503,
+            ...FEED_WITHOUT_GENERATOR,
+            [postsPage(WORDPRESS_POSTS, 1)]: { status: 503 },
+        }),
+    )
+    const page = await reader.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(page.items.length, 10)
+    assert.equal(page.next, undefined)
+})
+
+test("a podcast hosted elsewhere that links to a WordPress site keeps its own episodes", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [PODCAST_FEED]: {
+                body: recordedText("podcast-feed.xml").replace(
+                    "<link>https://relay.fm/cortex</link>",
+                    "<link>https://wordpress.org/news</link>",
+                ),
             },
         }),
     )
-    const page = await reader.readPage(BLOG_FEED, undefined)
-    assert.equal(page.items.length, 10)
+    // No recorded API answer is asked for: the replay would throw.
+    const page = await reader.readPage(PODCAST_FEED, undefined)
+    assert.equal(page.items.length, 185)
     assert.equal(page.next, undefined)
+})
+
+test("a WordPress category feed pages through its own ?paged=, not the whole blog's API", async () => {
+    const category = "https://wordpress.org/news/category/releases/feed/"
+    const sources = recordedSources({
+        [category]: { body: recordedText("wordpress-feed.xml") },
+    })
+    const first = await new RssOlderPosts(sources).readPage(category, undefined)
+    assert.equal(JSON.parse(first.next!).via, "wp-paged")
+    assert.deepEqual(sources.urls, [category])
+})
+
+test("a WordPress Atom feed's older Posts get the links polling ids them by", async () => {
+    const atom = "https://wordpress.org/news/feed/atom/"
+    const polled = await new RssFeedFetcher(recordedSources()).fetch(atom)
+    assert.equal(polled.items[0]?.id, polled.items[0]?.link)
+    const reader = new RssOlderPosts(recordedSources())
+    const first = await reader.readPage(atom, undefined)
+    assert.deepEqual(
+        first.items.slice(0, 10).map((item) => item.id),
+        polled.items.map((item) => item.id),
+    )
+    const second = await reader.readPage(atom, first.next)
+    assert.deepEqual(
+        second.items.map((item) => item.id),
+        restPageTwo.map((post) => post.link),
+    )
+})
+
+test("a feed that is gone (410) reads as a last, empty page", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({ [BLOG_FEED]: { status: 410 } }),
+    )
+    assert.deepEqual(await reader.readPage(BLOG_FEED, undefined), {
+        items: [],
+    })
+})
+
+test("a feed listing its items oldest first is read newest first, so the cap keeps the newest", async () => {
+    const xml = recordedText("podcast-feed.xml")
+    const start = xml.indexOf("<item>")
+    const end = xml.lastIndexOf("</item>") + "</item>".length
+    const items = xml.slice(start, end).split(/(?<=<\/item>)\s*/)
+    const reversed = `${xml.slice(0, start)}${items.reverse().join("\n")}${xml.slice(end)}`
+    assert.ok(
+        reversed.indexOf("cortex/1</guid>") <
+            reversed.indexOf("cortex/185</guid>"),
+        "the feed lists its oldest episode first",
+    )
+    const page = await new RssOlderPosts(
+        recordedSources({ [PODCAST_FEED]: { body: reversed } }),
+    ).readPage(PODCAST_FEED, undefined)
+    assert.equal(page.items[0]?.id, "http://relay.fm/cortex/185")
+    assert.equal(page.items.at(-1)?.id, "http://relay.fm/cortex/1")
+})
+
+test("a REST API that answers with no posts (episodes in another post type) is not used", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: "[]",
+                headers: { "content-type": "application/json" },
+            },
+            [postsPage(
+                "https://wordpress.org/news/?rest_route=/wp/v2/posts",
+                1,
+            )]: { status: 404 },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(first.items.length, 10)
+    assert.equal(JSON.parse(first.next!).via, "wp-paged")
+})
+
+test("a REST API closed since the load began fails the cursor, so the retry starts again from the feed", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 2)]: {
+                status: 401,
+                body: '{"code":"rest_cannot_access"}',
+            },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    await assert.rejects(
+        reader.readPage(WORDPRESS_FEED, first.next),
+        InvalidOlderPostsCursor,
+    )
+})
+
+test("a ?paged= page holding only Posts newer than those read (many published since) is skipped, not the end", async () => {
+    const sources = recordedSources(REST_CLOSED)
+    const reader = new RssOlderPosts(sources)
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    const cursor = JSON.parse(first.next!)
+    const skipped = await reader.readPage(
+        WORDPRESS_FEED,
+        JSON.stringify({ ...cursor, before: "2001-01-01T00:00:00.000Z" }),
+    )
+    assert.deepEqual(skipped.items, [])
+    const next = JSON.parse(skipped.next!)
+    assert.equal(next.page, 3)
+    assert.equal(next.before, "2001-01-01T00:00:00.000Z")
+})
+
+test("a ?paged= page keeps Posts published at the same time as the oldest read", async () => {
+    const reader = new RssOlderPosts(recordedSources(REST_CLOSED))
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    const newestOnPageTwo = new Date(
+        `${restPageOne[10]!.date_gmt}Z`,
+    ).toISOString()
+    const page = await reader.readPage(
+        WORDPRESS_FEED,
+        JSON.stringify({ ...JSON.parse(first.next!), before: newestOnPageTwo }),
+    )
+    assert.equal(page.items.length, 10)
 })
 
 test("an API answer that is not a list of posts is not WordPress", async () => {
@@ -321,7 +450,7 @@ test("a cursor that cannot be read is refused, not retried as a provider failure
         "50",
         "{}",
         '{"via":"wp-rest","endpoint":"file:///etc/passwd","page":2}',
-        '{"via":"wp-paged","page":0,"before":"2026-01-01T00:00:00.000Z"}',
+        '{"via":"wp-paged","page":0,"before":"2026-01-01T00:00:00.000Z","first":"a","last":"b"}',
         '{"via":"substack","page":2}',
     ])
         await assert.rejects(

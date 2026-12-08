@@ -17,7 +17,7 @@ import {
     type WordPressPostsPage,
 } from "../wordpress/wordpressPosts.js"
 import { createSourceFetch } from "./sourceTransport.js"
-import { readRssFeed } from "./rssFeed.js"
+import { readRssFeed, type ParsedRssFeed } from "./rssFeed.js"
 
 const REQUEST_TIMEOUT_MS = 15_000
 
@@ -26,34 +26,47 @@ const REQUEST_TIMEOUT_MS = 15_000
  * a Substack archive adds its own.
  */
 const cursorSchema = z.discriminatedUnion("via", [
-    /** The WordPress REST API at `endpoint`, `page` counted from 1. */
+    /**
+     * The WordPress REST API at `endpoint`, `page` counted from 1. `image` is
+     * the feed's artwork; `idsAreLinks` marks an Atom feed, whose Posts
+     * polling ids by link.
+     */
     z.object({
         via: z.literal("wp-rest"),
         endpoint: z.url({ protocol: /^https?$/ }),
         page: z.number().int().min(2),
         image: z.string().optional(),
+        idsAreLinks: z.boolean().optional(),
     }),
     /**
-     * The feed with `?paged=page`. `before` is the oldest date read so far: a
-     * page with nothing older is the end, which also stops a blog that
-     * ignores `paged` and serves its first page again.
+     * The feed with `?paged=page`. `before` is the oldest date read so far;
+     * `first` is the id of the feed's newest item and `last` the id that
+     * ended the previous page, so a blog that ignores `paged` and serves a
+     * page again ends there.
      */
     z.object({
         via: z.literal("wp-paged"),
         page: z.number().int().min(2),
         before: z.iso.datetime(),
+        first: z.string(),
+        last: z.string(),
     }),
 ])
 type Cursor = z.infer<typeof cursorSchema>
+type RestCursor = Extract<Cursor, { via: "wp-rest" }>
+type PagedCursor = Extract<Cursor, { via: "wp-paged" }>
 
 /**
  * The history of an RSS Source. The first page reads the feed: a feed
- * that already lists its whole history (most podcasts) is complete with it.
- * A WordPress blog, recognised by the feed's generator or by its REST API
- * answering, goes on through the REST API, 100 posts per page, or through
- * the feed's `?paged=N` pages when the API is closed. Any other feed ends
- * with its first page. Items keep the ids polling gives them: the feed's
- * guid, which the REST API exposes too.
+ * that already lists its whole history (most podcasts) is complete with it,
+ * newest first up to the cap. A WordPress blog, recognised by the feed's
+ * generator or by its REST API answering, goes on through the REST API,
+ * 100 posts per page, when the Source is the blog's main post feed;
+ * through the feed's `?paged=N` pages when the API is closed or the Source
+ * is a category, tag or comments feed. Any other feed ends with its first
+ * page, and a feed that is gone reads as a last, empty page. Items keep the
+ * ids polling gives them: the feed's guid, which the REST API exposes too
+ * (the link for an Atom feed).
  */
 export class RssOlderPosts implements OlderPostsReader {
     constructor(
@@ -76,46 +89,64 @@ export class RssOlderPosts implements OlderPostsReader {
         rssLink: string,
         job: AbortSignal | undefined,
     ): Promise<OlderPostsPage> {
-        const feed = await readRssFeed(
-            this.fetchSource,
-            rssLink,
-            requestSignal(job),
-        )
+        let feed: ParsedRssFeed
+        try {
+            feed = await readRssFeed(
+                this.fetchSource,
+                rssLink,
+                requestSignal(job),
+            )
+        } catch (error) {
+            if (gone(error)) return { items: [] }
+            throw error
+        }
         const wordpress = isWordPressGenerator(feed.generator)
         for (const endpoint of wordpressPostsEndpoints(
             feed.siteLink,
             rssLink,
             wordpress,
         )) {
-            const page = await this.#probe(endpoint, job, wordpress)
+            const page = await this.#probe(endpoint, feed, job, wordpress)
             if (page)
                 return restPage(page, {
+                    via: "wp-rest",
                     endpoint,
                     page: 1,
                     ...(feed.feedImage ? { image: feed.feedImage } : {}),
+                    ...(feed.idsAreLinks ? { idsAreLinks: true } : {}),
                 })
         }
-        const items = feed.feed.items
-        if (!wordpress) return { items }
-        return pagedFeedPage(items, 2)
+        const items = newestFirst(feed.feed.items)
+        if (!wordpress || items.length === 0) return { items }
+        return pagedFeedPage(items, { page: 2, first: items[0]!.id })
     }
 
     /**
      * The REST API's first page, or undefined when the blog has none there
-     * (no WordPress, the API turned off or private). When the feed says it
-     * is WordPress, a failure that may pass (a 5xx, a rate limit, a network
+     * (no WordPress, the API turned off or private, or no posts through it,
+     * as when episodes are another post type). When the feed says it is
+     * WordPress, a failure that may pass (a 5xx, a rate limit, a network
      * error) is thrown so the page is tried again; for any other feed it
      * only means the API is not there.
      */
     async #probe(
         endpoint: string,
+        feed: ParsedRssFeed,
         job: AbortSignal | undefined,
         wordpress: boolean,
     ): Promise<WordPressPostsPage | undefined> {
         try {
-            return await readWordPressPosts(this.fetchSource, endpoint, 1, {
-                signal: requestSignal(job),
-            })
+            const page = await readWordPressPosts(
+                this.fetchSource,
+                endpoint,
+                1,
+                {
+                    ...(feed.feedImage ? { feedImage: feed.feedImage } : {}),
+                    idsAreLinks: feed.idsAreLinks,
+                    signal: requestSignal(job),
+                },
+            )
+            return page.items.length > 0 ? page : undefined
         } catch (error) {
             if (job?.aborted) throw error
             if (wordpress && passing(error)) throw error
@@ -124,7 +155,7 @@ export class RssOlderPosts implements OlderPostsReader {
     }
 
     async #restPage(
-        cursor: Extract<Cursor, { via: "wp-rest" }>,
+        cursor: RestCursor,
         job: AbortSignal | undefined,
     ): Promise<OlderPostsPage> {
         try {
@@ -134,6 +165,7 @@ export class RssOlderPosts implements OlderPostsReader {
                 cursor.page,
                 {
                     ...(cursor.image ? { feedImage: cursor.image } : {}),
+                    ...(cursor.idsAreLinks ? { idsAreLinks: true } : {}),
                     signal: requestSignal(job),
                 },
             )
@@ -143,13 +175,22 @@ export class RssOlderPosts implements OlderPostsReader {
             // answers a page past the end with 400.
             if (error instanceof SourceUnavailable && error.status === 400)
                 return { items: [] }
+            // The API was closed or made private since the load started:
+            // the stored cursor can no longer be read, so the load fails and
+            // its retry starts again from the feed, which pages by ?paged=.
+            if (
+                (error instanceof SourceUnavailable &&
+                    [401, 403, 404, 410].includes(error.status ?? 0)) ||
+                error instanceof NotWordPressPosts
+            )
+                throw new InvalidOlderPostsCursor()
             throw error
         }
     }
 
     async #pagedFeed(
         rssLink: string,
-        cursor: Extract<Cursor, { via: "wp-paged" }>,
+        cursor: PagedCursor,
         job: AbortSignal | undefined,
     ): Promise<OlderPostsPage> {
         let items: FetchedFeedItem[]
@@ -159,26 +200,37 @@ export class RssOlderPosts implements OlderPostsReader {
                 pagedUrl(rssLink, cursor.page),
                 requestSignal(job),
             )
-            items = feed.feed.items
+            items = newestFirst(feed.feed.items)
         } catch (error) {
             // WordPress answers a page past the last with 404.
-            if (error instanceof SourceUnavailable && error.status === 404)
-                return { items: [] }
+            if (gone(error)) return { items: [] }
             throw error
         }
+        // The end, or a blog serving its first page (or the last page) again.
+        if (
+            items.length === 0 ||
+            items[0]!.id === cursor.first ||
+            items.at(-1)!.id === cursor.last
+        )
+            return { items: [] }
+        // Posts published since the load began push older ones onto later
+        // pages, so a page may repeat a few Posts (stored once) or, after a
+        // long pause, only newer ones: those are skipped, not the end.
+        // Posts as old as `before` are kept, as posts may share a time.
         const before = new Date(cursor.before).getTime()
         const older = items.filter(
-            (item) => (publishedAt(item) ?? Infinity) < before,
+            (item) => (publishedAt(item) ?? Infinity) <= before,
         )
-        if (older.length === 0) return { items: [] }
-        return pagedFeedPage(older, cursor.page + 1)
+        return pagedFeedPage(older, {
+            page: cursor.page + 1,
+            first: cursor.first,
+            last: items.at(-1)!.id,
+            before: cursor.before,
+        })
     }
 }
 
-function restPage(
-    page: WordPressPostsPage,
-    at: { endpoint: string; page: number; image?: string },
-): OlderPostsPage {
+function restPage(page: WordPressPostsPage, at: RestCursor): OlderPostsPage {
     const more =
         page.items.length > 0 &&
         (page.totalPages !== undefined
@@ -187,32 +239,50 @@ function restPage(
     if (!more) return { items: page.items }
     return {
         items: page.items,
-        next: encodeCursor({
-            via: "wp-rest",
-            endpoint: at.endpoint,
-            page: at.page + 1,
-            ...(at.image ? { image: at.image } : {}),
-        }),
+        next: encodeCursor({ ...at, page: at.page + 1 }),
     }
 }
 
-/** A page of the feed; the next one continues before its oldest item. */
+/**
+ * A page of the feed; the next one continues before its oldest item, or
+ * before the previous `before` when this page had nothing older.
+ */
 function pagedFeedPage(
     items: FetchedFeedItem[],
-    nextPage: number,
+    next: { page: number; first: string; last?: string; before?: string },
 ): OlderPostsPage {
     const dates = items
         .map(publishedAt)
         .filter((date): date is number => date !== undefined)
-    if (dates.length === 0) return { items }
+    const before =
+        dates.length > 0
+            ? new Date(Math.min(...dates)).toISOString()
+            : next.before
+    if (before === undefined) return { items }
     return {
         items,
         next: encodeCursor({
             via: "wp-paged",
-            page: nextPage,
-            before: new Date(Math.min(...dates)).toISOString(),
+            page: next.page,
+            before,
+            first: next.first,
+            last: next.last ?? items.at(-1)?.id ?? next.first,
         }),
     }
+}
+
+/**
+ * Items newest first, as a page of older Posts must be (the cap keeps the
+ * first ones): a feed may list its items oldest first. Undated items keep
+ * their place after the dated ones.
+ */
+function newestFirst(items: FetchedFeedItem[]): FetchedFeedItem[] {
+    const dated = items.filter((item) => publishedAt(item) !== undefined)
+    const undated = items.filter((item) => publishedAt(item) === undefined)
+    return [
+        ...dated.toSorted((a, b) => publishedAt(b)! - publishedAt(a)!),
+        ...undated,
+    ]
 }
 
 function pagedUrl(rssLink: string, page: number): string {
@@ -223,6 +293,11 @@ function pagedUrl(rssLink: string, page: number): string {
 
 function publishedAt(item: FetchedFeedItem): number | undefined {
     return parsePublicationDate(item.pubDate)?.getTime()
+}
+
+/** The provider says the feed (or the page) is not there: 404 or 410. */
+function gone(error: unknown): boolean {
+    return error instanceof SourceUnavailable && error.removed
 }
 
 /** A failure that may pass if the page is tried again later. */

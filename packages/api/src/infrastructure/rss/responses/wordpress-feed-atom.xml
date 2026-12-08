@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?><feed
+	xmlns="http://www.w3.org/2005/Atom"
+	xml:lang="en-US"
+	xmlns:thr="http://purl.org/syndication/thread/1.0"
+	>
+	<title type="text">WordPress News</title>
+	<subtitle type="text">The latest news about WordPress and the WordPress community</subtitle>
+
+	<updated>2026-12-08T17:39:38Z</updated>
+
+	<link rel="alternate" type="text/html" href="https://wordpress.org/news" />
+	<id>https://wordpress.org/news/feed/atom/</id>
+	<link rel="self" type="application/atom+xml" href="https://wordpress.org/news/feed/atom/" />
+
+	<generator uri="https://wordpress.org/" version="7.3-alpha-65970">WordPress</generator>
+<icon>https://s.w.org/favicon.ico?2</icon>
+	<entry>
+		<author>
+			<name>Matt Mullenweg</name>
+							<uri>https://profiles.wordpress.org/matt/</uri>
+						</author>
+
+		<title type="html"><![CDATA[WordPress 7.2 &#8220;Vince&#8221;]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/12/vince/" />
+
+		<id>https://wordpress.org/news/?p=22128</id>
+		<updated>2026-12-08T17:39:38Z</updated>
+		<published>2026-12-08T16:03:52Z</published>
+		<category scheme="https://wordpress.org/news" term="Releases" /><category scheme="https://wordpress.org/news" term="7.2" /><category scheme="https://wordpress.org/news" term="releases" />
+		<summary type="html"><![CDATA[WordPress releases are named after jazz musicians who left a lasting mark on music. WordPress 7.2, code-named “Vince,” honors Vince Guaraldi, the gifted San Francisco pianist and composer whose warm, …]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/12/vince/"><![CDATA[WordPress releases are named after jazz musicians who left a lasting mark on music. WordPress 7.2 , code-named “Vince,” honors Vince Guaraldi, the gifted San Francisco pianist and composer whose warm…]]></content>
+		
+			</entry>
+		<entry>
+		<author>
+			<name>David Baumwald</name>
+							<uri>https://profiles.wordpress.org/davidbaumwald/</uri>
+						</author>
+
+		<title type="html"><![CDATA[WordPress 7.2 Release Candidate 4]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/12/wordpress-7-2-release-candidate-4/" />
+
+		<id>https://wordpress.org/news/?p=22122</id>
+		<updated>2026-12-01T15:32:06Z</updated>
+		<published>2026-12-01T15:32:06Z</published>
+		<category scheme="https://wordpress.org/news" term="General" /><category scheme="https://wordpress.org/news" term="Releases" /><category scheme="https://wordpress.org/news" term="7.2" /><category scheme="https://wordpress.org/news" term="development" />
+		<summary type="html"><![CDATA[This version of the WordPress software is still under development. Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, it’s recommended t…]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/12/wordpress-7-2-release-candidate-4/"><![CDATA[This version of the WordPress software is still under development . Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, it’s recommended…]]></content>
+		
+			</entry>
+		<entry>
+		<author>
+			<name>David Baumwald</name>
+							<uri>https://profiles.wordpress.org/davidbaumwald/</uri>
+						</author>
+
+		<title type="html"><![CDATA[WordPress 7.2 Release Candidate 3]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-3/" />
+
+		<id>https://wordpress.org/news/?p=22114</id>
+		<updated>2026-11-24T16:57:59Z</updated>
+		<published>2026-11-24T15:53:15Z</published>
+		<category scheme="https://wordpress.org/news" term="Development" /><category scheme="https://wordpress.org/news" term="Releases" /><category scheme="https://wordpress.org/news" term="7.2" /><category scheme="https://wordpress.org/news" term="development" /><category scheme="https://wordpress.org/news" term="releases" />
+		<summary type="html"><![CDATA[Release Candidate 3 (“RC3”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this version of …]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-3/"><![CDATA[Release Candidate 3 (“RC3”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development . Please do not install, run, or test this version o…]]></content>
+		
+			</entry>
+		<entry>
+		<author>
+			<name>Nicholas Garofalo</name>
+							<uri>https://profiles.wordpress.org/eidolonnight/</uri>
+						</author>
+
+		<title type="html"><![CDATA[Join the WordPress 7.2 Release Celebration Livestream]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/11/7-2-release-celebration/" />
+
+		<id>https://wordpress.org/news/?p=22101</id>
+		<updated>2026-11-23T19:07:18Z</updated>
+		<published>2026-11-23T19:06:10Z</published>
+		<category scheme="https://wordpress.org/news" term="Events" />
+		<summary type="html"><![CDATA[On December 8, 2026, at 16:00 UTC, contributors to WordPress 7.2 will livestream the release, and you’re invited. Expect demos of what’s new and time to hear from the contributors themselves. Anyone c…]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/11/7-2-release-celebration/"><![CDATA[On December 8, 2026, at 16:00 UTC , contributors to WordPress 7.2 will livestream the release, and you’re invited. Expect demos of what’s new and time to hear from the contributors themselves. Anyone…]]></content>
+		
+			</entry>
+		<entry>
+		<author>
+			<name>Harmony Romo</name>
+							<uri>https://profiles.wordpress.org/harmonyromo/</uri>
+						</author>
+
+		<title type="html"><![CDATA[Global Partners Across the Third Quarter of the 2026]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/11/global-partners-third-quarter-2026/" />
+
+		<id>https://wordpress.org/news/?p=22065</id>
+		<updated>2026-11-20T17:17:24Z</updated>
+		<published>2026-11-20T17:17:24Z</published>
+		<category scheme="https://wordpress.org/news" term="Community" /><category scheme="https://wordpress.org/news" term="Events" /><category scheme="https://wordpress.org/news" term="WordCamp" />
+		<summary type="html"><![CDATA[From July through September 2026, the WordPress Community organized 39 events with the financial support of the project s five Global Partners: Jetpack, WordPress.com, WooCommerce, Bluehost, and Hosti…]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/11/global-partners-third-quarter-2026/"><![CDATA[From July through September 2026, the WordPress Community organized 39 events with the financial support of the project s five Global Partners : Jetpack, WordPress.com, WooCommerce, Bluehost, and Hos…]]></content>
+		
+			</entry>
+		<entry>
+		<author>
+			<name>Isotta Peira</name>
+							<uri>https://profiles.wordpress.org/peiraisotta/</uri>
+						</author>
+
+		<title type="html"><![CDATA[WordPress Credits Boost Translation]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/11/wp-credits-boost-translation/" />
+
+		<id>https://wordpress.org/news/?p=22026</id>
+		<updated>2026-11-20T13:53:48Z</updated>
+		<published>2026-11-20T13:48:10Z</published>
+		<category scheme="https://wordpress.org/news" term="Community" /><category scheme="https://wordpress.org/news" term="Education" /><category scheme="https://wordpress.org/news" term="WordPress Credits" />
+		<summary type="html"><![CDATA[Contributors to the Costa Rican Spanish locale are making WordPress more accessible to Spanish-speaking communities in Costa Rica. Students from local schools and universities have joined the Polyglot…]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/11/wp-credits-boost-translation/"><![CDATA[Contributors to the Costa Rican Spanish locale are making WordPress more accessible to Spanish-speaking communities in Costa Rica. Students from local schools and universities have joined the Polyglo…]]></content>
+		
+			</entry>
+		<entry>
+		<author>
+			<name>Jeremy Felt</name>
+							<uri>https://profiles.wordpress.org/jeremyfelt/</uri>
+						</author>
+
+		<title type="html"><![CDATA[WordPress 7.1.5 Release]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/11/wordpress-7-1-5-release/" />
+
+		<id>https://wordpress.org/news/?p=22035</id>
+		<updated>2026-11-20T14:34:50Z</updated>
+		<published>2026-11-18T17:08:59Z</published>
+		<category scheme="https://wordpress.org/news" term="Releases" /><category scheme="https://wordpress.org/news" term="Security" />
+		<summary type="html"><![CDATA[This security release features fixes for multiple issues. Because this is a security release, it is recommended that you update your sites immediately. You can download WordPress 7.1.5 from WordPress.…]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/11/wordpress-7-1-5-release/"><![CDATA[This security release features fixes for multiple issues. Because this is a security release, it is recommended that you update your sites immediately. You can download WordPress 7.1.5 from WordPress…]]></content>
+		
+			</entry>
+		<entry>
+		<author>
+			<name>David Baumwald</name>
+							<uri>https://profiles.wordpress.org/davidbaumwald/</uri>
+						</author>
+
+		<title type="html"><![CDATA[WordPress 7.2 Release Candidate 1]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-1/" />
+
+		<id>https://wordpress.org/news/?p=22019</id>
+		<updated>2026-11-17T16:04:13Z</updated>
+		<published>2026-11-17T16:04:13Z</published>
+		<category scheme="https://wordpress.org/news" term="General" /><category scheme="https://wordpress.org/news" term="Releases" /><category scheme="https://wordpress.org/news" term="7.2" /><category scheme="https://wordpress.org/news" term="development" /><category scheme="https://wordpress.org/news" term="release" />
+		<summary type="html"><![CDATA[The first Release Candidate (“RC1”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this ver…]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-1/"><![CDATA[The first Release Candidate (“RC1”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development . Please do not install, run, or test this v…]]></content>
+		
+			</entry>
+		<entry>
+		<author>
+			<name>Adam Zieliński</name>
+							<uri>https://profiles.wordpress.org/zieladam/</uri>
+						</author>
+
+		<title type="html"><![CDATA[Copy Your WordPress Site with Reprint]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/11/reprint-your-site/" />
+
+		<id>https://wordpress.org/news/?p=22001</id>
+		<updated>2026-11-12T15:15:11Z</updated>
+		<published>2026-11-13T12:00:00Z</published>
+		<category scheme="https://wordpress.org/news" term="Development" />
+		<summary type="html"><![CDATA[Reprint is a free, open-source, PHP-based tool that copies a WordPress site’s files and database. The plugin is available in the WordPress.org Plugin Directory, along with the command-line client used…]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/11/reprint-your-site/"><![CDATA[Reprint is a free, open-source, PHP-based tool that copies a WordPress site’s files and database. The plugin is available in the WordPress.org Plugin Directory , along with the command-line client us…]]></content>
+		
+		<link href="https://videos.files.wordpress.com/KvhaIGjZ/pull.mp4" rel="enclosure" length="625628" type="video/mp4" />
+	</entry>
+		<entry>
+		<author>
+			<name>Nicholas Garofalo</name>
+							<uri>https://profiles.wordpress.org/eidolonnight/</uri>
+						</author>
+
+		<title type="html"><![CDATA[WordCamp Asia 2027 Is Coming to Penang]]></title>
+		<link rel="alternate" type="text/html" href="https://wordpress.org/news/2026/11/wc-asia-2027-penang/" />
+
+		<id>https://wordpress.org/news/?p=21919</id>
+		<updated>2026-11-10T18:42:18Z</updated>
+		<published>2026-11-11T14:00:00Z</published>
+		<category scheme="https://wordpress.org/news" term="Community" /><category scheme="https://wordpress.org/news" term="Events" />
+		<summary type="html"><![CDATA[Next year, WordCamp Asia 2027 heads to Penang, Malaysia. From April 9 to 11, the WordPress community will gather at the Penang Waterfront Convention Centre for three days of contribution, learning, an…]]></summary>
+
+					<content type="html" xml:base="https://wordpress.org/news/2026/11/wc-asia-2027-penang/"><![CDATA[Next year, WordCamp Asia 2027 heads to Penang, Malaysia. From April 9 to 11, the WordPress community will gather at the Penang Waterfront Convention Centre for three days of contribution, learning, a…]]></content>
+		
+			</entry>
+	</feed>
