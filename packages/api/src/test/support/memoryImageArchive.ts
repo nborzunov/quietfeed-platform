@@ -20,13 +20,23 @@ export function memoryImageBucket() {
 /** Records queued URLs; like BullMQ with deterministic ids, a URL is queued once. */
 export function memoryImageArchiveQueue() {
     const queued: string[] = []
-    const queue: ImageArchiveQueue & { queued: string[]; fail: boolean } = {
+    /** The URLs queued at low priority. */
+    const low: string[] = []
+    const queue: ImageArchiveQueue & {
+        queued: string[]
+        low: string[]
+        fail: boolean
+    } = {
         queued,
+        low,
         fail: false,
-        async enqueue(originUrls) {
+        async enqueue(originUrls, options) {
             if (queue.fail) throw new Error("Redis is down")
-            for (const url of originUrls)
-                if (!queued.includes(url)) queued.push(url)
+            for (const url of originUrls) {
+                if (queued.includes(url)) continue
+                queued.push(url)
+                if (options?.priority === "low") low.push(url)
+            }
         },
     }
     return queue

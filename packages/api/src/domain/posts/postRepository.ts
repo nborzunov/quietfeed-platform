@@ -20,6 +20,14 @@ export interface PostRepository {
      */
     saveAll(posts: Post[]): Promise<Post[]>
     /**
+     * Stores older Posts loaded from a Source's history that no Source has
+     * stored yet, with no discovery time (they were never new, so no Digest
+     * lists them); leaves stored ones untouched. Returns the ones it stored.
+     */
+    addOlder(posts: Post[]): Promise<Post[]>
+    /** Image URLs of a Source's Posts that have no discovery time (loaded older Posts). */
+    olderImageUrls(rssLink: string): Promise<string[]>
+    /**
      * Posts discovered within the period from Sources the user was subscribed to at
      * discovery time, newest discovery first. Posts without a discovery time are
      * never included. A Subscription keeps only its latest stretch (subscribed at,

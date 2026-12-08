@@ -6,6 +6,7 @@ import {
     gt,
     gte,
     inArray,
+    isNotNull,
     isNull,
     lt,
     or,
@@ -212,5 +213,49 @@ export class PostgresPostRepository implements PostRepository {
             const post = inserted ? byId.get(id) : undefined
             return post ? [post] : []
         })
+    }
+
+    async addOlder(input: Post[]): Promise<Post[]> {
+        const byId = new Map<string, Post>()
+        for (const post of input)
+            if (!byId.has(post.id)) byId.set(post.id, post)
+        const rows = [...byId.values()]
+        if (rows.length === 0) return []
+
+        const inserted = await this.database.current
+            .insert(posts)
+            .values(
+                rows.map((post) => ({
+                    id: post.id,
+                    rssLink: post.rssLink,
+                    title: post.title,
+                    link: post.link,
+                    pubDate: post.publishedAt ?? null,
+                    content: post.content,
+                    contentSnippet: post.contentSnippet,
+                    summary: post.summary,
+                    imageUrl: post.imageUrl ?? null,
+                    // Never new: no Digest lists it.
+                    discoveredAt: null,
+                })),
+            )
+            // Polling (or another Source) stored it first: keep that row.
+            .onConflictDoNothing({ target: posts.id })
+            .returning({ id: posts.id })
+        return inserted.flatMap(({ id }) => byId.get(id) ?? [])
+    }
+
+    async olderImageUrls(rssLink: string): Promise<string[]> {
+        const rows = await this.database.current
+            .selectDistinct({ imageUrl: posts.imageUrl })
+            .from(posts)
+            .where(
+                and(
+                    eq(posts.rssLink, rssLink),
+                    isNull(posts.discoveredAt),
+                    isNotNull(posts.imageUrl),
+                ),
+            )
+        return rows.flatMap((row) => row.imageUrl ?? [])
     }
 }

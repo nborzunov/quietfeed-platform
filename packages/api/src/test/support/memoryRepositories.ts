@@ -33,6 +33,8 @@ import {
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { Source } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
+import type { SourceHistory } from "../../domain/sources/sourceHistory.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import {
     AlreadySubscribed,
     NotSubscribed,
@@ -65,6 +67,7 @@ type Seed = {
     emailDeliveries?: EmailDelivery[]
     imageAssets?: ImageAsset[]
     topicTrees?: TopicTree[]
+    sourceHistories?: SourceHistory[]
 }
 
 /** Newest-first keyset page over an in-memory list; the cursor is the last item's index key. */
@@ -126,6 +129,9 @@ export function memoryRepositories(
     )
     let imageRows = new Map(
         (seed.imageAssets ?? []).map((row) => [row.originUrl, row]),
+    )
+    let historyRows = new Map(
+        (seed.sourceHistories ?? []).map((row) => [row.rssLink, row]),
     )
 
     const sources: SourceRepository = {
@@ -284,6 +290,25 @@ export function memoryRepositories(
                         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
                 )
         },
+        async olderImageUrls(link) {
+            const urls = new Set<string>()
+            for (const post of postRows.values()) {
+                if (post.rssLink !== link || post.discoveredAt) continue
+                if (post.imageUrl) urls.add(post.imageUrl)
+            }
+            return [...urls]
+        },
+        async addOlder(input) {
+            const stored: Post[] = []
+            for (const post of input) {
+                if (postRows.has(post.id)) continue
+                const { discoveredAt: _never, ...older } = post
+                const saved = new Post(older)
+                postRows.set(post.id, saved)
+                stored.push(saved)
+            }
+            return stored
+        },
         async saveAll(input) {
             const stored: Post[] = []
             for (const post of input) {
@@ -294,7 +319,7 @@ export function memoryRepositories(
                     imageUrl: post.imageUrl ?? existing?.imageUrl,
                     discoveredAt: existing
                         ? existing.discoveredAt
-                        : (post.discoveredAt ?? new Date()),
+                        : (post.discoveredAt ?? clock()),
                 })
                 postRows.set(post.id, saved)
                 if (!existing) stored.push(saved)
@@ -336,6 +361,11 @@ export function memoryRepositories(
         async listByLink(link) {
             return [...subscriptionRows.values()].filter(
                 (row) => row.rssLink === link && !row.removedAt,
+            )
+        },
+        async subscribedBefore(link) {
+            return [...subscriptionRows.values()].some(
+                (row) => row.rssLink === link,
             )
         },
         async listNotifyByLink(link) {
@@ -1007,6 +1037,42 @@ export function memoryRepositories(
                 .slice(0, limit)
         },
     }
+    const sourceHistories: SourceHistoryRepository = {
+        async start(history) {
+            if (!sourceRows.has(history.rssLink))
+                throw new Error(`No Source ${history.rssLink}`)
+            if (historyRows.has(history.rssLink)) return false
+            historyRows.set(history.rssLink, history)
+            return true
+        },
+        async find(link) {
+            return historyRows.get(link) ?? null
+        },
+        // Sequential in memory: nothing interleaves with a page.
+        async lockForPage(link) {
+            return historyRows.get(link) ?? null
+        },
+        async save(history) {
+            historyRows.set(history.rssLink, history)
+        },
+        async listLoading(limit) {
+            return [...historyRows.values()]
+                .filter((row) => row.isLoading)
+                .sort(
+                    (left, right) =>
+                        left.updatedAt.getTime() - right.updatedAt.getTime(),
+                )
+                .slice(0, limit)
+        },
+        async statesByLinks(links) {
+            return new Map(
+                links.flatMap((link) => {
+                    const row = historyRows.get(link)
+                    return row ? [[link, row.state] as const] : []
+                }),
+            )
+        },
+    }
     const transaction: Transaction = async (work) => {
         const snapshot = [
             new Map(sourceRows),
@@ -1019,6 +1085,7 @@ export function memoryRepositories(
             new Map(digestRows),
             new Map(deliveryRows),
             new Map(imageRows),
+            new Map(historyRows),
         ] as const
         try {
             return await work()
@@ -1034,6 +1101,7 @@ export function memoryRepositories(
                 digestRows,
                 deliveryRows,
                 imageRows,
+                historyRows,
             ] = snapshot
             throw error
         }
@@ -1051,6 +1119,7 @@ export function memoryRepositories(
         digests,
         emailDeliveries,
         imageAssets,
+        sourceHistories,
         transaction,
     }
 }

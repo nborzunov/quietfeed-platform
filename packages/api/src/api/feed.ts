@@ -45,6 +45,8 @@ import type { Transaction } from "../application/transaction.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
+import type { OlderPostsHook } from "../application/sources/olderPosts.js"
+import type { SourceHistoryRepository } from "../domain/sources/sourceHistoryRepository.js"
 import type { NotificationReadDeps } from "../application/notifications/notificationFeed.js"
 import {
     ownImageUrl,
@@ -68,6 +70,10 @@ export type FeedDeps = {
     archivedImages?: ArchivedImageReader
     /** Notifies readers of new Posts after a refresh; absent means no notifications. */
     newPosts?: NewPostsHook
+    /** Starts loading a Source's older Posts on its first Subscription; absent means none. */
+    olderPosts?: OlderPostsHook
+    /** Where each Source's older-Posts load stands, for `GET /feed`. */
+    sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
 } & Partial<NotificationReadDeps>
 
 type PostListQuery = z.output<typeof postListQuery>
@@ -366,6 +372,15 @@ export function feedRoutes(
                                     unreadCount: z.number(),
                                     notify: z.boolean(),
                                     notifyEmail: z.boolean(),
+                                    /** Loading the Source's older Posts; `loading` shows as refreshing. */
+                                    olderPosts: z
+                                        .enum([
+                                            "loading",
+                                            "complete",
+                                            "capped",
+                                            "failed",
+                                        ])
+                                        .optional(),
                                 }),
                             ),
                         }),
@@ -395,6 +410,7 @@ export function feedRoutes(
                         unreadCount: item.unreadCount,
                         notify: item.notify,
                         notifyEmail: item.notifyEmail,
+                        olderPosts: item.olderPosts,
                     })),
                 }
             },

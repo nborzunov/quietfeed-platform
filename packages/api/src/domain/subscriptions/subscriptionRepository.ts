@@ -9,6 +9,8 @@ export interface SubscriptionRepository {
     ): Promise<{ subscription: Subscription; source: Source | null }[]>
     listActiveLinks(userIds: string[]): Promise<Map<string, Set<string>>>
     listByLink(rssLink: string): Promise<Subscription[]>
+    /** The Source has a Subscription row, active or ended. */
+    subscribedBefore(rssLink: string): Promise<boolean>
     /** Active Subscriptions of a Source with Notify on. */
     listNotifyByLink(rssLink: string): Promise<Subscription[]>
     find(userId: string, rssLink: string): Promise<Subscription | null>

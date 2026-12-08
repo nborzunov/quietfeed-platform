@@ -1,0 +1,96 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "etag": "f5rJpXo4b8Mz3vBz0D3mvVhqk0E",
+  "nextPageToken": "EAAaBlBUOkNESQ",
+  "items": [
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "0rEoYo2z6hQ1mJpVjsS8sW7z9eU",
+      "id": "VVVRWGFJeWVScUhqSzlFSzQxYjhKM3lRLkMwR2Rubko3dVRz",
+      "snippet": {
+        "publishedAt": "2026-11-05T13:34:34Z",
+        "channelId": "UCQXaIyeRqHjK9EK41b8J3yQ",
+        "title": "How to reconnect with coding if you're feeling disillusioned",
+        "description": "project ideas",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/C0GdnnJ7uTs/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/C0GdnnJ7uTs/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/C0GdnnJ7uTs/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        },
+        "channelTitle": "Brett Codes",
+        "playlistId": "UUQXaIyeRqHjK9EK41b8J3yQ",
+        "position": 0,
+        "resourceId": { "kind": "youtube#video", "videoId": "C0GdnnJ7uTs" },
+        "videoOwnerChannelTitle": "Brett Codes",
+        "videoOwnerChannelId": "UCQXaIyeRqHjK9EK41b8J3yQ"
+      },
+      "contentDetails": {
+        "videoId": "C0GdnnJ7uTs",
+        "videoPublishedAt": "2026-11-05T13:34:34Z"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "Xq0kU8m8tN2bVq3J0lQe7c5mB1Q",
+      "id": "VVVRWGFJeWVScUhqSzlFSzQxYjhKM3lRLlBydjFkZWxldGVk",
+      "snippet": {
+        "publishedAt": "2026-10-30T09:00:00Z",
+        "channelId": "UCQXaIyeRqHjK9EK41b8J3yQ",
+        "title": "Private video",
+        "description": "This video is private.",
+        "thumbnails": {},
+        "channelTitle": "Brett Codes",
+        "playlistId": "UUQXaIyeRqHjK9EK41b8J3yQ",
+        "position": 1,
+        "resourceId": { "kind": "youtube#video", "videoId": "Prv1deleted" }
+      },
+      "contentDetails": { "videoId": "Prv1deleted" }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "kL2f8w6s0Hn4Rj9QmXz1aYb3cDe",
+      "id": "VVVRWGFJeWVScUhqSzlFSzQxYjhKM3lRLmE4OGJEZVRuWFlR",
+      "snippet": {
+        "publishedAt": "2026-10-22T16:02:11Z",
+        "channelId": "UCQXaIyeRqHjK9EK41b8J3yQ",
+        "title": "Building a feed reader & keeping it calm",
+        "description": "Chapters:\n0:00 Intro\n2:10 Polling\n\nLinks in the description.",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/a88bDeTnXYQ/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/a88bDeTnXYQ/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          }
+        },
+        "channelTitle": "Brett Codes",
+        "playlistId": "UUQXaIyeRqHjK9EK41b8J3yQ",
+        "position": 2,
+        "resourceId": { "kind": "youtube#video", "videoId": "a88bDeTnXYQ" },
+        "videoOwnerChannelTitle": "Brett Codes",
+        "videoOwnerChannelId": "UCQXaIyeRqHjK9EK41b8J3yQ"
+      },
+      "contentDetails": {
+        "videoId": "a88bDeTnXYQ",
+        "videoPublishedAt": "2026-10-22T16:00:03Z"
+      }
+    }
+  ],
+  "pageInfo": { "totalResults": 4, "resultsPerPage": 50 }
+}

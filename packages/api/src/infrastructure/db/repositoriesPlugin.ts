@@ -11,6 +11,8 @@ import type { SessionRepository } from "../../domain/auth/sessionRepository.js"
 import type { SignInCodeRepository } from "../../domain/auth/signInCodeRepository.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
+import { PostgresSourceHistoryRepository } from "../sources/postgresSourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
@@ -50,6 +52,7 @@ declare module "fastify" {
             digests: DigestRepository
             emailDeliveries: EmailDeliveryRepository
             imageAssets: ImageAssetRepository
+            sourceHistories: SourceHistoryRepository
         }
         transaction: Transaction
     }
@@ -76,6 +79,7 @@ export const repositoriesPlugin = fp(
             digests: new PostgresDigestRepository(database),
             emailDeliveries: new PostgresEmailDeliveryRepository(database),
             imageAssets: new PostgresImageAssetRepository(database),
+            sourceHistories: new PostgresSourceHistoryRepository(database),
         })
         fastify.decorate("transaction", (work) => database.transaction(work))
     },

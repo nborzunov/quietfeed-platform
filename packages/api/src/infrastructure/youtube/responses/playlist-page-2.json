@@ -1,0 +1,36 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "etag": "pA3yK0n1mR5sT7uV9wX2zB4dF6g",
+  "prevPageToken": "EAEaBlBUOkNESQ",
+  "items": [
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "hJ8kL0mN2pQ4rS6tU8vW0xY2zA4",
+      "id": "VVVRWGFJeWVScUhqSzlFSzQxYjhKM3lRLlpfOXFUc1B5a1Rr",
+      "snippet": {
+        "publishedAt": "2019-03-01T08:15:00Z",
+        "channelId": "UCQXaIyeRqHjK9EK41b8J3yQ",
+        "title": "My first video",
+        "description": "",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/Z_9qTsPykTk/default.jpg",
+            "width": 120,
+            "height": 90
+          }
+        },
+        "channelTitle": "Brett Codes",
+        "playlistId": "UUQXaIyeRqHjK9EK41b8J3yQ",
+        "position": 3,
+        "resourceId": { "kind": "youtube#video", "videoId": "Z_9qTsPykTk" },
+        "videoOwnerChannelTitle": "Brett Codes",
+        "videoOwnerChannelId": "UCQXaIyeRqHjK9EK41b8J3yQ"
+      },
+      "contentDetails": {
+        "videoId": "Z_9qTsPykTk",
+        "videoPublishedAt": "2019-03-01T08:14:41Z"
+      }
+    }
+  ],
+  "pageInfo": { "totalResults": 4, "resultsPerPage": 50 }
+}
