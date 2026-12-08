@@ -1065,6 +1065,19 @@ export function memoryRepositories(
                 )
                 .slice(0, limit)
         },
+        async listFailedBefore(failedBefore, limit) {
+            return [...historyRows.values()]
+                .filter(
+                    (row) =>
+                        row.state === "failed" &&
+                        row.updatedAt.getTime() <= failedBefore.getTime(),
+                )
+                .sort(
+                    (left, right) =>
+                        left.updatedAt.getTime() - right.updatedAt.getTime(),
+                )
+                .slice(0, limit)
+        },
         async listLoadingOf(links) {
             return links.flatMap((link) => {
                 const row = historyRows.get(link)

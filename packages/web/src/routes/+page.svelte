@@ -37,6 +37,7 @@
 	import { createReaderState } from '#lib/reader/state.ts'
 	import {
 		awaitsOlderPosts,
+		olderPostsNotes,
 		createPostList,
 		listSummary,
 		NEW_POSTS,
@@ -524,6 +525,16 @@
 				listShowsSources(listView, feeds, data.kind, loading),
 		})
 	})
+	/** The open list's end says when its Sources' older Posts failed or were capped. */
+	let olderNotes = $derived(
+		olderPostsNotes({
+			view: listView,
+			state: $postList,
+			filters: $filters,
+			kind: data.kind,
+			feeds: scopeFeeds(liveFeeds),
+		}),
+	)
 	let backHref = $derived(readerHref({ kind: data.kind, source: data.source }))
 </script>
 
@@ -787,6 +798,7 @@
 									moreError={$postList.moreError}
 									onLoadMore={(options) => void postList.loadMore(options)}
 									{awaitingOlder}
+									{olderNotes}
 									olderPages={$postList.olderPages}
 									onReachEnd={() => void postList.reachEnd()}
 									canMarkAll={summary.canMarkAll}

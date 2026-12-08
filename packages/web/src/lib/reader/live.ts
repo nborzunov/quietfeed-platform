@@ -269,14 +269,16 @@ export function createReaderLive(options: Options) {
 				const olderPosts = { ...live.olderPosts }
 				for (const feed of feeds) {
 					counts[feed.rssLink] = feed.unreadCount
+					const was =
+						live.olderPosts[feed.rssLink] ??
+						known.find((entry) => entry.rssLink === feed.rssLink)?.olderPosts
 					if (feed.olderPosts === 'loading') older.loading.push(feed.rssLink)
 					else if (
 						feed.olderPosts &&
-						olderPostsLoading(
-							live,
-							feed.rssLink,
-							known.find((entry) => entry.rssLink === feed.rssLink),
-						)
+						// It ended since: still loading, or a failed load whose
+						// daily retry stored its pages between two polls.
+						(was === 'loading' ||
+							(was === 'failed' && feed.olderPosts !== 'failed'))
 					)
 						older.ended.push(feed.rssLink)
 					if (feed.olderPosts) olderPosts[feed.rssLink] = feed.olderPosts

@@ -10,7 +10,7 @@ import type {
 } from '../api.ts'
 import type { Filters } from './filters.ts'
 import { rememberPostKeys, topicIdOf, type KindFilter } from './href.ts'
-import { sourceKind } from './text.ts'
+import { sourceKind, sourceTitle } from './text.ts'
 
 /** The view key of New posts: unread Posts from every active Subscription. */
 export const NEW_POSTS = ''
@@ -905,17 +905,88 @@ export function awaitsOlderPosts(input: {
 	/** A Source the list shows is still loading older Posts. */
 	sourceLoading: boolean
 }): boolean {
+	return input.sourceLoading && atOlderPostsEnd(input)
+}
+
+/**
+ * The list shows its true end where older Posts would continue: a
+ * Subscription's or a Topic's list in the newest-first order, without a
+ * filter that hides older Posts (they are read and never Favorites), loaded
+ * through its last page.
+ */
+function atOlderPostsEnd(input: {
+	view: string
+	state: PostListState
+	filters: Filters
+	kind: KindFilter
+}): boolean {
 	const { view, state, filters, kind } = input
 	const query = listQuery(view, filters, kind)
 	if (query.list !== 'subscription' && query.list !== 'topic') return false
 	if (query.unread || query.favorites) return false
 	if (listOrder(view, filters.sort) !== 'newest') return false
 	return (
-		input.sourceLoading &&
 		state.view === view &&
 		!state.loading &&
 		!state.error &&
 		!state.moreError &&
 		!state.nextCursor
 	)
+}
+
+/** Most older Posts a Source loads when `GET /feed` does not say (the API's default). */
+const DEFAULT_OLDER_POSTS_CAP = 1000
+
+/**
+ * A line at the end of a list about its older Posts. `sources` names the
+ * Sources it is about in a Topic's list, and is empty in a Subscription's.
+ */
+export type OlderPostsNote =
+	| { kind: 'failed'; sources: string[] }
+	| { kind: 'capped'; cap: number; sources: string[] }
+
+/**
+ * What the end of the open list says about its Sources' older Posts: that
+ * loading them kept failing (it tries again the next day), and that a Source
+ * stopped at the cap. Only where older Posts would continue the list (see
+ * `awaitsOlderPosts`) and no search is typed; a Source below the cap says nothing. A Topic's list
+ * names its Sources; the caller passes only the Subscriptions under it.
+ */
+export function olderPostsNotes(input: {
+	view: string
+	state: PostListState
+	filters: Filters
+	kind: KindFilter
+	/** The Subscriptions with live older-Posts states. */
+	feeds: Pick<
+		TimelineFeed,
+		'rssLink' | 'feedTitle' | 'kind' | 'olderPosts' | 'olderPostsCap'
+	>[]
+}): OlderPostsNote[] {
+	// A search narrows the list to its matches: their end is no list's end,
+	// and a search that matches nothing keeps its own empty state.
+	if (input.filters.search.trim() || !atOlderPostsEnd(input)) return []
+	const topic = topicIdOf(input.view) !== null
+	const shown = topic
+		? input.feeds.filter(
+				(feed) => input.kind === 'all' || sourceKind(feed.kind) === input.kind,
+			)
+		: input.feeds.filter((feed) => feed.rssLink === input.view)
+	const named = (state: TimelineFeed['olderPosts']) =>
+		shown.filter((feed) => feed.olderPosts === state)
+	const names = (feeds: typeof shown) =>
+		topic ? feeds.map((feed) => sourceTitle(feed.feedTitle, feed.rssLink)) : []
+	const notes: OlderPostsNote[] = []
+	const failed = named('failed')
+	if (failed.length > 0) notes.push({ kind: 'failed', sources: names(failed) })
+	const capped = named('capped')
+	if (capped.length > 0)
+		notes.push({
+			kind: 'capped',
+			cap: Math.max(
+				...capped.map((feed) => feed.olderPostsCap ?? DEFAULT_OLDER_POSTS_CAP),
+			),
+			sources: names(capped),
+		})
+	return notes
 }

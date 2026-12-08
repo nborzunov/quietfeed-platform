@@ -463,3 +463,32 @@ test('without the event stream, a load that ended before the first poll still le
 
 	assert.deepEqual(arrivals, [[[link], true]])
 })
+
+test('without the event stream, a failed load whose retry finished between polls lets its list continue once', async () => {
+	const arrivals: [string[], boolean][] = []
+	const realtime = fakeRealtime()
+	let feeds = [feed({ olderPosts: 'failed' })]
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [],
+			feeds: [feed({ olderPosts: 'failed' })],
+			kind: 'all' as const,
+			request: () => null,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		fetchTimeline: async () => feeds,
+		onOlderPosts: (links, finished) => arrivals.push([links, finished]),
+	})
+	live.start()
+	// Still failed: nothing arrived.
+	await realtime.refetch()
+	assert.deepEqual(arrivals, [])
+	feeds = [feed({ olderPosts: 'capped' })]
+	await realtime.refetch()
+	await realtime.refetch()
+
+	assert.deepEqual(arrivals, [[[link], true]])
+})

@@ -3,7 +3,10 @@ import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
-import { SourceHistory } from "../../domain/sources/sourceHistory.js"
+import {
+    OLDER_POSTS_RETRY_AFTER_MS,
+    SourceHistory,
+} from "../../domain/sources/sourceHistory.js"
 import { User } from "../../domain/users/user.js"
 import { deliveryWorld, USER_ID } from "../../test/support/deliveryFixtures.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
@@ -98,10 +101,10 @@ function pagesOf(jobs: OlderPostsPageJob[]) {
 }
 
 function pageId(job: OlderPostsPageJob): string {
-    return `${job.rssLink}|${job.load}|${job.page}`
+    return `${job.rssLink}|${job.load}|${job.page}|${job.retryOf ?? ""}`
 }
 
-/** Page jobs, collapsed by (Source, load, page) like deterministic BullMQ ids. */
+/** Page jobs, collapsed by (Source, load, page, retry) like deterministic BullMQ ids. */
 function memoryQueue() {
     const added = new Set<string>()
     const pending: OlderPostsPageJob[] = []
@@ -626,6 +629,7 @@ test("a stored cursor the reader cannot read fails the load at once", async () =
     const history = await w.repositories.sourceHistories.find(CHANNEL)
     assert.equal(history?.state, "failed")
     assert.equal(history?.loaded, 50)
+    assert.equal(history?.cursor, "50")
 })
 
 test("the reconciler ends as failed a load whose page job died without recording it", async () => {
@@ -804,4 +808,224 @@ test("a page the queue cannot move ahead still loads in the background; the erro
         (await w.repositories.sourceHistories.find(CHANNEL))?.state,
         "complete",
     )
+})
+
+/** A world whose load stored page 0, then failed on page 1 (the cursor "50"). */
+async function failedWorld() {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
+    w.reader.failures = 3
+    await w.drain(3)
+    const failed = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(failed?.state, "failed")
+    w.reader.cursors.length = 0
+    w.queue.calls.length = 0
+    return { ...w, failed: failed! }
+}
+
+test("a failed load is retried the next day from its stored cursor, and is failed until that works", async () => {
+    const w = await failedWorld()
+
+    // The same day nothing is retried.
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS - 1)
+    assert.equal(await reconcileOlderPosts(w.deps), 0)
+    assert.deepEqual(w.queue.pending, [])
+
+    w.advance(1)
+    assert.equal(await reconcileOlderPosts(w.deps), 1)
+    // A reconcile while the retry waits queues nothing more.
+    assert.equal(await reconcileOlderPosts(w.deps), 1)
+    assert.deepEqual(w.queue.pending, [
+        {
+            rssLink: CHANNEL,
+            load: w.failed.load,
+            page: 1,
+            retryOf: w.failed.failedAt,
+        },
+    ])
+    // Until a page of the retry stores, the Source still shows its note.
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "failed",
+    )
+
+    await w.drain()
+    assert.deepEqual(w.reader.cursors, ["50", "100"])
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "complete")
+    assert.equal(history?.loaded, 120)
+    assert.equal(history?.error, undefined)
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 120)
+    assert.deepEqual(w.eventsNamed("source.olderPosts").slice(-2), [
+        { rssLink: CHANNEL, state: "loading", loaded: 100 },
+        { rssLink: CHANNEL, state: "complete", loaded: 120 },
+    ])
+    assert.equal(await reconcileOlderPosts(w.deps), 0)
+})
+
+test("a retry that keeps failing stays failed and tries again a day later", async () => {
+    const w = await failedWorld()
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    w.reader.failures = 3
+    await w.drain(3)
+
+    const refailed = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(refailed?.state, "failed")
+    assert.equal(refailed?.loaded, 50)
+    assert.equal(refailed?.cursor, "50")
+    assert.deepEqual(w.reader.cursors, ["50", "50", "50"])
+    assert.equal(refailed?.failedAt, w.now().getTime())
+    assert.deepEqual(w.eventsNamed("source.olderPosts").at(-1), {
+        rssLink: CHANNEL,
+        state: "failed",
+        loaded: 50,
+    })
+
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS - 1)
+    assert.equal(await reconcileOlderPosts(w.deps), 0)
+    w.advance(1)
+    assert.equal(await reconcileOlderPosts(w.deps), 1)
+    await w.drain()
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "complete",
+    )
+})
+
+test("a retry whose job died without recording it fails again and waits another day", async () => {
+    const w = await failedWorld()
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    const retry = w.queue.pending.shift()!
+    w.queue.failed.add(pageId(retry))
+
+    assert.equal(await reconcileOlderPosts(w.deps), 0)
+
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "failed")
+    assert.equal(history?.failedAt, w.now().getTime())
+    assert.deepEqual(w.queue.pending, [])
+})
+
+test("the page job that failed, or an old retry, never stores into a failed load", async () => {
+    const w = await failedWorld()
+    const failedPage = { rssLink: CHANNEL, load: w.failed.load, page: 1 }
+    assert.deepEqual(await loadOlderPostsPage(failedPage, w.deps), {
+        status: "skipped",
+    })
+    const oldRetry = { ...failedPage, retryOf: w.failed.failedAt! - 1 }
+    assert.deepEqual(await loadOlderPostsPage(oldRetry, w.deps), {
+        status: "skipped",
+    })
+    await failOlderPosts(oldRetry, "late", w.deps)
+
+    assert.deepEqual(w.reader.cursors, [])
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.failedAt, w.failed.failedAt)
+    assert.equal(history?.error, w.failed.error)
+})
+
+test("a load that fails never backs off or marks the Source's polling", async () => {
+    const w = await failedWorld()
+    await w.repositories.subscriptions.saveNotify(USER_ID, CHANNEL, {
+        notify: true,
+    })
+    const source = await w.repositories.sources.findByLink(CHANNEL)
+    assert.equal(source?.refresh.state.error, undefined)
+    assert.equal(source?.refresh.state.retryAt, undefined)
+    assert.equal(source?.refresh.state.failures ?? 0, 0)
+
+    w.advance(60_000)
+    const fresh = new Post({
+        id: "fresh",
+        rssLink: CHANNEL,
+        title: "Fresh",
+        link: "https://www.youtube.com/watch?v=fresh",
+        publishedAt: w.now(),
+        content: "",
+        contentSnippet: "",
+        summary: "",
+    })
+    w.feed([fresh])
+    await w.poll()
+
+    const polled = await w.repositories.sources.findByLink(CHANNEL)
+    assert.equal(polled?.refresh.state.error, undefined)
+    assert.equal(polled?.refresh.state.retryAt, undefined)
+    assert.equal(polled?.refresh.state.failures ?? 0, 0)
+    assert.equal(
+        (await w.repositories.userPosts.find(USER_ID, "fresh"))?.readState,
+        "unread",
+    )
+    assert.equal((await w.notifications(USER_ID)).length, 1)
+    const timeline = (
+        await getTimeline(
+            { userId: USER_ID },
+            {
+                ...w.repositories,
+                sourceHistories: w.repositories.sourceHistories,
+            },
+        )
+    ).find((item) => item.rssLink === CHANNEL)
+    assert.equal(timeline?.olderPosts, "failed")
+    assert.equal(timeline?.refresh?.error, undefined)
+    assert.equal(timeline?.refresh?.retryAt, undefined)
+})
+
+test("a retry that fails again announces nothing and archives no images again", async () => {
+    const w = await failedWorld()
+    const events = w.eventsNamed("source.olderPosts").length
+    const images = w.imageQueue.low.length
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    w.reader.failures = 3
+    await w.drain(3)
+
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "failed",
+    )
+    assert.equal(w.eventsNamed("source.olderPosts").length, events)
+    assert.equal(w.imageQueue.low.length, images)
+})
+
+test("a stored cursor still unreadable on its retry makes the next retry start from the newest page", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
+    const readPage = w.reader.readPage
+    w.reader.readPage = async () => {
+        throw new InvalidOlderPostsCursor()
+    }
+    await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
+    // The first failure keeps the cursor: the retry tries it once more.
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.cursor,
+        "50",
+    )
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    await w.drain()
+    const restarted = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(restarted?.state, "failed")
+    assert.equal(restarted?.cursor, undefined)
+    assert.equal(restarted?.loaded, 0)
+    // Posts already loaded stay.
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 50)
+
+    w.reader.readPage = readPage
+    w.reader.cursors.length = 0
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    assert.equal(await reconcileOlderPosts(w.deps), 1)
+    await w.drain()
+
+    assert.deepEqual(w.reader.cursors, [undefined, "50", "100"])
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "complete")
+    assert.equal(history?.loaded, 120)
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 120)
 })

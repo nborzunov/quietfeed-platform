@@ -18,7 +18,8 @@ export const HISTORY_RECONCILE_EVERY_MS = 5 * 60 * 1000
 /**
  * A page retries for about an hour (30 s, 1 min, 2 min … 32 min) before the
  * load is recorded as failed: long enough for a provider outage or a short
- * quota window, not for a daily quota reset.
+ * quota window, not for a daily quota reset. The reconciler retries a failed
+ * load a day later (`OLDER_POSTS_RETRY_AFTER_MS`), with the same attempts.
  */
 export const HISTORY_PAGE_ATTEMPTS = 8
 const HISTORY_PAGE_BACKOFF = { type: "exponential", delay: 30_000 } as const
@@ -35,9 +36,27 @@ export function pageRate(pagesPerSecond: number): {
     return { max: 1, duration: Math.round(1_000 / pagesPerSecond) }
 }
 
-/** One job per page of one load: (Source, load start, page). */
+/**
+ * One job per page of one load: (Source, load start, page), and for the
+ * daily retry of a failed load also the failure it answers, so a retry never
+ * collides with the page job that failed.
+ */
 export function historyPageJobId(job: OlderPostsPageJob): string {
-    return deterministicJobId("history.page", job.rssLink, job.load, job.page)
+    if (job.retryOf === undefined)
+        return deterministicJobId(
+            "history.page",
+            job.rssLink,
+            job.load,
+            job.page,
+        )
+    return deterministicJobId(
+        "history.page",
+        job.rssLink,
+        job.load,
+        job.page,
+        "retry",
+        job.retryOf,
+    )
 }
 
 export function bullmqOlderPostsQueue(
@@ -50,7 +69,14 @@ export function bullmqOlderPostsQueue(
     const add = (page: OlderPostsPageJob, options: { lifo?: boolean } = {}) =>
         jobs.enqueue<HistoryPageJobData>(
             "history.page",
-            { rssLink: page.rssLink, load: page.load, page: page.page },
+            {
+                rssLink: page.rssLink,
+                load: page.load,
+                page: page.page,
+                ...(page.retryOf !== undefined
+                    ? { retryOf: page.retryOf }
+                    : {}),
+            },
             {
                 jobId: historyPageJobId(page),
                 attempts: retry.attempts,
@@ -91,9 +117,11 @@ export function bullmqOlderPostsQueue(
 /**
  * The older-Posts queue: one page per job, one job at a time across every
  * instance, at most `pagesPerSecond` pages started per second, on its own
- * queue so it never delays the crawl. The reconciler re-queues loads whose
- * next page was never queued (Redis was down at the time), and ends as
- * failed a load whose page job failed for good without recording it.
+ * queue so it never delays the crawl, and never touches a Source's polling
+ * state or backoff. The reconciler re-queues loads whose next page was never
+ * queued (Redis was down at the time), queues the daily retry of failed
+ * loads, and ends as failed a load whose page job failed for good without
+ * recording it.
  */
 export function registerHistoryJobs(
     jobs: JobRuntime,

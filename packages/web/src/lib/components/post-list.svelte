@@ -24,7 +24,7 @@
 		topicIdOf,
 		type KindFilter,
 	} from '#lib/reader/href.ts'
-	import { NEW_POSTS } from '#lib/reader/post-list.ts'
+	import { NEW_POSTS, type OlderPostsNote } from '#lib/reader/post-list.ts'
 	import { iconButtonClass, quietButtonClass } from '#lib/reader/styles.ts'
 	import { kindLabel, postCountLabel } from '#lib/reader/text.ts'
 	import { listHasArtwork } from '#lib/reader/media.ts'
@@ -48,6 +48,7 @@
 		moreError,
 		onLoadMore,
 		awaitingOlder,
+		olderNotes,
 		olderPages,
 		onReachEnd,
 		canMarkAll,
@@ -94,6 +95,8 @@
 		onLoadMore: (options?: { retry?: boolean }) => void
 		/** The list waits at its end for older Posts (`awaitsOlderPosts`). */
 		awaitingOlder: boolean
+		/** What the list's end says about its older Posts (`olderPostsNotes`). */
+		olderNotes: OlderPostsNote[]
 		/** Pages of older Posts that arrived; each lets the row ask again while in view. */
 		olderPages: number
 		/** The "Loading older posts…" row came into view. */
@@ -110,6 +113,17 @@
 		emailEnabled: boolean
 		onNotify: (change: { notify?: boolean; email?: boolean }) => void
 	} = $props()
+
+	/** A Topic's note names its Sources; a Subscription's is about itself. */
+	function noteText(note: OlderPostsNote): string {
+		if (note.kind === 'failed')
+			return note.sources.length > 0
+				? m.olderPostsFailedFrom(note.sources)
+				: m.olderPostsFailed
+		return note.sources.length > 0
+			? m.olderPostsCappedFrom(note.cap, note.sources)
+			: m.olderPostsCapped(note.cap)
+	}
 
 	let newPosts = $derived(view === NEW_POSTS)
 	let collection = $derived(view === 'favorite' || view === 'later')
@@ -278,7 +292,7 @@
 				</div>
 			{/each}
 		</div>
-	{:else if items.length === 0 && !awaitingOlder}
+	{:else if items.length === 0 && !awaitingOlder && olderNotes.length === 0}
 		<EmptyState
 			class="min-h-0 flex-1 overflow-y-auto"
 			illustration={listCount > 0
@@ -381,6 +395,19 @@
 							</span>
 						</li>
 					{/if}
+					{#each olderNotes as note (note.kind)}
+						<li
+							class="grid min-h-16 place-items-center px-4 py-3"
+							data-older-posts-note={note.kind}
+						>
+							<p
+								class="max-w-prose text-center text-sm text-muted"
+								role={note.kind === 'failed' ? 'status' : undefined}
+							>
+								{noteText(note)}
+							</p>
+						</li>
+					{/each}
 				</ul>
 			</ScrollArea.Viewport>
 			<ScrollArea.Scrollbar
