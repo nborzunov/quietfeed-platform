@@ -29,6 +29,8 @@ export interface QueueSettings {
     concurrency?: number
     /** Jobs all instances together run at once on this queue. */
     globalConcurrency?: number
+    /** Jobs all instances together start per `duration` milliseconds. */
+    rateLimit?: { max: number; duration: number }
 }
 
 export interface JobSchedule {
@@ -48,6 +50,9 @@ export interface EnqueueOptions {
     jobId?: string
     delay?: number
     attempts?: number
+    /** 1 is the highest; jobs without one run before any prioritized job. */
+    priority?: number
+    backoff?: { type: "exponential" | "fixed"; delay: number }
 }
 
 export interface JobRuntimeOptions {
@@ -187,6 +192,7 @@ export class JobRuntime {
                 connection: this.options.worker,
                 prefix: this.options.prefix,
                 concurrency: settings.concurrency ?? 1,
+                ...(settings.rateLimit ? { limiter: settings.rateLimit } : {}),
             },
         )
         worker.on("error", (error) => this.#logError(`worker:${name}`, error))

@@ -1,0 +1,108 @@
+import { asc, eq, inArray } from "drizzle-orm"
+import {
+    InvalidSourceHistory,
+    SourceHistory,
+    type SourceHistoryState,
+} from "../../domain/sources/sourceHistory.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
+import type { DatabaseHandle } from "../db/databaseHandle.js"
+import { sourceHistories } from "../db/schema.js"
+
+function toState(value: string): SourceHistoryState {
+    if (
+        value === "loading" ||
+        value === "complete" ||
+        value === "capped" ||
+        value === "failed"
+    )
+        return value
+    throw new InvalidSourceHistory("State is invalid")
+}
+
+function toHistory(row: typeof sourceHistories.$inferSelect): SourceHistory {
+    return new SourceHistory({
+        rssLink: row.rssLink,
+        state: toState(row.state),
+        ...(row.cursor !== null ? { cursor: row.cursor } : {}),
+        pages: row.pages,
+        loaded: row.loaded,
+        startedAt: row.startedAt,
+        updatedAt: row.updatedAt,
+        ...(row.error !== null ? { error: row.error } : {}),
+    })
+}
+
+function toRow(history: SourceHistory) {
+    return {
+        rssLink: history.rssLink,
+        state: history.state,
+        cursor: history.cursor ?? null,
+        pages: history.pages,
+        loaded: history.loaded,
+        startedAt: history.startedAt,
+        updatedAt: history.updatedAt,
+        error: history.error ?? null,
+    }
+}
+
+export class PostgresSourceHistoryRepository implements SourceHistoryRepository {
+    constructor(private readonly database: DatabaseHandle) {}
+
+    async start(history: SourceHistory): Promise<boolean> {
+        const inserted = await this.database.current
+            .insert(sourceHistories)
+            .values(toRow(history))
+            .onConflictDoNothing({ target: sourceHistories.rssLink })
+            .returning({ rssLink: sourceHistories.rssLink })
+        return inserted.length > 0
+    }
+
+    async find(rssLink: string): Promise<SourceHistory | null> {
+        const [row] = await this.database.current
+            .select()
+            .from(sourceHistories)
+            .where(eq(sourceHistories.rssLink, rssLink))
+        return row ? toHistory(row) : null
+    }
+
+    async lockForPage(rssLink: string): Promise<SourceHistory | null> {
+        const [row] = await this.database.current
+            .select()
+            .from(sourceHistories)
+            .where(eq(sourceHistories.rssLink, rssLink))
+            .for("update")
+        return row ? toHistory(row) : null
+    }
+
+    async save(history: SourceHistory): Promise<void> {
+        const { rssLink: _rssLink, ...changes } = toRow(history)
+        await this.database.current
+            .update(sourceHistories)
+            .set(changes)
+            .where(eq(sourceHistories.rssLink, history.rssLink))
+    }
+
+    async listLoading(limit: number): Promise<SourceHistory[]> {
+        const rows = await this.database.current
+            .select()
+            .from(sourceHistories)
+            .where(eq(sourceHistories.state, "loading"))
+            .orderBy(asc(sourceHistories.updatedAt))
+            .limit(limit)
+        return rows.map(toHistory)
+    }
+
+    async statesByLinks(
+        rssLinks: string[],
+    ): Promise<Map<string, SourceHistoryState>> {
+        if (rssLinks.length === 0) return new Map()
+        const rows = await this.database.current
+            .select({
+                rssLink: sourceHistories.rssLink,
+                state: sourceHistories.state,
+            })
+            .from(sourceHistories)
+            .where(inArray(sourceHistories.rssLink, rssLinks))
+        return new Map(rows.map((row) => [row.rssLink, toState(row.state)]))
+    }
+}

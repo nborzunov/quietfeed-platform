@@ -35,6 +35,17 @@ export function accountFixtureIds(run: string) {
 const at = new Date("2026-11-01T10:00:00.000Z")
 const later = new Date("2026-11-02T10:00:00.000Z")
 
+function sourceHistory(rssLink: string) {
+    return {
+        rssLink,
+        state: "complete",
+        pages: 1,
+        loaded: 1,
+        startedAt: at,
+        updatedAt: at,
+    }
+}
+
 function source(rssLink: string, title: string) {
     return {
         rssLink,
@@ -107,6 +118,11 @@ export function accountFixtures(
                 source(ids.sharedViaRemovedSource, "Shared via removed"),
             ],
             other: [source(ids.otherOnlySource, "Other only")],
+        },
+        source_histories: {
+            owner: [sourceHistory(ids.ownerOnlySource)],
+            shared: [sourceHistory(ids.sharedSource)],
+            other: [sourceHistory(ids.otherOnlySource)],
         },
         posts: {
             owner: [post(p("owner-only-post"), ids.ownerOnlySource)],

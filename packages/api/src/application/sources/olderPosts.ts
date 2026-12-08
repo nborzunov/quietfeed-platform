@@ -1,0 +1,210 @@
+import type { EventBus } from "../../domain/events/eventBus.js"
+import type { EventPayloads } from "../../domain/events/payloads.js"
+import { postImageOrigins } from "../../domain/images/imageOrigins.js"
+import type { PostRepository } from "../../domain/posts/postRepository.js"
+import { SourceHistory } from "../../domain/sources/sourceHistory.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
+import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
+import { fetchedPost } from "../feeds/fetchedPost.js"
+import type { OlderPostsReaders } from "../feeds/olderPostsReader.js"
+import type { ImageArchiveRequests } from "../images/imageArchive.js"
+import type { Transaction } from "../transaction.js"
+
+/** Adds the job that reads one page of a Source's older Posts. */
+export interface OlderPostsQueue {
+    /**
+     * `page` numbers the page (pages stored before it), so adding the same
+     * page twice, from a retry or the reconciler, keeps one job.
+     */
+    enqueuePage(rssLink: string, page: number): Promise<void>
+}
+
+export interface OlderPostsLog {
+    info(details: object, message: string): void
+    warn(details: object, message: string): void
+}
+
+export interface OlderPostsDeps {
+    histories: SourceHistoryRepository
+    posts: Pick<PostRepository, "addOlder" | "listByLink">
+    readers: OlderPostsReaders
+    queue: OlderPostsQueue
+    transaction: Transaction
+    /** Most older Posts one Source loads. */
+    cap: number
+    /** Archives the loaded Posts' images at low priority once loading ends. */
+    images?: ImageArchiveRequests
+    /** Publishes `source.olderPosts`; absent means no live status. */
+    events?: Pick<EventBus<EventPayloads>, "publish">
+    log: OlderPostsLog
+    now: () => Date
+}
+
+/** Starts a Source's older-Posts load from the subscribe transaction. */
+export interface OlderPostsHook {
+    /**
+     * Call inside the subscribe transaction, before the Subscription is
+     * stored. Stores a new load when this is the Source's first Subscription
+     * and its platform can read older Posts; returns it to announce.
+     */
+    record(rssLink: string): Promise<SourceHistory | undefined>
+    /** After commit: queues the first page and tells subscribers. Never rejects. */
+    announce(history: SourceHistory): Promise<void>
+}
+
+export function olderPostsHook(
+    deps: Pick<
+        OlderPostsDeps,
+        "histories" | "readers" | "queue" | "events" | "log" | "now"
+    > & { subscriptions: Pick<SubscriptionRepository, "subscribedBefore"> },
+): OlderPostsHook {
+    return {
+        async record(rssLink) {
+            if (!deps.readers.readerFor(rssLink)) return undefined
+            const history = SourceHistory.startOnSubscribe({
+                rssLink,
+                subscribedBefore:
+                    await deps.subscriptions.subscribedBefore(rssLink),
+                now: deps.now(),
+            })
+            if (!history) return undefined
+            return (await deps.histories.start(history)) ? history : undefined
+        },
+        async announce(history) {
+            await publishOlderPosts(deps, history)
+            try {
+                await deps.queue.enqueuePage(history.rssLink, history.pages)
+            } catch (error) {
+                // The reconciler queues it once Redis is back.
+                deps.log.warn(
+                    { err: error, rssLink: history.rssLink },
+                    "could not queue the first page of older Posts",
+                )
+            }
+        },
+    }
+}
+
+export type OlderPostsPageResult =
+    | { status: "stored"; history: SourceHistory; stored: number }
+    /** Another run stored this page, or the load had already finished. */
+    | { status: "skipped" }
+
+/**
+ * Reads and stores one page of a Source's older Posts: the job behind
+ * `history.page`. The page and the load's progress (cursor, count, state)
+ * commit in one transaction, so a crash or deploy resumes from the stored
+ * cursor; a second run of the same page stores nothing. Loaded Posts get no
+ * per-user rows (read for everyone) and no Notifications, and a Post polling
+ * already stored is left as it is. Throws when the provider fails, so the job
+ * retries with backoff; `failOlderPosts` records the last failure.
+ */
+export async function loadOlderPostsPage(
+    input: { rssLink: string; page: number },
+    deps: OlderPostsDeps,
+    options: { signal?: AbortSignal } = {},
+): Promise<OlderPostsPageResult> {
+    const { rssLink } = input
+    const history = await deps.histories.find(rssLink)
+    if (!history?.isLoading || history.pages < input.page)
+        return { status: "skipped" }
+    if (history.pages > input.page) {
+        // The page was stored but its successor was not queued (Redis was down).
+        await deps.queue.enqueuePage(rssLink, history.pages)
+        return { status: "skipped" }
+    }
+    const reader = deps.readers.readerFor(rssLink)
+    if (!reader) {
+        // The platform's reader was turned off (its key removed) mid-load.
+        await failOlderPosts(input, "No reader for this Source", deps)
+        return { status: "skipped" }
+    }
+    const page = await reader.readPage(rssLink, history.cursor, options)
+    const posts = page.items.map((item) => fetchedPost(rssLink, item))
+    const result = await deps.transaction(async () => {
+        const current = await deps.histories.lockForPage(rssLink)
+        if (!current?.isLoading || current.pages !== history.pages)
+            return undefined
+        const taken = current.takePage(posts, page.next, deps.cap, deps.now())
+        const stored = await deps.posts.addOlder(taken.posts)
+        await deps.histories.save(taken.history)
+        return { history: taken.history, stored: stored.length }
+    })
+    if (!result) return { status: "skipped" }
+    if (result.history.isLoading)
+        await deps.queue.enqueuePage(rssLink, result.history.pages)
+    else await finished(result.history, deps)
+    return { status: "stored", ...result }
+}
+
+/**
+ * The page's job used its last attempt: the load stops as failed and keeps
+ * the Posts it stored. A load that moved on meanwhile is left alone.
+ */
+export async function failOlderPosts(
+    input: { rssLink: string; page: number },
+    error: string,
+    deps: OlderPostsDeps,
+): Promise<void> {
+    const failed = await deps.transaction(async () => {
+        const current = await deps.histories.lockForPage(input.rssLink)
+        if (!current?.isLoading || current.pages !== input.page)
+            return undefined
+        const next = current.fail(error, deps.now())
+        await deps.histories.save(next)
+        return next
+    })
+    if (failed) await finished(failed, deps)
+}
+
+/** Queues the current page of every load in progress; duplicate jobs collapse. */
+export async function reconcileOlderPosts(
+    deps: Pick<OlderPostsDeps, "histories" | "queue">,
+    limit = 500,
+): Promise<number> {
+    const loading = await deps.histories.listLoading(limit)
+    for (const history of loading)
+        await deps.queue.enqueuePage(history.rssLink, history.pages)
+    return loading.length
+}
+
+/** After the last page: tell subscribers, then archive images at low priority. */
+async function finished(history: SourceHistory, deps: OlderPostsDeps) {
+    deps.log.info(
+        {
+            rssLink: history.rssLink,
+            state: history.state,
+            loaded: history.loaded,
+        },
+        "older Posts finished loading",
+    )
+    await publishOlderPosts(deps, history)
+    if (!deps.images) return
+    try {
+        const posts = await deps.posts.listByLink(history.rssLink)
+        const origins = posts.flatMap(postImageOrigins)
+        if (origins.length > 0)
+            await deps.images.request(origins, { priority: "low" })
+    } catch (error) {
+        // The daily image backfill archives what this missed.
+        deps.log.warn(
+            { err: error, rssLink: history.rssLink },
+            "could not queue images of older Posts",
+        )
+    }
+}
+
+async function publishOlderPosts(
+    deps: Pick<OlderPostsDeps, "events">,
+    history: SourceHistory,
+) {
+    try {
+        await deps.events?.publish("source.olderPosts", {
+            rssLink: history.rssLink,
+            state: history.state,
+            loaded: history.loaded,
+        })
+    } catch {
+        // Best effort; clients also read the state from `GET /feed`.
+    }
+}

@@ -122,7 +122,12 @@ export type TimelineFeed = {
 	notify: boolean
 	/** Saved Email choice for Notify, even while the global Email channel masks it. */
 	notifyEmail: boolean
+	/** Loading the Source's older Posts; while `loading` it shows as refreshing. */
+	olderPosts?: OlderPostsState
 }
+
+/** Where loading a Source's older Posts stands, as `source.olderPosts` reports it. */
+export type OlderPostsState = 'loading' | 'complete' | 'capped' | 'failed'
 
 export type PreviewPost = {
 	postId: string

@@ -4,6 +4,7 @@ import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { Transaction } from "../transaction.js"
+import type { OlderPostsHook } from "../sources/olderPosts.js"
 
 export interface SubscribeToSourceInput {
     rawRssLink: string
@@ -17,6 +18,8 @@ export async function subscribeToSource(
         subscriptions: SubscriptionRepository
         transaction: Transaction
         sourceLinks: SourceLinkResolver
+        /** Starts loading older Posts on a Source's first Subscription; absent means none. */
+        olderPosts?: OlderPostsHook
     },
 ): Promise<Subscription> {
     const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
@@ -24,11 +27,15 @@ export async function subscribeToSource(
         userId: input.userId,
         rssLink,
     })
-    await deps.transaction(async () => {
+    const history = await deps.transaction(async () => {
         const source = await deps.sources.lockForSubscribe(rssLink)
         if (!source?.canSubscribe()) throw new SourceNotLoaded(rssLink)
+        // Before the Subscription is stored, so it can tell a first one.
+        const history = await deps.olderPosts?.record(rssLink)
         // Nothing else is stored: the Source's Posts start in the default state, read.
         await deps.subscriptions.create(subscription)
+        return history
     })
+    if (history) await deps.olderPosts?.announce(history)
     return subscription
 }

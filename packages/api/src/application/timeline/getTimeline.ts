@@ -3,6 +3,8 @@ import { MissingSource, type SourceKind } from "../../domain/sources/source.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
+import type { SourceHistoryState } from "../../domain/sources/sourceHistory.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import {
     noArchivedImages,
     withArchivedImages,
@@ -34,6 +36,8 @@ export interface TimelineItem {
     notify: boolean
     /** Saved Email choice for Notify, even while the global Email channel masks it. */
     notifyEmail: boolean
+    /** Where loading the Source's older Posts stands; absent when it never loaded any. */
+    olderPosts?: SourceHistoryState
 }
 
 export async function getTimeline(
@@ -43,17 +47,23 @@ export async function getTimeline(
         posts: PostRepository
         userPosts: UserPostRepository
         archivedImages?: ArchivedImageReader
+        sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
     },
 ): Promise<TimelineItem[]> {
     const entries = await deps.subscriptions.listByUserWithSources(input.userId)
     const rssLinks = entries.map(({ subscription }) => subscription.rssLink)
-    const [publications, unreadCounts, { sources }] = await Promise.all([
-        deps.posts.publicationsByLinks(rssLinks),
-        deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
-        withArchivedImages(deps.archivedImages ?? noArchivedImages, {
-            sources: entries.flatMap(({ source }) => (source ? [source] : [])),
-        }),
-    ])
+    const [publications, unreadCounts, { sources }, histories] =
+        await Promise.all([
+            deps.posts.publicationsByLinks(rssLinks),
+            deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
+            withArchivedImages(deps.archivedImages ?? noArchivedImages, {
+                sources: entries.flatMap(({ source }) =>
+                    source ? [source] : [],
+                ),
+            }),
+            deps.sourceHistories?.statesByLinks(rssLinks) ??
+                new Map<string, SourceHistoryState>(),
+        ])
     const sourcesByLink = new Map(
         sources.map((source) => [source.rssLink, source]),
     )
@@ -80,6 +90,9 @@ export async function getTimeline(
             unreadCount: unreadCounts.get(subscription.rssLink) ?? 0,
             notify: subscription.notify,
             notifyEmail: subscription.notifyEmail,
+            ...(histories.has(subscription.rssLink)
+                ? { olderPosts: histories.get(subscription.rssLink) }
+                : {}),
         }
     })
 }

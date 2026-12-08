@@ -1,0 +1,16 @@
+import type { SourceHistory, SourceHistoryState } from "./sourceHistory.js"
+
+export interface SourceHistoryRepository {
+    /** Stores a new load unless the Source already has one; true when stored. */
+    start(history: SourceHistory): Promise<boolean>
+    find(rssLink: string): Promise<SourceHistory | null>
+    /**
+     * Call inside the page transaction: reads the load and locks it until the
+     * transaction ends, so two runs of one page cannot both store it.
+     */
+    lockForPage(rssLink: string): Promise<SourceHistory | null>
+    save(history: SourceHistory): Promise<void>
+    /** Loads still in progress, oldest update first. */
+    listLoading(limit: number): Promise<SourceHistory[]>
+    statesByLinks(rssLinks: string[]): Promise<Map<string, SourceHistoryState>>
+}

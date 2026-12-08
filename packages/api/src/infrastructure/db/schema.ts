@@ -122,6 +122,47 @@ export const sources = pgTable(
     ],
 )
 
+/**
+ * The one-time load of a Source's older Posts (`SourceHistory`): its progress
+ * commits with each page, so a restart resumes from `cursor`.
+ */
+export const sourceHistories = pgTable(
+    "source_histories",
+    {
+        rssLink: text("rss_link")
+            .primaryKey()
+            .references(() => sources.rssLink, { onDelete: "cascade" }),
+        state: text("state").notNull(),
+        /** The reader's opaque position after the last stored page. */
+        cursor: text("cursor"),
+        pages: integer("pages").notNull().default(0),
+        loaded: integer("loaded").notNull().default(0),
+        startedAt: timestamp("started_at", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+        updatedAt: timestamp("updated_at", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+        error: text("error"),
+    },
+    (table) => [
+        check(
+            "source_histories_state_check",
+            sql`${table.state} in ('loading', 'complete', 'capped', 'failed')`,
+        ),
+        check(
+            "source_histories_counts_check",
+            sql`${table.pages} >= 0 and ${table.loaded} >= 0`,
+        ),
+        // The reconciler's sweep of loads still in progress.
+        index("source_histories_loading_idx")
+            .on(table.updatedAt)
+            .where(sql`${table.state} = 'loading'`),
+    ],
+)
+
 export const posts = pgTable(
     "posts",
     {

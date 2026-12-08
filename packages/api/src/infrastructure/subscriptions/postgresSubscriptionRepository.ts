@@ -103,6 +103,15 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
         return rows.map(toSubscription)
     }
 
+    async subscribedBefore(rssLink: string): Promise<boolean> {
+        const rows = await this.database.current
+            .select({ one: sql`1` })
+            .from(subscriptions)
+            .where(eq(subscriptions.rssLink, rssLink))
+            .limit(1)
+        return rows.length > 0
+    }
+
     async listNotifyByLink(rssLink: string): Promise<Subscription[]> {
         const rows = await this.database.current
             .select()

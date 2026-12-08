@@ -24,6 +24,7 @@ export const REALTIME_EVENT_NAMES = [
 	'notification.created',
 	'unread.changed',
 	'source.refreshState',
+	'source.olderPosts',
 	'posts.discovered',
 	'userPost.changed',
 	'userPosts.readChanged',
@@ -40,6 +41,7 @@ export type { ReadyMessage } from '../../../../api/src/api/eventsProtocol.ts'
 export type NotificationCreatedEvent = RealtimeEvents['notification.created']
 export type UnreadChangedEvent = RealtimeEvents['unread.changed']
 export type SourceRefreshStateEvent = RealtimeEvents['source.refreshState']
+export type SourceOlderPostsEvent = RealtimeEvents['source.olderPosts']
 export type PostsDiscoveredEvent = RealtimeEvents['posts.discovered']
 export type UserPostChangedEvent = RealtimeEvents['userPost.changed']
 export type UserPostsReadChangedEvent = RealtimeEvents['userPosts.readChanged']

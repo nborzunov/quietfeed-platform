@@ -103,3 +103,25 @@ test('mobile: Notifications stay one tap away from every view through More', asy
 	await item.click()
 	await expect(page).toHaveURL(/\/notifications$/)
 })
+
+test('a Source loading its older Posts shows the usual refreshing state @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	await readerFixture(page, { loadingOlderPosts: [channel] })
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+
+	const refreshing = page.getByRole('button', { name: 'Refreshing…' })
+	await expect(refreshing).toBeVisible()
+	await expect(refreshing).toHaveAttribute('data-refreshing', 'true')
+	await expect(
+		page.getByRole('status').filter({ hasText: 'Refreshing…' }),
+	).toHaveCount(1)
+	await page.screenshot({
+		path: testInfo.outputPath('older-posts-refreshing.png'),
+	})
+
+	// Another Source without a load shows no refreshing state.
+	await page.goto(sourceUrl)
+	await expect(page.getByRole('button', { name: 'Refreshing…' })).toHaveCount(0)
+})

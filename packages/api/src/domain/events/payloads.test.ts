@@ -26,6 +26,7 @@ const samples: EventPayloads = {
         refresh: { dueAt: 1 },
         lastFetchAt: "2026-11-23T12:00:00.000Z",
     },
+    "source.olderPosts": { rssLink: "s", state: "loading", loaded: 0 },
     "posts.discovered": { userId: "u", rssLink: "s", postIds: ["p"] },
     "userPost.changed": {
         userId: "u",
@@ -47,6 +48,7 @@ test("every event has a schema, and samples round-trip", () => {
     assert.deepEqual(Object.keys(eventPayloadSchemas).sort(), [
         "notification.created",
         "posts.discovered",
+        "source.olderPosts",
         "source.refreshState",
         "unread.changed",
         "userPost.changed",
@@ -67,6 +69,10 @@ test("every event has a schema, and samples round-trip", () => {
 test("payloads route to one user, or to a Source's subscribers", () => {
     assert.deepEqual(
         eventAudience("source.refreshState", samples["source.refreshState"]),
+        { rssLink: "s" },
+    )
+    assert.deepEqual(
+        eventAudience("source.olderPosts", samples["source.olderPosts"]),
         { rssLink: "s" },
     )
     for (const name of [

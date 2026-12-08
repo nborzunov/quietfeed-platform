@@ -234,6 +234,11 @@
 		}
 	}
 	/** Live counts, refresh status, new Posts and read/Favorite/Later sync. */
+	/** Loads the open list again when it can show Posts of these Sources. */
+	function reloadListShowing(rssLinks: string[]) {
+		if (listShowsSources(listView, scopeFeeds(data.feeds), data.kind, rssLinks))
+			void postList.reload()
+	}
 	const live = createReaderLive({
 		context: () => ({
 			account: data.account,
@@ -243,12 +248,8 @@
 			kind: data.kind,
 			request: postList.request,
 		}),
-		onBulkRead: (rssLinks) => {
-			if (
-				listShowsSources(listView, scopeFeeds(data.feeds), data.kind, rssLinks)
-			)
-				void postList.reload()
-		},
+		onBulkRead: reloadListShowing,
+		onOlderPosts: reloadListShowing,
 	})
 	let accountId = $derived(data.account?.id)
 	/** Keeps the Subscriptions badge and the reader live while signed in. */
@@ -415,7 +416,7 @@
 					// The toast shows only beside the list, not over an open Post.
 					canUndo: !!$postList.undo && !data.post,
 					busy: $reader.busy,
-					refreshing: isRefreshing($live, listView),
+					refreshing: isRefreshing($live, listView, selectedFeed),
 					now: $reader.now,
 				}),
 				{
@@ -798,7 +799,7 @@
 												feed={selectedFeed}
 												now={$reader.now}
 												busy={$reader.busy}
-												refreshing={isRefreshing($live, listView)}
+												refreshing={isRefreshing($live, listView, selectedFeed)}
 												onRefresh={reader.refresh}
 											/>{/if}
 									{/snippet}

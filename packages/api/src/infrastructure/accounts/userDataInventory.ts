@@ -10,6 +10,7 @@ import {
     posts,
     sessions,
     signInCodes,
+    sourceHistories,
     sources,
     subscriptions,
     topics,
@@ -93,6 +94,19 @@ export const userDataInventory: InventoryEntry[] = [
             db
                 .delete(sources)
                 .where(within(sources.rssLink, scope.exclusiveSourceLinks)),
+    },
+    {
+        table: sourceHistories,
+        export: {
+            excluded:
+                "Progress of loading a Source's older Posts: shared crawl state with no account data",
+        },
+        erase: (db, scope) =>
+            db
+                .delete(sourceHistories)
+                .where(
+                    within(sourceHistories.rssLink, scope.exclusiveSourceLinks),
+                ),
     },
     {
         table: posts,

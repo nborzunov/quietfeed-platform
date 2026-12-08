@@ -9,6 +9,9 @@ export const JOB_QUEUES: Record<JobName, QueueName> = {
     "image.archive": "images",
     "image.backfill": "images",
     "delivery.reconcile": "reconcile",
+    // Its own queue: a large load never delays the crawl or its Notifications.
+    "history.page": "history",
+    "history.reconcile": "reconcile",
 }
 
 /** Retry delays of 2 s, 4 s, 8 s, ... between attempts. */

@@ -9,6 +9,7 @@ export const EVENT_NAMES = [
     "notification.created",
     "unread.changed",
     "source.refreshState",
+    "source.olderPosts",
     "posts.discovered",
     "userPost.changed",
     "userPosts.readChanged",
@@ -30,6 +31,7 @@ export const QUEUE_NAMES = [
     "email",
     "images",
     "reconcile",
+    "history",
 ] as const
 
 export type QueueName = (typeof QUEUE_NAMES)[number]
@@ -41,6 +43,8 @@ export const JOB_NAMES = [
     "image.archive",
     "image.backfill",
     "delivery.reconcile",
+    "history.page",
+    "history.reconcile",
 ] as const
 
 export type JobName = (typeof JOB_NAMES)[number]

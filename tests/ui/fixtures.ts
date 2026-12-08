@@ -81,6 +81,8 @@ export async function readerFixture(
 		media?: Record<string, Playback>
 		/** Topics at the start, and the Topic each Source link sits in. Default: none. */
 		topics?: { topics: TopicNode[]; places?: Record<string, string> }
+		/** Source links still loading their older Posts (`olderPosts: 'loading'`). */
+		loadingOlderPosts?: string[]
 	} = {},
 ) {
 	/** The saved shortcuts, changed in place like the API would. */
@@ -130,6 +132,9 @@ export async function readerFixture(
 		notifyEmail: false,
 		lastFetchAt: new Date(+now - 7 * 60000).toISOString(),
 		refresh: { manualAt: +now - 60000 },
+		...(options.loadingOlderPosts?.includes(feed.rssLink)
+			? { olderPosts: 'loading' as const }
+			: {}),
 	}))
 	const posts: OpenedPost[] = [
 		{

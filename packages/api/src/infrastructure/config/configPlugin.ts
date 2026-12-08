@@ -49,6 +49,15 @@ const schema = Type.Object({
     ),
     /** Public URL the bucket's objects are served from (bucket or CDN); https for readers. */
     IMAGE_PUBLIC_BASE_URL: Type.Optional(Type.String({ minLength: 1 })),
+    /** YouTube Data API key for loading a channel's older videos; without it channels load only what polling finds. */
+    YOUTUBE_API_KEY: Type.Optional(Type.String({ minLength: 1 })),
+    /** Most older Posts one Source loads after its first Subscription. */
+    OLDER_POSTS_CAP: Type.Integer({ default: 1_000, minimum: 1 }),
+    /** Pages of older Posts read per second across all instances. */
+    OLDER_POSTS_PAGES_PER_SECOND: Type.Number({
+        default: 2,
+        exclusiveMinimum: 0,
+    }),
     RESEND_API_KEY: Type.Optional(Type.String()),
     /** Dev/test only (ignored in production): writes every email as JSON into this directory. */
     MAIL_SINK_DIR: Type.Optional(Type.String()),
