@@ -4,6 +4,7 @@ import { Post } from "../posts/post.js"
 import {
     DEFAULT_OLDER_POSTS_CAP,
     InvalidSourceHistory,
+    OLDER_POSTS_RETRY_AFTER_MS,
     SourceHistory,
 } from "./sourceHistory.js"
 
@@ -132,10 +133,7 @@ test("a failed load keeps what it loaded and stops", () => {
     assert.equal(failed.state, "failed")
     assert.equal(failed.loaded, 50)
     assert.equal(failed.error, "quota exceeded")
-    assert.throws(
-        () => failed.takePage(older(1), undefined, 1000, startedAt),
-        InvalidSourceHistory,
-    )
+    assert.equal(failed.isLoading, false)
 })
 
 test("a load cannot have a negative count or a non-positive cap", () => {
@@ -170,4 +168,94 @@ test("a load owns only its own page jobs, not those of an earlier load of the So
     assert.equal(history.load, startedAt.getTime())
     assert.equal(history.owns(startedAt.getTime()), true)
     assert.equal(history.owns(startedAt.getTime() - 60_000), false)
+})
+
+test("a failed load is due for its retry a day after it failed", () => {
+    let history = SourceHistory.start(rssLink, startedAt)
+    ;({ history } = history.takePage(older(50), "c1", 1000, startedAt))
+    const failedAt = new Date(startedAt.getTime() + 3_600_000)
+    const failed = history.fail("quota exceeded", failedAt)
+
+    assert.equal(failed.failedAt, failedAt.getTime())
+    assert.equal(
+        failed.retryDue(
+            new Date(failedAt.getTime() + OLDER_POSTS_RETRY_AFTER_MS - 1),
+        ),
+        false,
+    )
+    assert.equal(
+        failed.retryDue(
+            new Date(failedAt.getTime() + OLDER_POSTS_RETRY_AFTER_MS),
+        ),
+        true,
+    )
+    assert.equal(history.failedAt, undefined)
+    assert.equal(history.retryDue(new Date(8.64e15)), false)
+})
+
+test("a retry resumes from the stored cursor and clears the failure once a page stores", () => {
+    let history = SourceHistory.start(rssLink, startedAt)
+    ;({ history } = history.takePage(older(50), "c1", 1000, startedAt))
+    const failed = history.fail("quota exceeded", startedAt)
+    assert.equal(failed.cursor, "c1")
+
+    const retried = new Date(startedAt.getTime() + OLDER_POSTS_RETRY_AFTER_MS)
+    const { history: resumed, posts } = failed.takePage(
+        older(50, 50),
+        "c2",
+        1000,
+        retried,
+    )
+    assert.equal(posts.length, 50)
+    assert.equal(resumed.state, "loading")
+    assert.equal(resumed.cursor, "c2")
+    assert.equal(resumed.loaded, 100)
+    assert.equal(resumed.pages, 2)
+    assert.equal(resumed.error, undefined)
+    assert.equal(resumed.startedAt, startedAt)
+})
+
+test("a retry that fails again waits another day", () => {
+    let history = SourceHistory.start(rssLink, startedAt)
+    ;({ history } = history.takePage(older(50), "c1", 1000, startedAt))
+    const failed = history.fail("quota exceeded", startedAt)
+    const again = new Date(startedAt.getTime() + OLDER_POSTS_RETRY_AFTER_MS)
+
+    const refailed = failed.fail("still exceeded", again)
+
+    assert.equal(refailed.state, "failed")
+    assert.equal(refailed.cursor, "c1")
+    assert.equal(refailed.loaded, 50)
+    assert.equal(refailed.error, "still exceeded")
+    assert.equal(refailed.failedAt, again.getTime())
+    assert.equal(refailed.retryDue(again), false)
+})
+
+test("a page job belongs to the load as it stands: its pages while loading, its retry once failed", () => {
+    const history = SourceHistory.start(rssLink, startedAt)
+    const load = startedAt.getTime()
+    assert.equal(history.ownsPage({ load }), true)
+    assert.equal(history.ownsPage({ load, retryOf: load }), false)
+    assert.equal(history.ownsPage({ load: load - 60_000 }), false)
+
+    const failedAt = new Date(startedAt.getTime() + 60_000)
+    const failed = history.fail("quota exceeded", failedAt)
+    // The page job that failed, and a retry of an earlier failure, are done.
+    assert.equal(failed.ownsPage({ load }), false)
+    assert.equal(failed.ownsPage({ load, retryOf: load }), false)
+    assert.equal(failed.ownsPage({ load, retryOf: failedAt.getTime() }), true)
+
+    const { history: complete } = failed.takePage(
+        older(1),
+        undefined,
+        1000,
+        failedAt,
+    )
+    assert.equal(complete.state, "complete")
+    assert.equal(complete.ownsPage({ load }), false)
+    assert.equal(
+        complete.ownsPage({ load, retryOf: failedAt.getTime() }),
+        false,
+    )
+    assert.throws(() => complete.fail("late", failedAt), InvalidSourceHistory)
 })

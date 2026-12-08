@@ -6,7 +6,10 @@ import type { Redis } from "ioredis"
 import type { OlderPostsReaders } from "../../application/feeds/olderPostsReader.js"
 import type { OlderPostsDeps } from "../../application/sources/olderPosts.js"
 import { Source } from "../../domain/sources/source.js"
-import { SourceHistory } from "../../domain/sources/sourceHistory.js"
+import {
+    OLDER_POSTS_RETRY_AFTER_MS,
+    SourceHistory,
+} from "../../domain/sources/sourceHistory.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import {
     skipWithoutDocker,
@@ -86,6 +89,8 @@ function loads(
     let maxActive = 0
     let started = 0
     const gate = { open: undefined as Promise<void> | undefined }
+    /** The provider fails while `fail`; `now` is the clock the load reads. */
+    const control = { fail: options.fail ?? false, now: startedAt }
     const readers: OlderPostsReaders = {
         readerFor: () => ({
             async readPage(link, _cursor, read) {
@@ -103,7 +108,7 @@ function loads(
                         })
                     if (gate.open) await gate.open
                     await sleep(options.pageMs ?? 20)
-                    if (options.fail) throw new Error("quotaExceeded")
+                    if (control.fail) throw new Error("quotaExceeded")
                     return { items: [] }
                 } finally {
                     active--
@@ -118,6 +123,7 @@ function loads(
         runs,
         order,
         gate,
+        control,
         maxActive: () => maxActive,
         started: () => started,
         deps(queue: OlderPostsDeps["queue"]): OlderPostsDeps {
@@ -129,7 +135,7 @@ function loads(
                 transaction: store.transaction,
                 cap: 1_000,
                 log: quiet,
-                now: () => startedAt,
+                now: () => control.now,
             }
         },
     }
@@ -338,6 +344,52 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
         )
         // The dead-lettered job stays counted.
         assert.equal(await jobs.queue("history").getFailedCount(), 1)
+    })
+
+    test("a failed load is retried a day later by a job of its own, though the failed job stays", async () => {
+        const prefix = `t-${randomUUID()}`
+        const world = loads(1, { fail: true })
+        const jobs = runtime(prefix)
+        const queue = bullmqOlderPostsQueue(jobs, {
+            attempts: 1,
+            backoffMs: 10,
+        })
+        const deps = world.deps(queue)
+        registerHistoryJobs(jobs, deps, { log: quiet })
+        jobs.start()
+        await jobs.schedulersReady()
+        const [rssLink] = world.links
+
+        await queue.enqueuePage(pageOf(rssLink!))
+        await eventually(async () =>
+            assert.equal(
+                (await world.store.sourceHistories.find(rssLink!))?.state,
+                "failed",
+            ),
+        )
+        assert.equal(await reconcileOlderPosts(deps), 0)
+
+        world.control.fail = false
+        world.control.now = new Date(
+            STARTED_AT.getTime() + OLDER_POSTS_RETRY_AFTER_MS,
+        )
+        assert.equal(await reconcileOlderPosts(deps), 1)
+
+        await eventually(async () =>
+            assert.equal(
+                (await world.store.sourceHistories.find(rssLink!))?.state,
+                "complete",
+            ),
+        )
+        assert.equal(world.runs.length, 2)
+        assert.equal(await jobs.queue("history").getFailedCount(), 1)
+        const retry = await jobs.queue("history").getJob(
+            historyPageJobId({
+                ...pageOf(rssLink!),
+                retryOf: STARTED_AT.getTime(),
+            }),
+        )
+        assert.equal(await retry?.isCompleted(), true)
     })
 
     test("a finished job of an earlier load of the Source never blocks the current load", async () => {

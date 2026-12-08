@@ -76,6 +76,8 @@ export type FeedDeps = {
     olderPosts?: OlderPostsHook
     /** Where each Source's older-Posts load stands, for `GET /feed`. */
     sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
+    /** The most older Posts a Source loads (config), for the cap notice. */
+    olderPostsCap?: number
 } & Partial<NotificationReadDeps>
 
 type PostListQuery = z.output<typeof postListQuery>
@@ -383,6 +385,8 @@ export function feedRoutes(
                                             "failed",
                                         ])
                                         .optional(),
+                                    /** The most older Posts a Source loads (config), with `olderPosts`. */
+                                    olderPostsCap: z.number().optional(),
                                 }),
                             ),
                         }),
@@ -413,6 +417,7 @@ export function feedRoutes(
                         notify: item.notify,
                         notifyEmail: item.notifyEmail,
                         olderPosts: item.olderPosts,
+                        olderPostsCap: item.olderPostsCap,
                     })),
                 }
             },

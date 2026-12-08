@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm"
+import { and, asc, eq, inArray, lte } from "drizzle-orm"
 import {
     InvalidSourceHistory,
     SourceHistory,
@@ -95,6 +95,25 @@ export class PostgresSourceHistoryRepository implements SourceHistoryRepository 
             .select()
             .from(sourceHistories)
             .where(eq(sourceHistories.state, "loading"))
+            .orderBy(asc(sourceHistories.updatedAt))
+            .limit(limit)
+        return rows.map(toHistory)
+    }
+
+    async listFailedBefore(
+        failedBefore: Date,
+        limit: number,
+    ): Promise<SourceHistory[]> {
+        // One row per Source that ever loaded older Posts: a scan stays small.
+        const rows = await this.database.current
+            .select()
+            .from(sourceHistories)
+            .where(
+                and(
+                    eq(sourceHistories.state, "failed"),
+                    lte(sourceHistories.updatedAt, failedBefore),
+                ),
+            )
             .orderBy(asc(sourceHistories.updatedAt))
             .limit(limit)
         return rows.map(toHistory)

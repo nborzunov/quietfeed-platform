@@ -4,7 +4,9 @@ import { test } from "node:test"
 import { eq, sql } from "drizzle-orm"
 import type { OlderPostsReaders } from "../../application/feeds/olderPostsReader.js"
 import {
+    failOlderPosts,
     loadOlderPostsPage,
+    nextPageJob,
     olderPostsHook,
     type OlderPostsDeps,
     type OlderPostsPageJob,
@@ -12,6 +14,7 @@ import {
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { subscribeToSource } from "../../application/subscriptions/subscribeToSource.js"
 import { Post } from "../../domain/posts/post.js"
+import { OLDER_POSTS_RETRY_AFTER_MS } from "../../domain/sources/sourceHistory.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import * as schema from "../db/schema.js"
@@ -74,6 +77,7 @@ async function world(historyLength = 120) {
         }),
     }
     const queued: OlderPostsPageJob[] = []
+    const clock = { now }
     const repositories = {
         sources: new PostgresSourceRepository(handle),
         posts: new PostgresPostRepository(handle),
@@ -100,7 +104,7 @@ async function world(historyLength = 120) {
         transaction: repositories.transaction,
         cap: 1_000,
         log: { info() {}, warn() {} },
-        now: () => now,
+        now: () => clock.now,
     }
     const hook = olderPostsHook({
         ...deps,
@@ -112,6 +116,7 @@ async function world(historyLength = 120) {
         rssLink,
         users,
         now,
+        clock,
         history,
         reads,
         queued,
@@ -350,3 +355,47 @@ async function waitFor(check: () => Promise<void>, timeoutMs = 5_000) {
         }
     }
 }
+
+test(
+    "a failed load is listed for its retry a day later and resumes from its stored cursor",
+    { skip },
+    async () => {
+        const w = await world(120)
+        await w.subscribe(w.users[0])
+        await loadOlderPostsPage(w.queued.shift()!, w.deps)
+        const loading = await w.repositories.sourceHistories.find(w.rssLink)
+        await failOlderPosts(nextPageJob(loading!), "quotaExceeded", w.deps)
+
+        const failed = await w.repositories.sourceHistories.find(w.rssLink)
+        assert.equal(failed?.state, "failed")
+        assert.equal(failed?.cursor, "50")
+        // The failure time round-trips to the millisecond: it names the retry job.
+        assert.equal(failed?.failedAt, w.now.getTime())
+        const listed = async (before: Date) =>
+            (
+                await w.repositories.sourceHistories.listFailedBefore(
+                    before,
+                    10_000,
+                )
+            ).some((history) => history.rssLink === w.rssLink)
+        assert.equal(await listed(new Date(w.now.getTime() - 1)), false)
+        assert.equal(await listed(w.now), true)
+
+        w.clock.now = new Date(w.now.getTime() + OLDER_POSTS_RETRY_AFTER_MS)
+        w.queued.length = 0
+        const result = await loadOlderPostsPage(nextPageJob(failed!), w.deps)
+
+        assert.equal(result.status, "stored")
+        assert.deepEqual(w.reads, [undefined, "50"])
+        const resumed = await w.repositories.sourceHistories.find(w.rssLink)
+        assert.equal(resumed?.state, "loading")
+        assert.equal(resumed?.loaded, 100)
+        assert.equal(resumed?.error, undefined)
+        assert.equal(await listed(w.clock.now), false)
+        await w.drain()
+        assert.equal(
+            (await w.repositories.sourceHistories.find(w.rssLink))?.state,
+            "complete",
+        )
+    },
+)

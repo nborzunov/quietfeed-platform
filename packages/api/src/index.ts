@@ -234,6 +234,7 @@ const deps = {
         subscriptions: app.repositories.subscriptions,
     }),
     sourceHistories: app.repositories.sourceHistories,
+    olderPostsCap: config.OLDER_POSTS_CAP,
     notifications: app.repositories.notifications,
     digests: app.repositories.digests,
     events: app.events,

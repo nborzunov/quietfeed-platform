@@ -1,7 +1,10 @@
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import { SourceHistory } from "../../domain/sources/sourceHistory.js"
+import {
+    OLDER_POSTS_RETRY_AFTER_MS,
+    SourceHistory,
+} from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import { fetchedPost } from "../feeds/fetchedPost.js"
@@ -17,16 +20,24 @@ import type { Transaction } from "../transaction.js"
  * One page of one load: `load` is the load's start (ms), so a page of an
  * earlier load of the same Source (before its Source was erased and
  * subscribed again) is never mistaken for this one; `page` numbers the page
- * (pages stored before it).
+ * (pages stored before it). `retryOf` marks the daily retry of a failed load:
+ * the failure it answers (ms), so each retry is a job of its own.
  */
-export type OlderPostsPageJob = { rssLink: string; load: number; page: number }
+export type OlderPostsPageJob = {
+    rssLink: string
+    load: number
+    page: number
+    retryOf?: number
+}
 
-/** The job for a load's next page. */
+/** The job for a load's next page; for a failed load, its retry. */
 export function nextPageJob(history: SourceHistory): OlderPostsPageJob {
+    const retryOf = history.failedAt
     return {
         rssLink: history.rssLink,
         load: history.load,
         page: history.pages,
+        ...(retryOf !== undefined ? { retryOf } : {}),
     }
 }
 
@@ -156,11 +167,7 @@ export async function loadOlderPostsPage(
 ): Promise<OlderPostsPageResult> {
     const { rssLink } = input
     const history = await deps.histories.find(rssLink)
-    if (
-        !history?.isLoading ||
-        !history.owns(input.load) ||
-        history.pages < input.page
-    )
+    if (!history?.ownsPage(input) || history.pages < input.page)
         return { status: "skipped" }
     if (history.pages > input.page) {
         // The page was stored but its successor was not queued (Redis was down).
@@ -184,11 +191,7 @@ export async function loadOlderPostsPage(
     const posts = page.items.map((item) => fetchedPost(rssLink, item))
     const result = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(rssLink)
-        if (
-            !current?.isLoading ||
-            !current.owns(input.load) ||
-            current.pages !== history.pages
-        )
+        if (!current?.ownsPage(input) || current.pages !== history.pages)
             return undefined
         const taken = current.takePage(posts, page.next, deps.cap, deps.now())
         const stored = await deps.posts.addOlder(taken.posts)
@@ -206,7 +209,8 @@ export async function loadOlderPostsPage(
 
 /**
  * The page's job used its last attempt: the load stops as failed and keeps
- * the Posts it stored. A load that moved on meanwhile is left alone.
+ * the Posts it stored, and tries again a day later. A load that moved on
+ * meanwhile is left alone.
  */
 export async function failOlderPosts(
     input: OlderPostsPageJob,
@@ -215,11 +219,7 @@ export async function failOlderPosts(
 ): Promise<void> {
     const failed = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(input.rssLink)
-        if (
-            !current?.isLoading ||
-            !current.owns(input.load) ||
-            current.pages !== input.page
-        )
+        if (!current?.ownsPage(input) || current.pages !== input.page)
             return undefined
         const next = current.fail(error, deps.now())
         await deps.histories.save(next)
@@ -229,17 +229,27 @@ export async function failOlderPosts(
 }
 
 /**
- * Queues the current page of every load in progress (duplicate jobs
- * collapse), and ends as failed a load whose page job failed for good
- * without recording it. Returns how many pages it queued. One load's error
- * never holds up the others; when every load failed (Redis or the database
- * is down, or the only load is stuck) it throws, so the reconcile job shows it.
+ * Queues the current page of every load in progress, and the retry of every
+ * load that failed a day ago or more, from its stored cursor (duplicate jobs
+ * collapse). Ends as failed a load whose page job failed for good without
+ * recording it, so its retry waits another day. Returns how many pages it
+ * queued. One load's error never holds up the others; when every load failed
+ * (Redis or the database is down, or the only load is stuck) it throws, so
+ * the reconcile job shows it.
  */
 export async function reconcileOlderPosts(
     deps: OlderPostsDeps,
     limit = 500,
 ): Promise<number> {
-    const loading = await deps.histories.listLoading(limit)
+    const now = deps.now()
+    const due = await deps.histories.listFailedBefore(
+        new Date(now.getTime() - OLDER_POSTS_RETRY_AFTER_MS),
+        limit,
+    )
+    const loading = [
+        ...(await deps.histories.listLoading(limit)),
+        ...due.filter((history) => history.retryDue(now)),
+    ]
     let queued = 0
     let lastError: unknown
     let failures = 0
