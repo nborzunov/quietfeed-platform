@@ -40,6 +40,12 @@ export interface OlderPostsQueue {
      * taken, so queuing it again would do nothing.
      */
     pageFailed(job: OlderPostsPageJob): Promise<boolean>
+    /**
+     * A reader is waiting for this page: it runs before the other waiting
+     * pages, still within the queue's rate limit. A page that is running,
+     * retrying after a failure or done is left alone; a lost one is queued.
+     */
+    hurryPage(job: OlderPostsPageJob): Promise<void>
 }
 
 export interface OlderPostsLog {
@@ -73,6 +79,13 @@ export interface OlderPostsHook {
     record(rssLink: string): Promise<SourceHistory | undefined>
     /** After commit: queues the first page and tells subscribers. Never rejects. */
     announce(history: SourceHistory): Promise<void>
+    /**
+     * A reader reached the end of a list of these Sources: the next page of
+     * each one still loading older Posts goes ahead of other waiting pages.
+     * Returns those Sources. A page it could not move still loads at the
+     * background pace, so a queue error is logged, never thrown.
+     */
+    hurry(rssLinks: readonly string[]): Promise<string[]>
 }
 
 export function olderPostsHook(
@@ -104,6 +117,20 @@ export function olderPostsHook(
                     "could not queue the first page of older Posts",
                 )
             }
+        },
+        async hurry(rssLinks) {
+            const loading = await deps.histories.listLoadingOf([...rssLinks])
+            for (const history of loading) {
+                try {
+                    await deps.queue.hurryPage(nextPageJob(history))
+                } catch (error) {
+                    deps.log.warn(
+                        { err: error, rssLink: history.rssLink },
+                        "could not move a page of older Posts ahead",
+                    )
+                }
+            }
+            return loading.map((history) => history.rssLink)
         },
     }
 }
@@ -169,9 +196,11 @@ export async function loadOlderPostsPage(
         return { history: taken.history, stored: stored.length }
     })
     if (!result) return { status: "skipped" }
-    if (result.history.isLoading)
+    if (result.history.isLoading) {
+        // Lists at their end continue with the stored page.
+        await publishOlderPosts(deps, result.history)
         await deps.queue.enqueuePage(nextPageJob(result.history))
-    else await finished(result.history, deps)
+    } else await finished(result.history, deps)
     return { status: "stored", ...result }
 }
 

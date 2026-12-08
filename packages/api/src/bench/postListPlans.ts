@@ -7,6 +7,8 @@
  *
  *   BENCH_DATABASE_URL=postgres://… node --import tsx src/bench/postListPlans.ts
  *
+ * `BENCH_ONLY=Topic` reports only the lists whose name contains it.
+ *
  * Never point it at a database you keep: it migrates and inserts fixed ids.
  */
 import { readFile } from "node:fs/promises"
@@ -104,8 +106,10 @@ async function deepCursor(list: PostList) {
 }
 
 const ms = (value: number) => `${value.toFixed(1)} ms`
+const only = process.env.BENCH_ONLY
 
 async function report(name: string, list: PostList) {
+    if (only && !name.includes(only)) return
     const total = await repository.countList(list)
     console.log(`## ${name}\n`)
     console.log(
@@ -185,16 +189,19 @@ async function main() {
             filters: { unreadOnly: true },
         }),
     )
+    // Owner, 2026-12-08 (#57): a Topic shows read Posts too; the Unread filter hides them.
+    const topic = {
+        list: "topic",
+        topicId: "bench-topic",
+        rssLinks: topicLinks,
+    } as const
     await report(
         `A Topic (${topicLinks.length} Subscriptions)`,
-        postList({
-            userId,
-            scope: {
-                list: "topic",
-                topicId: "bench-topic",
-                rssLinks: topicLinks,
-            },
-        }),
+        postList({ userId, scope: topic }),
+    )
+    await report(
+        "A Topic, Unread filter",
+        postList({ userId, scope: topic, filters: { unreadOnly: true } }),
     )
     await report("Favorites", postList({ userId, scope: { list: "favorite" } }))
 }

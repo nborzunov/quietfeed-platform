@@ -25,12 +25,23 @@ export type ListedPost = {
  * they end at it. A Post is in the reader's feed when they have a stored state
  * for it or `followedWhenFound` holds.
  */
+/** A page of a Post list, and where the list ends so far. */
+export type ListedPage = Page<ListedPost> & {
+    /**
+     * The last listed Post's position (the request's cursor when the page is
+     * empty; null for an empty list read from its start). Listing from it
+     * later returns Posts stored after the end since, such as older Posts
+     * that arrived while the reader was at the end.
+     */
+    endCursor: string | null
+}
+
 export interface UserPostRepository {
     /**
      * One page of the list in its order (`isInPostList`, `comparePostListEntries`);
      * the cursor is a keyset position (`positionOf`). Throws InvalidPageCursor.
      */
-    listPage(list: PostList, page: PageRequest): Promise<Page<ListedPost>>
+    listPage(list: PostList, page: PageRequest): Promise<ListedPage>
     /** How many Posts the list holds. */
     countList(list: PostList): Promise<number>
     /** A Post in the user's feed with its content, Source and Subscription state. */

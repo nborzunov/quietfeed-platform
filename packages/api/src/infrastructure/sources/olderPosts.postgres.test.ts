@@ -93,6 +93,9 @@ async function world(historyLength = 120) {
             async pageFailed() {
                 return false
             },
+            async hurryPage(job) {
+                queued.push(job)
+            },
         },
         transaction: repositories.transaction,
         cap: 1_000,

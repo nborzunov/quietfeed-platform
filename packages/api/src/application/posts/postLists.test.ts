@@ -18,6 +18,7 @@ import {
     markListRead,
     markPostsUnread,
     openPost,
+    reachListEnd,
 } from "./postLists.js"
 
 const articles = "https://example.com/articles.xml"
@@ -370,7 +371,7 @@ test("Undo leaves a Post the reader changed since Mark all as read", async () =>
     assert.equal((await deps.userPosts.find("ada", "v1"))?.readState, "unread")
 })
 
-test("a Topic lists the unread Posts of every Subscription under it, and Mark all as read covers them", async () => {
+test("a Topic lists the Posts of every Subscription under it, read ones too; Mark all as read covers its unread ones", async () => {
     const { deps } = world()
     const tree = await deps.topics.load("ada")
     const next = tree
@@ -388,6 +389,19 @@ test("a Topic lists the unread Posts of every Subscription under it, and Mark al
     )
     assert.deepEqual(
         page.items.map((item) => item.postId),
+        ["a1", "a2"],
+    )
+    const unread = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "topic", topicId: "tech" },
+            filters: { unreadOnly: true },
+            page: { limit: 50 },
+        },
+        deps,
+    )
+    assert.deepEqual(
+        unread.items.map((item) => item.postId),
         ["a1"],
     )
     const marked = await markListRead(
@@ -418,4 +432,89 @@ test("a Topic lists the unread Posts of every Subscription under it, and Mark al
         ),
         TopicNotFound,
     )
+})
+
+test("a list at its end continues from its end cursor with Posts stored after it since", async () => {
+    const { deps } = world()
+    const first = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "subscription", rssLink: articles },
+            page: { limit: 50 },
+        },
+        deps,
+    )
+    assert.equal(first.nextCursor, null)
+    assert.ok(first.endCursor)
+    // An older Post arrives (read, no per-user row) while the reader waits at the end.
+    await deps.posts.addOlder([post("a0", articles, 30)])
+
+    const more = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "subscription", rssLink: articles },
+            page: { limit: 50, cursor: first.endCursor! },
+        },
+        deps,
+    )
+    assert.deepEqual(
+        more.items.map((item) => item.postId),
+        ["a0"],
+    )
+    const none = await listPosts(
+        {
+            userId: "ada",
+            scope: { list: "subscription", rssLink: articles },
+            page: { limit: 50, cursor: more.endCursor! },
+        },
+        deps,
+    )
+    assert.deepEqual(none.items, [])
+    assert.equal(none.endCursor, more.endCursor)
+})
+
+test("reaching the end of a list hurries the Sources it covers, and only a subscriber's", async () => {
+    const { deps } = world()
+    const hurried: string[][] = []
+    const olderPosts = {
+        async hurry(rssLinks: readonly string[]) {
+            hurried.push([...rssLinks])
+            return rssLinks.filter((link) => link !== videos)
+        },
+    }
+    const tree = await deps.topics.load("ada")
+    await deps.topics.save(
+        tree,
+        tree
+            .createTopic({ id: "tech", name: "Tech" })
+            .moveSubscription(articles, { parentId: "tech" })
+            .moveSubscription(videos, { parentId: "tech" }),
+    )
+
+    assert.deepEqual(
+        await reachListEnd(
+            {
+                userId: "ada",
+                scope: { list: "subscription", rssLink: articles },
+            },
+            { ...deps, olderPosts },
+        ),
+        [articles],
+    )
+    assert.deepEqual(
+        await reachListEnd(
+            { userId: "ada", scope: { list: "topic", topicId: "tech" } },
+            { ...deps, olderPosts },
+        ),
+        [articles],
+    )
+    assert.deepEqual(hurried, [[articles], [articles, videos]])
+    await assert.rejects(
+        reachListEnd(
+            { userId: "ada", scope: { list: "subscription", rssLink: gone } },
+            { ...deps, olderPosts },
+        ),
+        NotSubscribed,
+    )
+    assert.equal(hurried.length, 2)
 })

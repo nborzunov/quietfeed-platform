@@ -13,5 +13,7 @@ export interface SourceHistoryRepository {
     save(history: SourceHistory): Promise<void>
     /** Loads still in progress, oldest update first. */
     listLoading(limit: number): Promise<SourceHistory[]>
+    /** The loads in progress among these Sources. */
+    listLoadingOf(rssLinks: string[]): Promise<SourceHistory[]>
     statesByLinks(rssLinks: string[]): Promise<Map<string, SourceHistoryState>>
 }

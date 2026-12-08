@@ -15,6 +15,7 @@ import {
     markListReadContract,
     markPostsUnreadContract,
     POST_LIST_PAGE_SIZE,
+    reachListEndContract,
     savePlaybackContract,
     type postListQuery,
 } from "./contracts/index.js"
@@ -23,6 +24,7 @@ import {
     markListRead,
     markPostsUnread,
     openPost,
+    reachListEnd,
     type PostListRequest,
     type PostListRequestScope,
 } from "../application/posts/postLists.js"
@@ -451,6 +453,39 @@ export function feedRoutes(
         }
 
         app.route({
+            ...reachListEndContract,
+            handler: async (request) => {
+                const { userId, list, rssLink, topicId } = request.body
+                const loading = await reachListEnd(
+                    {
+                        userId,
+                        scope:
+                            list === "subscription"
+                                ? {
+                                      list,
+                                      rssLink: await deps.sourceLinks.resolve(
+                                          rssLink ??
+                                              missing(
+                                                  "A Subscription list needs its Source",
+                                              ),
+                                      ),
+                                  }
+                                : {
+                                      list,
+                                      topicId:
+                                          topicId ??
+                                          missing(
+                                              "A Topic list needs its Topic",
+                                          ),
+                                  },
+                    },
+                    deps,
+                )
+                return { ok: true as const, loading }
+            },
+        })
+
+        app.route({
             ...listPostsContract,
             handler: async (request) => {
                 const { order, cursor, ...query } = request.query
@@ -468,6 +503,7 @@ export function feedRoutes(
                         postSummaryView(item, POST_IMAGE_SIZE),
                     ),
                     nextCursor: page.nextCursor,
+                    endCursor: page.endCursor,
                     ...(page.first
                         ? {
                               foundBefore: page.first.foundBefore.toISOString(),
