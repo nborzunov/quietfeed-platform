@@ -4,15 +4,13 @@ import {
     loadOlderPostsPage,
     reconcileOlderPosts,
     type OlderPostsDeps,
+    type OlderPostsPageJob,
     type OlderPostsQueue,
 } from "../../application/sources/olderPosts.js"
 import type { JobLog, JobRuntime } from "../queue/jobRuntime.js"
 import { deterministicJobId } from "../queue/jobs.js"
 
-export interface HistoryPageJobData {
-    rssLink: string
-    page: number
-}
+export type HistoryPageJobData = OlderPostsPageJob
 
 export const DEFAULT_OLDER_POSTS_PAGES_PER_SECOND = 2
 export const HISTORY_RECONCILE_EVERY_MS = 5 * 60 * 1000
@@ -37,8 +35,9 @@ export function pageRate(pagesPerSecond: number): {
     return { max: 1, duration: Math.round(1_000 / pagesPerSecond) }
 }
 
-export function historyPageJobId(rssLink: string, page: number): string {
-    return deterministicJobId("history.page", rssLink, page)
+/** One job per page of one load: (Source, load start, page). */
+export function historyPageJobId(job: OlderPostsPageJob): string {
+    return deterministicJobId("history.page", job.rssLink, job.load, job.page)
 }
 
 export function bullmqOlderPostsQueue(
@@ -49,12 +48,12 @@ export function bullmqOlderPostsQueue(
     },
 ): OlderPostsQueue {
     return {
-        async enqueuePage(rssLink, page) {
+        async enqueuePage(page) {
             await jobs.enqueue<HistoryPageJobData>(
                 "history.page",
-                { rssLink, page },
+                { rssLink: page.rssLink, load: page.load, page: page.page },
                 {
-                    jobId: historyPageJobId(rssLink, page),
+                    jobId: historyPageJobId(page),
                     attempts: retry.attempts,
                     backoff: {
                         ...HISTORY_PAGE_BACKOFF,
@@ -63,15 +62,12 @@ export function bullmqOlderPostsQueue(
                 },
             )
         },
-        async pageFailed(rssLink, page, since) {
+        async pageFailed(page) {
             const job = await jobs
                 .queue("history")
-                .getJob(historyPageJobId(rssLink, page))
-            if (!job || !(await job.isFailed())) return false
-            if (job.timestamp >= since.getTime()) return true
-            // Left by an earlier load of this Source: free its id.
-            await job.remove()
-            return false
+                .getJob(historyPageJobId(page))
+            if (!job) return false
+            return job.isFailed()
         },
     }
 }

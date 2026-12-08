@@ -3,6 +3,7 @@ import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
+import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { User } from "../../domain/users/user.js"
 import { deliveryWorld, USER_ID } from "../../test/support/deliveryFixtures.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
@@ -27,7 +28,9 @@ import {
     loadOlderPostsPage,
     olderPostsHook,
     reconcileOlderPosts,
+    nextPageJob,
     type OlderPostsDeps,
+    type OlderPostsPageJob,
     type OlderPostsQueue,
 } from "./olderPosts.js"
 import { refreshSource } from "./refreshSource.js"
@@ -89,29 +92,43 @@ function fakeReader(history: Post[], pageSize = 50): FakeReader {
     return reader
 }
 
-/** Page jobs, collapsed by (Source, page) like deterministic BullMQ ids. */
+/** Page jobs, collapsed by (Source, load, page) like deterministic BullMQ ids. */
+/** Queued pages without their load, which every test world starts once. */
+function pagesOf(jobs: OlderPostsPageJob[]) {
+    return jobs.map(({ rssLink, page }) => ({ rssLink, page }))
+}
+
+function pageId(job: OlderPostsPageJob): string {
+    return `${job.rssLink}|${job.load}|${job.page}`
+}
+
 function memoryQueue() {
     const added = new Set<string>()
-    const pending: { rssLink: string; page: number }[] = []
+    const pending: OlderPostsPageJob[] = []
+    /** Every enqueue, collapsed or not. */
+    const calls: OlderPostsPageJob[] = []
     /** Page ids whose job failed for good (dead-lettered). */
     const failed = new Set<string>()
     const queue: OlderPostsQueue & {
         pending: typeof pending
+        calls: typeof calls
         down: boolean
         failed: Set<string>
     } = {
         pending,
+        calls,
         down: false,
         failed,
-        async pageFailed(rssLink, page) {
-            return failed.has(`${rssLink}|${page}`)
+        async pageFailed(job) {
+            return failed.has(pageId(job))
         },
-        async enqueuePage(rssLink, page) {
+        async enqueuePage(job) {
             if (queue.down) throw new Error("Redis is down")
-            const id = `${rssLink}|${page}`
+            calls.push(job)
+            const id = pageId(job)
             if (added.has(id)) return
             added.add(id)
-            pending.push({ rssLink, page })
+            pending.push(job)
         },
     }
     return queue
@@ -270,7 +287,7 @@ test("a Source's first Subscription loads its older Posts page by page until the
     await w.setUp()
     await w.subscribe(USER_ID)
 
-    assert.deepEqual(w.queue.pending, [{ rssLink: CHANNEL, page: 0 }])
+    assert.deepEqual(pagesOf(w.queue.pending), [{ rssLink: CHANNEL, page: 0 }])
     assert.deepEqual(w.eventsNamed("source.olderPosts"), [
         { rssLink: CHANNEL, state: "loading", loaded: 0 },
     ])
@@ -474,7 +491,7 @@ test("a restart resumes from the stored cursor, and a page that ran twice is sto
     // Its retry stores nothing and queues page 1 from the stored cursor.
     const again = await loadOlderPostsPage(first, w.deps)
     assert.deepEqual(again, { status: "skipped" })
-    assert.deepEqual(w.queue.pending, [{ rssLink: CHANNEL, page: 1 }])
+    assert.deepEqual(pagesOf(w.queue.pending), [{ rssLink: CHANNEL, page: 1 }])
     await w.drain()
 
     assert.deepEqual(w.reader.cursors, [undefined, "50", "100"])
@@ -501,7 +518,7 @@ test("the reconciler queues loads whose next page was lost, and only those", asy
 
     assert.equal(await reconcileOlderPosts(w.deps), 1)
     assert.equal(await reconcileOlderPosts(w.deps), 1)
-    assert.deepEqual(w.queue.pending, [{ rssLink: CHANNEL, page: 0 }])
+    assert.deepEqual(pagesOf(w.queue.pending), [{ rssLink: CHANNEL, page: 0 }])
     await w.drain()
     assert.equal(await reconcileOlderPosts(w.deps), 0)
 })
@@ -601,13 +618,59 @@ test("the reconciler ends as failed a load whose page job died without recording
     await w.subscribe(USER_ID)
     await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
     // Page 1 stalled too often and BullMQ failed it; the load still says loading.
-    w.queue.pending.length = 0
-    w.queue.failed.add(`${CHANNEL}|1`)
+    const loading = await w.repositories.sourceHistories.find(CHANNEL)
+    w.queue.failed.add(pageId(nextPageJob(loading!)))
+    w.queue.calls.length = 0
 
     assert.equal(await reconcileOlderPosts(w.deps), 0)
 
     const history = await w.repositories.sourceHistories.find(CHANNEL)
     assert.equal(history?.state, "failed")
     assert.equal(history?.loaded, 50)
-    assert.deepEqual(w.queue.pending, [])
+    assert.deepEqual(w.queue.calls, [])
+})
+
+test("a page job from an earlier load of the Source neither stores nor fails the current load", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    const current = w.queue.pending.shift()!
+    // The Source was erased and subscribed again: a job of the earlier load
+    // for the same page is still queued.
+    const earlier = { ...current, load: current.load - 60_000 }
+
+    assert.deepEqual(await loadOlderPostsPage(earlier, w.deps), {
+        status: "skipped",
+    })
+    await failOlderPosts(earlier, "quotaExceeded", w.deps)
+
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "loading")
+    assert.equal(history?.pages, 0)
+    assert.equal((await loadOlderPostsPage(current, w.deps)).status, "stored")
+})
+
+test("one load the reconciler cannot handle does not hold up the others", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    const loading = await w.repositories.sourceHistories.find(CHANNEL)
+    w.queue.calls.length = 0
+    const queue = w.deps.queue
+    let first = true
+    const flaky: OlderPostsQueue = {
+        ...queue,
+        async pageFailed(job) {
+            if (first) {
+                first = false
+                throw new Error("Redis blip")
+            }
+            return queue.pageFailed(job)
+        },
+    }
+    await w.repositories.sourceHistories.start(
+        SourceHistory.start(OTHER_SOURCE, loading!.startedAt),
+    )
+
+    assert.equal(await reconcileOlderPosts({ ...w.deps, queue: flaky }), 1)
 })

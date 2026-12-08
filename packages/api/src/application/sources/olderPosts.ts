@@ -13,20 +13,38 @@ import {
 import type { ImageArchiveRequests } from "../images/imageArchive.js"
 import type { Transaction } from "../transaction.js"
 
+/**
+ * One page of one load: `load` is the load's start (ms), so a page of an
+ * earlier load of the same Source (before its Source was erased and
+ * subscribed again) is never mistaken for this one; `page` numbers the page
+ * (pages stored before it).
+ */
+export type OlderPostsPageJob = { rssLink: string; load: number; page: number }
+
+/** The job for a load's next page. */
+export function nextPageJob(history: SourceHistory): OlderPostsPageJob {
+    return {
+        rssLink: history.rssLink,
+        load: history.startedAt.getTime(),
+        page: history.pages,
+    }
+}
+
+/** The job is for this load (not an earlier one of the same Source). */
+function belongsTo(job: OlderPostsPageJob, history: SourceHistory): boolean {
+    return history.startedAt.getTime() === job.load
+}
+
 /** Adds the job that reads one page of a Source's older Posts. */
 export interface OlderPostsQueue {
-    /**
-     * `page` numbers the page (pages stored before it), so adding the same
-     * page twice, from a retry or the reconciler, keeps one job.
-     */
-    enqueuePage(rssLink: string, page: number): Promise<void>
+    /** Adding the same page twice, from a retry or the reconciler, keeps one job. */
+    enqueuePage(job: OlderPostsPageJob): Promise<void>
     /**
      * The page's job failed for good without the load recording it (it
      * stalled too often, or recording the failure failed): its id stays
-     * taken, so queuing it again would do nothing. A failed job added before
-     * `since` (an earlier load of the Source) is removed and does not count.
+     * taken, so queuing it again would do nothing.
      */
-    pageFailed(rssLink: string, page: number, since: Date): Promise<boolean>
+    pageFailed(job: OlderPostsPageJob): Promise<boolean>
 }
 
 export interface OlderPostsLog {
@@ -83,7 +101,7 @@ export function olderPostsHook(
         async announce(history) {
             await publishOlderPosts(deps, history)
             try {
-                await deps.queue.enqueuePage(history.rssLink, history.pages)
+                await deps.queue.enqueuePage(nextPageJob(history))
             } catch (error) {
                 // The reconciler queues it once Redis is back.
                 deps.log.warn(
@@ -110,17 +128,21 @@ export type OlderPostsPageResult =
  * retries with backoff; `failOlderPosts` records the last failure.
  */
 export async function loadOlderPostsPage(
-    input: { rssLink: string; page: number },
+    input: OlderPostsPageJob,
     deps: OlderPostsDeps,
     options: { signal?: AbortSignal } = {},
 ): Promise<OlderPostsPageResult> {
     const { rssLink } = input
     const history = await deps.histories.find(rssLink)
-    if (!history?.isLoading || history.pages < input.page)
+    if (
+        !history?.isLoading ||
+        !belongsTo(input, history) ||
+        history.pages < input.page
+    )
         return { status: "skipped" }
     if (history.pages > input.page) {
         // The page was stored but its successor was not queued (Redis was down).
-        await deps.queue.enqueuePage(rssLink, history.pages)
+        await deps.queue.enqueuePage(nextPageJob(history))
         return { status: "skipped" }
     }
     const reader = deps.readers.readerFor(rssLink)
@@ -140,7 +162,11 @@ export async function loadOlderPostsPage(
     const posts = page.items.map((item) => fetchedPost(rssLink, item))
     const result = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(rssLink)
-        if (!current?.isLoading || current.pages !== history.pages)
+        if (
+            !current?.isLoading ||
+            !belongsTo(input, current) ||
+            current.pages !== history.pages
+        )
             return undefined
         const taken = current.takePage(posts, page.next, deps.cap, deps.now())
         const stored = await deps.posts.addOlder(taken.posts)
@@ -149,7 +175,7 @@ export async function loadOlderPostsPage(
     })
     if (!result) return { status: "skipped" }
     if (result.history.isLoading)
-        await deps.queue.enqueuePage(rssLink, result.history.pages)
+        await deps.queue.enqueuePage(nextPageJob(result.history))
     else await finished(result.history, deps)
     return { status: "stored", ...result }
 }
@@ -159,13 +185,17 @@ export async function loadOlderPostsPage(
  * the Posts it stored. A load that moved on meanwhile is left alone.
  */
 export async function failOlderPosts(
-    input: { rssLink: string; page: number },
+    input: OlderPostsPageJob,
     error: string,
     deps: OlderPostsDeps,
 ): Promise<void> {
     const failed = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(input.rssLink)
-        if (!current?.isLoading || current.pages !== input.page)
+        if (
+            !current?.isLoading ||
+            !belongsTo(input, current) ||
+            current.pages !== input.page
+        )
             return undefined
         const next = current.fail(error, deps.now())
         await deps.histories.save(next)
@@ -186,19 +216,21 @@ export async function reconcileOlderPosts(
     const loading = await deps.histories.listLoading(limit)
     let queued = 0
     for (const history of loading) {
-        const page = { rssLink: history.rssLink, page: history.pages }
-        if (
-            await deps.queue.pageFailed(
-                page.rssLink,
-                page.page,
-                history.startedAt,
+        const job = nextPageJob(history)
+        try {
+            if (await deps.queue.pageFailed(job)) {
+                await failOlderPosts(job, "The page job failed", deps)
+                continue
+            }
+            await deps.queue.enqueuePage(job)
+            queued++
+        } catch (error) {
+            // One Source's trouble never holds up the others.
+            deps.log.warn(
+                { err: error, rssLink: history.rssLink },
+                "could not reconcile a load of older Posts",
             )
-        ) {
-            await failOlderPosts(page, "The page job failed", deps)
-            continue
         }
-        await deps.queue.enqueuePage(page.rssLink, page.page)
-        queued++
     }
     return queued
 }

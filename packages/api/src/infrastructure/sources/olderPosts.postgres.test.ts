@@ -7,6 +7,7 @@ import {
     loadOlderPostsPage,
     olderPostsHook,
     type OlderPostsDeps,
+    type OlderPostsPageJob,
 } from "../../application/sources/olderPosts.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { subscribeToSource } from "../../application/subscriptions/subscribeToSource.js"
@@ -72,7 +73,7 @@ async function world(historyLength = 120) {
             },
         }),
     }
-    const queued: { rssLink: string; page: number }[] = []
+    const queued: OlderPostsPageJob[] = []
     const repositories = {
         sources: new PostgresSourceRepository(handle),
         posts: new PostgresPostRepository(handle),
@@ -86,8 +87,8 @@ async function world(historyLength = 120) {
         posts: repositories.posts,
         readers,
         queue: {
-            async enqueuePage(link, page) {
-                queued.push({ rssLink: link, page })
+            async enqueuePage(job) {
+                queued.push(job)
             },
             async pageFailed() {
                 return false
@@ -143,7 +144,10 @@ test("concurrent first subscribers start one load", { skip }, async () => {
         .where(eq(schema.sourceHistories.rssLink, w.rssLink))
     assert.equal(rows.length, 1)
     assert.equal(rows[0]?.state, "loading")
-    assert.deepEqual(w.queued, [{ rssLink: w.rssLink, page: 0 }])
+    assert.deepEqual(
+        w.queued.map(({ rssLink, page }) => ({ rssLink, page })),
+        [{ rssLink: w.rssLink, page: 0 }],
+    )
 })
 
 test(
