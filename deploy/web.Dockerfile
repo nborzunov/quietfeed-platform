@@ -13,7 +13,12 @@ COPY packages/web packages/web
 COPY packages/api/src packages/api/src
 WORKDIR /app/packages/web
 # The scaffolded server database module validates DATABASE_URL at build time; the static build never connects.
-RUN DATABASE_URL=postgres://fixture:fixture@127.0.0.1:1/unused pnpm build
+ARG PUBLIC_SENTRY_DSN
+ARG PUBLIC_SENTRY_ENVIRONMENT=production
+ARG PUBLIC_SENTRY_RELEASE
+ARG RAILWAY_GIT_COMMIT_SHA
+RUN PUBLIC_SENTRY_RELEASE="${PUBLIC_SENTRY_RELEASE:-${RAILWAY_GIT_COMMIT_SHA}}" \
+    DATABASE_URL=postgres://fixture:fixture@127.0.0.1:1/unused pnpm build
 
 FROM caddy:2
 COPY deploy/web.Caddyfile /etc/caddy/Caddyfile

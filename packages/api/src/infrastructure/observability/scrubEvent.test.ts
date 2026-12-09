@@ -1,0 +1,72 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { scrubEvent } from "./scrubEvent.js"
+
+test("Sentry only receives allowlisted fields, even when secrets are embedded in text", () => {
+    const secrets = [
+        "reader@example.com",
+        "session-token-secret",
+        "cookie-value",
+        "496021",
+    ]
+    const text = secrets.join(" ")
+    const event = scrubEvent(
+        {
+            type: undefined,
+            event_id: "abcd",
+            release: "abc123",
+            environment: "production",
+            message: text,
+            user: { email: secrets[0], id: secrets[1] },
+            request: {
+                url: `https://example.test/unsubscribe?token=${secrets[1]}`,
+                headers: { Cookie: secrets[2], Authorization: secrets[1] },
+                data: { email: secrets[0], code: secrets[3] },
+            },
+            tags: {
+                signal: "request_5xx",
+                route: "/auth/request-code",
+                status: 502,
+                job: text,
+                custom: text,
+            },
+            extra: { nested: { content: text } },
+            contexts: { app: { app_name: text } },
+            breadcrumbs: [{ message: text, data: { body: text } }],
+            fingerprint: [text],
+            exception: {
+                values: [
+                    {
+                        type: text,
+                        value: text,
+                        stacktrace: {
+                            frames: [
+                                {
+                                    filename: text,
+                                    function: text,
+                                    context_line: text,
+                                    lineno: 12,
+                                    colno: 9,
+                                },
+                            ],
+                        },
+                    },
+                ],
+            },
+        },
+        new Set(["/auth/request-code"]),
+    )
+
+    for (const secret of secrets)
+        assert.ok(!JSON.stringify(event).includes(secret))
+    assert.deepEqual(event.tags, {
+        signal: "request_5xx",
+        route: "/auth/request-code",
+        status: 502,
+    })
+    assert.deepEqual(event.exception?.values?.[0]?.stacktrace?.frames, [
+        { lineno: 12, colno: 9 },
+    ])
+    assert.equal(event.release, "abc123")
+    assert.equal(event.environment, "production")
+})

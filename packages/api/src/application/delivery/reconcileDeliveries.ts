@@ -43,7 +43,7 @@ export interface ReconcileDeliveriesDeps {
 export async function reconcileDeliveries(
     deps: ReconcileDeliveriesDeps,
     options: { stuckAfterMs?: number; limit?: number } = {},
-): Promise<{ requeued: number }> {
+): Promise<{ requeued: number; failed: number }> {
     const now = deps.now()
     const stuck = await deps.emailDeliveries.listStuck({
         olderThan: new Date(
@@ -101,5 +101,5 @@ export async function reconcileDeliveries(
             { failed },
             "failed email deliveries that cannot be retried",
         )
-    return { requeued }
+    return { requeued, failed }
 }

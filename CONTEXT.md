@@ -29,6 +29,12 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Design alignment (2026-11-25)** brought the Unsubscribe menu onto the shared `menuClass`/`menuItemClass` (new `dangerMenuItemClass`, trash icon; its one-off shadow exception was removed from `design-policy.json`), set list dividers to `line` at 70%, moved icon buttons to the shared control timing and documented the item radius and border strengths in DESIGN.md. `pnpm design:check`, `pnpm check` and 94 browser cases (reader, notifications, cursor on `desktop-light` and `mobile-dark`; 2 intentional skips) passed; the menu was inspected on desktop and mobile in both themes. A matching Design System artifact was published separately (private, not linked from the repository). The cloud container's preinstalled Chromium differs from the pinned Playwright, so browser runs there need a local `executablePath` override.
 - **List rows (2026-11-25)** were redesigned: Subscription and Post rows share the rounded row treatment without dividers; Post rows mark unread with an accent dot (no Read/Unread words on screen), keep muted Favorite/Later marks and drop the artwork lane when no Post in the list has artwork; Subscription rows show caught-up state in the title weight and put the Notify bell and a plain unread count in one trailing group; the options button appears on hover/focus with a mouse and always on touch. DESIGN.md records the rules. `pnpm design:check`, `pnpm check`, 31 reader unit tests and 80 browser cases (reader, digests, cursor, motion on `desktop-light` and `mobile-dark`) passed; rows were inspected at rest, on hover and with a menu open in both themes on desktop and mobile. The fixture has no Post artwork, so the artwork lane and its quiet fallback were not captured.
 
+## Production observability handoff
+
+- **Working branch** is `nborzunov/prod-observability`, covering production-readiness item 3. Sentry captures scrubbed API 5xx responses, unhandled errors, failed job attempts and terminal email failures when the relevant DSN is configured. `/api/metrics` requires `METRICS_TOKEN` and exposes Redis dead letters and PostgreSQL delivery counts. [Deployment runbook](docs/deployment.md#error-tracking-and-operational-alerts).
+- **Verified** with `pnpm check`, `pnpm check:changed`, the localization check, 38 related tests with disposable PostgreSQL and Redis, and production web builds with and without a browser DSN. A local Sentry receiver verified API envelopes. A Playwright production-build smoke test verified the browser's release and environment and checked that a seeded email, code, cookie and URL token stayed out of the envelope. Local HTTP smoke checks verified readiness, unauthorized metrics returning 404 and authorized metrics reporting real PostgreSQL and Redis counts.
+- **Next** is owner review of the observability pull request into `main`, then Sentry and UptimeRobot setup, Railway variables, and verification of production alerts. Confirm the final browser ingest origin with the security changes before enabling the browser DSN. Live delivery and alerts await owner setup. GitHub has no matching observability issue or milestone. Other issues already carry `ready-for-agent`, and the credential lacks `read:project` to verify or update board Status. The portfolio phase and milestone below still apply.
+
 ## Phase and iteration
 
 Owner-confirmed portfolio state is **Active** (2026-11-18). Application phase and outcome iteration are unconfirmed. Management milestone [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1) has [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3). The [project board](https://github.com/users/nborzunov/projects/10) tracks Status and Phase. Its automation verification is in [#5](https://github.com/nborzunov/media-crawler-app/issues/5).
@@ -47,7 +53,7 @@ Follow the [development workflow](docs/agents/workflow.md), [coding standards](C
 
 Both the [older design session](docs/history/2026-11-19-design-session.md) and the [handoff history through 2026-11-24](docs/history/2026-11-24-project-handoff.md) preserve earlier decisions and evidence.
 
-**Last reviewed** 2026-12-06.
+**Last reviewed** 2026-12-09.
 
 ## Language
 

@@ -12,7 +12,11 @@ import {
     closeRedisConnection,
     createRedisConnection,
 } from "../redis/redisConnection.js"
-import { JobRuntime, type JobLog } from "./jobRuntime.js"
+import {
+    JobRuntime,
+    type JobLog,
+    type JobRuntimeOptions,
+} from "./jobRuntime.js"
 import { deterministicJobId } from "./jobs.js"
 
 type Entry = {
@@ -57,7 +61,11 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
     const connections: Redis[] = []
     const runtimes: JobRuntime[] = []
 
-    function runtime(prefix: string, entries: Entry[] = []): JobRuntime {
+    function runtime(
+        prefix: string,
+        entries: Entry[] = [],
+        onFailure?: JobRuntimeOptions["onFailure"],
+    ): JobRuntime {
         const producer = createRedisConnection(redis.url, "producer")
         const worker = createRedisConnection(redis.url, "worker")
         connections.push(producer, worker)
@@ -67,6 +75,7 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
             prefix,
             log: memoryLog(entries),
             retryDelayMs: 100,
+            onFailure,
         })
         runtimes.push(jobs)
         return jobs
@@ -102,7 +111,10 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
     test("a job that fails every attempt is dead-lettered, logged and counted", async () => {
         const prefix = `t-${randomUUID()}`
         const entries: Entry[] = []
-        const jobs = runtime(prefix, entries)
+        const reports: [string, boolean][] = []
+        const jobs = runtime(prefix, entries, (_error, job, deadLettered) => {
+            reports.push([job, deadLettered])
+        })
         let attempts = 0
         jobs.handle("email.deliver", async () => {
             attempts += 1
@@ -139,6 +151,10 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
             )
         }, 20_000)
         assert.equal(attempts, 2)
+        assert.deepEqual(reports, [
+            ["email.deliver", false],
+            ["email.deliver", true],
+        ])
         const failures = entries.filter(
             (entry) => entry.details.queue === "email",
         )

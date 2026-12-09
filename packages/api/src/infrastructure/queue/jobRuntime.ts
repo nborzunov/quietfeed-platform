@@ -56,6 +56,7 @@ export interface JobRuntimeOptions {
     /** Blocking connection for workers; BullMQ duplicates it as needed. */
     worker: Redis
     log: JobLog
+    onFailure?: (error: Error, job: string, deadLettered: boolean) => void
     /** Key prefix, so tests can isolate their queues. */
     prefix?: string
     /** Delay between attempts to register schedulers while Redis is down. */
@@ -194,6 +195,7 @@ export class JobRuntime {
             if (!job) return
             // BullMQ sets finishedOn only when the job will not be retried.
             const deadLettered = job.finishedOn !== undefined
+            this.options.onFailure?.(error, job.name, deadLettered)
             this.options.log[deadLettered ? "error" : "warn"](
                 {
                     queue: name,
