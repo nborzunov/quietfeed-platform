@@ -15,6 +15,9 @@ WORKDIR /app/packages/web
 # The scaffolded server database module validates DATABASE_URL at build time; the static build never connects.
 RUN DATABASE_URL=postgres://fixture:fixture@127.0.0.1:1/unused pnpm build
 
+COPY deploy/web.Caddyfile deploy/build-web-caddyfile.mjs /app/deploy/
+RUN node /app/deploy/build-web-caddyfile.mjs build/200.html /app/deploy/web.Caddyfile > /app/deploy/Caddyfile
+
 FROM caddy:2
-COPY deploy/web.Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/packages/web/build /srv

@@ -58,7 +58,6 @@ async function readYoutubeChannelId(
         response = await fetchPage(pageLink, {
             headers: {
                 accept: "text/html",
-                "user-agent": "Mozilla/5.0",
             },
             redirect: "follow",
             signal: AbortSignal.timeout(15_000),

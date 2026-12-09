@@ -44,9 +44,12 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     ) {}
 
     /** The production reader, optionally with dev/test-only trusted feed hosts. */
-    static guarded(trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS) {
+    static guarded(
+        trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
+        userAgent?: string,
+    ) {
         return new RssFeedFetcher(
-            createSourceFetch({ trustedHosts }),
+            createSourceFetch({ trustedHosts, userAgent }),
             trustedHosts,
         )
     }

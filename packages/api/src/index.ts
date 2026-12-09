@@ -1,3 +1,4 @@
+import { crawlerUserAgent } from "./infrastructure/http/crawlerUserAgent.js"
 import {
     readSession,
     readSessionUserId,
@@ -160,7 +161,10 @@ if (trustedHosts.size > 0)
         { hosts: [...trustedHosts] },
         "DEV_TRUSTED_FEED_HOSTS: these feed hosts bypass the private-address guard (never in production)",
     )
-const sourceReader = RssFeedFetcher.guarded(trustedHosts)
+const sourceReader = RssFeedFetcher.guarded(
+    trustedHosts,
+    crawlerUserAgent(config.WEB_ORIGIN),
+)
 
 const policy = deliveryPolicy({
     maxAttempts: DEFAULT_ATTEMPTS,

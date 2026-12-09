@@ -1,3 +1,4 @@
+import { crawlerUserAgent } from "../http/crawlerUserAgent.js"
 import { lookup as dnsLookup } from "node:dns/promises"
 import type { LookupAddress, LookupOptions } from "node:dns"
 import { isIP } from "node:net"
@@ -30,6 +31,7 @@ const TRANSIENT_STATUSES = new Set([408, 425, 429])
 export type ResolveHost = (hostname: string) => Promise<LookupAddress[]>
 
 export interface GuardedImageFetcherOptions {
+    userAgent?: string
     /** DNS resolution; defaults to the system resolver with every address. */
     resolve?: ResolveHost
     /** Address policy; tests widen it to reach a local server. */
@@ -173,6 +175,7 @@ async function readLimited(
 export function createGuardedImageFetcher(
     options: GuardedImageFetcherOptions = {},
 ): ImageFetcher & { close(): Promise<void> } {
+    const userAgent = options.userAgent ?? crawlerUserAgent()
     const isAllowedAddress = options.isAllowedAddress ?? isPublicAddress
     const maxBytes = options.maxBytes ?? MAX_IMAGE_BYTES
     const maxRedirects = options.maxRedirects ?? MAX_IMAGE_REDIRECTS
@@ -214,7 +217,7 @@ export function createGuardedImageFetcher(
                         headers: {
                             accept: "image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.9",
                             "accept-encoding": "identity",
-                            "user-agent": "MediaCrawler-ImageArchive/1.0",
+                            "user-agent": userAgent,
                         },
                     })
                 } catch (error) {

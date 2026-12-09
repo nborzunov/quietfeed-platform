@@ -31,6 +31,8 @@ test("the layout wraps the body with the unsubscribe action and Manage notificat
     const footer = {
         manageNotificationsUrl:
             "https://reader.example/settings?tab=notifications",
+        privacyUrl: "https://reader.example/privacy",
+        termsUrl: "https://reader.example/terms",
         unsubscribe: {
             purpose: "source_email" as const,
             url: "https://reader.example/unsubscribe?token=a.b",
@@ -57,6 +59,14 @@ test("the layout wraps the body with the unsubscribe action and Manage notificat
         document,
         /href="https:\/\/reader\.example\/settings\?tab=notifications"[^>]*>Manage notifications<\/a>/,
     )
+    assert.match(
+        document,
+        /href="https:\/\/reader\.example\/privacy"[^>]*>Privacy policy<\/a>/,
+    )
+    assert.match(
+        document,
+        /href="https:\/\/reader\.example\/terms"[^>]*>Terms of service<\/a>/,
+    )
     assert.equal(
         text,
         [
@@ -65,6 +75,8 @@ test("the layout wraps the body with the unsubscribe action and Manage notificat
             "--",
             "Stop emails from this Source: https://reader.example/unsubscribe?token=a.b",
             "Manage notifications: https://reader.example/settings?tab=notifications",
+            "Privacy policy: https://reader.example/privacy",
+            "Terms of service: https://reader.example/terms",
             "",
         ].join("\n"),
     )
