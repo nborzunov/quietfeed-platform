@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LegalLinks from '#lib/components/legal-links.svelte'
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { goto } from '$app/navigation'
 	import { onDestroy } from 'svelte'
@@ -167,4 +168,5 @@
 			{$signIn.message}
 		</p>
 	{/if}
+	<LegalLinks />
 </CenteredPage>

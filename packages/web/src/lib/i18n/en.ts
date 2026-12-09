@@ -433,6 +433,76 @@ export const messages = {
 	everythingYouFollowInOneReader: 'Everything you follow, in one reader.',
 	readerIntroduction:
 		'Keep posts, videos and podcasts together. Pick a subscription, open its newest post and get back to what matters.',
+	legal: {
+		label: 'Legal',
+		draft: 'Draft for owner review',
+		privacy: {
+			title: 'Privacy policy',
+			sections: [
+				{
+					heading: 'Who is responsible',
+					paragraphs: [
+						'TODO: Add the data controller’s legal name, postal address and privacy contact email.',
+					],
+				},
+				{
+					heading: 'Your account and reading activity',
+					paragraphs: [
+						'We use your email address to create your account and send sign-in codes. We store sign-in challenge records and use a session cookie to keep you signed in. Your browser also stores preferences such as your theme.',
+						'We store your Subscriptions and Topics, what you have read, your Favorites, Later list, and playback progress. We also store your settings, Notifications and Digests, and delivery records for their emails. The service uses IP addresses to limit sign-in requests and help prevent abuse.',
+						'TODO: Confirm the legal basis for each use of personal data and add the retention periods for security logs and expired sign-in records.',
+					],
+				},
+				{
+					heading: 'Providers and content',
+					paragraphs: [
+						'The app and its data are hosted on Railway in EU West. Resend receives your address and email contents to deliver sign-in codes, account deletion notices and optional Digests and Notifications.',
+						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube and Spotify to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies.',
+						'TODO: Confirm Resend’s processing locations, retention and any safeguards for transfers outside the European Economic Area.',
+					],
+				},
+				{
+					heading: 'Export, deletion and your rights',
+					paragraphs: [
+						'Download your account data in Settings → Data or delete your account in Settings → Account. Account deletion removes your account and personal reading data from the live service. Shared Source content can remain. Backup copies, if present, expire on their backup schedule.',
+						'You can also contact the controller about access, correction, deletion, portability, restriction or objection. You may lodge a complaint with a data protection authority.',
+						'TODO: Confirm backup retention and add the relevant supervisory authority and its contact details.',
+					],
+				},
+			],
+		},
+		terms: {
+			title: 'Terms of service',
+			sections: [
+				{
+					heading: 'Who operates Media Crawler',
+					paragraphs: [
+						'TODO: Add the operator’s legal name, postal address, contact email and the effective date.',
+					],
+				},
+				{
+					heading: 'Using the reader',
+					paragraphs: [
+						'Media Crawler lets you follow public RSS feeds, YouTube channels and Spotify shows. Keep your sign-in codes private and only use an email address you control.',
+						'Use the service lawfully and respect the rights of publishers and other users. Do not misuse sign-in, interfere with the service or submit Sources you are not allowed to access.',
+					],
+				},
+				{
+					heading: 'Content and availability',
+					paragraphs: [
+						'Posts, images and embedded media come from third parties. The providers may change or remove their content, and feeds and playback may be interrupted. Rights in that content stay with the rights holders.',
+						'You can stop using Media Crawler, export your data or delete your account in Settings.',
+					],
+				},
+				{
+					heading: 'Law and disputes',
+					paragraphs: [
+						'TODO: Choose the governing law and jurisdiction, accounting for mandatory consumer protections.',
+					],
+				},
+			],
+		},
+	},
 	signIn: 'Sign in',
 	readerTagline: 'A quiet home for the things you want to read and hear.',
 	supportedSubscriptions: 'Supported subscriptions',

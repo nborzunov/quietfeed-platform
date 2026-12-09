@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LegalLinks from '#lib/components/legal-links.svelte'
 	import { Dialog, Tabs } from 'bits-ui'
 	import { messages as m, languages } from '#lib/i18n/en.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
@@ -325,6 +326,7 @@
 			</button>
 		</div>
 	</ConfirmDialog>
+	<LegalLinks />
 </main>
 
 <style>

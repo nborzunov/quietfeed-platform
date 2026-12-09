@@ -72,6 +72,8 @@ export type EmailTemplates = { [K in EmailKind]?: EmailTemplate<K> }
 
 export interface EmailFooter {
     manageNotificationsUrl: string
+    privacyUrl: string
+    termsUrl: string
     unsubscribe: { purpose: UnsubscribePurpose; url: string }
 }
 

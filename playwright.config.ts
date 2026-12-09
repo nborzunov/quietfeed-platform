@@ -64,14 +64,19 @@ export default defineConfig({
 			},
 		},
 	],
-	webServer: {
-		// `pnpm verify` builds first and sets UI_SERVER=preview: serving the build is
-		// several times faster than the dev server, which compiles modules on demand.
-		command: `pnpm --filter web exec vite ${
-			process.env.UI_SERVER === 'preview' ? 'preview ' : ''
-		}--host 127.0.0.1 --port ${port} --strictPort`,
-		url: fixtureOrigin,
-		reuseExistingServer: false,
-		env: { DATABASE_URL: 'postgres://fixture:fixture@127.0.0.1:1/unused' },
-	},
+	webServer:
+		process.env.UI_SERVER === 'caddy'
+			? undefined
+			: {
+					// `pnpm verify` builds first and sets UI_SERVER=preview: serving the build is
+					// several times faster than the dev server, which compiles modules on demand.
+					command: `pnpm --filter web exec vite ${
+						process.env.UI_SERVER === 'preview' ? 'preview ' : ''
+					}--host 127.0.0.1 --port ${port} --strictPort`,
+					url: fixtureOrigin,
+					reuseExistingServer: false,
+					env: {
+						DATABASE_URL: 'postgres://fixture:fixture@127.0.0.1:1/unused',
+					},
+				},
 })

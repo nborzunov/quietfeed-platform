@@ -113,7 +113,6 @@ async function fetchChannelAvatar(
         const response = await fetchPage(channelPage, {
             headers: {
                 accept: "text/html",
-                "user-agent": "Mozilla/5.0",
             },
             redirect: "follow",
             signal: AbortSignal.timeout(8_000),
