@@ -18,7 +18,6 @@ import {
     type WordPressPostsPage,
 } from "../wordpress/wordpressPosts.js"
 import {
-    NotSubstackArchive,
     readSubstackArchive,
     substackArchiveEndpoint,
     type SubstackArchivePage,
@@ -71,6 +70,8 @@ const cursorSchema = z.discriminatedUnion("via", [
         endpoint: z.url({ protocol: /^https?$/ }),
         after: z.string().min(1),
         image: z.string().optional(),
+        /** Polled ids of the posts the feed listed, by `linkKey`. */
+        ids: z.record(z.string(), z.string()).optional(),
     }),
 ])
 type Cursor = z.infer<typeof cursorSchema>
@@ -128,7 +129,11 @@ export class RssOlderPosts implements OlderPostsReader {
             if (gone(error)) return { items: [] }
             throw error
         }
-        const archive = substackArchiveEndpoint(rssLink, feed.generator)
+        const archive = substackArchiveEndpoint(
+            rssLink,
+            feed.generator,
+            feed.siteLink,
+        )
         if (archive) {
             const page = await this.#firstArchivePage(archive, feed, job)
             if (page) return page
@@ -191,10 +196,11 @@ export class RssOlderPosts implements OlderPostsReader {
 
     /**
      * The archive's first page, or undefined when the publication has no
-     * archive there (404, 410, or an answer that is no archive page): the
-     * feed's items are then all there is. Any other failure (a 5xx, a rate
-     * limit, a challenge, a cut-off answer) goes through the job's retries
-     * and the load's failed handling.
+     * archive there (404, 410): the feed's items are then all there is. Any
+     * other failure (a 5xx, a rate limit, a challenge, an answer that is no
+     * archive page or is cut off) goes through the job's retries and the
+     * load's failed handling, since a recognised publication has an archive.
+     * Posts the feed listed keep the ids polling gave them, as on REST pages.
      */
     async #firstArchivePage(
         endpoint: string,
@@ -213,13 +219,14 @@ export class RssOlderPosts implements OlderPostsReader {
                 },
             )
         } catch (error) {
-            if (gone(error) || error instanceof NotSubstackArchive)
-                return undefined
+            if (gone(error)) return undefined
             throw error
         }
-        return archivePage(page, {
+        const ids = polledIds(feed)
+        return archivePage(withPolledIds(page, ids), {
             endpoint,
             ...(feed.feedImage ? { image: feed.feedImage } : {}),
+            ...(Object.keys(ids).length > 0 ? { ids } : {}),
         })
     }
 
@@ -237,19 +244,21 @@ export class RssOlderPosts implements OlderPostsReader {
                     signal: requestSignal(job),
                 },
             )
+            const items = withPolledIds(page, cursor.ids ?? {})
             // An archive answering with the cursor it was given would serve
             // the same page forever.
-            if (page.next === cursor.after) return { items: page.items }
-            return archivePage(page, cursor)
+            if (page.next === cursor.after) return { items: items.items }
+            return archivePage(items, cursor)
         } catch (error) {
-            // The archive refuses a cursor it cannot read with 400; like a
-            // REST cursor it refuses (`refusedCursor`), the load fails and
+            // The archive refuses a cursor it cannot read with 400, and a
+            // publication that is gone answers 404 or 410: the load fails,
             // its daily retry tries the cursor once more, then starts again
-            // from the feed.
+            // from the feed. A challenge (401, 403, or a page that is not
+            // the archive's JSON), a rate limit or a 5xx goes through the
+            // job's retries and keeps the cursor.
             if (
-                (error instanceof SourceUnavailable &&
-                    [400, 401, 403, 404, 410].includes(error.status ?? 0)) ||
-                error instanceof NotSubstackArchive
+                error instanceof SourceUnavailable &&
+                [400, 404, 410].includes(error.status ?? 0)
             )
                 throw new InvalidOlderPostsCursor()
             throw error
@@ -356,7 +365,7 @@ export class RssOlderPosts implements OlderPostsReader {
 
 /**
  * The id polling gave the items the feed lists, by `linkKey`: on every REST
- * page such a post keeps that id, whatever it was (its guid as the feed
+ * or Substack archive page such a post keeps that id, whatever it was (its guid as the feed
  * wrote it, or its link), so it is not stored twice. The cursor carries the
  * POLLED_IDS newest items and, after them, items polling ided by link, up
  * to MAX_POLLED_IDS in all; link-ided items past that (a feed listing
@@ -382,10 +391,10 @@ function polledIds(feed: ParsedRssFeed): Record<string, string> {
 }
 
 /** Posts the feed listed keep the id polling gave them. */
-function withPolledIds(
-    page: WordPressPostsPage,
+function withPolledIds<Page extends { items: FetchedFeedItem[] }>(
+    page: Page,
     ids: Record<string, string>,
-): WordPressPostsPage {
+): Page {
     if (Object.keys(ids).length === 0) return page
     return {
         ...page,
@@ -412,7 +421,7 @@ function linkKey(link: string): string {
 /** An archive page; the archive's `nextCursor` is where the next one starts. */
 function archivePage(
     page: SubstackArchivePage,
-    at: { endpoint: string; image?: string },
+    at: { endpoint: string; image?: string; ids?: Record<string, string> },
 ): OlderPostsPage {
     if (page.next === undefined) return { items: page.items }
     return {
@@ -422,6 +431,7 @@ function archivePage(
             endpoint: at.endpoint,
             after: page.next,
             ...(at.image ? { image: at.image } : {}),
+            ...(at.ids ? { ids: at.ids } : {}),
         }),
     }
 }

@@ -150,6 +150,9 @@ async function recordArchive(endpoint: string, name: string) {
             headers: { "user-agent": "media-crawler-tests" },
         })
         const body = await response.text()
+        // A rate limit or an error page mid-walk would be taken for the end.
+        if (!response.ok)
+            throw new Error(`${response.status} for ${url}: record again later`)
         const next = (JSON.parse(body) as { nextCursor?: string | null })
             .nextCursor
         if (page <= 2 || !next) {
@@ -181,6 +184,14 @@ function shortenText(text: string): string {
 }
 
 async function recordSubstack() {
+    // The pages after the first are keyed by cursors that change as posts
+    // are published: drop the old ones before recording new ones.
+    for (const url of Object.keys(manifest))
+        if (
+            url.startsWith(`${SUBSTACK_ARCHIVE}?`) ||
+            url.startsWith(`${SUBSTACK_DOMAIN_ARCHIVE}?`)
+        )
+            delete manifest[url]
     await record(SUBSTACK_FEED, "substack-feed.xml", shortenXml)
     await recordArchive(SUBSTACK_ARCHIVE, "substack")
     await record(SUBSTACK_DOMAIN_FEED, "substack-domain-feed.xml", shortenXml)

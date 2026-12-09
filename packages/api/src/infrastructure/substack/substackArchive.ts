@@ -39,30 +39,40 @@ export class NotSubstackArchive extends Error {
  * Where the archive of the publication whose feed `rssLink` is lists its
  * posts, or undefined when the feed is not a Substack publication's main
  * feed (`<publication>/feed`). A publication is recognised by its
- * `*.substack.com` host, or, on a custom domain, by the feed's generator.
+ * `*.substack.com` host, its archive on that host; or, on a custom domain,
+ * by the feed's generator, its archive on the host of the site the feed
+ * names (`siteLink`), where a feed redirected to Substack is served from.
  * Substack's own hosts (`substack.com`, `api.substack.com`, which serves
  * podcast feeds) are no publication.
  */
 export function substackArchiveEndpoint(
     rssLink: string,
     generator: string | undefined,
+    siteLink?: string,
 ): string | undefined {
-    let feed: URL
-    try {
-        feed = new URL(rssLink)
-    } catch {
-        return undefined
-    }
-    if (feed.protocol !== "https:" && feed.protocol !== "http:")
-        return undefined
+    const feed = httpUrl(rssLink)
+    if (!feed) return undefined
     if (!/^\/feed\/?$/.test(feed.pathname)) return undefined
     const keys = [...feed.searchParams.keys()].filter(
         (key) => !key.startsWith("utm_"),
     )
     if (keys.length > 0) return undefined
-    if (!isPublicationHost(feed.hostname) && !isSubstackGenerator(generator))
+    if (isPublicationHost(feed.hostname)) return `${feed.origin}/api/v1/archive`
+    if (!isSubstackGenerator(generator)) return undefined
+    const site = httpUrl(siteLink) ?? feed
+    return `${site.origin}/api/v1/archive`
+}
+
+function httpUrl(value: string | undefined): URL | undefined {
+    if (!value) return undefined
+    try {
+        const url = new URL(value.trim())
+        return url.protocol === "https:" || url.protocol === "http:"
+            ? url
+            : undefined
+    } catch {
         return undefined
-    return `${feed.origin}/api/v1/archive`
+    }
 }
 
 function isPublicationHost(hostname: string): boolean {
