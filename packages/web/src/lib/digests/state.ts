@@ -53,12 +53,7 @@ function patchPost(
 type DigestEffects = {
 	getDigest: typeof api.getDigest
 	toggleRead: typeof api.toggleRead
-	toggleCollection: (
-		userId: string,
-		postId: string,
-		collection: 'favorite' | 'later',
-	) => Promise<unknown>
-	now: () => Date
+	toggleCollection: typeof api.toggleCollection
 	realtime: Pick<Realtime, 'on' | 'onRefetch'>
 }
 
@@ -82,7 +77,6 @@ export function createDigestState(
 		getDigest: api.getDigest,
 		toggleRead: api.toggleRead,
 		toggleCollection: api.toggleCollection,
-		now: () => new Date(),
 		realtime: input.realtime ?? sharedRealtime(),
 		...input,
 	}
@@ -98,6 +92,11 @@ export function createDigestState(
 		current = value
 	})
 	let disposed = false
+	/**
+	 * Bumped by every load, action and live change, so a background reload that
+	 * started before one of them never overwrites the newer state.
+	 */
+	let version = 0
 	const patch = (change: Partial<DigestViewState>) => {
 		if (!disposed) state.update((s) => ({ ...s, ...change }))
 	}
@@ -107,8 +106,10 @@ export function createDigestState(
 	) {
 		if (disposed || current.busy || !current.detail) return
 		patch({ busy: true, message: '' })
+		version += 1
 		try {
 			const apply = await work()
+			version += 1
 			if (current.detail) patch({ detail: apply(current.detail) })
 		} catch (error) {
 			if (disposed) return
@@ -123,6 +124,8 @@ export function createDigestState(
 	return {
 		subscribe: state.subscribe,
 		async load() {
+			// A full load supersedes any background reload already running.
+			version += 1
 			patch({ status: 'loading', message: '' })
 			try {
 				const detail = await deps.getDigest(input.digestId)
@@ -150,13 +153,18 @@ export function createDigestState(
 		},
 		async toggleCollection(postId: string, collection: 'favorite' | 'later') {
 			await act(async () => {
-				await deps.toggleCollection(input.userId, postId, collection)
-				const at = deps.now().toISOString()
-				const key = collection === 'favorite' ? 'favoriteAt' : 'laterAt'
+				// The server's answer, not a flip of what is shown: the live event for
+				// this same change may already have been applied.
+				const result = await deps.toggleCollection(
+					input.userId,
+					postId,
+					collection,
+				)
 				return (detail) =>
 					patchPost(detail, postId, (item) => ({
 						...item,
-						[key]: item[key] ? undefined : at,
+						favoriteAt: result.favoriteAt,
+						laterAt: result.laterAt,
 					}))
 			})
 		},
@@ -168,6 +176,7 @@ export function createDigestState(
 			const offs = [
 				deps.realtime.on('userPost.changed', (event) => {
 					if (!current.detail) return
+					version += 1
 					patch({
 						detail: patchPost(current.detail, event.postId, (item) =>
 							item.rssLink !== event.rssLink
@@ -183,8 +192,9 @@ export function createDigestState(
 				}),
 				deps.realtime.onRefetch(async () => {
 					if (current.status !== 'ready') return
+					const mine = version
 					const detail = await deps.getDigest(input.digestId)
-					patch({ detail })
+					if (mine === version) patch({ detail })
 				}),
 			]
 			return () => offs.forEach((off) => off())

@@ -55,7 +55,7 @@ export interface DeliveryPluginOptions {
     mailer: EmailSender
     templates: EmailTemplates
     webOrigin: string
-    /** Public API origin for the one-click unsubscribe URL; defaults to `webOrigin`. */
+    /** Public API origin for the one-click unsubscribe URL; defaults to `${webOrigin}/api`. */
     apiOrigin?: string
     sessionSecret: string
     reconcileEveryMs?: number

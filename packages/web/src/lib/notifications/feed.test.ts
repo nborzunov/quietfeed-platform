@@ -177,15 +177,17 @@ test('opening marks one read, takes the server count, and ignores read items', a
 
 test('mark all read is optimistic and rolls back on failure', async () => {
 	let fail = true
+	let readAt: string | null = null
 	const feed = createNotificationFeed({
 		realtime: fakeRealtime(),
 		list: async () => ({
-			notifications: [post('2'), post('1')],
+			notifications: [post('2', readAt), post('1', readAt)],
 			nextCursor: null,
+			unreadCount: readAt ? 0 : 2,
 		}),
-		count: async () => 2,
 		markAllRead: async () => {
 			if (fail) throw new Error('down')
+			readAt = 'server'
 			return { marked: 2, unreadCount: 0 }
 		},
 		now: () => 'now',
@@ -199,7 +201,53 @@ test('mark all read is optimistic and rolls back on failure', async () => {
 	fail = false
 	await feed.markAllRead()
 	assert.equal(get(feed).unreadCount, 0)
-	assert.ok(get(feed).items.every((i) => i.readAt === 'now'))
+	assert.ok(get(feed).items.every((i) => i.readAt !== null))
+	// Then the first page reloads with the server's state.
+	await flush()
+	assert.ok(get(feed).items.every((i) => i.readAt === 'server'))
+	assert.equal(get(feed).unreadCount, 0)
+	feed.stop()
+})
+
+test('a failed mark all read keeps Notifications that arrived meanwhile', async () => {
+	const realtime = fakeRealtime()
+	let notifications = [post('2'), post('1')]
+	let rejectMarkAll: (error: Error) => void = () => {}
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({
+			notifications,
+			nextCursor: null,
+			unreadCount: notifications.length,
+		}),
+		markAllRead: () =>
+			new Promise((_resolve, reject) => {
+				rejectMarkAll = reject
+			}),
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const marking = feed.markAllRead()
+	notifications = [post('3'), ...notifications]
+	realtime.emit('notification.created', {} as never)
+	await flush()
+	realtime.emit('unread.changed', {
+		kind: 'notifications',
+		unreadCount: 3,
+	} as never)
+	rejectMarkAll(new Error('down'))
+	await marking
+	const view = get(feed)
+	assert.deepEqual(
+		view.items.map((item) => [item.notificationId, item.readAt]),
+		[
+			['3', null],
+			['2', null],
+			['1', null],
+		],
+	)
+	assert.equal(view.unreadCount, 3)
 	feed.stop()
 })
 

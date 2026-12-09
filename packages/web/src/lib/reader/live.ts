@@ -187,6 +187,12 @@ export function createReaderLive(options: Options) {
 		options.fetchPage ??
 		((userId, query, order) => api.listPosts(userId, query, { order }))
 	const state = writable<ReaderLive>(emptyLive())
+	/**
+	 * Bumped when the page data reloads and when listening stops (sign-out or
+	 * another account), so a REST refetch that started before either is dropped
+	 * instead of laying older state, or another account's, over the fresh data.
+	 */
+	let version = 0
 
 	function patch(change: (live: ReaderLive) => ReaderLive) {
 		state.update(change)
@@ -218,6 +224,7 @@ export function createReaderLive(options: Options) {
 	async function refetch() {
 		const { account, source, items, request } = options.context()
 		if (!account) return
+		const mine = version
 		void unread.refresh()
 		const listed = request()
 		const [feeds, page] = await Promise.all([
@@ -226,6 +233,7 @@ export function createReaderLive(options: Options) {
 				? fetchPage(listed.userId, listed.query, listed.order).catch(() => null)
 				: null,
 		])
+		if (mine !== version) return
 		const posts = page?.posts
 		if (feeds)
 			patch((live) => {
@@ -316,6 +324,7 @@ export function createReaderLive(options: Options) {
 			]
 			return () => {
 				for (const off of offs) off()
+				version += 1
 				state.set(emptyLive())
 			}
 		},
@@ -326,6 +335,7 @@ export function createReaderLive(options: Options) {
 		loaded() {
 			const { items } = options.context()
 			const shown = new Set(items.map((item) => item.postId))
+			version += 1
 			patch((live) => ({
 				unread: {},
 				userPosts: {},

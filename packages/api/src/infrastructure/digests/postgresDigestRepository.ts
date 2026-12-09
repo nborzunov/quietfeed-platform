@@ -132,23 +132,22 @@ export class PostgresDigestRepository implements DigestRepository {
             .orderBy(asc(digestPosts.position))
         const first = rows[0]
         if (!first) return null
+        const entries = rows.flatMap(({ ref, post, source, state }) =>
+            ref && post
+                ? [
+                      {
+                          rssLink: ref.rssLink,
+                          post: toPost(post),
+                          source: source ? toSource(source) : null,
+                          state: state ? toUserPost(state) : null,
+                      },
+                  ]
+                : [],
+        )
+        // Counts only the Posts shown, so a missing Post row cannot inflate it.
         return {
-            digest: toSummary({
-                ...first.digest,
-                postCount: first.ref ? rows.length : 0,
-            }),
-            entries: rows.flatMap(({ ref, post, source, state }) =>
-                ref && post
-                    ? [
-                          {
-                              rssLink: ref.rssLink,
-                              post: toPost(post),
-                              source: source ? toSource(source) : null,
-                              state: state ? toUserPost(state) : null,
-                          },
-                      ]
-                    : [],
-            ),
+            digest: toSummary({ ...first.digest, postCount: entries.length }),
+            entries,
         }
     }
 

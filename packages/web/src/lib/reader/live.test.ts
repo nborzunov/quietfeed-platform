@@ -7,6 +7,7 @@ import {
 	applyLiveFeeds,
 	applyLiveItems,
 	createReaderLive,
+	emptyLive,
 	isRefreshing,
 	listShowsSources,
 	pendingPostCount,
@@ -338,4 +339,40 @@ test('a reload drops the overlay but keeps running refreshes; stop releases ever
 	assert.deepEqual(get(h.live).userPosts, {})
 	stop()
 	assert.equal(h.realtime.listeners(), 0)
+})
+
+test('a refetch that started before a reload or stop is dropped, never laid over fresh data', async () => {
+	const realtime = fakeRealtime()
+	let answer: (feeds: TimelineFeed[]) => void = () => {}
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [item('a'), item('b')],
+			feeds: [],
+			kind: 'all',
+			request: () => null,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		fetchTimeline: () =>
+			new Promise<TimelineFeed[]>((resolve) => {
+				answer = resolve
+			}),
+	})
+	const stop = live.start()
+
+	// The reader reloaded (say, after marking a Post read) while the refetch ran.
+	const stale = realtime.refetch()
+	live.loaded()
+	answer([feed({ unreadCount: 7 })])
+	await stale
+	assert.deepEqual(get(live), emptyLive())
+
+	// Signing out (or another account signing in) while a refetch runs.
+	const afterStop = realtime.refetch()
+	stop()
+	answer([feed({ unreadCount: 7 })])
+	await afterStop
+	assert.deepEqual(get(live), emptyLive())
 })

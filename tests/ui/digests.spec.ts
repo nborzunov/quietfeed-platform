@@ -134,7 +134,15 @@ async function digestFixture(page: Page, options: { empty?: boolean } = {}) {
 			}
 			const key = body.collection === 'favorite' ? 'favoriteAt' : 'laterAt'
 			item[key] = item[key] ? undefined : '2026-11-19T09:00:00Z'
-			return route.fulfill({ json: { postId: item.postId } })
+			// Like the API: the Post's Favorite and Later after the toggle.
+			return route.fulfill({
+				json: {
+					ok: true,
+					postId: item.postId,
+					favoriteAt: item.favoriteAt,
+					laterAt: item.laterAt,
+				},
+			})
 		},
 	)
 }

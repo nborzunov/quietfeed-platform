@@ -173,6 +173,30 @@ test("an empty period creates nothing: no Digest, notification, email or event",
     assert.deepEqual(w.events.published, [])
 })
 
+test("an empty period is queried once until the next delivery time moves its end", async () => {
+    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    let queries = 0
+    const listDiscoveredWhileSubscribed =
+        w.deps.posts.listDiscoveredWhileSubscribed.bind(w.deps.posts)
+    const deps: DigestGenerationDeps = {
+        ...w.deps,
+        emptyPeriods: new Map(),
+        posts: {
+            listDiscoveredWhileSubscribed: (...args) => {
+                queries++
+                return listDiscoveredWhileSubscribed(...args)
+            },
+        },
+    }
+    await runDigestTick(deps)
+    await runDigestTick(deps)
+    assert.equal(queries, 1)
+
+    w.setNow("2026-11-24T12:05:00Z")
+    await runDigestTick(deps)
+    assert.equal(queries, 2)
+})
+
 test("only Posts discovered while subscribed: not before subscribing, not after unsubscribing", async () => {
     const w = world({
         subscriptions: [

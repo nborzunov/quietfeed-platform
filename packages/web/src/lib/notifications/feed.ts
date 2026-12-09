@@ -219,10 +219,20 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		cancelMarkAll() {
 			patch({ confirmingMarkAll: false })
 		},
-		/** The confirmation's Mark all read. */
+		/**
+		 * The confirmation's Mark all read. Marks everything read at once, then reloads the first page: a reload that
+		 * was already running may hold the state from before, and Notifications
+		 * can arrive meanwhile. A failure puts back only what this marked, so
+		 * Notifications and counts that arrived meanwhile stay, and keeps its message.
+		 */
 		async markAllRead() {
 			if (!running || current.markingAll || current.unreadCount === 0) return
-			const before = current
+			const marked = new Set(
+				current.items.filter(isUnread).map((item) => item.notificationId),
+			)
+			const before = { unreadCount: current.unreadCount, countRevision }
+			// Drop a reload already running; its answer may predate this.
+			revision += 1
 			patch({
 				confirmingMarkAll: false,
 				markingAll: true,
@@ -235,13 +245,19 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				if (!running) return
 				patch({ markingAll: false })
 				toasts.success(m.toast.notificationsRead)
+				void refresh()
 			} catch (error) {
 				if (!running) return
 				const message = m.notifyFeed.markAllFailed(api.errorMessage(error))
 				patch({
 					markingAll: false,
-					items: before.items,
-					unreadCount: before.unreadCount,
+					items: current.items.map((item) =>
+						marked.has(item.notificationId) ? { ...item, readAt: null } : item,
+					),
+					unreadCount:
+						before.countRevision === countRevision
+							? before.unreadCount
+							: current.unreadCount,
 					message,
 				})
 				toasts.error(message)
