@@ -40,8 +40,10 @@ export class NotSubstackArchive extends Error {
  * posts, or undefined when the feed is not a Substack publication's main
  * feed (`<publication>/feed`). A publication is recognised by its
  * `*.substack.com` host, its archive on that host; or, on a custom domain,
- * by the feed's generator, its archive on the host of the site the feed
- * names (`siteLink`), where a feed redirected to Substack is served from.
+ * by the feed's generator, its archive on the feed's host, or on the site
+ * the feed names (`siteLink`) when that is a `*.substack.com` publication
+ * (a custom domain's feed redirected to Substack). Another site the feed
+ * names is not taken: a feed must not load another publication's posts.
  * Substack's own hosts (`substack.com`, `api.substack.com`, which serves
  * podcast feeds) are no publication.
  */
@@ -49,7 +51,7 @@ export function substackArchiveEndpoint(
     rssLink: string,
     generator: string | undefined,
     siteLink?: string,
-): string | undefined {
+): SubstackArchive | undefined {
     const feed = httpUrl(rssLink)
     if (!feed) return undefined
     if (!/^\/feed\/?$/.test(feed.pathname)) return undefined
@@ -57,9 +59,23 @@ export function substackArchiveEndpoint(
         (key) => !key.startsWith("utm_"),
     )
     if (keys.length > 0) return undefined
-    if (isPublicationHost(feed.hostname)) return `${feed.origin}/api/v1/archive`
+    if (isPublicationHost(feed.hostname))
+        return { endpoint: archiveAt(feed), byHost: true }
     if (!isSubstackGenerator(generator)) return undefined
-    const site = httpUrl(siteLink) ?? feed
+    const site = httpUrl(siteLink)
+    return site && isPublicationHost(site.hostname)
+        ? { endpoint: archiveAt(site), byHost: true }
+        : { endpoint: archiveAt(feed), byHost: false }
+}
+
+/**
+ * A publication's archive endpoint. `byHost` says it is on a
+ * `*.substack.com` host, where Substack surely serves it; on a custom
+ * domain recognised only by the feed's generator it may not be there.
+ */
+export type SubstackArchive = { endpoint: string; byHost: boolean }
+
+function archiveAt(site: URL): string {
     return `${site.origin}/api/v1/archive`
 }
 

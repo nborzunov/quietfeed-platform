@@ -195,24 +195,37 @@ test("a Substack on its own domain is recognised by the feed's generator, *.subs
     assert.ok(domain.next)
 })
 
-test("only a publication's main feed is paged through its archive", () => {
+test("only a publication's main feed is paged through its archive, on its own host", () => {
     const at = (rssLink: string, generator?: string, siteLink?: string) =>
-        substackArchiveEndpoint(rssLink, generator, siteLink)
+        substackArchiveEndpoint(rssLink, generator, siteLink)?.endpoint
     assert.equal(at(SUBSTACK_FEED), SUBSTACK_ARCHIVE)
     assert.equal(at("https://simonw.substack.com/feed/"), SUBSTACK_ARCHIVE)
     assert.equal(at(SUBSTACK_DOMAIN_FEED, "Substack"), SUBSTACK_DOMAIN_ARCHIVE)
-    // A custom domain's feed redirected to Substack: the archive is on the
-    // publication's site, which the feed names.
+    assert.equal(at(SUBSTACK_DOMAIN_FEED), undefined)
+    assert.equal(at(SUBSTACK_DOMAIN_FEED, "WordPress 6.9"), undefined)
+    // A custom domain's feed redirected to Substack finds the archive on
+    // the publication the feed names; any other site it names is not
+    // taken, so a feed cannot load another publication's posts.
     assert.equal(
         at("https://me.example/feed", "Substack", "https://me.substack.com"),
         "https://me.substack.com/api/v1/archive",
     )
     assert.equal(
-        at(SUBSTACK_FEED, "Substack", "https://elsewhere.example"),
+        at("https://me.example/feed", "Substack", "https://other.example"),
+        "https://me.example/api/v1/archive",
+    )
+    assert.equal(
+        at(SUBSTACK_FEED, "Substack", "https://other.substack.com"),
         SUBSTACK_ARCHIVE,
     )
-    assert.equal(at(SUBSTACK_DOMAIN_FEED), undefined)
-    assert.equal(at(SUBSTACK_DOMAIN_FEED, "WordPress 6.9"), undefined)
+    assert.equal(
+        substackArchiveEndpoint(SUBSTACK_DOMAIN_FEED, "Substack")?.byHost,
+        false,
+    )
+    assert.equal(
+        substackArchiveEndpoint(SUBSTACK_FEED, undefined)?.byHost,
+        true,
+    )
     // Substack's podcast feeds and its own hosts are no publication.
     assert.equal(
         at("https://api.substack.com/feed/podcast/12345.rss"),
@@ -226,6 +239,24 @@ test("only a publication's main feed is paged through its archive", () => {
     assert.equal(
         at("https://simonw.substack.com/feed?utm_source=x"),
         SUBSTACK_ARCHIVE,
+    )
+})
+
+test("a custom domain answering its archive with no archive page finishes with its feed; *.substack.com retries", async () => {
+    const html = {
+        body: "<html></html>",
+        headers: { "content-type": "text/html" },
+    }
+    const custom = await new RssOlderPosts(
+        recordedSources({ [archivePage(SUBSTACK_DOMAIN_ARCHIVE)]: html }),
+    ).readPage(SUBSTACK_DOMAIN_FEED, undefined)
+    assert.equal(custom.items.length, 20)
+    assert.equal(custom.next, undefined)
+    await assert.rejects(
+        new RssOlderPosts(
+            recordedSources({ [archivePage(SUBSTACK_ARCHIVE)]: html }),
+        ).readPage(SUBSTACK_FEED, undefined),
+        NotSubstackArchive,
     )
 })
 
@@ -334,7 +365,7 @@ test("archive failures that may pass go through the job's retries", async () => 
     )
 })
 
-test("a stored cursor the archive refuses (400) or a publication gone fails the load; a challenge, a rate limit or a 5xx on it is retried", async () => {
+test("a stored cursor the archive refuses (400, no archive page) or a publication gone fails the load; a 401/403 challenge, a rate limit or a 5xx on it is retried", async () => {
     const after = pageOne.nextCursor!
     const first = await new RssOlderPosts(recordedSources()).readPage(
         SUBSTACK_FEED,
@@ -362,11 +393,13 @@ test("a stored cursor the archive refuses (400) or a publication gone fails the 
                 error instanceof SourceUnavailable &&
                 error.status === reply.status,
         )
+    // An archive that answers a stored cursor with no archive page has
+    // changed: refused, as a REST cursor is, so the load can start again.
     for (const reply of [
-        { status: 200, body: "<html>challenge</html>" },
+        { status: 200, body: "<html></html>" },
         { status: 200, body: "" },
     ])
-        await assert.rejects(read(reply), NotSubstackArchive)
+        await assert.rejects(read(reply), InvalidOlderPostsCursor)
 })
 
 test("an archive answering with the cursor it was given ends there", async () => {

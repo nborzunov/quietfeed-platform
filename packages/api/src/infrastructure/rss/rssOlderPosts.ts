@@ -18,8 +18,10 @@ import {
     type WordPressPostsPage,
 } from "../wordpress/wordpressPosts.js"
 import {
+    NotSubstackArchive,
     readSubstackArchive,
     substackArchiveEndpoint,
+    type SubstackArchive,
     type SubstackArchivePage,
 } from "../substack/substackArchive.js"
 import { createSourceFetch } from "./sourceTransport.js"
@@ -196,14 +198,16 @@ export class RssOlderPosts implements OlderPostsReader {
 
     /**
      * The archive's first page, or undefined when the publication has no
-     * archive there (404, 410): the feed's items are then all there is. Any
-     * other failure (a 5xx, a rate limit, a challenge, an answer that is no
-     * archive page or is cut off) goes through the job's retries and the
-     * load's failed handling, since a recognised publication has an archive.
-     * Posts the feed listed keep the ids polling gave them, as on REST pages.
+     * archive there (404, 410; or, on a custom domain recognised only by
+     * the feed's generator, an answer that is no archive page): the feed's
+     * items are then all there is. Any other failure (a 5xx, a rate limit,
+     * a challenge, a cut-off answer; on `*.substack.com` an answer that is
+     * no archive page, a challenge too) goes through the job's retries and
+     * the load's failed handling. Posts the feed listed keep the ids polling
+     * gave them, as on REST pages.
      */
     async #firstArchivePage(
-        endpoint: string,
+        { endpoint, byHost }: SubstackArchive,
         feed: ParsedRssFeed,
         job: AbortSignal | undefined,
     ): Promise<OlderPostsPage | undefined> {
@@ -220,6 +224,7 @@ export class RssOlderPosts implements OlderPostsReader {
             )
         } catch (error) {
             if (gone(error)) return undefined
+            if (!byHost && error instanceof NotSubstackArchive) return undefined
             throw error
         }
         const ids = polledIds(feed)
@@ -250,15 +255,17 @@ export class RssOlderPosts implements OlderPostsReader {
             if (page.next === cursor.after) return { items: items.items }
             return archivePage(items, cursor)
         } catch (error) {
-            // The archive refuses a cursor it cannot read with 400, and a
-            // publication that is gone answers 404 or 410: the load fails,
-            // its daily retry tries the cursor once more, then starts again
-            // from the feed. A challenge (401, 403, or a page that is not
-            // the archive's JSON), a rate limit or a 5xx goes through the
-            // job's retries and keeps the cursor.
+            // The archive refuses a cursor it cannot read with 400, a
+            // publication that is gone answers 404 or 410, and an archive
+            // that changed may answer with no archive page: as for a REST
+            // cursor (`refusedCursor`), the load fails, its daily retry
+            // tries the cursor once more, then starts again from the feed.
+            // A 401 or 403 challenge, a rate limit, a 5xx or a cut-off
+            // answer goes through the job's retries and keeps the cursor.
             if (
-                error instanceof SourceUnavailable &&
-                [400, 404, 410].includes(error.status ?? 0)
+                (error instanceof SourceUnavailable &&
+                    [400, 404, 410].includes(error.status ?? 0)) ||
+                error instanceof NotSubstackArchive
             )
                 throw new InvalidOlderPostsCursor()
             throw error

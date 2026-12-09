@@ -46,6 +46,8 @@ const manifest: Record<string, Entry> = onlySubstack
       ) as Record<string, Entry>)
     : {}
 const bodies = new Map<string, string>()
+/** Body files to write, only once every request has been recorded. */
+const files = new Map<string, string>()
 
 async function record(
     url: string,
@@ -64,7 +66,7 @@ async function record(
     bodies.set(url, body)
     const entry: Entry = { status: response.status, headers }
     if (body.length > 0 && response.status !== 404) {
-        writeFileSync(new URL(file, directory), shorten(body))
+        files.set(file, shorten(body))
         entry.file = file
     }
     manifest[url] = entry
@@ -157,7 +159,7 @@ async function recordArchive(endpoint: string, name: string) {
             .nextCursor
         if (page <= 2 || !next) {
             const file = `${name}-archive-${page <= 2 ? page : "last"}.json`
-            writeFileSync(new URL(file, directory), shortenArchive(body))
+            files.set(file, shortenArchive(body))
             manifest[url] = {
                 status: response.status,
                 headers: {
@@ -246,6 +248,7 @@ async function recordAll() {
 
 if (onlySubstack) await recordSubstack()
 else await recordAll()
+for (const [file, body] of files) writeFileSync(new URL(file, directory), body)
 writeFileSync(
     new URL("recorded.json", directory),
     `${JSON.stringify(manifest, null, 4)}\n`,
