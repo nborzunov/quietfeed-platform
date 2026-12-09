@@ -7,7 +7,6 @@ import {
 } from "../../application/feeds/olderPostsReader.js"
 import { parsePublicationDate } from "../../domain/posts/post.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
-import { InvalidRawRssLink } from "../../domain/sources/source.js"
 import {
     EmptyWordPressAnswer,
     isUnderHome,
@@ -22,8 +21,10 @@ import { createSourceFetch } from "./sourceTransport.js"
 import { readRssFeed, type ParsedRssFeed } from "./rssFeed.js"
 
 const REQUEST_TIMEOUT_MS = 15_000
-/** How many of the feed's polled ids a REST cursor carries. */
+/** How many of the feed's newest polled ids a REST cursor carries. */
 const POLLED_IDS = 200
+/** Most polled ids a REST cursor carries in all, so it stays small. */
+const MAX_POLLED_IDS = 500
 
 /**
  * Where a load continues. Each way of paging a feed's history is one `via`;
@@ -113,7 +114,7 @@ export class RssOlderPosts implements OlderPostsReader {
             rssLink,
             wordpress,
         )) {
-            const page = await this.#probe(endpoint, feed, job, wordpress)
+            const page = await this.#probe(endpoint, feed, job)
             if (page) {
                 const ids = polledIds(feed)
                 return restPage(withPolledIds(page, ids), {
@@ -134,16 +135,14 @@ export class RssOlderPosts implements OlderPostsReader {
     /**
      * The REST API's first page, or undefined when the blog has none there
      * (no WordPress, the API turned off or private, or no posts through it,
-     * as when episodes are another post type). When the feed says it is
-     * WordPress, a failure that may pass (a 5xx, a rate limit, a network
-     * error) is thrown so the page is tried again; for any other feed it
-     * only means the API is not there.
+     * as when episodes are another post type) or it fails (a firewall or a
+     * rate limit in front of `/wp-json/` may never let it through): a
+     * WordPress feed then pages by `?paged=`, which loads the same history.
      */
     async #probe(
         endpoint: string,
         feed: ParsedRssFeed,
         job: AbortSignal | undefined,
-        wordpress: boolean,
     ): Promise<WordPressPostsPage | undefined> {
         try {
             const page = await readWordPressPosts(
@@ -161,8 +160,6 @@ export class RssOlderPosts implements OlderPostsReader {
                 : undefined
         } catch (error) {
             if (job?.aborted) throw error
-            if (error instanceof EmptyWordPressAnswer) return undefined
-            if (wordpress && passing(error)) throw error
             return undefined
         }
     }
@@ -172,24 +169,19 @@ export class RssOlderPosts implements OlderPostsReader {
         job: AbortSignal | undefined,
     ): Promise<OlderPostsPage> {
         try {
-            const page = await readWordPressPosts(
-                this.fetchSource,
-                cursor.endpoint,
-                cursor.page,
-                {
-                    ...(cursor.image ? { feedImage: cursor.image } : {}),
-                    ...(cursor.idsAreLinks ? { idsAreLinks: true } : {}),
-                    signal: requestSignal(job),
-                },
-            )
+            const page = await this.#readRest(cursor, cursor.page, job)
             return restPage(withPolledIds(page, cursor.ids ?? {}), cursor)
         } catch (error) {
             // Posts deleted since the last page leave fewer pages: WordPress
-            // answers a page past the end with 400.
-            if (error instanceof SourceUnavailable && error.status === 400)
-                return { items: [] }
-            // The API refuses the stored cursor (401, 403, 404, 410) or no
-            // longer answers with posts (redirected to an HTML page). The
+            // answers a page past the end with 400. A firewall or a proxy
+            // answers 400 too, so the end is taken only when the page before
+            // is now the last; any other 400 refuses the cursor (below).
+            if (error instanceof SourceUnavailable && error.status === 400) {
+                if (await this.#pastEnd(cursor, job)) return { items: [] }
+                throw new InvalidOlderPostsCursor()
+            }
+            // The API refuses the stored cursor (400, 401, 403, 404, 410) or no
+            // longer answers with posts (an HTML page, an empty answer). The
             // load fails; its daily retry reads the cursor once more, so a
             // challenge that has passed costs a day, and when that fails too
             // the retry after it starts again from the feed, which pages by
@@ -198,11 +190,45 @@ export class RssOlderPosts implements OlderPostsReader {
             if (
                 (error instanceof SourceUnavailable &&
                     [401, 403, 404, 410].includes(error.status ?? 0)) ||
-                error instanceof NotWordPressPosts
+                error instanceof NotWordPressPosts ||
+                error instanceof EmptyWordPressAnswer
             )
                 throw new InvalidOlderPostsCursor()
             throw error
         }
+    }
+
+    /**
+     * The page before `cursor.page` is now the last (short, or fewer pages
+     * in all), so the blog has no `cursor.page`: posts were deleted.
+     */
+    async #pastEnd(
+        cursor: RestCursor,
+        job: AbortSignal | undefined,
+    ): Promise<boolean> {
+        let before: WordPressPostsPage
+        try {
+            before = await this.#readRest(cursor, cursor.page - 1, job)
+        } catch (error) {
+            if (job?.aborted) throw error
+            return false
+        }
+        return (
+            before.items.length < WORDPRESS_PAGE_SIZE ||
+            (before.totalPages !== undefined && cursor.page > before.totalPages)
+        )
+    }
+
+    #readRest(
+        cursor: RestCursor,
+        page: number,
+        job: AbortSignal | undefined,
+    ): Promise<WordPressPostsPage> {
+        return readWordPressPosts(this.fetchSource, cursor.endpoint, page, {
+            ...(cursor.image ? { feedImage: cursor.image } : {}),
+            ...(cursor.idsAreLinks ? { idsAreLinks: true } : {}),
+            signal: requestSignal(job),
+        })
     }
 
     async #pagedFeed(
@@ -233,11 +259,13 @@ export class RssOlderPosts implements OlderPostsReader {
         // Posts published since the load began push older ones onto later
         // pages, so a page may repeat a few Posts (stored once) or, after a
         // long pause, only newer ones: those are skipped, not the end.
-        // Posts as old as `before` are kept, as posts may share a time.
+        // Posts as old as `before` are kept, as posts may share a time,
+        // and undated ones, as on the first page.
         const before = new Date(cursor.before).getTime()
-        const older = items.filter(
-            (item) => (publishedAt(item) ?? Infinity) <= before,
-        )
+        const older = items.filter((item) => {
+            const at = publishedAt(item)
+            return at === undefined || at <= before
+        })
         return pagedFeedPage(older, {
             page: cursor.page + 1,
             first: cursor.first,
@@ -248,18 +276,26 @@ export class RssOlderPosts implements OlderPostsReader {
 }
 
 /**
- * The id polling gave each item the feed lists, by `linkKey`: on every REST
- * page a post the feed listed keeps that id, whatever it was (its guid as
- * the feed wrote it, or its link), so none is stored twice.
+ * The id polling gave the items the feed lists, by `linkKey`: on every REST
+ * page such a post keeps that id, whatever it was (its guid as the feed
+ * wrote it, or its link), so it is not stored twice. A feed listing more
+ * than MAX_POLLED_IDS items without guids (not a WordPress feed's way)
+ * leaves the rest to their REST ids.
  */
 function polledIds(feed: ParsedRssFeed): Record<string, string> {
     const ids: Record<string, string> = {}
-    // Every item polling ided by link (its guid could never match), and
-    // the newest others (a guid written differently), which overlap the
-    // REST pages near the start; the cursor that carries them stays small.
+    // The newest items (a guid written differently from the API's), which
+    // overlap the REST pages near the start, and further items polling ided
+    // by their link (no guid the API could match), up to MAX_POLLED_IDS in
+    // all, so the cursor that carries them stays small.
+    let count = 0
     newestFirst(feed.feed.items).forEach((item, index) => {
-        if (item.link && (item.id === item.link || index < POLLED_IDS))
-            ids[linkKey(item.link)] = item.id
+        if (!item.link || count >= MAX_POLLED_IDS) return
+        if (index >= POLLED_IDS && linkKey(item.id) !== linkKey(item.link))
+            return
+        const key = linkKey(item.link)
+        if (!Object.hasOwn(ids, key)) count++
+        ids[key] = item.id
     })
     return ids
 }
@@ -360,19 +396,6 @@ function publishedAt(item: FetchedFeedItem): number | undefined {
 /** The provider says the feed (or the page) is not there: 404 or 410. */
 function gone(error: unknown): boolean {
     return error instanceof SourceUnavailable && error.removed
-}
-
-/** A failure that may pass if the page is tried again later. */
-function passing(error: unknown): boolean {
-    if (error instanceof NotWordPressPosts) return false
-    if (error instanceof InvalidRawRssLink) return false
-    if (error instanceof SourceUnavailable)
-        return (
-            error.status === undefined ||
-            error.status === 429 ||
-            error.status >= 500
-        )
-    return true
 }
 
 /** The job's signal, with the transport's timeout for each request. */

@@ -7,12 +7,11 @@ import { imageFromHtml } from "../rss/rssFeed.js"
 export const WORDPRESS_PAGE_SIZE = 100
 
 /** Only what a Post needs, so a page of 100 stays small. */
-const FIELDS = "id,guid,link,date,date_gmt,title,excerpt"
+const FIELDS = "id,guid,link,date_gmt,title,excerpt"
 
 const restPost = z.object({
     guid: z.object({ rendered: z.string() }).optional(),
     link: z.string(),
-    date: z.string().nullish(),
     date_gmt: z.string().nullish(),
     title: z.object({ rendered: z.string() }).optional(),
     excerpt: z.object({ rendered: z.string() }).optional(),
@@ -29,12 +28,13 @@ export class UnreadableWordPressPosts extends Error {
 }
 
 /**
- * The answer was empty (200 with no body): a blip mid-load, retried; on the
- * first check it only means there is no API to page.
+ * The answer was empty (a 204, or 200 with no body): on the first check
+ * there is no API to page; for a stored cursor it is refused like a page
+ * that is not JSON.
  */
-export class EmptyWordPressAnswer extends UnreadableWordPressPosts {
+export class EmptyWordPressAnswer extends Error {
     constructor() {
-        super()
+        super("The WordPress REST API answered with nothing")
         this.name = "EmptyWordPressAnswer"
     }
 }
@@ -81,7 +81,11 @@ export function wordpressPostsEndpoints(
     ]
 }
 
-/** Every post's link is under the home `endpoint` belongs to: it lists that blog. */
+/**
+ * Most posts' links are under the home `endpoint` belongs to: it lists that
+ * blog, not another one on the host or a post's comments, while a few link
+ * posts may point elsewhere.
+ */
 export function isUnderHome(
     endpoint: string,
     items: readonly { link: string }[],
@@ -91,12 +95,13 @@ export function isUnderHome(
         url.pathname.replace(/\/wp-json\/wp\/v2\/posts\/?$/, ""),
     )
     const host = (value: URL) => value.host.replace(/^www\./, "")
-    return items.every((item) => {
+    const under = items.filter((item) => {
         const link = httpUrl(item.link)
         if (!link || host(link) !== host(url)) return false
         const path = trimSlashes(link.pathname)
         return path === home || path.startsWith(`${home}/`)
     })
+    return under.length * 2 > items.length
 }
 
 /** WordPress's main post feeds; RSS 0.92 and RDF are left out (no guids). */
@@ -212,7 +217,10 @@ function feedItem(
         : decodeHTML(post.guid?.rendered ?? "")
     const item: FetchedFeedItem = {
         id: guid || post.link,
-        title: decodeHTML(post.title?.rendered ?? ""),
+        // Text, as the feed gives titles: markup dropped, entities read.
+        title: decodeHTML(
+            (post.title?.rendered ?? "").replace(/<[^>]*>/g, ""),
+        ).trim(),
         link: post.link,
         pubDate: publishedAt(post),
         content: excerpt,
@@ -223,10 +231,12 @@ function feedItem(
     return item
 }
 
-/** `date_gmt` has no zone: it is UTC. */
+/**
+ * `date_gmt` has no zone: it is UTC. Without it the post is undated, as
+ * `date` is the site's local time with no zone to read it in.
+ */
 function publishedAt(post: RestPost): string {
-    if (post.date_gmt) return `${post.date_gmt}Z`
-    return post.date ?? ""
+    return post.date_gmt ? `${post.date_gmt}Z` : ""
 }
 
 /** Text of an HTML fragment, as the feed parser makes an item's snippet. */

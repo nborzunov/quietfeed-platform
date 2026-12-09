@@ -73,7 +73,7 @@ export function recordedSources(
         urls.push(key(url))
         const override = replies.get(key(url))
         if (override)
-            return new Response(override.body ?? "", {
+            return new Response(override.body ?? null, {
                 status: override.status ?? 200,
                 ...(override.headers ? { headers: override.headers } : {}),
             })

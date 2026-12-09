@@ -113,8 +113,20 @@ test("the REST API's last page ends the load", async () => {
 })
 
 test("a REST page past the end (posts deleted meanwhile) is a last, empty page", async () => {
+    const first = await new RssOlderPosts(recordedSources()).readPage(
+        WORDPRESS_FEED,
+        undefined,
+    )
+    // Since page 1 was read, posts were deleted: the blog has one page left.
     const reader = new RssOlderPosts(
         recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: recordedText("wordpress-posts-page-1.json"),
+                headers: {
+                    "content-type": "application/json",
+                    "x-wp-totalpages": "1",
+                },
+            },
             [postsPage(WORDPRESS_POSTS, 2)]: {
                 status: 400,
                 body: recordedText("wordpress-posts-past-end.json"),
@@ -122,7 +134,45 @@ test("a REST page past the end (posts deleted meanwhile) is a last, empty page",
             },
         }),
     )
+    assert.deepEqual(await reader.readPage(WORDPRESS_FEED, first.next), {
+        items: [],
+    })
+})
+
+test("a 400 on a REST page the blog still has (a firewall, a proxy) refuses the cursor, so a later retry starts again from the feed", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 2)]: {
+                status: 400,
+                body: "Bad Request",
+            },
+        }),
+    )
     const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    await assert.rejects(
+        reader.readPage(WORDPRESS_FEED, first.next),
+        InvalidOlderPostsCursor,
+    )
+})
+
+test("a REST page past the end is the end without X-WP-TotalPages too: the page before is short", async () => {
+    const first = await new RssOlderPosts(recordedSources()).readPage(
+        WORDPRESS_FEED,
+        undefined,
+    )
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: JSON.stringify(restPageOne.slice(0, 60)),
+                headers: { "content-type": "application/json" },
+            },
+            [postsPage(WORDPRESS_POSTS, 2)]: {
+                status: 400,
+                body: recordedText("wordpress-posts-past-end.json"),
+                headers: { "content-type": "application/json" },
+            },
+        }),
+    )
     assert.deepEqual(await reader.readPage(WORDPRESS_FEED, first.next), {
         items: [],
     })
@@ -320,6 +370,30 @@ test("a feed without guids keeps its polled ids whatever tracking keys its links
     assert.equal(first.items[0]?.id, polled.items[0]?.id)
 })
 
+test("a REST cursor carries at most 500 polled ids however long the feed", async () => {
+    const xml = recordedText("wordpress-feed.xml")
+    const start = xml.indexOf("<item>")
+    const end = xml.lastIndexOf("</item>") + "</item>".length
+    const item = xml
+        .slice(start, xml.indexOf("</item>") + "</item>".length)
+        .replace(/<guid[^>]*>[^<]*<\/guid>/g, "")
+    const link = item.match(/<link>([^<]*)<\/link>/)![1]!
+    const items = Array.from({ length: 800 }, (_, index) =>
+        item.replace(`<link>${link}</link>`, `<link>${link}${index}/</link>`),
+    ).join("")
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [WORDPRESS_FEED]: {
+                body: xml.slice(0, start) + items + xml.slice(end),
+            },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    const cursor = JSON.parse(first.next!)
+    assert.equal(cursor.via, "wp-rest")
+    assert.equal(Object.keys(cursor.ids).length, 500)
+})
+
 test("a feed guid written differently from the REST API's keeps the polled one", async () => {
     const xml = recordedText("wordpress-feed.xml")
     const guid = xml.match(/<guid[^>]*>([^<]*)<\/guid>/)!
@@ -357,20 +431,23 @@ test("an empty REST answer is not WordPress, not a cut-off one", async () => {
     assert.equal(JSON.parse(first.next!).via, "wp-paged")
 })
 
-test("an empty REST answer mid-load goes through the job's retries", async () => {
-    const reader = new RssOlderPosts(
-        recordedSources({
-            [postsPage(WORDPRESS_POSTS, 2)]: {
-                body: "",
-                headers: { "content-type": "application/json" },
-            },
-        }),
-    )
-    const first = await reader.readPage(WORDPRESS_FEED, undefined)
-    await assert.rejects(
-        reader.readPage(WORDPRESS_FEED, first.next),
-        UnreadableWordPressPosts,
-    )
+test("an empty REST answer for a stored cursor fails it like a page that is not JSON", async () => {
+    for (const status of [200, 204]) {
+        const reader = new RssOlderPosts(
+            recordedSources({
+                [postsPage(WORDPRESS_POSTS, 2)]: {
+                    status,
+                    headers: { "content-type": "application/json" },
+                },
+            }),
+        )
+        const first = await reader.readPage(WORDPRESS_FEED, undefined)
+        await assert.rejects(
+            reader.readPage(WORDPRESS_FEED, first.next),
+            InvalidOlderPostsCursor,
+            `status ${status}`,
+        )
+    }
 })
 
 test("a WordPress feed with no generator is recognised by its REST API answering", async () => {
@@ -470,16 +547,25 @@ test("a podcast feed that lists its whole history is complete with its first pag
     assert.equal(page.items.at(-1)?.id, "http://relay.fm/cortex/1")
 })
 
-test("a WordPress REST API that fails for now is tried again, not given up for ?paged=", async () => {
-    const reader = new RssOlderPosts(
-        recordedSources({
-            [postsPage(WORDPRESS_POSTS, 1)]: { status: 503 },
-        }),
-    )
-    await assert.rejects(
-        reader.readPage(WORDPRESS_FEED, undefined),
-        (error) => error instanceof SourceUnavailable && error.status === 503,
-    )
+test("a WordPress REST API that keeps failing (a firewall's 503, a rate limit) does not stop the load: it pages by ?paged=", async () => {
+    for (const status of [429, 503]) {
+        const reader = new RssOlderPosts(
+            recordedSources({
+                [postsPage(WORDPRESS_POSTS, 1)]: { status },
+                [postsPage(
+                    "https://wordpress.org/news/?rest_route=/wp/v2/posts",
+                    1,
+                )]: { status },
+            }),
+        )
+        const first = await reader.readPage(WORDPRESS_FEED, undefined)
+        assert.equal(first.items.length, 10)
+        assert.equal(
+            JSON.parse(first.next!).via,
+            "wp-paged",
+            `status ${status}`,
+        )
+    }
 })
 
 test("for a feed that does not say it is WordPress, a failing API check only means there is none", async () => {
@@ -626,12 +712,62 @@ test("a REST page that fails for now (5xx, rate limit, cut off) goes through the
     )
 })
 
-test("a WordPress feed whose API answer is cut off is tried again, not given up for ?paged=", async () => {
+test("a WordPress feed whose API answer is cut off pages by ?paged=", async () => {
     const reader = new RssOlderPosts(cutOff(postsPage(WORDPRESS_POSTS, 1)))
-    await assert.rejects(
-        reader.readPage(WORDPRESS_FEED, undefined),
-        UnreadableWordPressPosts,
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(JSON.parse(first.next!).via, "wp-paged")
+})
+
+test("one post linking off the blog (a link post) does not turn its REST API off", async () => {
+    const page = recordedJson<RecordedPost[]>("wordpress-posts-page-1.json")
+    page[3] = { ...page[3]!, link: "https://example.com/elsewhere/" }
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: JSON.stringify(page),
+                headers: {
+                    "content-type": "application/json",
+                    "x-wp-totalpages": "12",
+                },
+            },
+        }),
     )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(JSON.parse(first.next!).via, "wp-rest")
+    assert.equal(first.items.length, 100)
+})
+
+test("REST titles are text, as the feed gives them: markup is dropped, entities read", async () => {
+    const page = recordedJson<RecordedPost[]>("wordpress-posts-page-1.json")
+    page[50] = {
+        ...page[50]!,
+        title: { rendered: "Why <em>this</em> matters &#8211; &lt;b&gt;" },
+    }
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: JSON.stringify(page),
+                headers: { "content-type": "application/json" },
+            },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(first.items[50]?.title, "Why this matters \u2013 <b>")
+})
+
+test("a REST post without date_gmt is left undated, not dated in the site's own zone", async () => {
+    const page = recordedJson<RecordedPost[]>("wordpress-posts-page-1.json")
+    page[50] = { ...page[50]!, date_gmt: null as unknown as string }
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [postsPage(WORDPRESS_POSTS, 1)]: {
+                body: JSON.stringify(page),
+                headers: { "content-type": "application/json" },
+            },
+        }),
+    )
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    assert.equal(first.items[50]?.pubDate, "")
 })
 
 test("a WordPress feed whose API answers with PHP notices before the JSON pages by ?paged=", async () => {
@@ -802,6 +938,22 @@ test("a ?paged= page keeps Posts published at the same time as the oldest read",
         JSON.stringify({ ...JSON.parse(first.next!), before: newestOnPageTwo }),
     )
     assert.equal(page.items.length, 10)
+})
+
+test("a ?paged= page keeps its undated Posts, as the first page does", async () => {
+    const sources = recordedSources({
+        ...REST_CLOSED,
+        [`${WORDPRESS_FEED}?paged=2`]: {
+            body: recordedText("wordpress-feed-paged-2.xml").replace(
+                /<pubDate>[^<]*<\/pubDate>/,
+                "",
+            ),
+        },
+    })
+    const reader = new RssOlderPosts(sources)
+    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+    const second = await reader.readPage(WORDPRESS_FEED, first.next)
+    assert.equal(second.items.length, 10)
 })
 
 test("an API answer that is not a list of posts is not WordPress", async () => {
