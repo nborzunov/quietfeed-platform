@@ -58,7 +58,7 @@ The image uses PostgreSQL 18 tools. Confirm the production server major before a
 
 ### Owner activation
 
-1. Create a private, encrypted S3 bucket in a separate failure domain from Railway. Keep bucket versioning off for the supplied policy, block public access, and install [the lifecycle rule](../deploy/postgres-backup-lifecycle.json) on the dedicated bucket. It makes completed dumps eligible to expire after 14 days and aborts unfinished multipart uploads after one day. Expiry is asynchronous and must apply to all saved copies of account data. Check provider support and any versioning or object lock settings before relying on [physical expiration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html).
+1. Create a private, encrypted S3 bucket in a separate failure domain from Railway. Keep bucket versioning off for the supplied policy, block public access, and install [the lifecycle rule](../deploy/postgres-backup-lifecycle.json) on the dedicated bucket. It makes completed dumps eligible to expire after 14 days and aborts unfinished multipart uploads after one day. Expiry is asynchronous and must apply to all saved copies of account data. Read the provider policy back and confirm that it preserved both rules. Check versioning and object lock settings before relying on [physical expiration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html).
 2. Create separate credentials for upload and recovery. The cron job needs object writes and permission to abort its multipart uploads for `postgres/*`. Keep read/list recovery credentials outside the Railway worker. Keep lifecycle administration with the bucket owner.
 3. After the PR reaches `main`, preview `railway config plan` against the linked production environment. Confirm it adds only the intended backup service and schedule before applying. Set the service variables in Railway and confirm the worker uses the private Postgres address and the external HTTPS S3 endpoint.
 4. Trigger `railway cron run -s postgres-backup`. Check `railway cron list -s postgres-backup`, find the successful upload line and verify the corresponding object. Restore it into a disposable database before relying on the schedule. Confirm the next scheduled run independently. Arrange a bucket freshness alert or a daily check for a completed dump less than 26 hours old, so skipped jobs are detectable even when there is no failure log.
@@ -68,6 +68,7 @@ On AWS S3, install the policy with the bucket owner's credentials:
 ```sh
 aws s3api put-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" \
   --lifecycle-configuration file://deploy/postgres-backup-lifecycle.json
+aws s3api get-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET"
 ```
 
 ### Restore and drill
