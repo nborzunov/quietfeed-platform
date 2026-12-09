@@ -292,3 +292,65 @@ test('the installed pre-push hook gates real pushes, and git push --no-verify by
 		rmSync(root, { recursive: true, force: true })
 	}
 })
+
+test('checks the gate runs from a linked worktree cannot touch the real repository', () => {
+	const root = mkdtempSync(join(tmpdir(), 'reader pre-push worktree '))
+	const work = join(root, 'work')
+	const linked = join(root, 'linked')
+	const remote = join(root, 'remote.git')
+	const git = (cwd, ...args) =>
+		execFileSync('git', args, {
+			cwd,
+			encoding: 'utf8',
+			stdio: ['ignore', 'pipe', 'pipe'],
+		}).trim()
+	try {
+		mkdirSync(work)
+		git(root, 'init', '--bare', '-b', 'main', remote)
+		git(work, 'init', '-b', 'main')
+		git(work, 'config', 'user.name', 'Pre-push test')
+		git(work, 'config', 'user.email', 'prepush@local.test')
+		git(work, 'config', 'commit.gpgsign', 'false')
+		git(work, 'remote', 'add', 'origin', remote)
+		mkdirSync(join(work, 'scripts'))
+		for (const name of ['pre-push.mjs', 'branch-guard.mjs', 'setup-env.mjs'])
+			copyFileSync(resolve('scripts', name), join(work, 'scripts', name))
+		git(work, 'add', 'scripts')
+		git(work, 'commit', '-m', 'baseline', '--no-verify')
+		git(work, 'push', 'origin', 'main')
+		execFileSync(process.execPath, [resolve('scripts/install-hooks.mjs')], {
+			cwd: work,
+			stdio: 'pipe',
+		})
+		// Git sets GIT_DIR for hooks run from a linked worktree, as in every Orca workspace.
+		git(work, 'worktree', 'add', '-b', 'feat/linked', linked)
+		// A stub pnpm that does what the script tests do: git work in a scratch directory.
+		const bin = join(root, 'bin')
+		const scratch = join(root, 'scratch')
+		mkdirSync(bin)
+		mkdirSync(scratch)
+		writeFileSync(
+			join(bin, 'pnpm'),
+			`#!/bin/sh\necho "stub pnpm $*" >&2\ncd '${scratch}' && git init -q && git config user.name Fixture\n`,
+			{ mode: 0o755 },
+		)
+		const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+		delete env.SKIP_PRE_PUSH
+		delete env.TEST_DATABASE_URL
+		writeFileSync(join(linked, 'scripts', 'tool.mjs'), 'export {}\n')
+		git(linked, 'add', 'scripts')
+		git(linked, 'commit', '-m', 'tooling change', '--no-verify')
+
+		const pushed = spawnSync('git', ['push', 'origin', 'feat/linked'], {
+			cwd: linked,
+			encoding: 'utf8',
+			env,
+		})
+		assert.match(pushed.stderr, /stub pnpm check:changed/)
+		assert.equal(pushed.status, 0, pushed.stderr)
+		assert.equal(git(work, 'config', '--get', 'user.name'), 'Pre-push test')
+		assert.equal(git(scratch, 'config', '--get', 'user.name'), 'Fixture')
+	} finally {
+		rmSync(root, { recursive: true, force: true })
+	}
+})
