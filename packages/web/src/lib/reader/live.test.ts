@@ -448,3 +448,66 @@ test('a live change during a refetch is not undone by the older answer', async (
 	await stale
 	assert.equal(get(live).userPosts.a?.favoriteAt, 'f')
 })
+
+function slowTimeline() {
+	let answer: (feeds: TimelineFeed[]) => void = () => {}
+	const fetchTimeline = () =>
+		new Promise<TimelineFeed[]>((resolve) => {
+			answer = resolve
+		})
+	return { fetchTimeline, answer: (feeds: TimelineFeed[]) => answer(feeds) }
+}
+
+function liveWith(fetchTimeline: (userId: string) => Promise<TimelineFeed[]>) {
+	const realtime = fakeRealtime()
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [],
+			feeds: [],
+			kind: 'all',
+			request: () => null,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		fetchTimeline,
+	})
+	live.start()
+	return { live, realtime }
+}
+
+test('a live change for one Source keeps what a refetch brings for the others', async () => {
+	const other = 'https://other.test/feed'
+	const timeline = slowTimeline()
+	const { live, realtime } = liveWith(timeline.fetchTimeline)
+	// The stream reconnects: its catch-up refetch runs while events arrive again.
+	const catchUp = realtime.refetch()
+	realtime.emit('unread.changed', {
+		kind: 'posts',
+		unreadTotal: 1,
+		sources: [{ rssLink: other, unreadCount: 1 }],
+	} as never)
+	timeline.answer([
+		feed({ rssLink: link, unreadCount: 5 }),
+		feed({ rssLink: other, unreadCount: 9 }),
+	])
+	await catchUp
+	assert.equal(get(live).unread[link], 5)
+	assert.equal(get(live).unread[other], 1)
+})
+
+test('a refresh that started during a refetch keeps showing as running', async () => {
+	const timeline = slowTimeline()
+	const { live, realtime } = liveWith(timeline.fetchTimeline)
+	const stale = realtime.refetch()
+	realtime.emit('source.refreshState', {
+		rssLink: link,
+		status: 'refreshing',
+		refresh: null,
+		lastFetchAt: null,
+	} as never)
+	timeline.answer([feed({ rssLink: link })])
+	await stale
+	assert.equal(get(live).refresh[link]?.status, 'refreshing')
+})

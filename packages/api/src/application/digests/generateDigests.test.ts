@@ -372,3 +372,26 @@ test("a Post whose crawl commits after the empty check still makes that period's
     const [summary] = await w.digests()
     assert.deepEqual(summary?.periodEnd, at("2026-11-23T12:00:00Z"))
 })
+
+test("an empty period stops being checked again once late commits can no longer land", async () => {
+    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    let queries = 0
+    const listDiscoveredWhileSubscribed =
+        w.deps.posts.listDiscoveredWhileSubscribed.bind(w.deps.posts)
+    const deps: DigestGenerationDeps = {
+        ...w.deps,
+        emptyPeriods: new Map(),
+        posts: {
+            listDiscoveredWhileSubscribed: (...args) => {
+                queries++
+                return listDiscoveredWhileSubscribed(...args)
+            },
+        },
+    }
+    await runDigestTick(deps)
+    w.setNow("2026-11-23T14:00:00Z")
+    await runDigestTick(deps)
+    w.setNow("2026-11-23T18:00:00Z")
+    await runDigestTick(deps)
+    assert.equal(queries, 2)
+})

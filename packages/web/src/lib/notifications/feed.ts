@@ -91,6 +91,8 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 	let countRevision = 0
 	/** Bumped whenever the count is written from the server (a push or a fetch). */
 	let countWrites = 0
+	/** Bumped by pushed counts only: a push always follows the server's last change. */
+	let countPushes = 0
 
 	/** Loads the first page; `keepMessage` keeps a failure the person still has to read. */
 	async function reload(keepMessage: boolean) {
@@ -141,7 +143,9 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 			stopListening = [
 				deps.realtime.on('notification.created', () => void refresh()),
 				deps.realtime.on('unread.changed', (payload) => {
-					if (payload.kind === 'notifications') setCount(payload.unreadCount)
+					if (payload.kind !== 'notifications') return
+					countPushes += 1
+					setCount(payload.unreadCount)
 				}),
 				deps.realtime.onRefetch(refresh),
 			]
@@ -241,7 +245,11 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 			const marked = new Set(
 				current.items.filter(isUnread).map((item) => item.notificationId),
 			)
-			const before = { unreadCount: current.unreadCount, countWrites }
+			const before = {
+				unreadCount: current.unreadCount,
+				countWrites,
+				countPushes,
+			}
 			const at = deps.now()
 			// Drop a reload already running; its answer may predate this.
 			revision += 1
@@ -263,7 +271,9 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 							: item,
 					),
 				})
-				setCount(result.unreadCount)
+				// A count pushed meanwhile may include newer Notifications; a fetched
+				// one may predate this, so the server's answer wins over it.
+				if (before.countPushes === countPushes) setCount(result.unreadCount)
 				toasts.success(m.toast.notificationsRead)
 				void refresh()
 			} catch (error) {

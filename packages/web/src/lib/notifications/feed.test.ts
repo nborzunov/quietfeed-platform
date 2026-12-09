@@ -527,3 +527,32 @@ test('a successful mark all read shows everything read even if a stale poll answ
 	assert.ok(view.items.every((item) => item.readAt !== null))
 	feed.stop()
 })
+
+test('a successful mark all read keeps a newer count pushed while it ran', async () => {
+	const realtime = fakeRealtime()
+	let failList = false
+	const marking = deferred<{ marked: number; unreadCount: 0 }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => {
+			if (failList) throw new Error('down')
+			return { notifications: [post('1')], nextCursor: null, unreadCount: 1 }
+		},
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// The server marked everything, then Notification 2 arrived and was pushed.
+	realtime.emit('unread.changed', {
+		kind: 'notifications',
+		unreadCount: 1,
+	} as never)
+	failList = true
+	marking.resolve({ marked: 1, unreadCount: 0 })
+	await done
+	await flush()
+	assert.equal(get(feed).unreadCount, 1)
+	feed.stop()
+})
