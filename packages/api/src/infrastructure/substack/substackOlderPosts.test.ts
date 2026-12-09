@@ -244,7 +244,18 @@ test("a feed naming another publication as its site still reads the archive on i
     assert.ok(!sources.urls.some((url) => url.startsWith(SUBSTACK_ARCHIVE)))
 })
 
-test("an answer that is no archive page finishes a custom domain with its feed and is retried on *.substack.com", async () => {
+test("an answer that is no archive page finishes a custom domain with its feed and is retried on *.substack.com; a cut-off one is retried on both", async () => {
+    const cut = { body: '{"posts":[{"canonical_url":' }
+    for (const [feed, archive] of [
+        [SUBSTACK_FEED, SUBSTACK_ARCHIVE],
+        [SUBSTACK_DOMAIN_FEED, SUBSTACK_DOMAIN_ARCHIVE],
+    ] as const)
+        await assert.rejects(
+            new RssOlderPosts(
+                recordedSources({ [archivePage(archive)]: cut }),
+            ).readPage(feed, undefined),
+            UnreadableSubstackArchive,
+        )
     for (const reply of [
         { body: '{"error":"not found"}' },
         { body: "<html>Just a moment…</html>" },

@@ -1,6 +1,7 @@
 import { decodeHTML } from "entities"
 import { z } from "zod"
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
+import { endsShort } from "../http/cutOffJson.js"
 import { imageFromHtml } from "../rss/rssFeed.js"
 
 /** Posts per REST API page: the most WordPress serves in one. */
@@ -194,16 +195,6 @@ export async function readWordPressPosts(
             ? { totalPages }
             : {}),
     }
-}
-
-/** `JSON.parse` failed where the text ends: the answer was cut off. */
-function endsShort(error: unknown, text: string): boolean {
-    if (!(error instanceof SyntaxError)) return false
-    // An empty answer, or one that never began as JSON, was not cut off.
-    if (!/^[[{]/.test(text.trimStart())) return false
-    if (/end of JSON input/i.test(error.message)) return true
-    const at = /at position (\d+)/.exec(error.message)?.[1]
-    return at !== undefined && Number(at) >= text.trimEnd().length
 }
 
 function feedItem(

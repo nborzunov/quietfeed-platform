@@ -254,8 +254,8 @@ export class RssOlderPosts implements OlderPostsReader {
         } catch (error) {
             // The archive refuses a cursor it cannot read with 400, a
             // publication that is gone answers 404 or 410, and an archive
-            // that changed (or a challenge page) answers with no archive
-            // page: as for a REST cursor (`refusedCursor`), the load fails,
+            // that changed (or a challenge page served with 200) answers with
+            // no archive page: as for a REST cursor (`refusedCursor`), the load fails,
             // its daily retry tries the cursor once more, so a challenge
             // that has passed costs a day, then starts again from the feed.
             // A 401 or 403, a rate limit, a 5xx or a cut-off answer goes

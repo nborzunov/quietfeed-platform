@@ -1,6 +1,7 @@
 import { escapeUTF8 } from "entities"
 import { z } from "zod"
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
+import { endsShort } from "../http/cutOffJson.js"
 
 /** Posts per archive page: the most the archive serves (it refuses 26). */
 export const SUBSTACK_PAGE_SIZE = 25
@@ -19,7 +20,7 @@ const archivePage = z.object({
     nextCursor: z.string().nullish(),
 })
 
-/** The answer could not be read (cut off): trying again may work. */
+/** The answer could not be read (cut off, or the connection dropped while it was read): trying again may work. */
 export class UnreadableSubstackArchive extends Error {
     constructor() {
         super("The Substack archive answer could not be read")
@@ -122,7 +123,7 @@ export type SubstackArchivePage = {
  * and its cover image, or `feedImage` without one. A paywalled post has
  * these public parts too. Throws `SourceUnavailable` from the transport,
  * `NotSubstackArchive` for an answer that is not an archive page and
- * `UnreadableSubstackArchive` for one cut off.
+ * `UnreadableSubstackArchive` for one cut off or dropped while read.
  */
 export async function readSubstackArchive(
     fetchPage: typeof fetch,
@@ -163,15 +164,6 @@ export async function readSubstackArchive(
         items,
         ...(next && page.data.posts.length > 0 ? { next } : {}),
     }
-}
-
-/** `JSON.parse` failed where the text ends: the answer was cut off. */
-function endsShort(error: unknown, text: string): boolean {
-    if (!(error instanceof SyntaxError)) return false
-    if (!/^[[{]/.test(text.trimStart())) return false
-    if (/end of JSON input/i.test(error.message)) return true
-    const at = /at position (\d+)/.exec(error.message)?.[1]
-    return at !== undefined && Number(at) >= text.trimEnd().length
 }
 
 /** A post as the feed lists it; undefined for one without a URL to id it by. */
