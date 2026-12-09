@@ -77,5 +77,47 @@
     "headers": {
       "content-type": "text/html; charset=UTF-8"
     }
+  },
+  "https://simonw.substack.com/feed": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/xml; charset=utf-8"
+    },
+    "file": "substack-feed.xml"
+  },
+  "https://simonw.substack.com/api/v1/archive?sort=new&limit=25": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "file": "substack-archive-1.json"
+  },
+  "https://simonw.substack.com/api/v1/archive?sort=new&limit=25&cursor=eyJwb3N0X2RhdGUiOiIyMDI2LTA2LTE5VDA0OjQ4OjEyLjQyNjExMloifQ%3D%3D": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "file": "substack-archive-2.json"
+  },
+  "https://simonw.substack.com/api/v1/archive?sort=new&limit=25&cursor=eyJwb3N0X2RhdGUiOiIyMDIzLTAzLTE5VDIyOjMzOjQyLjQyNTg3MloifQ%3D%3D": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "file": "substack-archive-last.json"
+  },
+  "https://www.slowboring.com/feed": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/xml; charset=utf-8"
+    },
+    "file": "substack-domain-feed.xml"
+  },
+  "https://www.slowboring.com/api/v1/archive?sort=new&limit=25": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "file": "substack-domain-archive-1.json"
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Test support: replays the RSS and WordPress responses recorded by
+ * Test support: replays the RSS, WordPress and Substack responses recorded by
  * `infrastructure/rss/recordResponses.ts`, through the real Source transport.
  */
 import { readFileSync } from "node:fs"
@@ -9,6 +9,11 @@ export const WORDPRESS_FEED = "https://wordpress.org/news/feed/"
 export const WORDPRESS_POSTS = "https://wordpress.org/news/wp-json/wp/v2/posts"
 export const BLOG_FEED = "https://blog.rust-lang.org/feed.xml"
 export const PODCAST_FEED = "https://www.relay.fm/cortex/feed"
+export const SUBSTACK_FEED = "https://simonw.substack.com/feed"
+export const SUBSTACK_ARCHIVE = "https://simonw.substack.com/api/v1/archive"
+export const SUBSTACK_DOMAIN_FEED = "https://www.slowboring.com/feed"
+export const SUBSTACK_DOMAIN_ARCHIVE =
+    "https://www.slowboring.com/api/v1/archive"
 
 const directory = new URL(
     "../../infrastructure/rss/responses/",
@@ -96,5 +101,14 @@ export function postsPage(endpoint: string, page: number): string {
     const url = new URL(endpoint)
     url.searchParams.set("per_page", "100")
     url.searchParams.set("page", String(page))
+    return url.toString()
+}
+
+/** `endpoint`'s archive page after `after`, as the reader asks for it. */
+export function archivePage(endpoint: string, after?: string): string {
+    const url = new URL(endpoint)
+    url.searchParams.set("sort", "new")
+    url.searchParams.set("limit", "25")
+    if (after !== undefined) url.searchParams.set("cursor", after)
     return url.toString()
 }
