@@ -5,17 +5,29 @@
 #   PORT        listen port (set by the platform)
 #   API_HOST    private DNS name of the API; every A/AAAA record is one replica
 #   API_PORT    API port (default 3000)
+#   EDGE_PROXY_RANGES  space-separated ingress peer CIDRs (default private_ranges and shared address space)
 #   MEDIA_HOST  private host:port of the S3-compatible image archive (optional)
 {
 	admin off
 	servers {
-		trusted_proxies static 0.0.0.0/0 ::/0
+		trusted_proxies static {$EDGE_PROXY_RANGES:private_ranges 100.64.0.0/10}
+		trusted_proxies_strict
 		client_ip_headers X-Real-IP
 	}
 }
 
 :{$PORT:8080} {
 	encode zstd gzip
+
+	# Spotify currently ships an eval-based iframe API bundle from its embed CDN.
+	header {
+		Content-Security-Policy "default-src 'none'; script-src 'self' __SPA_SCRIPT_HASHES__ 'unsafe-eval' https://www.youtube.com https://s.ytimg.com https://open.spotify.com https://embed-cdn.spotifycdn.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://open.spotify.com https://o4512570889666560.ingest.de.sentry.io; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://open.spotify.com; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
 
 	# The web client calls the API under /api; the API's own routes have no prefix.
 	@api path /api /api/*
