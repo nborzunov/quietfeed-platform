@@ -19,7 +19,10 @@ const archivePage = z.object({
     nextCursor: z.string().nullish(),
 })
 
-/** The answer could not be read (cut off): trying again may work. */
+/**
+ * The answer could not be read: cut off, empty, or a page rather than JSON
+ * (a challenge in front of the archive). Trying again may work.
+ */
 export class UnreadableSubstackArchive extends Error {
     constructor() {
         super("The Substack archive answer could not be read")
@@ -27,7 +30,7 @@ export class UnreadableSubstackArchive extends Error {
     }
 }
 
-/** The response is not a page of a Substack archive. */
+/** The response is JSON, but not a page of a Substack archive: the archive is not there, or has changed. */
 export class NotSubstackArchive extends Error {
     constructor() {
         super("The response is not a page of a Substack archive")
@@ -39,18 +42,15 @@ export class NotSubstackArchive extends Error {
  * Where the archive of the publication whose feed `rssLink` is lists its
  * posts, or undefined when the feed is not a Substack publication's main
  * feed (`<publication>/feed`). A publication is recognised by its
- * `*.substack.com` host, its archive on that host; or, on a custom domain,
- * by the feed's generator, its archive on the feed's host, or on the site
- * the feed names (`siteLink`) when that is a `*.substack.com` publication
- * (a custom domain's feed redirected to Substack). Another site the feed
- * names is not taken: a feed must not load another publication's posts.
+ * `*.substack.com` host or, on a custom domain, by the feed's generator.
+ * The archive is always on the feed's own host, never on a site the feed
+ * names, so a feed cannot load another publication's posts.
  * Substack's own hosts (`substack.com`, `api.substack.com`, which serves
  * podcast feeds) are no publication.
  */
 export function substackArchiveEndpoint(
     rssLink: string,
     generator: string | undefined,
-    siteLink?: string,
 ): SubstackArchive | undefined {
     const feed = httpUrl(rssLink)
     if (!feed) return undefined
@@ -59,13 +59,9 @@ export function substackArchiveEndpoint(
         (key) => !key.startsWith("utm_"),
     )
     if (keys.length > 0) return undefined
-    if (isPublicationHost(feed.hostname))
-        return { endpoint: archiveAt(feed), byHost: true }
-    if (!isSubstackGenerator(generator)) return undefined
-    const site = httpUrl(siteLink)
-    return site && isPublicationHost(site.hostname)
-        ? { endpoint: archiveAt(site), byHost: true }
-        : { endpoint: archiveAt(feed), byHost: false }
+    const byHost = isPublicationHost(feed.hostname)
+    if (!byHost && !isSubstackGenerator(generator)) return undefined
+    return { endpoint: `${feed.origin}/api/v1/archive`, byHost }
 }
 
 /**
@@ -74,10 +70,6 @@ export function substackArchiveEndpoint(
  * domain recognised only by the feed's generator it may not be there.
  */
 export type SubstackArchive = { endpoint: string; byHost: boolean }
-
-function archiveAt(site: URL): string {
-    return `${site.origin}/api/v1/archive`
-}
 
 function httpUrl(value: string | undefined): URL | undefined {
     if (!value) return undefined
@@ -128,8 +120,9 @@ export type SubstackArchivePage = {
  * domain), its title, its description (the feed's) as content, its date,
  * and its cover image, or `feedImage` without one. A paywalled post has
  * these public parts too. Throws `SourceUnavailable` from the transport,
- * `NotSubstackArchive` for an answer that is not an archive page and
- * `UnreadableSubstackArchive` for one cut off.
+ * `NotSubstackArchive` for JSON that is not an archive page and
+ * `UnreadableSubstackArchive` for an answer that is not JSON (cut off,
+ * empty, a challenge page).
  */
 export async function readSubstackArchive(
     fetchPage: typeof fetch,
@@ -153,11 +146,10 @@ export async function readSubstackArchive(
     let body: unknown
     try {
         body = JSON.parse(text)
-    } catch (error) {
-        // JSON that breaks off at its end was cut off; anything else (an
-        // empty answer, a page) is not an archive.
-        if (endsShort(error, text)) throw new UnreadableSubstackArchive()
-        throw new NotSubstackArchive()
+    } catch {
+        // Cut off, empty, or a page (a challenge in front of the archive):
+        // none of these says the archive is not there.
+        throw new UnreadableSubstackArchive()
     }
     const page = archivePage.safeParse(body)
     if (!page.success) throw new NotSubstackArchive()
@@ -170,15 +162,6 @@ export async function readSubstackArchive(
         items,
         ...(next && page.data.posts.length > 0 ? { next } : {}),
     }
-}
-
-/** `JSON.parse` failed where the text ends: the answer was cut off. */
-function endsShort(error: unknown, text: string): boolean {
-    if (!(error instanceof SyntaxError)) return false
-    if (!/^[[{]/.test(text.trimStart())) return false
-    if (/end of JSON input/i.test(error.message)) return true
-    const at = /at position (\d+)/.exec(error.message)?.[1]
-    return at !== undefined && Number(at) >= text.trimEnd().length
 }
 
 /** A post as the feed lists it; undefined for one without a URL to id it by. */
