@@ -244,39 +244,24 @@ test("a feed naming another publication as its site still reads the archive on i
     assert.ok(!sources.urls.some((url) => url.startsWith(SUBSTACK_ARCHIVE)))
 })
 
-test("JSON that is no archive page finishes a custom domain with its feed and is retried on *.substack.com; a challenge page is retried on both", async () => {
-    const other = {
-        body: '{"error":"not found"}',
-        headers: { "content-type": "application/json" },
-    }
-    const custom = await new RssOlderPosts(
-        recordedSources({ [archivePage(SUBSTACK_DOMAIN_ARCHIVE)]: other }),
-    ).readPage(SUBSTACK_DOMAIN_FEED, undefined)
-    assert.equal(custom.items.length, 20)
-    assert.equal(custom.next, undefined)
-    await assert.rejects(
-        new RssOlderPosts(
-            recordedSources({ [archivePage(SUBSTACK_ARCHIVE)]: other }),
-        ).readPage(SUBSTACK_FEED, undefined),
-        NotSubstackArchive,
-    )
+test("an answer that is no archive page finishes a custom domain with its feed and is retried on *.substack.com", async () => {
     for (const reply of [
-        {
-            body: "<html>Just a moment…</html>",
-            headers: { "content-type": "text/html" },
-        },
+        { body: '{"error":"not found"}' },
+        { body: "<html>Just a moment…</html>" },
         { body: "" },
-    ])
-        for (const [feed, archive] of [
-            [SUBSTACK_FEED, SUBSTACK_ARCHIVE],
-            [SUBSTACK_DOMAIN_FEED, SUBSTACK_DOMAIN_ARCHIVE],
-        ] as const)
-            await assert.rejects(
-                new RssOlderPosts(
-                    recordedSources({ [archivePage(archive)]: reply }),
-                ).readPage(feed, undefined),
-                UnreadableSubstackArchive,
-            )
+    ]) {
+        const custom = await new RssOlderPosts(
+            recordedSources({ [archivePage(SUBSTACK_DOMAIN_ARCHIVE)]: reply }),
+        ).readPage(SUBSTACK_DOMAIN_FEED, undefined)
+        assert.equal(custom.items.length, 20)
+        assert.equal(custom.next, undefined)
+        await assert.rejects(
+            new RssOlderPosts(
+                recordedSources({ [archivePage(SUBSTACK_ARCHIVE)]: reply }),
+            ).readPage(SUBSTACK_FEED, undefined),
+            NotSubstackArchive,
+        )
+    }
 })
 
 test("a load stores each post once, including what polling stored, up to the archive's end", async () => {
@@ -368,7 +353,7 @@ test("archive failures that may pass go through the job's retries", async () => 
     )
     await assert.rejects(
         challenge.readPage(SUBSTACK_FEED, undefined),
-        UnreadableSubstackArchive,
+        NotSubstackArchive,
     )
     const cut = new RssOlderPosts(
         recordedSources({
@@ -384,7 +369,7 @@ test("archive failures that may pass go through the job's retries", async () => 
     )
 })
 
-test("a stored cursor the archive refuses (400, JSON that is no archive page) or a publication gone fails the load; a challenge, a rate limit or a 5xx on it is retried", async () => {
+test("a stored cursor the archive refuses (400, no archive page) or a publication gone fails the load; a 401/403, a rate limit, a 5xx or a cut-off answer on it is retried", async () => {
     const after = pageOne.nextCursor!
     const first = await new RssOlderPosts(recordedSources()).readPage(
         SUBSTACK_FEED,
@@ -412,18 +397,19 @@ test("a stored cursor the archive refuses (400, JSON that is no archive page) or
                 error instanceof SourceUnavailable &&
                 error.status === reply.status,
         )
-    // An archive that answers a stored cursor with JSON that is no archive
-    // page has changed: refused, as a REST cursor is, so the load can start
-    // again. A page or an empty answer is a challenge: retried.
-    await assert.rejects(
-        read({ status: 200, body: '{"error":"gone"}' }),
-        InvalidOlderPostsCursor,
-    )
+    // An answer to a stored cursor that is no archive page (the archive
+    // changed, or a challenge page) refuses it, as a REST cursor is refused,
+    // so a load that keeps getting it starts again from the feed.
     for (const reply of [
+        { status: 200, body: '{"error":"gone"}' },
         { status: 200, body: "<html>Just a moment…</html>" },
         { status: 200, body: "" },
     ])
-        await assert.rejects(read(reply), UnreadableSubstackArchive)
+        await assert.rejects(read(reply), InvalidOlderPostsCursor)
+    await assert.rejects(
+        read({ status: 200, body: '{"posts":[{"canonical_url":' }),
+        UnreadableSubstackArchive,
+    )
 })
 
 test("an archive answering with the cursor it was given ends there", async () => {

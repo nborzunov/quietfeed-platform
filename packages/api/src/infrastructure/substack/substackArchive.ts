@@ -19,10 +19,7 @@ const archivePage = z.object({
     nextCursor: z.string().nullish(),
 })
 
-/**
- * The answer could not be read: cut off, empty, or a page rather than JSON
- * (a challenge in front of the archive). Trying again may work.
- */
+/** The answer could not be read (cut off): trying again may work. */
 export class UnreadableSubstackArchive extends Error {
     constructor() {
         super("The Substack archive answer could not be read")
@@ -30,7 +27,11 @@ export class UnreadableSubstackArchive extends Error {
     }
 }
 
-/** The response is JSON, but not a page of a Substack archive: the archive is not there, or has changed. */
+/**
+ * The response is not a page of a Substack archive: JSON of another shape,
+ * an empty answer, or a page (the archive is not there, has changed, or a
+ * challenge stands in front of it). Judged as WordPress REST answers are.
+ */
 export class NotSubstackArchive extends Error {
     constructor() {
         super("The response is not a page of a Substack archive")
@@ -120,9 +121,8 @@ export type SubstackArchivePage = {
  * domain), its title, its description (the feed's) as content, its date,
  * and its cover image, or `feedImage` without one. A paywalled post has
  * these public parts too. Throws `SourceUnavailable` from the transport,
- * `NotSubstackArchive` for JSON that is not an archive page and
- * `UnreadableSubstackArchive` for an answer that is not JSON (cut off,
- * empty, a challenge page).
+ * `NotSubstackArchive` for an answer that is not an archive page and
+ * `UnreadableSubstackArchive` for one cut off.
  */
 export async function readSubstackArchive(
     fetchPage: typeof fetch,
@@ -146,10 +146,11 @@ export async function readSubstackArchive(
     let body: unknown
     try {
         body = JSON.parse(text)
-    } catch {
-        // Cut off, empty, or a page (a challenge in front of the archive):
-        // none of these says the archive is not there.
-        throw new UnreadableSubstackArchive()
+    } catch (error) {
+        // JSON that breaks off at its end was cut off; anything else (an
+        // empty answer, a page) is not an archive page.
+        if (endsShort(error, text)) throw new UnreadableSubstackArchive()
+        throw new NotSubstackArchive()
     }
     const page = archivePage.safeParse(body)
     if (!page.success) throw new NotSubstackArchive()
@@ -162,6 +163,15 @@ export async function readSubstackArchive(
         items,
         ...(next && page.data.posts.length > 0 ? { next } : {}),
     }
+}
+
+/** `JSON.parse` failed where the text ends: the answer was cut off. */
+function endsShort(error: unknown, text: string): boolean {
+    if (!(error instanceof SyntaxError)) return false
+    if (!/^[[{]/.test(text.trimStart())) return false
+    if (/end of JSON input/i.test(error.message)) return true
+    const at = /at position (\d+)/.exec(error.message)?.[1]
+    return at !== undefined && Number(at) >= text.trimEnd().length
 }
 
 /** A post as the feed lists it; undefined for one without a URL to id it by. */
