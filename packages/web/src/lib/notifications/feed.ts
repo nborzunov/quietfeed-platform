@@ -233,7 +233,8 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		 * The confirmation's Mark all read. Marks everything read at once, then
 		 * reloads the first page either way: a reload already running may hold the
 		 * state from before, and Notifications can arrive meanwhile. Success applies
-		 * the server's count and keeps the marks even if a stale reload answered.
+		 * the server's count (or 0 when it could not count) and keeps the marks even
+		 * if a stale reload answered; the reload brings what arrived after it.
 		 * A failure puts back only the marks this made and that nothing replaced,
 		 * keeps a count the server sent meanwhile, and keeps its message.
 		 */
@@ -270,6 +271,9 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				// The server counts after marking, so its answer wins over any count
 				// that arrived meanwhile; the reload below adds what came after it.
 				if (result.unreadCount !== undefined) setCount(result.unreadCount)
+				// No count (the server could not count): a count that arrived while
+				// this ran may predate the marking, so go back to 0 until the reload.
+				else if (before.countWrites !== countWrites) setCount(0)
 				toasts.success(m.toast.notificationsRead)
 				void refresh()
 			} catch (error) {

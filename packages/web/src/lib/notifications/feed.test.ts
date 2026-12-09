@@ -628,3 +628,36 @@ test('a successful mark all read without a count keeps a real count, even if the
 	assert.equal(view.message, '')
 	feed.stop()
 })
+
+test('a successful mark all read without a count drops an older count pushed while it ran', async () => {
+	const realtime = fakeRealtime()
+	let marked = false
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => {
+			if (marked) throw new Error('down')
+			return {
+				notifications: [post('3'), post('2'), post('1')],
+				nextCursor: null,
+				unreadCount: 3,
+			}
+		},
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// A count from before the marking committed arrives while it runs.
+	realtime.emit('unread.changed', {
+		kind: 'notifications',
+		unreadCount: 3,
+	} as never)
+	marked = true
+	marking.resolve({ marked: 3 })
+	await done
+	await flush()
+	assert.equal(get(feed).unreadCount, 0)
+	feed.stop()
+})

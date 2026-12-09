@@ -421,3 +421,42 @@ test("mark all read still succeeds when counting afterwards fails, leaving the c
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), { ok: true, marked: 3 })
 })
+
+test("mark all read with a failed count still tells the reader's other tabs", async (t) => {
+    const repositories = seed()
+    const events = new MemoryEventBus<EventPayloads>()
+    t.after(() => events.close())
+    const unreadChanges: EventPayloads["unread.changed"][] = []
+    events.subscribe("unread.changed", (payload) => unreadChanges.push(payload))
+    let counts = 0
+    const notifications = {
+        ...repositories.notifications,
+        // The count right after marking fails; the event's own recount works.
+        countUnread: async (userId: string) => {
+            counts++
+            if (counts === 1) throw new Error("pool timeout")
+            return repositories.notifications.countUnread(userId)
+        },
+    }
+    const app = await createRouteTestApp(
+        t,
+        notificationRoutes({
+            deps: {
+                ...repositories,
+                notifications,
+                events,
+                now: () => readTime,
+            },
+            sessionUserId: async () => "u1",
+        }),
+    )
+    const response = await app.inject({
+        method: "POST",
+        url: "/notifications/read-all",
+        headers: signedIn,
+    })
+    assert.deepEqual(response.json(), { ok: true, marked: 3 })
+    assert.deepEqual(unreadChanges, [
+        { userId: "u1", kind: "notifications", unreadCount: 0 },
+    ])
+})

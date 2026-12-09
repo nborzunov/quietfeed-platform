@@ -28,6 +28,7 @@ export interface NotificationReadDeps {
     notifications: NotificationRepository
     events: LiveEvents
     now: () => Date
+    /** Warnings for best-effort work: unread-count events and the count after Mark all read. */
     log?: LiveEventLog
 }
 
@@ -208,6 +209,8 @@ export async function markAllNotificationsRead(
             { err: error, userId },
             "Counting unread Notifications after Mark all read failed",
         )
+        // Other tabs still learn of the marking; the event counts again itself.
+        if (marked > 0) await publishUnread(deps, userId)
         return { marked }
     }
     if (marked > 0) await publishUnread(deps, userId, unreadCount)
