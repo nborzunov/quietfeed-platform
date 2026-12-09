@@ -52,6 +52,7 @@ export function resendMailer(
     apiKey: string,
     from: string,
     timeoutMs = MAX_SEND_TIMEOUT_MS,
+    onDirectDeliveryFailed?: (error: unknown) => void,
 ): AppMailer {
     async function post(
         body: Record<string, unknown>,
@@ -75,7 +76,10 @@ export function resendMailer(
         throw new Error(`Could not send the email (${response.status}).`)
     }
     function send(email: string, subject: string, text: string) {
-        return post({ to: [email], subject, text })
+        return post({ to: [email], subject, text }).catch((error: unknown) => {
+            onDirectDeliveryFailed?.(error)
+            throw error
+        })
     }
     return {
         sendSignInCode(email, code) {
@@ -148,7 +152,10 @@ export function createMailer(
         MAIL_SINK_DIR?: string
     },
     log: MailLog,
-    options: { sendTimeoutMs?: number } = {},
+    options: {
+        sendTimeoutMs?: number
+        onDirectDeliveryFailed?: (error: unknown) => void
+    } = {},
 ): AppMailer {
     if (config.NODE_ENV !== "production") {
         const sink = present(config.MAIL_SINK_DIR)
@@ -162,6 +169,7 @@ export function createMailer(
             apiKey,
             from,
             options.sendTimeoutMs ?? MAX_SEND_TIMEOUT_MS,
+            options.onDirectDeliveryFailed,
         )
     if (apiKey || from) {
         throw new Error("RESEND_API_KEY and MAIL_FROM must both be set")

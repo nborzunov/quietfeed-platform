@@ -38,7 +38,8 @@ import { deliveryPolicy } from "./domain/notifications/emailDelivery.js"
 import { DEFAULT_ATTEMPTS } from "./infrastructure/queue/jobs.js"
 import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
-import { prometheusMetrics } from "./infrastructure/admin/metrics.js"
+import { registerMetrics } from "./infrastructure/admin/metrics.js"
+import { startErrorTracking } from "./infrastructure/observability/errorTracking.js"
 import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
 import { eventsPlugin } from "./infrastructure/events/eventsPlugin.js"
 import { registerDigestTick } from "./infrastructure/queue/digestTick.js"
@@ -56,6 +57,7 @@ import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
 import { RssFeedFetcher } from "./infrastructure/rss/rssFeedFetcher.js"
 
 const config = loadConfig()
+const tracking = await startErrorTracking(config)
 
 const app = Fastify({
     // Trust only the configured number of proxy hops for X-Forwarded-For (see TRUST_PROXY_HOPS).
@@ -70,13 +72,40 @@ app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
 // One `failure {error, message}` shape for every error and unknown route; 5xx are logged with the request id.
 registerErrorHandling(app)
+tracking?.registerRequests(app)
+
+// Long enough for workers to finish their active jobs.
+closeWithGrace({ delay: 30_000, logger: false }, async (event) => {
+    const { signal, err } = event
+    if ("err" in event) {
+        tracking?.capture(err, "unhandled_error")
+        app.log.error({ err }, "shutting down because of an error")
+    } else {
+        app.log.info({ signal }, "shutting down")
+    }
+    try {
+        await app.close()
+    } finally {
+        await tracking?.flush()
+    }
+})
 
 await app.register(configPlugin, { config })
 await app.register(databasePlugin)
 await app.register(repositoriesPlugin)
 await app.register(redisPlugin, { url: config.REDIS_URL })
 await app.register(eventsPlugin)
-await app.register(queuePlugin)
+await app.register(queuePlugin, {
+    onFailure:
+        tracking &&
+        ((error, job, deadLettered) => {
+            tracking.capture(
+                error,
+                deadLettered ? "job_dead_lettered" : "job_attempt_failed",
+                { job },
+            )
+        }),
+})
 await app.register(imagesPlugin)
 
 await app.register(fastifySwagger, {
@@ -137,15 +166,7 @@ routes.get(
     },
 )
 
-routes.get("/metrics", { schema: { hide: true } }, async (_request, reply) => {
-    const redisUp = await app.redis.checkRedisHealth()
-    const deadLetter = redisUp
-        ? await app.jobs.deadLetterCounts().catch(() => undefined)
-        : undefined
-    return reply
-        .header("content-type", "text/plain; version=0.0.4")
-        .send(prometheusMetrics({ redisUp, deadLetter }))
-})
+registerMetrics(app, config.METRICS_TOKEN)
 
 routes.get(
     "/doc",
@@ -173,7 +194,12 @@ const policy = deliveryPolicy({
 const mailer = createMailer(
     config,
     { info: (message) => app.log.info(message) },
-    { sendTimeoutMs: policy.sendTimeoutMs },
+    {
+        sendTimeoutMs: policy.sendTimeoutMs,
+        onDirectDeliveryFailed:
+            tracking &&
+            ((error) => tracking.capture(error, "email_delivery_failed")),
+    },
 )
 // Before the feed and crawl deps, which create notifications through `app.notify`.
 await app.register(
@@ -189,6 +215,14 @@ await app.register(
         reconcileEveryMs: config.DELIVERY_RECONCILE_EVERY_MS,
         stuckAfterMs: config.DELIVERY_STUCK_AFTER_MS,
         policy,
+        onDeliveryFailed:
+            tracking &&
+            (() => {
+                tracking.capture(
+                    new Error("Email delivery failed"),
+                    "email_delivery_failed",
+                )
+            }),
     }),
 )
 
@@ -351,20 +385,12 @@ await app.register(
     }),
 )
 
-// Long enough for workers to finish their active jobs.
-closeWithGrace({ delay: 30_000, logger: false }, async ({ signal, err }) => {
-    if (err) {
-        app.log.error({ err }, "shutting down because of an error")
-    } else {
-        app.log.info({ signal }, "shutting down")
-    }
-    await app.close()
-})
-
 try {
     await app.listen({ port: config.PORT, host: config.HOST })
     app.log.info(`Swagger UI: http://localhost:${config.PORT}/ui`)
 } catch (error) {
     app.log.error({ err: error }, "failed to start")
+    tracking?.capture(error, "process_startup_failed")
+    await tracking?.flush()
     process.exit(1)
 }

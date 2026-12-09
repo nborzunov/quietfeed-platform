@@ -63,6 +63,7 @@ export interface DeliveryPluginOptions {
     stuckAfterMs?: number
     /** Attempts, send timeout and claim lease (`deliveryPolicy`); the mailer uses the same. */
     policy: DeliveryPolicy
+    onDeliveryFailed?: () => void
 }
 
 /**
@@ -128,11 +129,13 @@ export function deliveryPlugin(
                         deliveryId: job.data.deliveryId,
                         attempt: job.attemptsMade + 1,
                     })
-                    if (outcome === "failed")
+                    if (outcome === "failed") {
+                        options.onDeliveryFailed?.()
                         log.error(
                             { deliveryId: job.data.deliveryId, jobId: job.id },
                             "email delivery failed without retrying",
                         )
+                    }
                     return { outcome }
                 },
             )
@@ -141,8 +144,8 @@ export function deliveryPlugin(
                 concurrency: 1,
                 globalConcurrency: 1,
             })
-            app.jobs.handle("delivery.reconcile", () =>
-                reconcileDeliveries(
+            app.jobs.handle("delivery.reconcile", async () => {
+                const { failed, requeued } = await reconcileDeliveries(
                     {
                         emailDeliveries: repositories.emailDeliveries,
                         emailQueue,
@@ -151,8 +154,10 @@ export function deliveryPlugin(
                         policy: options.policy,
                     },
                     { stuckAfterMs: options.stuckAfterMs },
-                ),
-            )
+                )
+                if (failed > 0) options.onDeliveryFailed?.()
+                return { requeued }
+            })
             app.jobs.schedule({
                 id: RECONCILE_SCHEDULE_ID,
                 jobName: "delivery.reconcile",
