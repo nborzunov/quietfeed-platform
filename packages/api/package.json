@@ -27,6 +27,7 @@
     "bullmq": "^6.7.8",
     "close-with-grace": "^2.5.0",
     "drizzle-orm": "^0.45.4",
+    "entities": "^2.2.0",
     "env-schema": "^8.0.1",
     "fastify": "^5.12.7",
     "fastify-plugin": "^6.0.1",

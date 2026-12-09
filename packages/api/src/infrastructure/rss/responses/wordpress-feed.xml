@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>WordPress News</title>
+	<atom:link href="https://wordpress.org/news/feed/" rel="self" type="application/rss+xml" />
+	<link>https://wordpress.org/news</link>
+	<description>The latest news about WordPress and the WordPress community</description>
+	<lastBuildDate>Tue, 08 Dec 2026 17:39:38 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.3-alpha-65970</generator>
+
+<image>
+	<url>https://s.w.org/favicon.ico?2</url>
+	<title>WordPress News</title>
+	<link>https://wordpress.org/news</link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+<site xmlns="com-wordpress:feed-additions:1">14607090</site>	<item>
+		<title>WordPress 7.2 &#8220;Vince&#8221;</title>
+		<link>https://wordpress.org/news/2026/12/vince/</link>
+		
+		<dc:creator><![CDATA[Matt Mullenweg]]></dc:creator>
+		<pubDate>Tue, 08 Dec 2026 16:03:52 +0000</pubDate>
+				<category><![CDATA[Releases]]></category>
+		<category><![CDATA[7.2]]></category>
+		<category><![CDATA[releases]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22128</guid>
+
+					<description><![CDATA[WordPress releases are named after jazz musicians who left a lasting mark on music. WordPress 7.2, code-named “Vince,” honors Vince Guaraldi, the gifted San Francisco pianist and composer whose warm, …]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">22128</post-id>	</item>
+		<item>
+		<title>WordPress 7.2 Release Candidate 4</title>
+		<link>https://wordpress.org/news/2026/12/wordpress-7-2-release-candidate-4/</link>
+		
+		<dc:creator><![CDATA[David Baumwald]]></dc:creator>
+		<pubDate>Tue, 01 Dec 2026 15:32:06 +0000</pubDate>
+				<category><![CDATA[General]]></category>
+		<category><![CDATA[Releases]]></category>
+		<category><![CDATA[7.2]]></category>
+		<category><![CDATA[development]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22122</guid>
+
+					<description><![CDATA[This version of the WordPress software is still under development. Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, it’s recommended t…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">22122</post-id>	</item>
+		<item>
+		<title>WordPress 7.2 Release Candidate 3</title>
+		<link>https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-3/</link>
+		
+		<dc:creator><![CDATA[David Baumwald]]></dc:creator>
+		<pubDate>Tue, 24 Nov 2026 15:53:15 +0000</pubDate>
+				<category><![CDATA[Development]]></category>
+		<category><![CDATA[Releases]]></category>
+		<category><![CDATA[7.2]]></category>
+		<category><![CDATA[development]]></category>
+		<category><![CDATA[releases]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22114</guid>
+
+					<description><![CDATA[Release Candidate 3 (“RC3”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this version of …]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">22114</post-id>	</item>
+		<item>
+		<title>Join the WordPress 7.2 Release Celebration Livestream</title>
+		<link>https://wordpress.org/news/2026/11/7-2-release-celebration/</link>
+		
+		<dc:creator><![CDATA[Nicholas Garofalo]]></dc:creator>
+		<pubDate>Mon, 23 Nov 2026 19:06:10 +0000</pubDate>
+				<category><![CDATA[Events]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22101</guid>
+
+					<description><![CDATA[On December 8, 2026, at 16:00 UTC, contributors to WordPress 7.2 will livestream the release, and you’re invited. Expect demos of what’s new and time to hear from the contributors themselves. Anyone c…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">22101</post-id>	</item>
+		<item>
+		<title>Global Partners Across the Third Quarter of the 2026</title>
+		<link>https://wordpress.org/news/2026/11/global-partners-third-quarter-2026/</link>
+		
+		<dc:creator><![CDATA[Harmony Romo]]></dc:creator>
+		<pubDate>Fri, 20 Nov 2026 17:17:24 +0000</pubDate>
+				<category><![CDATA[Community]]></category>
+		<category><![CDATA[Events]]></category>
+		<category><![CDATA[WordCamp]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22065</guid>
+
+					<description><![CDATA[From July through September 2026, the WordPress Community organized 39 events with the financial support of the project s five Global Partners: Jetpack, WordPress.com, WooCommerce, Bluehost, and Hosti…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">22065</post-id>	</item>
+		<item>
+		<title>WordPress Credits Boost Translation</title>
+		<link>https://wordpress.org/news/2026/11/wp-credits-boost-translation/</link>
+		
+		<dc:creator><![CDATA[Isotta Peira]]></dc:creator>
+		<pubDate>Fri, 20 Nov 2026 13:48:10 +0000</pubDate>
+				<category><![CDATA[Community]]></category>
+		<category><![CDATA[Education]]></category>
+		<category><![CDATA[WordPress Credits]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22026</guid>
+
+					<description><![CDATA[Contributors to the Costa Rican Spanish locale are making WordPress more accessible to Spanish-speaking communities in Costa Rica. Students from local schools and universities have joined the Polyglot…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">22026</post-id>	</item>
+		<item>
+		<title>WordPress 7.1.5 Release</title>
+		<link>https://wordpress.org/news/2026/11/wordpress-7-1-5-release/</link>
+		
+		<dc:creator><![CDATA[Jeremy Felt]]></dc:creator>
+		<pubDate>Wed, 18 Nov 2026 17:08:59 +0000</pubDate>
+				<category><![CDATA[Releases]]></category>
+		<category><![CDATA[Security]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22035</guid>
+
+					<description><![CDATA[This security release features fixes for multiple issues. Because this is a security release, it is recommended that you update your sites immediately. You can download WordPress 7.1.5 from WordPress.…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">22035</post-id>	</item>
+		<item>
+		<title>WordPress 7.2 Release Candidate 1</title>
+		<link>https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-1/</link>
+		
+		<dc:creator><![CDATA[David Baumwald]]></dc:creator>
+		<pubDate>Tue, 17 Nov 2026 16:04:13 +0000</pubDate>
+				<category><![CDATA[General]]></category>
+		<category><![CDATA[Releases]]></category>
+		<category><![CDATA[7.2]]></category>
+		<category><![CDATA[development]]></category>
+		<category><![CDATA[release]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22019</guid>
+
+					<description><![CDATA[The first Release Candidate (“RC1”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this ver…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">22019</post-id>	</item>
+		<item>
+		<title>Copy Your WordPress Site with Reprint</title>
+		<link>https://wordpress.org/news/2026/11/reprint-your-site/</link>
+		
+		<dc:creator><![CDATA[Adam Zieliński]]></dc:creator>
+		<pubDate>Fri, 13 Nov 2026 12:00:00 +0000</pubDate>
+				<category><![CDATA[Development]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=22001</guid>
+
+					<description><![CDATA[Reprint is a free, open-source, PHP-based tool that copies a WordPress site’s files and database. The plugin is available in the WordPress.org Plugin Directory, along with the command-line client used…]]></description>
+										
+					
+		
+		<enclosure url="https://videos.files.wordpress.com/KvhaIGjZ/pull.mp4" length="625628" type="video/mp4" />
+
+		<post-id xmlns="com-wordpress:feed-additions:1">22001</post-id>	</item>
+		<item>
+		<title>WordCamp Asia 2027 Is Coming to Penang</title>
+		<link>https://wordpress.org/news/2026/11/wc-asia-2027-penang/</link>
+		
+		<dc:creator><![CDATA[Nicholas Garofalo]]></dc:creator>
+		<pubDate>Wed, 11 Nov 2026 14:00:00 +0000</pubDate>
+				<category><![CDATA[Community]]></category>
+		<category><![CDATA[Events]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=21919</guid>
+
+					<description><![CDATA[Next year, WordCamp Asia 2027 heads to Penang, Malaysia. From April 9 to 11, the WordPress community will gather at the Penang Waterfront Convention Centre for three days of contribution, learning, an…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">21919</post-id>	</item>
+	</channel>
+</rss>

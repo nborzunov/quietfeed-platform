@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { olderPostsReaders } from "./olderPostsReaders.js"
+import { RssOlderPosts } from "../rss/rssOlderPosts.js"
 import { YouTubeOlderPosts } from "../youtube/youtubeOlderPosts.js"
 
 const CHANNEL =
@@ -12,7 +13,10 @@ test("a YouTube channel reads its older videos through the Data API when the key
         log: { warn() {} },
     })
     assert.ok(readers.readerFor(CHANNEL) instanceof YouTubeOlderPosts)
-    assert.equal(readers.readerFor("https://example.com/feed.xml"), undefined)
+    assert.ok(
+        readers.readerFor("https://example.com/feed.xml") instanceof
+            RssOlderPosts,
+    )
     assert.equal(
         readers.readerFor(
             "https://open.spotify.com/show/4rOoJ6Egrf8K2IrywzwOMk",
