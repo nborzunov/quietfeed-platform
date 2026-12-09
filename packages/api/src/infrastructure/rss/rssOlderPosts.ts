@@ -174,49 +174,36 @@ export class RssOlderPosts implements OlderPostsReader {
         } catch (error) {
             // Posts deleted since the last page leave fewer pages: WordPress
             // answers a page past the end with 400. A firewall or a proxy
-            // answers 400 too, so the end is taken only when the page before
-            // is now the last; any other 400 refuses the cursor (below).
-            if (error instanceof SourceUnavailable && error.status === 400) {
-                if (await this.#pastEnd(cursor, job)) return { items: [] }
-                throw new InvalidOlderPostsCursor()
-            }
-            // The API refuses the stored cursor (400, 401, 403, 404, 410) or no
-            // longer answers with posts (an HTML page, an empty answer). The
-            // load fails; its daily retry reads the cursor once more, so a
-            // challenge that has passed costs a day, and when that fails too
-            // the retry after it starts again from the feed, which pages by
-            // ?paged= (`SourceHistory.failFromStart`). A 5xx, a rate limit or
-            // a cut-off answer goes through the job's retries.
+            // answers 400 too: when page 1 says the page is still there,
+            // the 400 goes through the job's retries and the load fails
+            // with its note, to be tried again daily from the same cursor.
             if (
-                (error instanceof SourceUnavailable &&
-                    [401, 403, 404, 410].includes(error.status ?? 0)) ||
-                error instanceof NotWordPressPosts ||
-                error instanceof EmptyWordPressAnswer
+                error instanceof SourceUnavailable &&
+                error.status === 400 &&
+                (await this.#pastEnd(cursor, job))
             )
-                throw new InvalidOlderPostsCursor()
-            throw error
+                return { items: [] }
+            throw refusedCursor(error) ? new InvalidOlderPostsCursor() : error
         }
     }
 
     /**
-     * The page before `cursor.page` is now the last (short, or fewer pages
-     * in all), so the blog has no `cursor.page`: posts were deleted.
+     * The blog has no `cursor.page` now: page 1's X-WP-TotalPages says it
+     * has fewer pages, or, without that header, the 400 is taken as
+     * WordPress's own answer past the end. A failure reading page 1 goes
+     * through the job's retries, or refuses the cursor, as a page would.
      */
     async #pastEnd(
         cursor: RestCursor,
         job: AbortSignal | undefined,
     ): Promise<boolean> {
-        let before: WordPressPostsPage
+        let first: WordPressPostsPage
         try {
-            before = await this.#readRest(cursor, cursor.page - 1, job)
+            first = await this.#readRest(cursor, 1, job)
         } catch (error) {
-            if (job?.aborted) throw error
-            return false
+            throw refusedCursor(error) ? new InvalidOlderPostsCursor() : error
         }
-        return (
-            before.items.length < WORDPRESS_PAGE_SIZE ||
-            (before.totalPages !== undefined && cursor.page > before.totalPages)
-        )
+        return first.totalPages === undefined || cursor.page > first.totalPages
     }
 
     #readRest(
@@ -278,9 +265,11 @@ export class RssOlderPosts implements OlderPostsReader {
 /**
  * The id polling gave the items the feed lists, by `linkKey`: on every REST
  * page such a post keeps that id, whatever it was (its guid as the feed
- * wrote it, or its link), so it is not stored twice. A feed listing more
- * than MAX_POLLED_IDS items without guids (not a WordPress feed's way)
- * leaves the rest to their REST ids.
+ * wrote it, or its link), so it is not stored twice. The cursor carries the
+ * POLLED_IDS newest items and, after them, items polling ided by link, up
+ * to MAX_POLLED_IDS in all; link-ided items past that (a feed listing
+ * hundreds without guids, not a WordPress feed's way) get their REST ids
+ * and may be stored twice.
  */
 function polledIds(feed: ParsedRssFeed): Record<string, string> {
     const ids: Record<string, string> = {}
@@ -391,6 +380,24 @@ function pagedUrl(rssLink: string, page: number): string {
 
 function publishedAt(item: FetchedFeedItem): number | undefined {
     return parsePublicationDate(item.pubDate)?.getTime()
+}
+
+/**
+ * The API refuses a stored cursor (401, 403, 404, 410) or no longer answers
+ * with posts (an HTML page, an empty answer). The load fails; its daily
+ * retry reads the cursor once more, so a challenge that has passed costs a
+ * day, and when that fails too the retry after it starts again from the
+ * feed (`SourceHistory.failFromStart`), whose REST check decides again how
+ * to page. A 5xx, a rate limit or a cut-off answer is not a refusal: it
+ * goes through the job's retries.
+ */
+function refusedCursor(error: unknown): boolean {
+    return (
+        (error instanceof SourceUnavailable &&
+            [401, 403, 404, 410].includes(error.status ?? 0)) ||
+        error instanceof NotWordPressPosts ||
+        error instanceof EmptyWordPressAnswer
+    )
 }
 
 /** The provider says the feed (or the page) is not there: 404 or 410. */

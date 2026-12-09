@@ -112,70 +112,143 @@ test("the REST API's last page ends the load", async () => {
     assert.equal(last.next, undefined)
 })
 
-test("a REST page past the end (posts deleted meanwhile) is a last, empty page", async () => {
+/** A stored REST cursor at `page`, as the load left it. */
+async function restCursorAt(page: number): Promise<string> {
     const first = await new RssOlderPosts(recordedSources()).readPage(
         WORDPRESS_FEED,
         undefined,
     )
-    // Since page 1 was read, posts were deleted: the blog has one page left.
+    return JSON.stringify({ ...JSON.parse(first.next!), page })
+}
+
+const PAST_END = {
+    status: 400,
+    body: recordedText("wordpress-posts-past-end.json"),
+    headers: { "content-type": "application/json" },
+}
+
+test("a REST page past the end (posts deleted meanwhile, pages of them) is a last, empty page", async () => {
+    // The load was at page 5; since then the blog shrank to 2 pages.
     const reader = new RssOlderPosts(
         recordedSources({
             [postsPage(WORDPRESS_POSTS, 1)]: {
                 body: recordedText("wordpress-posts-page-1.json"),
                 headers: {
                     "content-type": "application/json",
-                    "x-wp-totalpages": "1",
+                    "x-wp-totalpages": "2",
                 },
             },
-            [postsPage(WORDPRESS_POSTS, 2)]: {
-                status: 400,
-                body: recordedText("wordpress-posts-past-end.json"),
-                headers: { "content-type": "application/json" },
-            },
+            [postsPage(WORDPRESS_POSTS, 4)]: PAST_END,
+            [postsPage(WORDPRESS_POSTS, 5)]: PAST_END,
         }),
     )
-    assert.deepEqual(await reader.readPage(WORDPRESS_FEED, first.next), {
-        items: [],
-    })
+    assert.deepEqual(
+        await reader.readPage(WORDPRESS_FEED, await restCursorAt(5)),
+        {
+            items: [],
+        },
+    )
 })
 
-test("a 400 on a REST page the blog still has (a firewall, a proxy) refuses the cursor, so a later retry starts again from the feed", async () => {
-    const reader = new RssOlderPosts(
-        recordedSources({
-            [postsPage(WORDPRESS_POSTS, 2)]: {
-                status: 400,
-                body: "Bad Request",
-            },
-        }),
-    )
-    const first = await reader.readPage(WORDPRESS_FEED, undefined)
+test("a 400 on a REST page the blog still has (a firewall, a proxy) goes through the job's retries, not the end", async () => {
+    // Page 1 says 12 pages; a host may serve fewer than 100 per page.
+    for (const body of [
+        recordedText("wordpress-posts-page-1.json"),
+        JSON.stringify(restPageOne.slice(0, 50)),
+    ]) {
+        const reader = new RssOlderPosts(
+            recordedSources({
+                [postsPage(WORDPRESS_POSTS, 1)]: {
+                    body,
+                    headers: {
+                        "content-type": "application/json",
+                        "x-wp-totalpages": "12",
+                    },
+                },
+                [postsPage(WORDPRESS_POSTS, 3)]: {
+                    status: 400,
+                    body: "Bad Request",
+                },
+            }),
+        )
+        await assert.rejects(
+            reader.readPage(WORDPRESS_FEED, await restCursorAt(3)),
+            (error) =>
+                error instanceof SourceUnavailable && error.status === 400,
+        )
+    }
+})
+
+test("without X-WP-TotalPages a 400 on a REST page is WordPress's own end, whatever the page before holds", async () => {
+    for (const before of [restPageOne.slice(0, 60), restPageOne]) {
+        const reader = new RssOlderPosts(
+            recordedSources({
+                [postsPage(WORDPRESS_POSTS, 1)]: {
+                    body: JSON.stringify(restPageOne),
+                    headers: { "content-type": "application/json" },
+                },
+                [postsPage(WORDPRESS_POSTS, 2)]: {
+                    body: JSON.stringify(before),
+                    headers: { "content-type": "application/json" },
+                },
+                [postsPage(WORDPRESS_POSTS, 3)]: PAST_END,
+            }),
+        )
+        assert.deepEqual(
+            await reader.readPage(WORDPRESS_FEED, await restCursorAt(3)),
+            { items: [] },
+        )
+    }
+})
+
+test("checking whether a 400 is the end: a failure that may pass goes through the job's retries, a refusal refuses the cursor", async () => {
+    const cursor = await restCursorAt(3)
+    for (const status of [429, 503]) {
+        await assert.rejects(
+            new RssOlderPosts(
+                recordedSources({
+                    [postsPage(WORDPRESS_POSTS, 1)]: { status },
+                    [postsPage(WORDPRESS_POSTS, 3)]: PAST_END,
+                }),
+            ).readPage(WORDPRESS_FEED, cursor),
+            (error) =>
+                error instanceof SourceUnavailable && error.status === status,
+        )
+    }
     await assert.rejects(
-        reader.readPage(WORDPRESS_FEED, first.next),
+        new RssOlderPosts(
+            recordedSources({
+                [postsPage(WORDPRESS_POSTS, 1)]: { status: 403 },
+                [postsPage(WORDPRESS_POSTS, 3)]: PAST_END,
+            }),
+        ).readPage(WORDPRESS_FEED, cursor),
         InvalidOlderPostsCursor,
     )
-})
-
-test("a REST page past the end is the end without X-WP-TotalPages too: the page before is short", async () => {
-    const first = await new RssOlderPosts(recordedSources()).readPage(
-        WORDPRESS_FEED,
-        undefined,
+    // A page 1 that is no longer posts (a challenge page, nothing) refuses
+    // the cursor; one cut off on a closed connection is tried again.
+    for (const body of ["<html>Just a moment...</html>", ""]) {
+        await assert.rejects(
+            new RssOlderPosts(
+                recordedSources({
+                    [postsPage(WORDPRESS_POSTS, 1)]: {
+                        body,
+                        headers: { "content-type": "text/html" },
+                    },
+                    [postsPage(WORDPRESS_POSTS, 3)]: PAST_END,
+                }),
+            ).readPage(WORDPRESS_FEED, cursor),
+            InvalidOlderPostsCursor,
+            JSON.stringify(body),
+        )
+    }
+    await assert.rejects(
+        new RssOlderPosts(
+            cutOff(postsPage(WORDPRESS_POSTS, 1), {
+                [postsPage(WORDPRESS_POSTS, 3)]: PAST_END,
+            }),
+        ).readPage(WORDPRESS_FEED, cursor),
+        UnreadableWordPressPosts,
     )
-    const reader = new RssOlderPosts(
-        recordedSources({
-            [postsPage(WORDPRESS_POSTS, 1)]: {
-                body: JSON.stringify(restPageOne.slice(0, 60)),
-                headers: { "content-type": "application/json" },
-            },
-            [postsPage(WORDPRESS_POSTS, 2)]: {
-                status: 400,
-                body: recordedText("wordpress-posts-past-end.json"),
-                headers: { "content-type": "application/json" },
-            },
-        }),
-    )
-    assert.deepEqual(await reader.readPage(WORDPRESS_FEED, first.next), {
-        items: [],
-    })
 })
 
 test("REST posts get the ids, titles, links and dates polling gives them from the feed", async () => {
@@ -1111,8 +1184,12 @@ test("every RSS Source other than a YouTube channel or Spotify show is read thro
 })
 
 /** The recordings, with `url` answering JSON whose connection drops mid-body. */
-function cutOff(url: string): typeof fetch {
+function cutOff(
+    url: string,
+    overrides: Parameters<typeof recordedSources>[0] = {},
+): typeof fetch {
     const sources = recordedSources({
+        ...overrides,
         [url]: {
             body: "placeholder",
             headers: { "content-type": "application/json" },
