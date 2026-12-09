@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
-import type { PostSummary, TimelineFeed } from '../api.ts'
+import type { PostPage, PostSummary, TimelineFeed } from '../api.ts'
 import type { RealtimeEventName, RealtimeEvents } from '../realtime/events.ts'
 import {
 	applyLiveFeeds,
@@ -375,4 +375,76 @@ test('a refetch that started before a reload or stop is dropped, never laid over
 	answer([feed({ unreadCount: 7 })])
 	await afterStop
 	assert.deepEqual(get(live), emptyLive())
+})
+
+function slowPage() {
+	let answer: (page: PostPage) => void = () => {}
+	const fetchPage = () =>
+		new Promise<PostPage>((resolve) => {
+			answer = resolve
+		})
+	return { fetchPage, answer: (page: PostPage) => answer(page) }
+}
+
+test('a refetch that started before the list reloaded never marks its Posts as new', async () => {
+	const realtime = fakeRealtime()
+	let items = [item('a'), item('b')]
+	const page = slowPage()
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items,
+			feeds: [],
+			kind: 'all',
+			request: () => ({ userId: 'u1', query: {}, order: 'newest' }) as never,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		fetchTimeline: async () => [],
+		fetchPage: page.fetchPage,
+	})
+	live.start()
+	const stale = realtime.refetch()
+	// Show new posts: the list loads Post c, then tells live it reloaded.
+	items = [item('c'), item('a'), item('b')]
+	live.listReloaded()
+	page.answer({ posts: [item('c'), item('a'), item('b')], nextCursor: null })
+	await stale
+	assert.deepEqual(get(live).discovered, {})
+})
+
+test('a live change during a refetch is not undone by the older answer', async () => {
+	const realtime = fakeRealtime()
+	const page = slowPage()
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [item('a')],
+			feeds: [],
+			kind: 'all',
+			request: () => ({ userId: 'u1', query: {}, order: 'newest' }) as never,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		fetchTimeline: async () => [],
+		fetchPage: page.fetchPage,
+	})
+	live.start()
+	const stale = realtime.refetch()
+	realtime.emit('userPost.changed', {
+		userId: 'u1',
+		postId: 'a',
+		rssLink: link,
+		read: true,
+		favoriteAt: 'f',
+		laterAt: null,
+	})
+	page.answer({
+		posts: [item('a', { favoriteAt: undefined })],
+		nextCursor: null,
+	})
+	await stale
+	assert.equal(get(live).userPosts.a?.favoriteAt, 'f')
 })

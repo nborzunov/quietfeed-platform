@@ -193,8 +193,9 @@ export function createDigestState(
 				deps.realtime.onRefetch(async () => {
 					if (current.status !== 'ready') return
 					const mine = version
-					const detail = await deps.getDigest(input.digestId)
-					if (mine === version) patch({ detail })
+					// A failed background reload keeps the Digest on screen; the next poll retries.
+					const detail = await deps.getDigest(input.digestId).catch(() => null)
+					if (detail && mine === version) patch({ detail })
 				}),
 			]
 			return () => offs.forEach((off) => off())

@@ -318,3 +318,24 @@ test('a background reload that started before an action is dropped', async () =>
 	await stale
 	assert.equal(get(state).detail!.unreadCount, 1)
 })
+
+test('a failed background reload keeps the shown Digest and never throws', async () => {
+	const stream = fakeStream()
+	let loads = 0
+	const state = createDigestState({
+		digestId: 'd1',
+		userId: 'u1',
+		getDigest: () => {
+			loads += 1
+			return loads === 1
+				? Promise.resolve(detail())
+				: Promise.reject(new Error('unreachable'))
+		},
+		realtime: stream.realtime,
+	})
+	await state.load()
+	state.listen()
+	await stream.refetchers[0]!()
+	assert.equal(get(state).status, 'ready')
+	assert.equal(get(state).detail!.unreadCount, detail().unreadCount)
+})

@@ -188,9 +188,10 @@ export function createReaderLive(options: Options) {
 		((userId, query, order) => api.listPosts(userId, query, { order }))
 	const state = writable<ReaderLive>(emptyLive())
 	/**
-	 * Bumped when the page data reloads and when listening stops (sign-out or
-	 * another account), so a REST refetch that started before either is dropped
-	 * instead of laying older state, or another account's, over the fresh data.
+	 * Bumped when the page data or the list reloads, when a live change arrives,
+	 * and when listening stops (sign-out or another account), so a REST refetch
+	 * that started before any of them is dropped instead of laying older state,
+	 * or another account's, over the fresh data.
 	 */
 	let version = 0
 
@@ -265,6 +266,7 @@ export function createReaderLive(options: Options) {
 			const offs = [
 				realtime.on('unread.changed', (event) => {
 					if (event.kind !== 'posts') return
+					version += 1
 					unread.set(event.unreadTotal)
 					patch((live) => {
 						const counts = { ...live.unread }
@@ -291,6 +293,7 @@ export function createReaderLive(options: Options) {
 				}),
 				// Many Posts changed at once (Mark all as read or its Undo, maybe in another tab).
 				realtime.on('userPosts.readChanged', (event) => {
+					version += 1
 					// Earlier read overrides in these Sources would hide the change.
 					const changed = new Set(event.rssLinks)
 					patch((live) => ({
@@ -307,6 +310,7 @@ export function createReaderLive(options: Options) {
 					options.onBulkRead?.(event.rssLinks)
 				}),
 				realtime.on('userPost.changed', (event) => {
+					version += 1
 					patch((live) => ({
 						...live,
 						userPosts: {
@@ -356,6 +360,7 @@ export function createReaderLive(options: Options) {
 		},
 		/** The open list loaded its first page again: it shows what was new, so the bar empties. */
 		listReloaded() {
+			version += 1
 			const { source, feeds, kind } = options.context()
 			const links = new Set(viewLinks(source, feeds, kind))
 			patch((live) => ({

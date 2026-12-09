@@ -31,14 +31,18 @@ export interface DigestGenerationDeps {
     newId?: () => string
     /**
      * Remembers, per user, the last period found empty so later ticks skip it
-     * until the period changes. A period lies in the past and its Posts are
-     * already committed (`DIGEST_SETTLE_MS`), so a re-check would find the same.
+     * for `EMPTY_RECHECK_MS`, instead of querying it every minute. It is checked
+     * again after that, because a crawl that started before the period ended can
+     * commit its Posts later than `DIGEST_SETTLE_MS`.
      */
     emptyPeriods?: EmptyDigestPeriods
 }
 
-/** Per-instance record of each user's last empty period (one entry per user). */
-export type EmptyDigestPeriods = Map<string, string>
+/** Per-instance record of each user's last empty period and when it was checked. */
+export type EmptyDigestPeriods = Map<string, { key: string; checkedAt: number }>
+
+/** How long a period found empty is skipped before it is checked again. */
+export const EMPTY_RECHECK_MS = 10 * 60 * 1000
 
 function periodKey(period: { start: Date; end: Date }): string {
     return `${period.start.getTime()}:${period.end.getTime()}`
@@ -64,7 +68,12 @@ export async function generateDueDigest(
     const period = duePeriod({ settings, latest, now })
     if (!period) return null
     const key = periodKey(period)
-    if (deps.emptyPeriods?.get(settings.userId) === key) return null
+    const empty = deps.emptyPeriods?.get(settings.userId)
+    if (
+        empty?.key === key &&
+        now.getTime() - empty.checkedAt < EMPTY_RECHECK_MS
+    )
+        return null
 
     const posts = await deps.posts.listDiscoveredWhileSubscribed(
         settings.userId,
@@ -72,7 +81,10 @@ export async function generateDueDigest(
     )
     // Empty periods produce nothing; the next Digest still starts at the same point.
     if (posts.length === 0) {
-        deps.emptyPeriods?.set(settings.userId, key)
+        deps.emptyPeriods?.set(settings.userId, {
+            key,
+            checkedAt: now.getTime(),
+        })
         return null
     }
     deps.emptyPeriods?.delete(settings.userId)
@@ -111,8 +123,8 @@ export async function generateDueDigest(
 /**
  * The per-minute digest tick: builds every due Digest. One user's failure is
  * logged and does not stop the others; the next tick retries it, because its
- * period stays due until a Digest covers it. A period found empty is not
- * queried again until the next delivery time moves its end.
+ * period stays due until a Digest covers it. A period found empty is
+ * queried again only after `EMPTY_RECHECK_MS` or once its end moves.
  */
 export async function runDigestTick(
     deps: DigestGenerationDeps,

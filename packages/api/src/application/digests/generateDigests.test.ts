@@ -357,3 +357,18 @@ test("a failing user does not stop the tick for others", async () => {
     assert.deepEqual(result, { created: 1, failed: 1 })
     assert.ok(w.logs.includes("digest generation failed"))
 })
+
+test("a Post whose crawl commits after the empty check still makes that period's Digest", async () => {
+    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    const deps: DigestGenerationDeps = { ...w.deps, emptyPeriods: new Map() }
+    assert.equal((await runDigestTick(deps)).created, 0)
+
+    // A crawl that started before 12:00 commits its Post a few minutes late.
+    await w.repositories.posts.saveAll([
+        post("late", FEED, "2026-11-23T11:59:00Z"),
+    ])
+    w.setNow("2026-11-23T12:30:00Z")
+    assert.equal((await runDigestTick(deps)).created, 1)
+    const [summary] = await w.digests()
+    assert.deepEqual(summary?.periodEnd, at("2026-11-23T12:00:00Z"))
+})
