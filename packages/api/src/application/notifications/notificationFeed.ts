@@ -192,14 +192,24 @@ export async function markNotificationRead(
 /**
  * "Mark all read"; returns how many were unread and the unread count after it.
  * The count is read after marking, not assumed 0: a Notification created right
- * after the marking committed is still unread.
+ * after the marking committed is still unread. The marking is already saved, so
+ * a failed count leaves the count out (clients reload it) instead of failing.
  */
 export async function markAllNotificationsRead(
     deps: NotificationReadDeps,
     userId: string,
-): Promise<{ marked: number; unreadCount: number }> {
+): Promise<{ marked: number; unreadCount?: number }> {
     const marked = await deps.notifications.markAllRead(userId, deps.now())
-    const unreadCount = await deps.notifications.countUnread(userId)
+    let unreadCount: number
+    try {
+        unreadCount = await deps.notifications.countUnread(userId)
+    } catch (error) {
+        deps.log?.warn(
+            { err: error, userId },
+            "Counting unread Notifications after Mark all read failed",
+        )
+        return { marked }
+    }
     if (marked > 0) await publishUnread(deps, userId, unreadCount)
     return { marked, unreadCount }
 }

@@ -269,7 +269,7 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				})
 				// The server counts after marking, so its answer wins over any count
 				// that arrived meanwhile; the reload below adds what came after it.
-				setCount(result.unreadCount)
+				if (result.unreadCount !== undefined) setCount(result.unreadCount)
 				toasts.success(m.toast.notificationsRead)
 				void refresh()
 			} catch (error) {

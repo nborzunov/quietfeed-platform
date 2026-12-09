@@ -1055,7 +1055,7 @@ export function markPostNotificationRead(
 
 export function markAllNotificationsRead(
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ marked: number; unreadCount: number }> {
+): Promise<{ marked: number; unreadCount?: number }> {
 	return request('/notifications/read-all', jsonInit('POST'), fetchImpl)
 }
 

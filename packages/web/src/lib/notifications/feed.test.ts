@@ -404,7 +404,7 @@ function deferred<T>() {
 test('a failed mark all read keeps the count a poll brought meanwhile', async () => {
 	const realtime = fakeRealtime()
 	let notifications = [post('2'), post('1')]
-	const marking = deferred<{ marked: number; unreadCount: 0 }>()
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => ({
@@ -434,7 +434,7 @@ test('a failed mark all read reloads what a dropped refresh would have shown', a
 	const realtime = fakeRealtime()
 	let notifications = [post('2'), post('1')]
 	let pending: ReturnType<typeof deferred<void>> | null = null
-	const marking = deferred<{ marked: number; unreadCount: 0 }>()
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => {
@@ -472,7 +472,7 @@ test('a failed mark all read reloads what a dropped refresh would have shown', a
 test('a failed mark all read never makes unread what the server has read', async () => {
 	const realtime = fakeRealtime()
 	let notifications = [post('2'), post('1')]
-	const marking = deferred<{ marked: number; unreadCount: 0 }>()
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => ({
@@ -499,7 +499,7 @@ test('a failed mark all read never makes unread what the server has read', async
 test('a successful mark all read shows everything read even if a stale poll answered meanwhile', async () => {
 	const realtime = fakeRealtime()
 	let failList = false
-	const marking = deferred<{ marked: number; unreadCount: 0 }>()
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => {
@@ -531,7 +531,7 @@ test('a successful mark all read shows everything read even if a stale poll answ
 test('a Notification that arrives during a successful mark all read shows after the reload', async () => {
 	const realtime = fakeRealtime()
 	let notifications = [post('1')]
-	const marking = deferred<{ marked: number; unreadCount: number }>()
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => ({
@@ -569,7 +569,7 @@ test('a Notification that arrives during a successful mark all read shows after 
 test("a successful mark all read takes the server's count over a count pushed before it committed", async () => {
 	const realtime = fakeRealtime()
 	let failList = false
-	const marking = deferred<{ marked: number; unreadCount: number }>()
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => {
@@ -596,5 +596,35 @@ test("a successful mark all read takes the server's count over a count pushed be
 	await done
 	await flush()
 	assert.equal(get(feed).unreadCount, 0)
+	feed.stop()
+})
+
+test('a successful mark all read without a count keeps a real count, even if the reload fails', async () => {
+	let marked = false
+	const feed = createNotificationFeed({
+		realtime: fakeRealtime(),
+		list: async () => {
+			if (marked) throw new Error('down')
+			return {
+				notifications: [post('2'), post('1')],
+				nextCursor: null,
+				unreadCount: 2,
+			}
+		},
+		markAllRead: async () => {
+			marked = true
+			// The server marked everything but could not count afterwards.
+			return { marked: 2 }
+		},
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	await feed.markAllRead()
+	await flush()
+	const view = get(feed)
+	assert.equal(view.unreadCount, 0)
+	assert.ok(view.items.every((item) => item.readAt !== null))
+	assert.equal(view.message, '')
 	feed.stop()
 })

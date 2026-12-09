@@ -390,3 +390,34 @@ test("mark all read answers and publishes the unread count left after marking", 
         { userId: "u1", kind: "notifications", unreadCount: 1 },
     ])
 })
+
+test("mark all read still succeeds when counting afterwards fails, leaving the count out", async (t) => {
+    const repositories = seed()
+    const events = new MemoryEventBus<EventPayloads>()
+    t.after(() => events.close())
+    const notifications = {
+        ...repositories.notifications,
+        countUnread: async () => {
+            throw new Error("pool timeout")
+        },
+    }
+    const app = await createRouteTestApp(
+        t,
+        notificationRoutes({
+            deps: {
+                ...repositories,
+                notifications,
+                events,
+                now: () => readTime,
+            },
+            sessionUserId: async () => "u1",
+        }),
+    )
+    const response = await app.inject({
+        method: "POST",
+        url: "/notifications/read-all",
+        headers: signedIn,
+    })
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.json(), { ok: true, marked: 3 })
+})
