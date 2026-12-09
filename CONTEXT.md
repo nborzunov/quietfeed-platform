@@ -4,6 +4,12 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. See [PRODUCT.md](PRODUCT.md) for product context and [DESIGN.md](DESIGN.md) for the visual system.
 
+## Production data safety handoff
+
+- [Production data safety #64](https://github.com/nborzunov/media-crawler-app/issues/64) tracks the implementation on `nborzunov/prod-data-safety`. The Railway cron takes a daily compressed PostgreSQL dump at 02:00 UTC into a separate private S3-compatible bucket with a proposed 14-day lifecycle. [Deployment and recovery runbook](docs/deployment.md) has the owner activation steps. Production provisioning and the first scheduled run and production-object restore are pending.
+- **Verified locally (2026-12-09)**: the backup Docker image uploaded a 225,903-byte dump to disposable MinIO and restored 10,000 Posts and 25 Sources with matching counts. The usage script reported that object and its exact bytes. Its 4 GB payload threshold and listing failure path were checked separately. The rehearsal ran `0011_reader_flow` against 100,000 seeded Posts with PostgreSQL 18, advancing the Drizzle journal in 4.963 seconds on this machine. Production volume size, migration timing and lock contention remain unmeasured.
+- **Next**: review #64 and its linked PR, then the owner provisions the bucket, verifies its lifecycle, reviews the Railway plan, runs the cron and restores its first production dump in isolation. Verify the 80% MinIO volume warning and choose off-volume image recovery and capacity plans. Keep the current image retention under ADR 0001. The workspace is not linked to Railway. The GitHub token lacks `read:project`, so board status could not be updated. The phase and management milestone below still apply.
+
 ## Reader flow integration handoff
 
 - **Working branch** is `nborzunov/feat/reader-flow`. [Reader flow #37](https://github.com/nborzunov/media-crawler-app/issues/37) tracks owner review of the combined pull request into `main`. The integration branch contains the accepted [design #38](https://github.com/nborzunov/media-crawler-app/pull/43), [New posts and paged Post lists #39](https://github.com/nborzunov/media-crawler-app/pull/45), [keyboard shortcuts #40](https://github.com/nborzunov/media-crawler-app/pull/44), [Topics #41](https://github.com/nborzunov/media-crawler-app/pull/47), and [media progress #42](https://github.com/nborzunov/media-crawler-app/pull/46).
@@ -47,7 +53,7 @@ Follow the [development workflow](docs/agents/workflow.md), [coding standards](C
 
 Both the [older design session](docs/history/2026-11-19-design-session.md) and the [handoff history through 2026-11-24](docs/history/2026-11-24-project-handoff.md) preserve earlier decisions and evidence.
 
-**Last reviewed** 2026-12-06.
+**Last reviewed** 2026-12-09.
 
 ## Language
 

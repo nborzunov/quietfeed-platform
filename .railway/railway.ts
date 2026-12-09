@@ -75,6 +75,22 @@ export default defineRailway(() => {
 		// Two replicas: the private DNS name resolves to both and the web proxy balances them.
 		replicas: { 'europe-west4-drams3a': 2 },
 	})
+	const postgresBackup = service('postgres-backup', {
+		source: github('nborzunov/media-crawler-app', {
+			branch: 'main',
+			checkSuites: true,
+		}),
+		build: {
+			builder: 'DOCKERFILE',
+			dockerfilePath: 'deploy/postgres-backup.Dockerfile',
+			watchPatterns: [
+				'deploy/postgres-backup.Dockerfile',
+				'deploy/postgres-backup.sh',
+			],
+		},
+		deploy: { cronSchedule: '0 2 * * *', restartPolicyType: 'NEVER' },
+		replicas: { 'europe-west4-drams3a': 1 },
+	})
 	// The only public service: static build, /api to every API replica, /media to the archive.
 	const web = service('web', {
 		source: github('nborzunov/media-crawler-app', {
@@ -111,6 +127,7 @@ export default defineRailway(() => {
 			minio,
 			api,
 			Postgres,
+			postgresBackup,
 			Redis,
 			web,
 			minioVolume,
