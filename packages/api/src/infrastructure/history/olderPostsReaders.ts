@@ -61,7 +61,7 @@ function configured(
 /**
  * Picks each platform's older-Posts reader: YouTube and Spotify through
  * their APIs, and every other Source through its RSS feed (WordPress blogs
- * page further; Substack adds its archive there).
+ * and Substack publications page further).
  */
 export function olderPostsReaders(
     options: OlderPostsReadersOptions,

@@ -1,25 +1,35 @@
 /**
- * Records the responses the RSS and WordPress older-Posts tests replay into
+ * Records the responses the RSS, WordPress and Substack older-Posts tests replay into
  * `responses/`, with `recorded.json` mapping each request to its status,
  * headers and body file. No credentials are needed.
  *
  *   pnpm --filter api exec tsx src/infrastructure/rss/recordResponses.ts
  *
+ * With `substack` it records only the Substack responses, keeping the rest
+ * of `recorded.json` as it is.
+ *
  * Long text (full post content, episode notes) is shortened so the files stay
  * small; the structure, ids, dates and links are kept as served. Keep the
  * test expectations in step with what was recorded.
  */
-import { writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import {
     wordpressPostsEndpoints,
     wordpressPostsUrl,
 } from "../wordpress/wordpressPosts.js"
+import { substackArchiveUrl } from "../substack/substackArchive.js"
 import { parseRssFeed } from "./rssFeed.js"
 
 const WORDPRESS_FEED = "https://wordpress.org/news/feed/"
 const WORDPRESS_POSTS = "https://wordpress.org/news/wp-json/wp/v2/posts"
 const BLOG_FEED = "https://blog.rust-lang.org/feed.xml"
 const PODCAST_FEED = "https://www.relay.fm/cortex/feed"
+/** A publication on `*.substack.com`, free posts only. */
+const SUBSTACK_FEED = "https://simonw.substack.com/feed"
+const SUBSTACK_ARCHIVE = "https://simonw.substack.com/api/v1/archive"
+/** A publication on its own domain, with paywalled posts. */
+const SUBSTACK_DOMAIN_FEED = "https://www.slowboring.com/feed"
+const SUBSTACK_DOMAIN_ARCHIVE = "https://www.slowboring.com/api/v1/archive"
 
 type Entry = {
     status: number
@@ -29,7 +39,12 @@ type Entry = {
 
 const KEPT_HEADERS = ["content-type", "x-wp-total", "x-wp-totalpages"]
 const directory = new URL("./responses/", import.meta.url)
-const manifest: Record<string, Entry> = {}
+const onlySubstack = process.argv.includes("substack")
+const manifest: Record<string, Entry> = onlySubstack
+    ? (JSON.parse(
+          readFileSync(new URL("recorded.json", directory), "utf8"),
+      ) as Record<string, Entry>)
+    : {}
 const bodies = new Map<string, string>()
 
 async function record(
@@ -92,6 +107,69 @@ async function recordOther(feed: string, name: string) {
         await record(wordpressPostsUrl(endpoint, 1), `${name}-posts.html`)
 }
 
+/** The archive fields a Post needs, and each post's audience and type. */
+const ARCHIVE_FIELDS = [
+    "id",
+    "slug",
+    "type",
+    "audience",
+    "canonical_url",
+    "title",
+    "subtitle",
+    "description",
+    "post_date",
+    "cover_image",
+]
+
+/** Keeps only `ARCHIVE_FIELDS` of each archive post. */
+function shortenArchive(json: string): string {
+    const page = JSON.parse(json) as {
+        posts: Record<string, unknown>[]
+        nextCursor?: string | null
+    }
+    const posts = page.posts.map((post) =>
+        Object.fromEntries(
+            ARCHIVE_FIELDS.filter((field) => field in post).map((field) => [
+                field,
+                post[field],
+            ]),
+        ),
+    )
+    return `${JSON.stringify({ posts, nextCursor: page.nextCursor ?? null }, null, 1)}\n`
+}
+
+/**
+ * Records a publication's archive pages 1 and 2 and its last page, walking
+ * the pages between (one a second) without keeping them.
+ */
+async function recordArchive(endpoint: string, name: string) {
+    let after: string | undefined
+    for (let page = 1; ; page++) {
+        const url = substackArchiveUrl(endpoint, after)
+        const response = await fetch(url, {
+            headers: { "user-agent": "media-crawler-tests" },
+        })
+        const body = await response.text()
+        const next = (JSON.parse(body) as { nextCursor?: string | null })
+            .nextCursor
+        if (page <= 2 || !next) {
+            const file = `${name}-archive-${page <= 2 ? page : "last"}.json`
+            writeFileSync(new URL(file, directory), shortenArchive(body))
+            manifest[url] = {
+                status: response.status,
+                headers: {
+                    "content-type": response.headers.get("content-type") ?? "",
+                },
+                file,
+            }
+            console.log(response.status, url)
+        }
+        if (!next) return
+        after = next
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+}
+
 function shortenText(text: string): string {
     const cdata = text.match(/^\s*<!\[CDATA\[([\s\S]*)\]\]>\s*$/)
     const inner = cdata ? cdata[1]! : text
@@ -102,40 +180,61 @@ function shortenText(text: string): string {
     return cdata ? `<![CDATA[${escaped}]]>` : escaped
 }
 
-await record(WORDPRESS_FEED, "wordpress-feed.xml", shortenXml)
-await record(
-    `${WORDPRESS_FEED}?paged=2`,
-    "wordpress-feed-paged-2.xml",
-    shortenXml,
-)
-// The Atom feed, whose entries polling ids by link.
-await record(`${WORDPRESS_FEED}atom/`, "wordpress-feed-atom.xml", shortenXml)
-// Page 13 lists posts whose guid WordPress escapes (`&#038;`) in both answers.
-await record(
-    `${WORDPRESS_FEED}?paged=13`,
-    "wordpress-feed-paged-13.xml",
-    shortenXml,
-)
-await record(
-    `${WORDPRESS_FEED}?paged=1000`,
-    "wordpress-feed-paged-past-end.xml",
-)
-await record(
-    wordpressPostsUrl(WORDPRESS_POSTS, 1),
-    "wordpress-posts-page-1.json",
-    shortenPosts,
-)
-await record(
-    wordpressPostsUrl(WORDPRESS_POSTS, 2),
-    "wordpress-posts-page-2.json",
-    shortenPosts,
-)
-await record(
-    wordpressPostsUrl(WORDPRESS_POSTS, 1000),
-    "wordpress-posts-past-end.json",
-)
-await recordOther(BLOG_FEED, "blog")
-await recordOther(PODCAST_FEED, "podcast")
+async function recordSubstack() {
+    await record(SUBSTACK_FEED, "substack-feed.xml", shortenXml)
+    await recordArchive(SUBSTACK_ARCHIVE, "substack")
+    await record(SUBSTACK_DOMAIN_FEED, "substack-domain-feed.xml", shortenXml)
+    await record(
+        substackArchiveUrl(SUBSTACK_DOMAIN_ARCHIVE, undefined),
+        "substack-domain-archive-1.json",
+        shortenArchive,
+    )
+}
+
+async function recordAll() {
+    await record(WORDPRESS_FEED, "wordpress-feed.xml", shortenXml)
+    await record(
+        `${WORDPRESS_FEED}?paged=2`,
+        "wordpress-feed-paged-2.xml",
+        shortenXml,
+    )
+    // The Atom feed, whose entries polling ids by link.
+    await record(
+        `${WORDPRESS_FEED}atom/`,
+        "wordpress-feed-atom.xml",
+        shortenXml,
+    )
+    // Page 13 lists posts whose guid WordPress escapes (`&#038;`) in both answers.
+    await record(
+        `${WORDPRESS_FEED}?paged=13`,
+        "wordpress-feed-paged-13.xml",
+        shortenXml,
+    )
+    await record(
+        `${WORDPRESS_FEED}?paged=1000`,
+        "wordpress-feed-paged-past-end.xml",
+    )
+    await record(
+        wordpressPostsUrl(WORDPRESS_POSTS, 1),
+        "wordpress-posts-page-1.json",
+        shortenPosts,
+    )
+    await record(
+        wordpressPostsUrl(WORDPRESS_POSTS, 2),
+        "wordpress-posts-page-2.json",
+        shortenPosts,
+    )
+    await record(
+        wordpressPostsUrl(WORDPRESS_POSTS, 1000),
+        "wordpress-posts-past-end.json",
+    )
+    await recordOther(BLOG_FEED, "blog")
+    await recordOther(PODCAST_FEED, "podcast")
+    await recordSubstack()
+}
+
+if (onlySubstack) await recordSubstack()
+else await recordAll()
 writeFileSync(
     new URL("recorded.json", directory),
     `${JSON.stringify(manifest, null, 4)}\n`,

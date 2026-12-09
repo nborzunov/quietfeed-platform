@@ -17,6 +17,12 @@ import {
     wordpressPostsEndpoints,
     type WordPressPostsPage,
 } from "../wordpress/wordpressPosts.js"
+import {
+    NotSubstackArchive,
+    readSubstackArchive,
+    substackArchiveEndpoint,
+    type SubstackArchivePage,
+} from "../substack/substackArchive.js"
 import { createSourceFetch } from "./sourceTransport.js"
 import { readRssFeed, type ParsedRssFeed } from "./rssFeed.js"
 
@@ -26,10 +32,7 @@ const POLLED_IDS = 200
 /** Most polled ids a REST cursor carries in all, so it stays small. */
 const MAX_POLLED_IDS = 500
 
-/**
- * Where a load continues. Each way of paging a feed's history is one `via`;
- * a Substack archive adds its own.
- */
+/** Where a load continues. Each way of paging a feed's history is one `via`. */
 const cursorSchema = z.discriminatedUnion("via", [
     /**
      * The WordPress REST API at `endpoint`, `page` counted from 1. `image` is
@@ -58,10 +61,22 @@ const cursorSchema = z.discriminatedUnion("via", [
         first: z.string(),
         last: z.string(),
     }),
+    /**
+     * A Substack publication's archive at `endpoint`, after the archive's
+     * own cursor `after` (its `nextCursor`: the archive takes no offset).
+     * `image` is the feed's artwork.
+     */
+    z.object({
+        via: z.literal("substack"),
+        endpoint: z.url({ protocol: /^https?$/ }),
+        after: z.string().min(1),
+        image: z.string().optional(),
+    }),
 ])
 type Cursor = z.infer<typeof cursorSchema>
 type RestCursor = Extract<Cursor, { via: "wp-rest" }>
 type PagedCursor = Extract<Cursor, { via: "wp-paged" }>
+type SubstackCursor = Extract<Cursor, { via: "substack" }>
 
 /**
  * The history of an RSS Source. The first page reads the feed: a feed
@@ -70,10 +85,13 @@ type PagedCursor = Extract<Cursor, { via: "wp-paged" }>
  * generator or by its REST API answering, goes on through the REST API,
  * 100 posts per page, when the Source is the blog's main post feed;
  * through the feed's `?paged=N` pages when the API is closed or the Source
- * is a category, tag or comments feed. Any other feed ends with its first
+ * is a category, tag or comments feed. A Substack publication's main feed
+ * (a `*.substack.com` host, or the feed's generator on a custom domain)
+ * goes on through the publication's archive, 25 posts per page, which
+ * gives paywalled posts' public parts as the feed does. Any other feed ends with its first
  * page, and a feed that is gone (404, 410) reads as a last, empty page. Items keep the
  * ids polling gives them: the feed's guid, which the REST API exposes too
- * (the link for an Atom feed).
+ * (the link for an Atom feed), and which is a Substack post's canonical URL.
  */
 export class RssOlderPosts implements OlderPostsReader {
     constructor(
@@ -89,6 +107,8 @@ export class RssOlderPosts implements OlderPostsReader {
         if (cursor === undefined) return this.#firstPage(rssLink, job)
         const position = decodeCursor(cursor)
         if (position.via === "wp-rest") return this.#restPage(position, job)
+        if (position.via === "substack")
+            return this.#substackPage(position, job)
         return this.#pagedFeed(rssLink, position, job)
     }
 
@@ -107,6 +127,11 @@ export class RssOlderPosts implements OlderPostsReader {
             // A feed that is gone (404, 410) has nothing older to load.
             if (gone(error)) return { items: [] }
             throw error
+        }
+        const archive = substackArchiveEndpoint(rssLink, feed.generator)
+        if (archive) {
+            const page = await this.#firstArchivePage(archive, feed, job)
+            if (page) return page
         }
         const wordpress = isWordPressGenerator(feed.generator)
         for (const endpoint of wordpressPostsEndpoints(
@@ -161,6 +186,73 @@ export class RssOlderPosts implements OlderPostsReader {
         } catch (error) {
             if (job?.aborted) throw error
             return undefined
+        }
+    }
+
+    /**
+     * The archive's first page, or undefined when the publication has no
+     * archive there (404, 410, or an answer that is no archive page): the
+     * feed's items are then all there is. Any other failure (a 5xx, a rate
+     * limit, a challenge, a cut-off answer) goes through the job's retries
+     * and the load's failed handling.
+     */
+    async #firstArchivePage(
+        endpoint: string,
+        feed: ParsedRssFeed,
+        job: AbortSignal | undefined,
+    ): Promise<OlderPostsPage | undefined> {
+        let page: SubstackArchivePage
+        try {
+            page = await readSubstackArchive(
+                this.fetchSource,
+                endpoint,
+                undefined,
+                {
+                    ...(feed.feedImage ? { feedImage: feed.feedImage } : {}),
+                    signal: requestSignal(job),
+                },
+            )
+        } catch (error) {
+            if (gone(error) || error instanceof NotSubstackArchive)
+                return undefined
+            throw error
+        }
+        return archivePage(page, {
+            endpoint,
+            ...(feed.feedImage ? { image: feed.feedImage } : {}),
+        })
+    }
+
+    async #substackPage(
+        cursor: SubstackCursor,
+        job: AbortSignal | undefined,
+    ): Promise<OlderPostsPage> {
+        try {
+            const page = await readSubstackArchive(
+                this.fetchSource,
+                cursor.endpoint,
+                cursor.after,
+                {
+                    ...(cursor.image ? { feedImage: cursor.image } : {}),
+                    signal: requestSignal(job),
+                },
+            )
+            // An archive answering with the cursor it was given would serve
+            // the same page forever.
+            if (page.next === cursor.after) return { items: page.items }
+            return archivePage(page, cursor)
+        } catch (error) {
+            // The archive refuses a cursor it cannot read with 400; like a
+            // REST cursor it refuses (`refusedCursor`), the load fails and
+            // its daily retry tries the cursor once more, then starts again
+            // from the feed.
+            if (
+                (error instanceof SourceUnavailable &&
+                    [400, 401, 403, 404, 410].includes(error.status ?? 0)) ||
+                error instanceof NotSubstackArchive
+            )
+                throw new InvalidOlderPostsCursor()
+            throw error
         }
     }
 
@@ -314,6 +406,23 @@ function linkKey(link: string): string {
         return `${url.host.replace(/^www\./, "")}${url.pathname.replace(/\/+$/, "")}${query ? `?${query}` : ""}`
     } catch {
         return link.trim()
+    }
+}
+
+/** An archive page; the archive's `nextCursor` is where the next one starts. */
+function archivePage(
+    page: SubstackArchivePage,
+    at: { endpoint: string; image?: string },
+): OlderPostsPage {
+    if (page.next === undefined) return { items: page.items }
+    return {
+        items: page.items,
+        next: encodeCursor({
+            via: "substack",
+            endpoint: at.endpoint,
+            after: page.next,
+            ...(at.image ? { image: at.image } : {}),
+        }),
     }
 }
 

@@ -3,15 +3,7 @@ import { test } from "node:test"
 import { decodeHTML } from "entities"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
 import { fetchedPost } from "../../application/feeds/fetchedPost.js"
-import {
-    loadOlderPostsPage,
-    type OlderPostsDeps,
-    type OlderPostsPageJob,
-} from "../../application/sources/olderPosts.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
-import { Source } from "../../domain/sources/source.js"
-import { SourceHistory } from "../../domain/sources/sourceHistory.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import {
     BLOG_FEED,
     PODCAST_FEED,
@@ -23,6 +15,7 @@ import {
     WORDPRESS_POSTS,
 } from "../../test/support/rssReplay.js"
 import { olderPostsReaders } from "../history/olderPostsReaders.js"
+import { loadRecorded as load } from "../../test/support/olderPostsLoad.js"
 import { RssFeedFetcher } from "./rssFeedFetcher.js"
 import { RssOlderPosts } from "./rssOlderPosts.js"
 import { parseRssFeed } from "./rssFeed.js"
@@ -1082,46 +1075,6 @@ test("an aborted page job is rethrown as it is", async () => {
     )
 })
 
-/** A first Subscription's load of a recorded feed, through the older-Posts machinery. */
-function load(rssLink: string, sources: typeof fetch, cap = 1_000) {
-    const startedAt = new Date("2026-12-31T12:00:00Z")
-    const store = memoryRepositories({
-        sources: [new Source({ rssLink, lastFetchAt: startedAt })],
-        sourceHistories: [SourceHistory.start(rssLink, startedAt)],
-    })
-    const queued: OlderPostsPageJob[] = [
-        { rssLink, load: startedAt.getTime(), page: 0 },
-    ]
-    const quiet = { debug() {}, info() {}, warn() {}, error() {} }
-    const deps: OlderPostsDeps = {
-        histories: store.sourceHistories,
-        posts: store.posts,
-        readers: olderPostsReaders({ fetchSource: sources, log: quiet }),
-        queue: {
-            async enqueuePage(page) {
-                queued.push(page)
-            },
-            async hurryPage() {},
-            async pageFailed() {
-                return false
-            },
-        },
-        transaction: store.transaction,
-        cap,
-        log: quiet,
-        now: () => startedAt,
-    }
-    const run = async () => {
-        let pages = 0
-        while (queued.length > 0) {
-            await loadOlderPostsPage(queued.shift()!, deps)
-            pages++
-        }
-        return pages
-    }
-    return { store, run }
-}
-
 test("a feed listing more items than the cap stores items up to the cap and finishes without paging", async () => {
     const { store, run } = load(PODCAST_FEED, recordedSources(), 50)
     assert.equal(await run(), 1)
@@ -1177,10 +1130,14 @@ test("a WordPress blog loads its older Posts page by page, and what polling stor
     assert.equal(new Set(stored.map((post) => post.id)).size, stored.length)
 })
 
-test("every RSS Source other than a YouTube channel or Spotify show is read through its feed", () => {
+test("every RSS Source other than a YouTube channel or Spotify show, a Substack too, is read through its feed", () => {
     const readers = olderPostsReaders({ log: { warn() {} } })
     assert.ok(readers.readerFor(WORDPRESS_FEED) instanceof RssOlderPosts)
     assert.ok(readers.readerFor(PODCAST_FEED) instanceof RssOlderPosts)
+    assert.ok(
+        readers.readerFor("https://simonw.substack.com/feed") instanceof
+            RssOlderPosts,
+    )
 })
 
 /** The recordings, with `url` answering JSON whose connection drops mid-body. */

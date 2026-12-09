@@ -1,0 +1,356 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
+import { fetchedPost } from "../../application/feeds/fetchedPost.js"
+import { parsePublicationDate } from "../../domain/posts/post.js"
+import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import { loadRecorded } from "../../test/support/olderPostsLoad.js"
+import {
+    archivePage,
+    recordedJson,
+    recordedSources,
+    recordedText,
+    SUBSTACK_ARCHIVE,
+    SUBSTACK_DOMAIN_ARCHIVE,
+    SUBSTACK_DOMAIN_FEED,
+    SUBSTACK_FEED,
+} from "../../test/support/rssReplay.js"
+import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
+import { RssOlderPosts } from "../rss/rssOlderPosts.js"
+import {
+    substackArchiveEndpoint,
+    UnreadableSubstackArchive,
+} from "./substackArchive.js"
+
+type RecordedArchive = {
+    posts: {
+        canonical_url: string
+        title: string
+        audience: string
+        type: string
+        post_date: string
+        cover_image: string | null
+    }[]
+    nextCursor: string | null
+}
+
+const pageOne = recordedJson<RecordedArchive>("substack-archive-1.json")
+const pageTwo = recordedJson<RecordedArchive>("substack-archive-2.json")
+const lastPage = recordedJson<RecordedArchive>("substack-archive-last.json")
+const domainPage = recordedJson<RecordedArchive>(
+    "substack-domain-archive-1.json",
+)
+const urlsOf = (page: RecordedArchive) =>
+    page.posts.map((post) => post.canonical_url)
+
+/** The archive answering `after` with the recorded last page. */
+const LAST_AFTER = (after: string) => ({
+    [archivePage(SUBSTACK_ARCHIVE, after)]: {
+        body: recordedText("substack-archive-last.json"),
+        headers: { "content-type": "application/json" },
+    },
+})
+
+/** The feed without its generator line. */
+const withoutGenerator = (rssLink: string, file: string) => ({
+    [rssLink]: {
+        body: recordedText(file).replace(/<generator>[^<]*<\/generator>/, ""),
+    },
+})
+
+test("a Substack pages through its archive, 25 posts per page, newest first, by the archive's cursor", async () => {
+    const sources = recordedSources()
+    const reader = new RssOlderPosts(sources)
+
+    const first = await reader.readPage(SUBSTACK_FEED, undefined)
+    assert.deepEqual(
+        first.items.map((item) => item.id),
+        urlsOf(pageOne),
+    )
+    assert.ok(first.next)
+
+    const second = await reader.readPage(SUBSTACK_FEED, first.next)
+    assert.deepEqual(
+        second.items.map((item) => item.id),
+        urlsOf(pageTwo),
+    )
+    assert.ok(second.next)
+    assert.deepEqual(
+        sources.urls.filter((url) => url.includes("/api/v1/archive")),
+        [
+            archivePage(SUBSTACK_ARCHIVE),
+            archivePage(SUBSTACK_ARCHIVE, pageOne.nextCursor!),
+        ],
+    )
+})
+
+test("the archive's last page (no next cursor) ends the load", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources(LAST_AFTER(pageOne.nextCursor!)),
+    )
+    const first = await reader.readPage(SUBSTACK_FEED, undefined)
+    const last = await reader.readPage(SUBSTACK_FEED, first.next)
+    assert.deepEqual(
+        last.items.map((item) => item.id),
+        urlsOf(lastPage),
+    )
+    assert.equal(last.next, undefined)
+})
+
+test("older Posts get the ids polling gives the same posts from the feed, on *.substack.com and a custom domain", async () => {
+    for (const [feed, page] of [
+        [SUBSTACK_FEED, pageOne],
+        [SUBSTACK_DOMAIN_FEED, domainPage],
+    ] as const) {
+        const polled = await new RssFeedFetcher(recordedSources()).fetch(feed)
+        const older = await new RssOlderPosts(recordedSources()).readPage(
+            feed,
+            undefined,
+        )
+        assert.equal(polled.items.length, 20)
+        const olderIds = new Set(older.items.map((item) => item.id))
+        for (const item of polled.items)
+            assert.ok(olderIds.has(item.id), `${item.id} on ${feed}`)
+        assert.deepEqual(
+            older.items.map((item) => item.id),
+            urlsOf(page),
+        )
+    }
+})
+
+test("posts get the titles, links, dates and cover images polling gives them, paywalled ones too, a podcast its episode's cover", async () => {
+    const polled = await new RssFeedFetcher(recordedSources()).fetch(
+        SUBSTACK_DOMAIN_FEED,
+    )
+    const older = await new RssOlderPosts(recordedSources()).readPage(
+        SUBSTACK_DOMAIN_FEED,
+        undefined,
+    )
+    const paywalled = new Set(
+        domainPage.posts
+            .filter((post) => post.audience === "only_paid")
+            .map((post) => post.canonical_url),
+    )
+    assert.ok(paywalled.size > 10, "the recording has paywalled posts")
+    const podcasts = new Set(
+        domainPage.posts
+            .filter((post) => post.type === "podcast")
+            .map((post) => post.canonical_url),
+    )
+    const byId = new Map(older.items.map((item) => [item.id, item]))
+    for (const polledItem of polled.items) {
+        const item = byId.get(polledItem.id)!
+        assert.equal(item.title, polledItem.title)
+        assert.equal(item.link, polledItem.link)
+        // A podcast's feed enclosure is its audio, so polling falls back to
+        // the publication's logo where the archive has the episode's cover.
+        if (!podcasts.has(item.id))
+            assert.equal(item.imageUrl, polledItem.imageUrl, item.id)
+        // The feed's dates are to the second, the archive's to the millisecond.
+        const at = parsePublicationDate(item.pubDate)!.getTime()
+        assert.equal(
+            Math.floor(at / 1000) * 1000,
+            parsePublicationDate(polledItem.pubDate)?.getTime(),
+            item.id,
+        )
+    }
+    for (const item of older.items.filter((item) => paywalled.has(item.id))) {
+        assert.ok(item.title, item.id)
+        assert.ok(item.imageUrl, item.id)
+    }
+})
+
+test("a Substack on its own domain is recognised by the feed's generator, *.substack.com by its host", async () => {
+    const custom = recordedSources(
+        withoutGenerator(SUBSTACK_DOMAIN_FEED, "substack-domain-feed.xml"),
+    )
+    const plain = await new RssOlderPosts(custom).readPage(
+        SUBSTACK_DOMAIN_FEED,
+        undefined,
+    )
+    assert.equal(plain.next, undefined)
+    assert.equal(plain.items.length, 20)
+    assert.ok(!custom.urls.some((url) => url.includes("/api/v1/archive")))
+
+    const hosted = recordedSources(
+        withoutGenerator(SUBSTACK_FEED, "substack-feed.xml"),
+    )
+    const archived = await new RssOlderPosts(hosted).readPage(
+        SUBSTACK_FEED,
+        undefined,
+    )
+    assert.equal(archived.items.length, 25)
+    assert.ok(archived.next)
+
+    const domain = await new RssOlderPosts(recordedSources()).readPage(
+        SUBSTACK_DOMAIN_FEED,
+        undefined,
+    )
+    assert.deepEqual(
+        domain.items.map((item) => item.id),
+        urlsOf(domainPage),
+    )
+    assert.ok(domain.next)
+})
+
+test("only a publication's main feed is paged through its archive", () => {
+    const at = (rssLink: string, generator?: string) =>
+        substackArchiveEndpoint(rssLink, generator)
+    assert.equal(at(SUBSTACK_FEED), SUBSTACK_ARCHIVE)
+    assert.equal(at("https://simonw.substack.com/feed/"), SUBSTACK_ARCHIVE)
+    assert.equal(at(SUBSTACK_DOMAIN_FEED, "Substack"), SUBSTACK_DOMAIN_ARCHIVE)
+    assert.equal(at(SUBSTACK_DOMAIN_FEED), undefined)
+    assert.equal(at(SUBSTACK_DOMAIN_FEED, "WordPress 6.9"), undefined)
+    // Substack's podcast feeds and its own hosts are no publication.
+    assert.equal(
+        at("https://api.substack.com/feed/podcast/12345.rss"),
+        undefined,
+    )
+    assert.equal(at("https://api.substack.com/feed"), undefined)
+    assert.equal(at("https://substack.com/feed"), undefined)
+    assert.equal(at("https://a.b.substack.com/feed"), undefined)
+    assert.equal(at("https://simonw.substack.com/podcast/feed"), undefined)
+    assert.equal(at("https://simonw.substack.com/feed?section=x"), undefined)
+    assert.equal(
+        at("https://simonw.substack.com/feed?utm_source=x"),
+        SUBSTACK_ARCHIVE,
+    )
+})
+
+test("a load stores each post once, including what polling stored, up to the archive's end", async () => {
+    const { store, run } = loadRecorded(
+        SUBSTACK_FEED,
+        recordedSources(LAST_AFTER(pageOne.nextCursor!)),
+    )
+    const polled = await new RssFeedFetcher(recordedSources()).fetch(
+        SUBSTACK_FEED,
+    )
+    await store.posts.saveAll(
+        polled.items.map((item) => fetchedPost(SUBSTACK_FEED, item)),
+    )
+
+    assert.equal(await run(), 2)
+    const history = await store.sourceHistories.find(SUBSTACK_FEED)
+    assert.equal(history?.state, "complete")
+    const stored = await store.posts.listByLink(SUBSTACK_FEED)
+    assert.equal(stored.length, pageOne.posts.length + lastPage.posts.length)
+    assert.equal(new Set(stored.map((post) => post.id)).size, stored.length)
+})
+
+test("the cap stops a Substack's load", async () => {
+    const { store, run } = loadRecorded(SUBSTACK_FEED, recordedSources(), 30)
+    assert.equal(await run(), 2)
+    const history = await store.sourceHistories.find(SUBSTACK_FEED)
+    assert.equal(history?.state, "capped")
+    assert.equal((await store.posts.listByLink(SUBSTACK_FEED)).length, 30)
+})
+
+test("a publication with no archive there finishes with its feed", async () => {
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [archivePage(SUBSTACK_ARCHIVE)]: { status: 404 },
+        }),
+    )
+    const page = await reader.readPage(SUBSTACK_FEED, undefined)
+    assert.equal(page.items.length, 20)
+    assert.equal(page.next, undefined)
+})
+
+test("archive failures that may pass go through the job's retries", async () => {
+    for (const reply of [
+        { status: 503 },
+        { status: 429, headers: { "retry-after": "60" } },
+        { status: 403, body: "<html>challenge</html>" },
+    ]) {
+        const reader = new RssOlderPosts(
+            recordedSources({ [archivePage(SUBSTACK_ARCHIVE)]: reply }),
+        )
+        await assert.rejects(
+            reader.readPage(SUBSTACK_FEED, undefined),
+            (error) =>
+                error instanceof SourceUnavailable &&
+                error.status === reply.status,
+        )
+    }
+    const cut = new RssOlderPosts(
+        recordedSources({
+            [archivePage(SUBSTACK_ARCHIVE)]: {
+                body: '{"posts":[{"canonical_url":',
+                headers: { "content-type": "application/json" },
+            },
+        }),
+    )
+    await assert.rejects(
+        cut.readPage(SUBSTACK_FEED, undefined),
+        UnreadableSubstackArchive,
+    )
+})
+
+test("a stored cursor the archive refuses fails the load; a 5xx on it is retried", async () => {
+    const after = pageOne.nextCursor!
+    const first = await new RssOlderPosts(recordedSources()).readPage(
+        SUBSTACK_FEED,
+        undefined,
+    )
+    for (const reply of [
+        { status: 400, body: '{"error":""}' },
+        { status: 200, body: "<html></html>" },
+        { status: 200, body: "" },
+    ]) {
+        const reader = new RssOlderPosts(
+            recordedSources({ [archivePage(SUBSTACK_ARCHIVE, after)]: reply }),
+        )
+        await assert.rejects(
+            reader.readPage(SUBSTACK_FEED, first.next),
+            InvalidOlderPostsCursor,
+        )
+    }
+    const busy = new RssOlderPosts(
+        recordedSources({
+            [archivePage(SUBSTACK_ARCHIVE, after)]: { status: 502 },
+        }),
+    )
+    await assert.rejects(
+        busy.readPage(SUBSTACK_FEED, first.next),
+        (error) => error instanceof SourceUnavailable && error.status === 502,
+    )
+})
+
+test("an archive answering with the cursor it was given ends there", async () => {
+    const after = pageOne.nextCursor!
+    const first = await new RssOlderPosts(recordedSources()).readPage(
+        SUBSTACK_FEED,
+        undefined,
+    )
+    const reader = new RssOlderPosts(
+        recordedSources({
+            [archivePage(SUBSTACK_ARCHIVE, after)]: {
+                body: JSON.stringify({ ...pageTwo, nextCursor: after }),
+            },
+        }),
+    )
+    const page = await reader.readPage(SUBSTACK_FEED, first.next)
+    assert.equal(page.items.length, 25)
+    assert.equal(page.next, undefined)
+})
+
+test("a stored Substack cursor that is not one is refused", async () => {
+    const reader = new RssOlderPosts(recordedSources())
+    for (const cursor of [
+        JSON.stringify({ via: "substack", endpoint: SUBSTACK_ARCHIVE }),
+        JSON.stringify({
+            via: "substack",
+            endpoint: "file:///etc/passwd",
+            after: "x",
+        }),
+        JSON.stringify({
+            via: "substack",
+            endpoint: SUBSTACK_ARCHIVE,
+            after: "",
+        }),
+    ])
+        await assert.rejects(
+            reader.readPage(SUBSTACK_FEED, cursor),
+            InvalidOlderPostsCursor,
+        )
+})

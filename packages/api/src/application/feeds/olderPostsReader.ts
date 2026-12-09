@@ -40,8 +40,8 @@ export interface OlderPostsReader {
 }
 
 /**
- * The seam each platform plugs into (YouTube; later Spotify, WordPress,
- * Substack). Undefined when the Source's platform has no reader, or its
+ * The seam each platform plugs into (YouTube, Spotify, and RSS feeds with
+ * WordPress and Substack paging). Undefined when the Source's platform has no reader, or its
  * reader is not configured (a missing API key): the Source then loads only
  * what polling finds.
  */
