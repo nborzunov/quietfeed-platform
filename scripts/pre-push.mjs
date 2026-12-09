@@ -227,11 +227,29 @@ export function run(
 	return 0
 }
 
+/**
+ * Git sets GIT_DIR for hooks run from a linked worktree. Checks inherit the
+ * hook's environment, so without this the git commands that script tests run
+ * in scratch directories write config, branches and commits to this
+ * repository. Dropping Git's repository-locating variables makes every git
+ * call find its repository from its own working directory.
+ */
+function withoutRepositoryEnv(env) {
+	const local = new Set(
+		execFileSync('git', ['rev-parse', '--local-env-vars'], {
+			encoding: 'utf8',
+		}).split('\n'),
+	)
+	return Object.fromEntries(
+		Object.entries(env).filter(([name]) => !local.has(name)),
+	)
+}
+
 function defaultExec(command, { base, env }) {
 	const result = spawnSync('pnpm', [command], {
 		stdio: ['ignore', 'inherit', 'inherit'],
 		env: {
-			...env,
+			...withoutRepositoryEnv(env),
 			// check:changed compares the pushed range, not the working tree.
 			...(base && !env.CHECK_BASE ? { CHECK_BASE: base } : {}),
 			DATABASE_URL:
