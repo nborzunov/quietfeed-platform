@@ -43,33 +43,28 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 
 ## PostgreSQL backups
 
-The `postgres-backup` service runs daily at **02:00 UTC** on Railway's [cron schedule](https://railway.com/guides/run-scheduled-and-recurring-tasks-with-cron). It uploads a compressed PostgreSQL custom-format dump to a private, separate S3-compatible bucket under `postgres/`. The timestamp and UUID identify an immutable backup key. The dump is written to temporary disk and checked for a readable archive catalog before upload. The job bounds its dump and upload time and exits after each run. A healthy daily schedule gives approximately 24 hours of data-loss exposure. Take and verify an on-demand dump before an irreversible migration.
+Railway refused native PostgreSQL PITR scheduling and backup commands on this Hobby workspace with “only available for Pro workspaces.” Production uses the private `postgres-backup` cron service (`e649f4b6-5d51-40e2-ae8a-28074234d7db`), scheduled daily at **02:00 UTC**. It uses the Dockerfile builder, restart policy `NEVER`, and one replica in `europe-west4-drams3a`. It uploads a compressed PostgreSQL custom-format dump under `postgres/`, using a timestamp and UUID for each key. The dump is written to temporary disk and checked for a readable archive catalog before upload. The job bounds its dump and upload time and exits after each run. A healthy daily schedule gives approximately 24 hours of data-loss exposure. Take and verify an on-demand dump before an irreversible migration.
 
-| Variable                                      | Value                                                                |
-| --------------------------------------------- | -------------------------------------------------------------------- |
-| `DATABASE_URL`                                | `${{Postgres.DATABASE_URL}}`, the private PostgreSQL connection      |
-| `BACKUP_BUCKET`                               | Dedicated private backup bucket name                                 |
-| `BACKUP_S3_ENDPOINT`                          | HTTPS endpoint for an S3-compatible provider. Leave unset for AWS S3 |
-| `AWS_DEFAULT_REGION`                          | Bucket region or provider signing region                             |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Dedicated upload credentials scoped to `postgres/*`                  |
-| `AWS_SESSION_TOKEN`                           | Only for credentials that include a renewable session token          |
+| Variable                                      | Production value                                                |
+| --------------------------------------------- | --------------------------------------------------------------- |
+| `DATABASE_URL`                                | `${{Postgres.DATABASE_URL}}`, the private PostgreSQL connection |
+| `BACKUP_BUCKET`                               | `media-crawler-pg-backups`                                      |
+| `BACKUP_S3_ENDPOINT`                          | `https://t3.storageapi.dev` (virtual-hosted addressing)         |
+| `AWS_DEFAULT_REGION`                          | `auto`                                                          |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Railway bucket credentials with full bucket access              |
+| `RAILWAY_DOCKERFILE_PATH`                     | `deploy/postgres-backup.Dockerfile`                             |
 
-The image uses PostgreSQL 18 tools. Confirm the production server major before activation and update the client image before upgrading production past it. The database role needs to read all app schemas and data. A dump includes the Drizzle journal and durable app tables. Provision roles and credentials separately. Redis, deployment variables and MinIO image bytes are outside the dump.
+The private Railway bucket is Tigris-backed, in region `ams`, with versioning off. It shares a Railway failure domain with PostgreSQL, so an off-platform copy is still open. The live lifecycle policy was installed and read back with 14-day expiration for `postgres/`. Tigris rejected the [AWS S3 example policy](../deploy/postgres-backup-lifecycle.json) with “Lifecycle only supports expiration rule.” The live policy has no multipart-abort action. The 67,220-byte first dump was below the image's AWS CLI default 8 MiB multipart threshold. Revisit multipart cleanup if dump sizes approach that threshold.
 
-### Owner activation
+The image uses PostgreSQL 18 tools. Update the client image before upgrading production past that major. The database role needs to read all app schemas and data. A dump includes the Drizzle journal and durable app tables. Provision roles and credentials separately. Redis, deployment variables and MinIO image bytes are outside the dump.
 
-1. Create a private, encrypted S3 bucket in a separate failure domain from Railway. Keep bucket versioning off for the supplied policy, block public access, and install [the lifecycle rule](../deploy/postgres-backup-lifecycle.json) on the dedicated bucket. It makes completed dumps eligible to expire after 14 days and aborts unfinished multipart uploads after one day. Expiry is asynchronous and must apply to all saved copies of account data. Read the policy back and confirm it retained both actions. The local MinIO fixture retained expiration but omitted the multipart-abort action, so verify this on the chosen provider. Check versioning and object lock settings before relying on [physical expiration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html).
-2. Create separate credentials for upload and recovery. The cron job needs object writes and permission to abort its multipart uploads for `postgres/*`. Keep read/list recovery credentials outside the Railway worker. Keep lifecycle administration with the bucket owner.
-3. After the PR reaches `main`, preview `railway config plan` against the linked production environment. Confirm it adds only the intended backup service and schedule before applying. Set the service variables in Railway and confirm the worker uses the private Postgres address and the external HTTPS S3 endpoint.
-4. Trigger `railway cron run -s postgres-backup`. Check `railway cron list -s postgres-backup`, find the successful upload line and verify the corresponding object. Restore it into a disposable database before relying on the schedule. Confirm the next scheduled run independently. Arrange a bucket freshness alert or a daily check for a completed dump less than 26 hours old, so skipped jobs are detectable even when there is no failure log.
+### Production verification and follow-up
 
-On AWS S3, install the policy with the bucket owner's credentials:
+On 2026-12-09, the owner deployed the service with `railway up` from PR #66 at `6f70236`, while the Dockerfile was still awaiting merge to `main`. A manual `railway cron run` exited in 3 seconds and uploaded `postgres/20261209T092055Z-f98fa730-5adc-42aa-9bcd-48e69ceaca07.dump` (67,220 bytes). The image's `restore` command exited 0 against disposable PostgreSQL 18. The restored journal had all 12 repository migrations. Counts were 30 Posts, 30 `user_posts`, 34 `image_assets`, two Sources, two subscriptions and one user. The disposable copy was destroyed afterwards.
 
-```sh
-aws s3api put-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" \
-  --lifecycle-configuration file://deploy/postgres-backup-lifecycle.json
-aws s3api get-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET"
-```
+After the PR reaches `main`, connect the existing service to GitHub `main` through the dashboard or a reviewed `railway config apply`. The read-only `railway config plan --environment production` on 2026-12-09 showed 0 to add, 2 to change and 0 to destroy. Both changes were on `postgres-backup`, for its GitHub source and its build watch patterns. The API's 4 CPU and 4,000,000,000-byte memory limits and the existing backup bucket are included in IaC.
+
+Confirm the first scheduled 02:00 UTC run, arrange a freshness alert when no completed dump is younger than 26 hours, and decide where to keep an off-platform copy.
 
 ### Restore and drill
 

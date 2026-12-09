@@ -1,4 +1,5 @@
 import {
+	bucket,
 	defineRailway,
 	github,
 	image,
@@ -71,9 +72,13 @@ export default defineRailway(() => {
 			drainingSeconds: 35,
 			restartPolicyType: 'ON_FAILURE',
 			restartPolicyMaxRetries: 10,
+			limitOverride: { containers: { cpu: 4, memoryBytes: 4_000_000_000 } },
 		},
 		// Two replicas: the private DNS name resolves to both and the web proxy balances them.
 		replicas: { 'europe-west4-drams3a': 2 },
+	})
+	const postgresBackupBucket = bucket('media-crawler-pg-backups', {
+		region: 'ams',
 	})
 	const postgresBackup = service('postgres-backup', {
 		source: github('nborzunov/media-crawler-app', {
@@ -128,6 +133,7 @@ export default defineRailway(() => {
 			api,
 			Postgres,
 			postgresBackup,
+			postgresBackupBucket,
 			Redis,
 			web,
 			minioVolume,
