@@ -356,3 +356,37 @@ test("opening a Post reads its new_post notification, idempotently, and never a 
         { userId: "u1", kind: "notifications", unreadCount: 2 },
     ])
 })
+
+test("mark all read answers and publishes the unread count left after marking", async (t) => {
+    const repositories = seed()
+    const events = new MemoryEventBus<EventPayloads>()
+    t.after(() => events.close())
+    const unreadChanges: EventPayloads["unread.changed"][] = []
+    events.subscribe("unread.changed", (payload) => unreadChanges.push(payload))
+    // A Notification created just after the marking committed stays unread.
+    const notifications = {
+        ...repositories.notifications,
+        countUnread: async () => 1,
+    }
+    const app = await createRouteTestApp(
+        t,
+        notificationRoutes({
+            deps: {
+                ...repositories,
+                notifications,
+                events,
+                now: () => readTime,
+            },
+            sessionUserId: async () => "u1",
+        }),
+    )
+    const response = await app.inject({
+        method: "POST",
+        url: "/notifications/read-all",
+        headers: signedIn,
+    })
+    assert.deepEqual(response.json(), { ok: true, marked: 3, unreadCount: 1 })
+    assert.deepEqual(unreadChanges, [
+        { userId: "u1", kind: "notifications", unreadCount: 1 },
+    ])
+})

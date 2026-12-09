@@ -528,15 +528,57 @@ test('a successful mark all read shows everything read even if a stale poll answ
 	feed.stop()
 })
 
-test('a successful mark all read keeps a newer count pushed while it ran', async () => {
+test('a Notification that arrives during a successful mark all read shows after the reload', async () => {
+	const realtime = fakeRealtime()
+	let notifications = [post('1')]
+	const marking = deferred<{ marked: number; unreadCount: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({
+			notifications,
+			nextCursor: null,
+			unreadCount: notifications.filter((item) => !item.readAt).length,
+		}),
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// The server marked everything and counted 0; then Notification 2 arrived.
+	realtime.emit('unread.changed', {
+		kind: 'notifications',
+		unreadCount: 1,
+	} as never)
+	notifications = [post('2'), post('1', 'server')]
+	marking.resolve({ marked: 1, unreadCount: 0 })
+	await done
+	await flush()
+	const view = get(feed)
+	assert.equal(view.unreadCount, 1)
+	assert.deepEqual(
+		view.items.map((item) => [item.notificationId, item.readAt === null]),
+		[
+			['2', true],
+			['1', false],
+		],
+	)
+	feed.stop()
+})
+
+test("a successful mark all read takes the server's count over a count pushed before it committed", async () => {
 	const realtime = fakeRealtime()
 	let failList = false
-	const marking = deferred<{ marked: number; unreadCount: 0 }>()
+	const marking = deferred<{ marked: number; unreadCount: number }>()
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => {
 			if (failList) throw new Error('down')
-			return { notifications: [post('1')], nextCursor: null, unreadCount: 1 }
+			return {
+				notifications: [post('3'), post('2'), post('1')],
+				nextCursor: null,
+				unreadCount: 3,
+			}
 		},
 		markAllRead: () => marking.promise,
 		now: () => 'now',
@@ -544,15 +586,15 @@ test('a successful mark all read keeps a newer count pushed while it ran', async
 	feed.start()
 	await flush()
 	const done = feed.markAllRead()
-	// The server marked everything, then Notification 2 arrived and was pushed.
+	// Another tab's change pushes 3, sent before this marking committed.
 	realtime.emit('unread.changed', {
 		kind: 'notifications',
-		unreadCount: 1,
+		unreadCount: 3,
 	} as never)
 	failList = true
-	marking.resolve({ marked: 1, unreadCount: 0 })
+	marking.resolve({ marked: 3, unreadCount: 0 })
 	await done
 	await flush()
-	assert.equal(get(feed).unreadCount, 1)
+	assert.equal(get(feed).unreadCount, 0)
 	feed.stop()
 })

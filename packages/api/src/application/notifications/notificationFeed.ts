@@ -189,14 +189,19 @@ export async function markNotificationRead(
     return { notification: result.notification, unreadCount }
 }
 
-/** "Mark all read"; returns how many were unread. */
+/**
+ * "Mark all read"; returns how many were unread and the unread count after it.
+ * The count is read after marking, not assumed 0: a Notification created right
+ * after the marking committed is still unread.
+ */
 export async function markAllNotificationsRead(
     deps: NotificationReadDeps,
     userId: string,
-): Promise<number> {
+): Promise<{ marked: number; unreadCount: number }> {
     const marked = await deps.notifications.markAllRead(userId, deps.now())
-    if (marked > 0) await publishUnread(deps, userId, 0)
-    return marked
+    const unreadCount = await deps.notifications.countUnread(userId)
+    if (marked > 0) await publishUnread(deps, userId, unreadCount)
+    return { marked, unreadCount }
 }
 
 /** Opening a Post reads its single-Post Notification and publishes any change. */

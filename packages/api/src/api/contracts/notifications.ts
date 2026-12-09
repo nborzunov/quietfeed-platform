@@ -120,7 +120,7 @@ export const markAllNotificationsReadContract = {
             200: z.object({
                 ok: z.literal(true),
                 marked: z.number().int().nonnegative(),
-                unreadCount: z.literal(0),
+                unreadCount: z.number().int().nonnegative(),
             }),
             401: failure,
         },
