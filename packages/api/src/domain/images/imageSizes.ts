@@ -6,8 +6,6 @@ import { IMAGE_SIZES, type ImageSize } from "./imageAsset.js"
  */
 export type ImageUse = "artwork" | "inline"
 
-export const IMAGE_USES: readonly ImageUse[] = ["artwork", "inline"]
-
 /**
  * The sizes each use is shown at (#80, decided from DESIGN.md and the sizes the
  * API asks for). Artwork: 160 for Source tiles (at most 3rem) and email
