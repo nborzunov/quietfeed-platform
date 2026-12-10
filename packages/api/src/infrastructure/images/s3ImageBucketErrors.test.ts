@@ -17,21 +17,26 @@ function s3Error(name: string, status: number) {
     })
 }
 
-test("a GET answered 404 or AccessDenied reads as a missing object (#80)", async () => {
-    for (const error of [
-        s3Error("NotFound", 404),
-        s3Error("UnknownError", 404),
-        // A store answers AccessDenied for a missing key without ListBucket.
-        s3Error("AccessDenied", 403),
-    ]) {
+test("a GET answered NoSuchKey or NotFound reads as a missing object (#80)", async () => {
+    for (const error of [s3Error("NoSuchKey", 404), s3Error("NotFound", 404)]) {
         const bucket = bucketFailingWith(error)
         assert.equal(await bucket.get("images/x/original.jpg"), null)
         bucket.close()
     }
 })
 
-test("other GET failures still throw (#80)", async () => {
-    const bucket = bucketFailingWith(s3Error("InternalError", 500))
-    await assert.rejects(bucket.get("images/x/original.jpg"), /InternalError/)
-    bucket.close()
+test("a GET refused for the bucket, not the object, throws so a misconfigured prune fails loudly (#80)", async () => {
+    for (const error of [
+        s3Error("AccessDenied", 403),
+        s3Error("NoSuchBucket", 404),
+        s3Error("UnknownError", 404),
+        s3Error("InternalError", 500),
+    ]) {
+        const bucket = bucketFailingWith(error)
+        await assert.rejects(
+            bucket.get("images/x/original.jpg"),
+            new RegExp(error.name),
+        )
+        bucket.close()
+    }
 })

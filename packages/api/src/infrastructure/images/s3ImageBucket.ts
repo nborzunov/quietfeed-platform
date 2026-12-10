@@ -8,20 +8,14 @@ import {
 import type { PrunableImageBucket } from "../../application/images/imageArchive.js"
 
 /**
- * A GET that found no object: NoSuchKey, any 404, or AccessDenied, which a
- * store answers for a missing key when the identity may not list the bucket.
+ * A GET that found the bucket but no object: NoSuchKey (or NotFound, which
+ * some stores send instead). AccessDenied, NoSuchBucket and any other 404
+ * throw, so a prune with the wrong bucket or credentials fails loudly (#80).
  */
 function readsAsMissing(error: unknown): boolean {
     if (error instanceof NoSuchKey) return true
-    const failure = error as {
-        name?: string
-        $metadata?: { httpStatusCode?: number }
-    }
-    return (
-        failure?.$metadata?.httpStatusCode === 404 ||
-        failure?.name === "NotFound" ||
-        failure?.name === "AccessDenied"
-    )
+    const name = (error as { name?: string } | undefined)?.name
+    return name === "NoSuchKey" || name === "NotFound"
 }
 
 /** Objects live under content-hash keys and never change, so caches may keep them for a year. */
