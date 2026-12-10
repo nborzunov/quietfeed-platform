@@ -291,23 +291,13 @@ export function memoryRepositories(
                         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
                 )
         },
-        async olderImagePosts(link, { afterId, limit }) {
-            return [...postRows.values()]
-                .filter(
-                    (post) =>
-                        post.rssLink === link &&
-                        !post.discoveredAt &&
-                        post.imageUrl &&
-                        (afterId === undefined || post.id > afterId),
-                )
-                .sort((left, right) => (left.id < right.id ? -1 : 1))
-                .slice(0, limit)
-                .map((post) => ({
-                    id: post.id,
-                    imageUrl: post.imageUrl!,
-                    link: post.link,
-                    content: post.content,
-                }))
+        async olderImageUrls(link) {
+            const urls = new Set<string>()
+            for (const post of postRows.values()) {
+                if (post.rssLink !== link || post.discoveredAt) continue
+                if (post.imageUrl) urls.add(post.imageUrl)
+            }
+            return [...urls]
         },
         async addOlder(input) {
             const stored: Post[] = []

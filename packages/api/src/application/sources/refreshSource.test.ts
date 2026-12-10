@@ -7,7 +7,6 @@ import { UserPost } from "../../domain/userPosts/userPost.js"
 import { User } from "../../domain/users/user.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
-import type { ImageArchiveOptions } from "../images/imageArchive.js"
 import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
 import { InvalidRssLink, refreshSource } from "./refreshSource.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
@@ -299,51 +298,6 @@ test("resubscribing retains prior unread and collections; posts discovered while
             ),
             1,
         )
-})
-
-test("a refresh says how each image is shown, so it is stored only in the sizes it needs (#80)", async () => {
-    const store = memoryRepositories({
-        sources: [new Source({ rssLink, lastFetchAt: before })],
-        subscriptions: [following("ada")],
-    })
-    const asked: ImageArchiveOptions[] = []
-    const items = [
-        new Post({
-            ...post("one"),
-            imageUrl: "https://cdn.example/one.png",
-            content:
-                '<img src="/inline/one.jpg"><img src="https://cdn.example/one.png">',
-        }),
-    ]
-    await refreshSource(
-        rssLink,
-        {
-            ...store,
-            feeds: {
-                fetch: async () => ({
-                    title: "Source",
-                    imageUrl: "https://cdn.example/logo.png",
-                    fetchedAt: now,
-                    items: fetchedItems(items),
-                }),
-            },
-            images: {
-                async request(_urls: string[], options?: ImageArchiveOptions) {
-                    if (options) asked.push(options)
-                },
-            },
-        },
-        "manual",
-        now,
-    )
-    assert.deepEqual(
-        [...(asked[0]?.uses ?? [])],
-        [
-            ["https://cdn.example/logo.png", ["artwork"]],
-            ["https://cdn.example/one.png", ["artwork", "inline"]],
-            ["https://example.com/inline/one.jpg", ["inline"]],
-        ],
-    )
 })
 
 test("a refresh asks to archive the Source image and images of newly stored Posts only", async () => {

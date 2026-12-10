@@ -20,7 +20,6 @@ import {
 } from "../../domain/posts/post.js"
 import type {
     DiscoveryPeriod,
-    OlderImagePost,
     PostRepository,
 } from "../../domain/posts/postRepository.js"
 import { batches } from "../db/batches.js"
@@ -253,35 +252,17 @@ export class PostgresPostRepository implements PostRepository {
         return inserted.flatMap(({ id }) => byId.get(id) ?? [])
     }
 
-    async olderImagePosts(
-        rssLink: string,
-        page: { afterId?: string; limit: number },
-    ): Promise<OlderImagePost[]> {
+    async olderImageUrls(rssLink: string): Promise<string[]> {
         const rows = await this.database.current
-            .select({
-                id: posts.id,
-                imageUrl: posts.imageUrl,
-                link: posts.link,
-                content: posts.content,
-            })
+            .selectDistinct({ imageUrl: posts.imageUrl })
             .from(posts)
             .where(
                 and(
                     eq(posts.rssLink, rssLink),
                     isNull(posts.discoveredAt),
                     isNotNull(posts.imageUrl),
-                    page.afterId === undefined
-                        ? undefined
-                        : gt(posts.id, page.afterId),
                 ),
             )
-            .orderBy(asc(posts.id))
-            .limit(page.limit)
-        return rows.map((row) => ({
-            id: row.id,
-            imageUrl: row.imageUrl ?? "",
-            link: row.link,
-            content: row.content ?? "",
-        }))
+        return rows.flatMap((row) => row.imageUrl ?? [])
     }
 }

@@ -109,32 +109,6 @@ test("a size the image is no wider than shares one file with every larger size (
     assert.equal((await sharp(files[1]!.bytes).metadata()).width, 320)
 })
 
-test("only the requested sizes are written (#80)", async () => {
-    const processor = createSharpImageProcessor()
-    const artwork = await processor.process(await jpeg(640, 640), [160, 480])
-    assert.deepEqual(
-        artwork.map((file) => file.sizes),
-        [[160], [480]],
-    )
-    const inline = await processor.process(await jpeg(2000, 1000), [1200])
-    assert.deepEqual(
-        inline.map((file) => file.variant),
-        ["1200"],
-    )
-    assert.equal((await sharp(inline[0]!.bytes).metadata()).width, 1200)
-})
-
-test("the same small picture gets one key under any use (review round 1, #80)", async () => {
-    const processor = createSharpImageProcessor()
-    const thumb = await jpeg(320, 180)
-    const [inline] = await processor.process(thumb, [1200])
-    const artwork = await processor.process(thumb, [160, 480])
-    assert.equal(inline?.variant, "480")
-    assert.deepEqual(inline?.sizes, [1200])
-    assert.equal(artwork[1]?.variant, "480")
-    assert.deepEqual(inline?.bytes, artwork[1]?.bytes)
-})
-
 test("collapsing reads the width the picture is shown at, after EXIF rotation (#80)", async () => {
     // Stored 1000×300, shown 300×1000: 480 and 1200 would both be 300 wide.
     const files = await createSharpImageProcessor().process(

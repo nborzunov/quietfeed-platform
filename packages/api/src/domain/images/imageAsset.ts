@@ -73,16 +73,6 @@ export class ImageAsset {
         this.updatedAt = input.updatedAt ?? input.createdAt
     }
 
-    /** The sizes it has a stored copy for, ascending. */
-    get storedSizes(): ImageSize[] {
-        return IMAGE_SIZES.filter((size) => this.variants[`${size}`])
-    }
-
-    /** Whether any of `sizes` has no stored copy yet (review round 1, #80). */
-    lacks(sizes: readonly ImageSize[]): boolean {
-        return sizes.some((size) => !this.variants[`${size}`])
-    }
-
     recordAttempt(at: Date): ImageAsset {
         return new ImageAsset({
             ...this,

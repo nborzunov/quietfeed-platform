@@ -1,13 +1,5 @@
 import type { Post } from "./post.js"
 
-/** A loaded older Post's image with what tells its uses apart (#80). */
-export type OlderImagePost = {
-    id: string
-    imageUrl: string
-    link: string
-    content: string
-}
-
 /** A time range: `start` inclusive, `end` exclusive. */
 export type DiscoveryPeriod = { start: Date; end: Date }
 
@@ -33,15 +25,8 @@ export interface PostRepository {
      * lists them); leaves stored ones untouched. Returns the ones it stored.
      */
     addOlder(posts: Post[]): Promise<Post[]>
-    /**
-     * A page, by Post id, of a Source's Posts that have no discovery time
-     * (loaded older Posts) and have an image: the image with the Post's link
-     * and text, so it can tell whether the image also shows in the text (#80).
-     */
-    olderImagePosts(
-        rssLink: string,
-        page: { afterId?: string; limit: number },
-    ): Promise<OlderImagePost[]>
+    /** Image URLs of a Source's Posts that have no discovery time (loaded older Posts). */
+    olderImageUrls(rssLink: string): Promise<string[]>
     /**
      * Posts discovered within the period from Sources the user was subscribed to at
      * discovery time, newest discovery first. Posts without a discovery time are

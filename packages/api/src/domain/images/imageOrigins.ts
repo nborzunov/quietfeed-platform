@@ -2,7 +2,6 @@
  * Which provider image URLs belong to a Post or Source, in the one normalized
  * form used both when archiving them and when looking up their archive.
  */
-import type { ImageUse } from "./imageSizes.js"
 
 /** Inline images archived per Post; later ones stay on the provider. */
 export const MAX_INLINE_IMAGES = 20
@@ -187,38 +186,4 @@ export function postImageOrigins(post: {
 export function sourceImageOrigins(source: { imageUrl?: string }): string[] {
     const own = archivableImageUrl(source.imageUrl)
     return own ? [own] : []
-}
-
-/** How each normalized image URL is shown; an URL without an entry may be shown any way. */
-export type ImageUses = ReadonlyMap<string, readonly ImageUse[]>
-
-/**
- * The uses of every image of these Posts and Sources (#80): a Post's or
- * Source's own image, and any URL in `artwork`, is artwork; an image in a
- * Post's text is inline. An URL used both ways has both.
- */
-export function imageUses(input: {
-    posts?: readonly { imageUrl?: string; link: string; content: string }[]
-    sources?: readonly { imageUrl?: string }[]
-    artwork?: readonly string[]
-}): Map<string, ImageUse[]> {
-    const uses = new Map<string, ImageUse[]>()
-    const add = (url: string | undefined, use: ImageUse) => {
-        if (!url) return
-        const known = uses.get(url) ?? []
-        if (!known.includes(use)) uses.set(url, [...known, use])
-    }
-    for (const source of input.sources ?? [])
-        add(archivableImageUrl(source.imageUrl), "artwork")
-    for (const post of input.posts ?? []) {
-        add(archivableImageUrl(post.imageUrl), "artwork")
-        for (const url of inlineImageUrls(post.content, post.link).slice(
-            0,
-            MAX_INLINE_IMAGES,
-        ))
-            add(url, "inline")
-    }
-    for (const url of input.artwork ?? [])
-        add(archivableImageUrl(url), "artwork")
-    return uses
 }

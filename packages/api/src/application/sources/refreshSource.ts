@@ -17,7 +17,6 @@ import type { FeedFetcher } from "../feeds/feedFetcher.js"
 import { fetchedPost } from "../feeds/fetchedPost.js"
 import type { ImageArchiveRequests } from "../images/imageArchive.js"
 import {
-    imageUses,
     postImageOrigins,
     sourceImageOrigins,
 } from "../../domain/images/imageOrigins.js"
@@ -196,8 +195,7 @@ export async function refreshPostsAndSource(
                 ...sourceImageOrigins(finalSource),
                 ...newPosts.flatMap(postImageOrigins),
             ]
-            const uses = imageUses({ sources: [finalSource], posts: newPosts })
-            return { posts, imageOrigins, uses, discovery, finalSource }
+            return { posts, imageOrigins, discovery, finalSource }
         } catch (error) {
             const policy = attempted
                 .failed(
@@ -233,9 +231,7 @@ export async function refreshPostsAndSource(
         // Outside the refresh lock; the request never rejects.
         const imageOrigins = "imageOrigins" in result ? result.imageOrigins : []
         if (imageOrigins && imageOrigins.length > 0)
-            await deps.images?.request(imageOrigins, {
-                uses: "uses" in result ? result.uses : undefined,
-            })
+            await deps.images?.request(imageOrigins)
         // After commit and outside the lock; announcing never rejects.
         const discovery = "discovery" in result ? result.discovery : undefined
         if (discovery) await deps.newPosts?.announce(discovery)

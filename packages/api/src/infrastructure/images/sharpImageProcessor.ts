@@ -4,7 +4,6 @@ import {
     type ImageFile,
     type ImageProcessor,
 } from "../../application/images/imageArchive.js"
-import { IMAGE_SIZES } from "../../domain/images/imageAsset.js"
 import { collapsedFiles } from "../../domain/images/imageSizes.js"
 
 /** 40 megapixels; larger images (and decompression bombs) are refused before decoding. */
@@ -29,17 +28,17 @@ function exceedsPixelLimit(error: unknown): boolean {
 }
 
 /**
- * Produces a WebP copy for each requested width (160/480/1200 by default;
- * never enlarged; animation kept) after checking the real format and pixel
- * count. The original bytes are not kept, and sizes the image is no wider
- * than share one file (#80).
+ * Produces a WebP copy at each width in `IMAGE_SIZES` (160/480/1200; never
+ * enlarged; animation kept) after checking the real format and pixel count.
+ * The original bytes are not kept, and sizes the image is no wider than share
+ * one file (#80).
  */
 export function createSharpImageProcessor(
     options: { maxPixels?: number } = {},
 ): ImageProcessor {
     const maxPixels = options.maxPixels ?? MAX_IMAGE_PIXELS
     return {
-        async process(bytes, sizes = IMAGE_SIZES) {
+        async process(bytes) {
             const input = (animated: boolean) =>
                 sharp(bytes, {
                     limitInputPixels: maxPixels,
@@ -71,7 +70,7 @@ export function createSharpImageProcessor(
                 ((metadata.orientation ?? 1) >= 5 ? height : width)
             const files: ImageFile[] = []
             try {
-                for (const file of collapsedFiles(shownWidth, sizes)) {
+                for (const file of collapsedFiles(shownWidth)) {
                     const webp = await input(frames > 1)
                         .rotate()
                         .resize({

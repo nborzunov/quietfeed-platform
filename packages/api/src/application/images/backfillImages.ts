@@ -1,6 +1,5 @@
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
 import {
-    imageUses,
     postImageOrigins,
     sourceImageOrigins,
 } from "../../domain/images/imageOrigins.js"
@@ -55,14 +54,12 @@ export async function backfillImages(
             ),
             limit: options.batchSize * 10,
         })
-        // A lost job's image has no recorded use: it keeps every size.
         const queued = await requestImageArchive(
             [
                 ...sources.flatMap(sourceImageOrigins),
                 ...stale.map((asset) => asset.originUrl),
             ],
             deps,
-            { uses: imageUses({ sources }) },
         )
         return { queued: queued.length, next: { phase: "posts" } }
     }
@@ -74,7 +71,6 @@ export async function backfillImages(
     const queued = await requestImageArchive(
         posts.flatMap(postImageOrigins),
         deps,
-        { uses: imageUses({ posts }) },
     )
     const last = posts.at(-1)
     if (!last || posts.length < options.batchSize)
