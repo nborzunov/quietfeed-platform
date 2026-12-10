@@ -433,3 +433,43 @@ test(
         assert.ok(!stored.includes(oldest))
     },
 )
+
+test(
+    "the n-th newest publication time: none below rank 1 or past the Source's dated Posts",
+    { skip },
+    async () => {
+        const w = await world(3)
+        await w.repositories.posts.saveAll(w.history)
+        const posts = w.repositories.posts
+
+        assert.equal(await posts.newestPublishedAt(w.rssLink, 0), undefined)
+        assert.deepEqual(
+            await posts.newestPublishedAt(w.rssLink, 1),
+            w.history[0]!.publishedAt,
+        )
+        assert.deepEqual(
+            await posts.newestPublishedAt(w.rssLink, 3),
+            w.history[2]!.publishedAt,
+        )
+        assert.equal(await posts.newestPublishedAt(w.rssLink, 4), undefined)
+    },
+)
+
+test(
+    "finding the cap-th newest publication time walks the Source's publication index",
+    { skip },
+    async () => {
+        const w = await world(3)
+        await w.repositories.posts.saveAll(w.history)
+        // The query `PostgresPostRepository.newestPublishedAt` sends.
+        const text = await w.db.transaction(async (tx) => {
+            await tx.execute(sql`set local enable_sort = off`)
+            const plan = await tx.execute(
+                sql`explain select pub_date from posts where rss_link = ${w.rssLink} and pub_date is not null order by coalesce(pub_date, '-infinity'::timestamptz) desc offset 999 limit 1`,
+            )
+            return plan.rows.map((row) => Object.values(row)[0]).join("\n")
+        })
+        assert.match(text, /posts_rss_link_published_idx/)
+        assert.doesNotMatch(text, /Sort/)
+    },
+)

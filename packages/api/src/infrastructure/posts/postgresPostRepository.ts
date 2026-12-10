@@ -97,13 +97,17 @@ export class PostgresPostRepository implements PostRepository {
     }
 
     async newestPublishedAt(rssLink: string, rank: number) {
-        // Walks posts_rss_link_published_idx newest first.
+        if (rank < 1) return undefined
+        // Ordered by the index's own expression, so it walks
+        // posts_rss_link_published_idx newest first instead of sorting.
         const [row] = await this.database.current
             .select({ publishedAt: posts.pubDate })
             .from(posts)
             .where(and(eq(posts.rssLink, rssLink), isNotNull(posts.pubDate)))
-            .orderBy(desc(posts.pubDate))
-            .offset(Math.max(0, rank - 1))
+            .orderBy(
+                sql`coalesce(${posts.pubDate}, '-infinity'::timestamptz) desc`,
+            )
+            .offset(rank - 1)
             .limit(1)
         return row?.publishedAt ?? undefined
     }

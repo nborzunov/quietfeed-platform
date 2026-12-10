@@ -1,4 +1,4 @@
-import { newestPosts } from "../posts/newestPosts.js"
+import { firstCopies, newestPosts } from "../posts/newestPosts.js"
 import type { Post } from "../posts/post.js"
 
 /** How many Posts a crawl stores and older Posts a Source loads at most, unless configured otherwise. */
@@ -180,9 +180,10 @@ export class SourceHistory {
                 post.publishedAt.getTime() <= this.startedAt.getTime(),
         )
         const room = Math.max(0, cap - this.loaded)
-        const kept = newestPosts(older, room)
+        const listed = firstCopies(older)
+        const kept = newestPosts(listed, room)
         const loaded = this.loaded + kept.length
-        const cut = older.length > room
+        const cut = listed.length > room
         let state: SourceHistoryState = "loading"
         if (loaded >= cap && (cut || next !== undefined)) state = "capped"
         else if (next === undefined) state = "complete"

@@ -6,34 +6,44 @@ type Ranked = Pick<Post, "id" | "publishedAt">
  * The Posts a read of a feed keeps when it lists more than `cap` items: the
  * newest by publication date, then the undated ones in their feed order (a
  * feed with no dates keeps its first items). Dated items published at the
- * same moment keep their feed order, and an item listed twice counts once.
+ * same moment keep their feed order, and an item listed twice counts once,
+ * as its first copy (the only one returned).
  * The rule is stable, so the same feed always keeps the same Posts and the
  * ones left out are always the oldest. A crawl (`crawlPosts`) and the Older
  * Posts load (`SourceHistory.takePage`) both keep Posts by it. Returns the
- * kept Posts in their feed order.
+ * kept Posts in their feed order, each once.
  */
 export function newestPosts<P extends Ranked>(
-    posts: readonly P[],
+    listed: readonly P[],
     cap: number,
 ): P[] {
-    const first = new Map<string, number>()
-    posts.forEach((post, index) => {
-        if (!first.has(post.id)) first.set(post.id, index)
+    const posts = firstCopies(listed)
+    if (posts.length <= cap) return posts
+    const ranked = posts
+        .map((_, index) => index)
+        .sort((a, b) => {
+            const aTime = posts[a]!.publishedAt?.getTime()
+            const bTime = posts[b]!.publishedAt?.getTime()
+            if (aTime !== undefined && bTime !== undefined && aTime !== bTime)
+                return bTime - aTime
+            if (aTime === undefined && bTime !== undefined) return 1
+            if (aTime !== undefined && bTime === undefined) return -1
+            return a - b
+        })
+    const kept = new Set(ranked.slice(0, Math.max(0, cap)))
+    return posts.filter((_, index) => kept.has(index))
+}
+
+/** Each Post once, as its first copy, in feed order. */
+export function firstCopies<P extends Pick<Post, "id">>(
+    posts: readonly P[],
+): P[] {
+    const seen = new Set<string>()
+    return posts.filter((post) => {
+        if (seen.has(post.id)) return false
+        seen.add(post.id)
+        return true
     })
-    if (first.size <= cap) return [...posts]
-    const ranked = [...first.values()].sort((a, b) => {
-        const aTime = posts[a]!.publishedAt?.getTime()
-        const bTime = posts[b]!.publishedAt?.getTime()
-        if (aTime !== undefined && bTime !== undefined && aTime !== bTime)
-            return bTime - aTime
-        if (aTime === undefined && bTime !== undefined) return 1
-        if (aTime !== undefined && bTime === undefined) return -1
-        return a - b
-    })
-    const kept = new Set(
-        ranked.slice(0, Math.max(0, cap)).map((index) => posts[index]!.id),
-    )
-    return posts.filter((post) => kept.has(post.id))
 }
 
 /**

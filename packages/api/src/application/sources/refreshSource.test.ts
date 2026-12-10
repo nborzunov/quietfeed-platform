@@ -493,3 +493,41 @@ test("a feed that drops a recent item never brings back the Post the cap left ou
     assert.ok(!(await storedIds(store)).has("p1000"))
     assert.equal(await store.userPosts.find("ada", "p1000"), null)
 })
+
+test("a stored Post the cap leaves out still takes the feed's corrections, and is not new", async () => {
+    const stored = feedOf(3)
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: before })],
+        posts: stored,
+        subscriptions: [following("ada")],
+    })
+    const corrected = new Post({ ...stored[2]!, title: "Corrected" })
+
+    await refreshSource(
+        rssLink,
+        {
+            ...store,
+            feeds: fetched([stored[0]!, stored[1]!, corrected]),
+            olderPostsCap: 2,
+        },
+        "manual",
+        now,
+    )
+
+    const [post] = await store.posts.listByIds(["p2"])
+    assert.equal(post?.title, "Corrected")
+    assert.notEqual(
+        (await store.userPosts.find("ada", "p2"))?.readState,
+        "unread",
+    )
+})
+
+test("no Post ranks 0th: a rank below 1 has no publication time", async () => {
+    const store = memoryRepositories({ posts: feedOf(3) })
+
+    assert.equal(await store.posts.newestPublishedAt(rssLink, 0), undefined)
+    assert.deepEqual(
+        await store.posts.newestPublishedAt(rssLink, 1),
+        feedOf(1)[0]!.publishedAt,
+    )
+})

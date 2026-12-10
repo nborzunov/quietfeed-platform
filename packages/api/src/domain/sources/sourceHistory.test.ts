@@ -294,3 +294,17 @@ test("a page that lists the oldest first keeps its newest Posts, as a crawl of t
     assert.equal(capped.state, "capped")
     assert.equal(capped.loaded, 1_000)
 })
+
+test("a page that lists a Post twice counts it once against the cap", () => {
+    const history = SourceHistory.start(rssLink, startedAt)
+    const [a, b] = older(2)
+    const { history: done, posts } = history.takePage(
+        [a!, a!, b!],
+        undefined,
+        2,
+        startedAt,
+    )
+    assert.deepEqual(posts, [a!, b!])
+    assert.equal(done.loaded, 2)
+    assert.equal(done.state, "complete")
+})

@@ -2,7 +2,7 @@ import {
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
-import { crawlPosts } from "../../domain/posts/newestPosts.js"
+import { crawlPosts, firstCopies } from "../../domain/posts/newestPosts.js"
 import type { Post } from "../../domain/posts/post.js"
 import { DEFAULT_OLDER_POSTS_CAP } from "../../domain/sources/sourceHistory.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
@@ -95,7 +95,15 @@ async function fetchAndStoreSource(
     const { newPosts, discovery } = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
         // New to this Source: a Post another Source stored first stays there.
-        const newPosts = await deps.posts.saveAll(posts)
+        // Stored Posts the cap left out still take the feed's corrections;
+        // they are not new, so `saveAll` never returns them.
+        const kept = new Set(posts.map((post) => post.id))
+        const newPosts = await deps.posts.saveAll([
+            ...posts,
+            ...firstCopies(listed).filter(
+                (post) => before.has(post.id) && !kept.has(post.id),
+            ),
+        ])
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
             postsForSubscribers(subscribers, newPosts),

@@ -234,6 +234,7 @@ export function memoryRepositories(
             )
         },
         async newestPublishedAt(rssLink, rank) {
+            if (rank < 1) return undefined
             const dates = [...postRows.values()]
                 .filter((row) => row.rssLink === rssLink)
                 .flatMap((row) => (row.publishedAt ? [row.publishedAt] : []))

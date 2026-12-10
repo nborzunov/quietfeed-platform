@@ -133,3 +133,11 @@ test("a crawl never takes a Post it has not stored that is no newer than the Sou
         ids(feed.slice(0, 4)),
     )
 })
+
+test("an item the feed lists twice comes back once, as its first copy", () => {
+    const [a, b, c] = newestFirst(3)
+    const late = post("p0", new Date(now.getTime() - 1_000 * 3_600_000))
+
+    assert.deepEqual(newestPosts([a!, late, b!], 10), [a!, b!])
+    assert.deepEqual(newestPosts([a!, a!, b!, c!], 2), [a!, b!])
+})
