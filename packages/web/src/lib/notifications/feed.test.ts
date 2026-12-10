@@ -177,15 +177,17 @@ test('opening marks one read, takes the server count, and ignores read items', a
 
 test('mark all read is optimistic and rolls back on failure', async () => {
 	let fail = true
+	let readAt: string | null = null
 	const feed = createNotificationFeed({
 		realtime: fakeRealtime(),
 		list: async () => ({
-			notifications: [post('2'), post('1')],
+			notifications: [post('2', readAt), post('1', readAt)],
 			nextCursor: null,
+			unreadCount: readAt ? 0 : 2,
 		}),
-		count: async () => 2,
 		markAllRead: async () => {
 			if (fail) throw new Error('down')
+			readAt = 'server'
 			return { marked: 2, unreadCount: 0 }
 		},
 		now: () => 'now',
@@ -199,7 +201,53 @@ test('mark all read is optimistic and rolls back on failure', async () => {
 	fail = false
 	await feed.markAllRead()
 	assert.equal(get(feed).unreadCount, 0)
-	assert.ok(get(feed).items.every((i) => i.readAt === 'now'))
+	assert.ok(get(feed).items.every((i) => i.readAt !== null))
+	// Then the first page reloads with the server's state.
+	await flush()
+	assert.ok(get(feed).items.every((i) => i.readAt === 'server'))
+	assert.equal(get(feed).unreadCount, 0)
+	feed.stop()
+})
+
+test('a failed mark all read keeps Notifications that arrived meanwhile', async () => {
+	const realtime = fakeRealtime()
+	let notifications = [post('2'), post('1')]
+	let rejectMarkAll: (error: Error) => void = () => {}
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({
+			notifications,
+			nextCursor: null,
+			unreadCount: notifications.length,
+		}),
+		markAllRead: () =>
+			new Promise((_resolve, reject) => {
+				rejectMarkAll = reject
+			}),
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const marking = feed.markAllRead()
+	notifications = [post('3'), ...notifications]
+	realtime.emit('notification.created', {} as never)
+	await flush()
+	realtime.emit('unread.changed', {
+		kind: 'notifications',
+		unreadCount: 3,
+	} as never)
+	rejectMarkAll(new Error('down'))
+	await marking
+	const view = get(feed)
+	assert.deepEqual(
+		view.items.map((item) => [item.notificationId, item.readAt]),
+		[
+			['3', null],
+			['2', null],
+			['1', null],
+		],
+	)
+	assert.equal(view.unreadCount, 3)
 	feed.stop()
 })
 
@@ -339,5 +387,277 @@ test('Mark all read asks first, and only while something is unread', async () =>
 	assert.equal(marked, 1)
 	feed.requestMarkAll()
 	assert.equal(get(feed).confirmingMarkAll, false)
+	feed.stop()
+})
+
+/** A promise with its resolve and reject, for answers the test releases. */
+function deferred<T>() {
+	let resolve: (value: T) => void = () => {}
+	let reject: (error: Error) => void = () => {}
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res
+		reject = rej
+	})
+	return { promise, resolve, reject }
+}
+
+test('a failed mark all read keeps the count a poll brought meanwhile', async () => {
+	const realtime = fakeRealtime()
+	let notifications = [post('2'), post('1')]
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({
+			notifications,
+			nextCursor: null,
+			unreadCount: notifications.length,
+		}),
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// Stream down: a poll (not a push) brings a third Notification.
+	notifications = [post('3'), ...notifications]
+	await realtime.refetch()
+	marking.reject(new Error('down'))
+	await done
+	await flush()
+	const view = get(feed)
+	assert.equal(view.items.filter((item) => item.readAt === null).length, 3)
+	assert.equal(view.unreadCount, 3)
+	feed.stop()
+})
+
+test('a failed mark all read reloads what a dropped refresh would have shown', async () => {
+	const realtime = fakeRealtime()
+	let notifications = [post('2'), post('1')]
+	let pending: ReturnType<typeof deferred<void>> | null = null
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => {
+			if (pending) await pending.promise
+			return {
+				notifications,
+				nextCursor: null,
+				unreadCount: notifications.length,
+			}
+		},
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	// Notification 3 arrives; its refresh is still running when the person confirms.
+	notifications = [post('3'), ...notifications]
+	pending = deferred<void>()
+	realtime.emit('notification.created', {} as never)
+	const done = feed.markAllRead()
+	const held = pending
+	pending = null
+	held.resolve()
+	marking.reject(new Error('down'))
+	await done
+	await flush()
+	await flush()
+	assert.deepEqual(
+		get(feed).items.map((item) => item.notificationId),
+		['3', '2', '1'],
+	)
+	feed.stop()
+})
+
+test('a failed mark all read never makes unread what the server has read', async () => {
+	const realtime = fakeRealtime()
+	let notifications = [post('2'), post('1')]
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({
+			notifications,
+			nextCursor: null,
+			unreadCount: notifications.filter((item) => !item.readAt).length,
+		}),
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// Notification 2 is read in another tab; a poll brings the server's copy.
+	notifications = [post('2', 'server'), post('1')]
+	await realtime.refetch()
+	marking.reject(new Error('down'))
+	await done
+	const two = get(feed).items.find((item) => item.notificationId === '2')
+	assert.equal(two?.readAt, 'server')
+	feed.stop()
+})
+
+test('a successful mark all read shows everything read even if a stale poll answered meanwhile', async () => {
+	const realtime = fakeRealtime()
+	let failList = false
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => {
+			if (failList) throw new Error('down')
+			return {
+				notifications: [post('2'), post('1')],
+				nextCursor: null,
+				unreadCount: 2,
+			}
+		},
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// A poll answers with the state from before the server committed.
+	await realtime.refetch()
+	failList = true
+	marking.resolve({ marked: 2, unreadCount: 0 })
+	await done
+	await flush()
+	const view = get(feed)
+	assert.equal(view.unreadCount, 0)
+	assert.ok(view.items.every((item) => item.readAt !== null))
+	feed.stop()
+})
+
+test('a Notification that arrives during a successful mark all read shows after the reload', async () => {
+	const realtime = fakeRealtime()
+	let notifications = [post('1')]
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({
+			notifications,
+			nextCursor: null,
+			unreadCount: notifications.filter((item) => !item.readAt).length,
+		}),
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// The server marked everything and counted 0; then Notification 2 arrived.
+	realtime.emit('unread.changed', {
+		kind: 'notifications',
+		unreadCount: 1,
+	} as never)
+	notifications = [post('2'), post('1', 'server')]
+	marking.resolve({ marked: 1, unreadCount: 0 })
+	await done
+	await flush()
+	const view = get(feed)
+	assert.equal(view.unreadCount, 1)
+	assert.deepEqual(
+		view.items.map((item) => [item.notificationId, item.readAt === null]),
+		[
+			['2', true],
+			['1', false],
+		],
+	)
+	feed.stop()
+})
+
+test("a successful mark all read takes the server's count over a count pushed before it committed", async () => {
+	const realtime = fakeRealtime()
+	let failList = false
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => {
+			if (failList) throw new Error('down')
+			return {
+				notifications: [post('3'), post('2'), post('1')],
+				nextCursor: null,
+				unreadCount: 3,
+			}
+		},
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// Another tab's change pushes 3, sent before this marking committed.
+	realtime.emit('unread.changed', {
+		kind: 'notifications',
+		unreadCount: 3,
+	} as never)
+	failList = true
+	marking.resolve({ marked: 3, unreadCount: 0 })
+	await done
+	await flush()
+	assert.equal(get(feed).unreadCount, 0)
+	feed.stop()
+})
+
+test('a successful mark all read without a count keeps a real count, even if the reload fails', async () => {
+	let marked = false
+	const feed = createNotificationFeed({
+		realtime: fakeRealtime(),
+		list: async () => {
+			if (marked) throw new Error('down')
+			return {
+				notifications: [post('2'), post('1')],
+				nextCursor: null,
+				unreadCount: 2,
+			}
+		},
+		markAllRead: async () => {
+			marked = true
+			// The server marked everything but could not count afterwards.
+			return { marked: 2 }
+		},
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	await feed.markAllRead()
+	await flush()
+	const view = get(feed)
+	assert.equal(view.unreadCount, 0)
+	assert.ok(view.items.every((item) => item.readAt !== null))
+	assert.equal(view.message, '')
+	feed.stop()
+})
+
+test('a successful mark all read without a count drops an older count pushed while it ran', async () => {
+	const realtime = fakeRealtime()
+	let marked = false
+	const marking = deferred<{ marked: number; unreadCount?: number }>()
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => {
+			if (marked) throw new Error('down')
+			return {
+				notifications: [post('3'), post('2'), post('1')],
+				nextCursor: null,
+				unreadCount: 3,
+			}
+		},
+		markAllRead: () => marking.promise,
+		now: () => 'now',
+	})
+	feed.start()
+	await flush()
+	const done = feed.markAllRead()
+	// A count from before the marking committed arrives while it runs.
+	realtime.emit('unread.changed', {
+		kind: 'notifications',
+		unreadCount: 3,
+	} as never)
+	marked = true
+	marking.resolve({ marked: 3 })
+	await done
+	await flush()
+	assert.equal(get(feed).unreadCount, 0)
 	feed.stop()
 })

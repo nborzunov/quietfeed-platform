@@ -89,8 +89,11 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 	/** Bumped by every refresh, count push and sign-out, so older responses are dropped. */
 	let revision = 0
 	let countRevision = 0
+	/** Bumped whenever the count is written from the server (a push or a fetch). */
+	let countWrites = 0
 
-	async function refresh() {
+	/** Loads the first page; `keepMessage` keeps a failure the person still has to read. */
+	async function reload(keepMessage: boolean) {
 		if (!running) return
 		const mine = ++revision
 		const mineCount = countRevision
@@ -103,6 +106,7 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 			if (!running || mine !== revision) return
 			const items = mergeFirstPage(current.items, page.notifications)
 			const keepsOlder = items.length > page.notifications.length
+			if (mineCount === countRevision) countWrites += 1
 			patch({
 				status: 'ready',
 				items,
@@ -110,7 +114,7 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				// A newer pushed count wins over this fetch's.
 				unreadCount:
 					mineCount === countRevision ? unreadCount : current.unreadCount,
-				message: '',
+				message: keepMessage ? current.message : '',
 			})
 		} catch (error) {
 			if (!running || mine !== revision) return
@@ -119,8 +123,13 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		}
 	}
 
+	function refresh() {
+		return reload(false)
+	}
+
 	function setCount(unreadCount: number) {
 		countRevision += 1
+		countWrites += 1
 		patch({ unreadCount: Math.max(0, Math.floor(unreadCount)) })
 	}
 
@@ -132,7 +141,8 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 			stopListening = [
 				deps.realtime.on('notification.created', () => void refresh()),
 				deps.realtime.on('unread.changed', (payload) => {
-					if (payload.kind === 'notifications') setCount(payload.unreadCount)
+					if (payload.kind !== 'notifications') return
+					setCount(payload.unreadCount)
 				}),
 				deps.realtime.onRefetch(refresh),
 			]
@@ -219,32 +229,71 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		cancelMarkAll() {
 			patch({ confirmingMarkAll: false })
 		},
-		/** The confirmation's Mark all read. */
+		/**
+		 * The confirmation's Mark all read. Marks everything read at once, then
+		 * reloads the first page either way: a reload already running may hold the
+		 * state from before, and Notifications can arrive meanwhile. Success applies
+		 * the server's count (or 0 when it could not count) and keeps the marks even
+		 * if a stale reload answered; the reload brings what arrived after it.
+		 * A failure puts back only the marks this made and that nothing replaced,
+		 * keeps a count the server sent meanwhile, and keeps its message.
+		 */
 		async markAllRead() {
 			if (!running || current.markingAll || current.unreadCount === 0) return
-			const before = current
+			const marked = new Set(
+				current.items.filter(isUnread).map((item) => item.notificationId),
+			)
+			const before = {
+				unreadCount: current.unreadCount,
+				countWrites,
+			}
+			const at = deps.now()
+			// Drop a reload already running; its answer may predate this.
+			revision += 1
 			patch({
 				confirmingMarkAll: false,
 				markingAll: true,
-				items: markedRead(current.items, null, deps.now()),
+				items: markedRead(current.items, null, at),
 				unreadCount: 0,
 				message: '',
 			})
 			try {
-				await deps.markAllRead()
+				const result = await deps.markAllRead()
 				if (!running) return
-				patch({ markingAll: false })
+				patch({
+					markingAll: false,
+					items: current.items.map((item) =>
+						marked.has(item.notificationId) && item.readAt === null
+							? { ...item, readAt: at }
+							: item,
+					),
+				})
+				// The server counts after marking, so its answer wins over any count
+				// that arrived meanwhile; the reload below adds what came after it.
+				if (result.unreadCount !== undefined) setCount(result.unreadCount)
+				// No count (the server could not count): a count that arrived while
+				// this ran may predate the marking, so go back to 0 until the reload.
+				else if (before.countWrites !== countWrites) setCount(0)
 				toasts.success(m.toast.notificationsRead)
+				void refresh()
 			} catch (error) {
 				if (!running) return
 				const message = m.notifyFeed.markAllFailed(api.errorMessage(error))
 				patch({
 					markingAll: false,
-					items: before.items,
-					unreadCount: before.unreadCount,
+					items: current.items.map((item) =>
+						marked.has(item.notificationId) && item.readAt === at
+							? { ...item, readAt: null }
+							: item,
+					),
+					unreadCount:
+						before.countWrites === countWrites
+							? before.unreadCount
+							: current.unreadCount,
 					message,
 				})
 				toasts.error(message)
+				void reload(true)
 			}
 		},
 	}

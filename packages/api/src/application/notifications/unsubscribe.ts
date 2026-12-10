@@ -36,7 +36,7 @@ export async function previewUnsubscribe(
 /**
  * Applies a link's single action: unchecks Email for one Subscription, or unchecks
  * Digest Email. Never changes the global Email channel or Notify itself.
- * Idempotent; an already-removed Subscription has nothing left to stop.
+ * Idempotent; a removed Subscription keeps Email off if it is resubscribed.
  */
 export async function applyUnsubscribe(
     deps: UnsubscribeDeps,

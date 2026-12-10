@@ -28,6 +28,7 @@ export interface NotificationReadDeps {
     notifications: NotificationRepository
     events: LiveEvents
     now: () => Date
+    /** Warnings for best-effort work: unread-count events and the count after Mark all read. */
     log?: LiveEventLog
 }
 
@@ -189,14 +190,31 @@ export async function markNotificationRead(
     return { notification: result.notification, unreadCount }
 }
 
-/** "Mark all read"; returns how many were unread. */
+/**
+ * "Mark all read"; returns how many were unread and the unread count after it.
+ * The count is read after marking, not assumed 0: a Notification created right
+ * after the marking committed is still unread. The marking is already saved, so
+ * a failed count leaves the count out (clients reload it) instead of failing.
+ */
 export async function markAllNotificationsRead(
     deps: NotificationReadDeps,
     userId: string,
-): Promise<number> {
+): Promise<{ marked: number; unreadCount?: number }> {
     const marked = await deps.notifications.markAllRead(userId, deps.now())
-    if (marked > 0) await publishUnread(deps, userId, 0)
-    return marked
+    let unreadCount: number
+    try {
+        unreadCount = await deps.notifications.countUnread(userId)
+    } catch (error) {
+        deps.log?.warn(
+            { err: error, userId },
+            "Counting unread Notifications after Mark all read failed",
+        )
+        // Other tabs still learn of the marking; the event counts again itself.
+        if (marked > 0) await publishUnread(deps, userId)
+        return { marked }
+    }
+    if (marked > 0) await publishUnread(deps, userId, unreadCount)
+    return { marked, unreadCount }
 }
 
 /** Opening a Post reads its single-Post Notification and publishes any change. */

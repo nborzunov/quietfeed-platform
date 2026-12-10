@@ -40,7 +40,7 @@ async function start(t: TestContext) {
         { purpose: "digest_email", userId: USER_ID },
         issuedAt,
     )
-    return { app, sourceToken, digestToken }
+    return { app, repositories, sourceToken, digestToken }
 }
 
 async function savedChoices(
@@ -115,6 +115,28 @@ test("stop emails from this Source unchecks only that Subscription's Email", asy
     })
 })
 
+test("stopping a removed Subscription's emails keeps Email off after resubscribing", async (t) => {
+    const { app, repositories, sourceToken } = await start(t)
+    const subscription = await repositories.subscriptions.find(
+        USER_ID,
+        RSS_LINK,
+    )
+    assert.ok(subscription?.notifyEmail)
+    await repositories.subscriptions.delete(USER_ID, RSS_LINK)
+
+    const response = await app.inject({
+        method: "POST",
+        url: "/unsubscribe",
+        payload: { token: sourceToken },
+    })
+    assert.equal(response.statusCode, 200)
+
+    await repositories.subscriptions.create(subscription)
+    const choices = await savedChoices(app)
+    assert.equal(choices.notify, true)
+    assert.equal(choices.sourceEmail, false)
+})
+
 test("stop digest emails unchecks only Digest Email", async (t) => {
     const { app, digestToken } = await start(t)
     const response = await app.inject({
@@ -139,6 +161,29 @@ test("RFC 8058 one-click accepts the form-encoded body and applies the token", a
         url: `/unsubscribe/one-click?token=${encodeURIComponent(sourceToken)}`,
         headers: { "content-type": "application/x-www-form-urlencoded" },
         payload: "List-Unsubscribe=One-Click",
+    })
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.json(), { ok: true })
+    assert.equal((await savedChoices(app)).sourceEmail, false)
+})
+
+test("RFC 8058 one-click accepts a multipart body and applies the token", async (t) => {
+    const { app, sourceToken } = await start(t)
+    const boundary = "one-click-boundary"
+    const response = await app.inject({
+        method: "POST",
+        url: `/unsubscribe/one-click?token=${encodeURIComponent(sourceToken)}`,
+        headers: {
+            "content-type": `multipart/form-data; boundary=${boundary}`,
+        },
+        payload: [
+            `--${boundary}`,
+            'Content-Disposition: form-data; name="List-Unsubscribe"',
+            "",
+            "One-Click",
+            `--${boundary}--`,
+            "",
+        ].join("\r\n"),
     })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), { ok: true })

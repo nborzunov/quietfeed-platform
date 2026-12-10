@@ -21,10 +21,11 @@ export function unsubscribeRoutes(
     deps: UnsubscribeDeps,
 ): FastifyPluginAsyncZod {
     return async (app) => {
-        // RFC 8058 one-click requests are form-encoded; the token is in the query,
-        // so the body (`List-Unsubscribe=One-Click`) only needs to be accepted.
+        // RFC 8058 one-click requests are multipart (SHOULD) or form-encoded (MAY);
+        // the token is in the query, so the body (`List-Unsubscribe=One-Click`)
+        // only needs to be accepted, never parsed.
         app.addContentTypeParser(
-            "application/x-www-form-urlencoded",
+            ["application/x-www-form-urlencoded", "multipart/form-data"],
             { parseAs: "string", bodyLimit: 1024 },
             (_request, body, done) => done(null, body),
         )

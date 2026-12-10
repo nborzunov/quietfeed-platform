@@ -213,6 +213,37 @@ test('switching tabs keeps drafts without asking; leaving the page asks first', 
 	await expect(page).toHaveURL(/\/digests$/)
 })
 
+test('Back with unsaved changes asks first, then goes back without breaking Forward', async ({
+	page,
+	isMobile,
+}) => {
+	await readerFixture(page)
+	await page.goto('/')
+	await page
+		.getByRole('button', {
+			name: isMobile ? 'More' : 'Account menu',
+			exact: true,
+		})
+		.click()
+	await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+	await expect(page).toHaveURL(/\/settings$/)
+	await page.getByRole('tab', { name: 'Notifications' }).click()
+	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await expect(saveBar(page)).toContainText('You have unsaved changes')
+
+	await page.goBack()
+	const dialog = page.getByRole('dialog')
+	await expect(dialog.getByRole('heading')).toHaveText(
+		'Discard unsaved changes?',
+	)
+	await dialog.getByRole('button', { name: 'Discard changes' }).click()
+	await expect(page).toHaveURL((url) => url.pathname === '/')
+
+	// Leaving moved back through history instead of adding an entry.
+	await page.goForward()
+	await expect(page).toHaveURL(/\/settings$/)
+})
+
 test('global Email off disables every Email toggle and keeps saved values', async ({
 	page,
 }, testInfo) => {

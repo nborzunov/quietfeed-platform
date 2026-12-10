@@ -102,8 +102,12 @@
 		// Closing or reloading the tab: the browser shows its own prompt.
 		navigation.cancel()
 		if (navigation.type === 'leave' || !to) return
+		const delta = navigation.type === 'popstate' ? navigation.delta : undefined
 		notifications.requestLeave(() => {
-			if (to.origin === location.origin) void goto(to)
+			// Back/Forward: move through history by the same steps instead of
+			// pushing a new entry, so the browser buttons keep working.
+			if (delta) history.go(delta)
+			else if (to.origin === location.origin) void goto(to)
 			else location.assign(to)
 		})
 	})

@@ -32,7 +32,10 @@ import { topicRoutes } from "./api/topics.js"
 import { notificationRoutes } from "./api/notifications.js"
 import { newPostsHook } from "./application/notifications/newPostNotifications.js"
 import { digestRoutes } from "./api/digests.js"
-import { runDigestTick } from "./application/digests/generateDigests.js"
+import {
+    type EmptyDigestPeriods,
+    runDigestTick,
+} from "./application/digests/generateDigests.js"
 import { createMailer } from "./infrastructure/mail/mailer.js"
 import { deliveryPolicy } from "./domain/notifications/emailDelivery.js"
 import { DEFAULT_ATTEMPTS } from "./infrastructure/queue/jobs.js"
@@ -365,6 +368,7 @@ await app.register(
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
 const digestLog = app.log.child({ component: "digests" })
+const emptyDigestPeriods: EmptyDigestPeriods = new Map()
 registerDigestTick(app.jobs, () =>
     runDigestTick({
         notificationSettings: app.repositories.notificationSettings,
@@ -374,6 +378,7 @@ registerDigestTick(app.jobs, () =>
         notify: app.notify,
         log: digestLog,
         now: () => new Date(),
+        emptyPeriods: emptyDigestPeriods,
     }),
 )
 await app.register(

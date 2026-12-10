@@ -151,7 +151,7 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<
-			{ marked: number; unreadCount: 0 },
+			{ marked: number; unreadCount?: number },
 			Ok<C.ContractResponse<typeof C.markAllNotificationsReadContract>>
 		>
 	>,

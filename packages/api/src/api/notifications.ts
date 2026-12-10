@@ -137,11 +137,10 @@ export function notificationRoutes(
             ...markAllNotificationsReadContract,
             handler: async (request) => ({
                 ok: true as const,
-                marked: await markAllNotificationsRead(
+                ...(await markAllNotificationsRead(
                     deps,
                     signedInUserId(request),
-                ),
-                unreadCount: 0 as const,
+                )),
             }),
         })
 

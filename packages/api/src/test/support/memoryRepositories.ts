@@ -358,14 +358,10 @@ export function memoryRepositories(
         async disableSourceEmail(userId, rssLink) {
             const key = userKey(userId, rssLink)
             const subscription = subscriptionRows.get(key)
-            if (
-                subscription &&
-                !subscription.removedAt &&
-                subscription.notifyEmail
-            )
+            if (subscription?.notifyEmail)
                 subscriptionRows.set(
                     key,
-                    subscription.changeNotify({ email: false }, false),
+                    new Subscription({ ...subscription, notifyEmail: false }),
                 )
         },
         async countNotify(userId) {

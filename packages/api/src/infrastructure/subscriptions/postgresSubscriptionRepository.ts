@@ -214,6 +214,7 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
     }
 
     async disableSourceEmail(userId: string, rssLink: string): Promise<void> {
+        // A removed Subscription is included so resubscribing does not bring Email back.
         await this.database.current
             .update(subscriptions)
             .set({ notifyEmail: false })
@@ -221,7 +222,6 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
                 and(
                     eq(subscriptions.userId, userId),
                     eq(subscriptions.rssLink, rssLink),
-                    isNull(subscriptions.removedAt),
                     eq(subscriptions.notifyEmail, true),
                 ),
             )
