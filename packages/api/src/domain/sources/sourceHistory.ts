@@ -1,8 +1,5 @@
 import type { Post } from "../posts/post.js"
 
-/** How many older Posts a Source loads at most, unless configured otherwise. */
-export const DEFAULT_OLDER_POSTS_CAP = 1_000
-
 /**
  * A failed load tries again this long after it failed ("Will try again
  * tomorrow"), from where it stopped (from the newest page after
@@ -18,20 +15,21 @@ export class InvalidSourceHistory extends Error {
 
 /**
  * - `loading`: pages are still being read.
- * - `complete`: the Source has no older Posts left.
- * - `capped`: the cap was reached before the oldest Post.
+ * - `complete`: the provider has no older page left: the Source's whole
+ *   history is loaded. There is no count limit (#77).
  * - `failed`: the provider kept failing; what was loaded stays, and a day
  *   later the load tries again from its cursor, or from the newest page
  *   when that cursor can never be read (`retryDue`, `failFromStart`). It stays
  *   failed until a page of that retry stores.
  */
-export type SourceHistoryState = "loading" | "complete" | "capped" | "failed"
+export const SOURCE_HISTORY_STATES = ["loading", "complete", "failed"] as const
+export type SourceHistoryState = (typeof SOURCE_HISTORY_STATES)[number]
 
 /**
  * The one-time load of a Source's older Posts, page by page, after its first
  * Subscription. Loaded Posts are ordinary Posts: read for everyone (no
- * per-user rows) and never notified. The cap limits only how far back the
- * load goes; polling keeps adding new Posts and nothing is deleted.
+ * per-user rows) and never notified. It reads until the provider has no
+ * older page, with no count limit; polling keeps adding new Posts.
  */
 export class SourceHistory {
     readonly rssLink: string
@@ -40,7 +38,7 @@ export class SourceHistory {
     readonly cursor?: string
     /** Pages stored so far; also numbers the next page's job. */
     readonly pages: number
-    /** Posts the load kept so far, counted against the cap. */
+    /** Posts the load kept so far, for progress and logs. */
     readonly loaded: number
     /**
      * When the load began. Posts published later belong to polling, which
@@ -154,34 +152,27 @@ export class SourceHistory {
     }
 
     /**
-     * Applies one page read from the cursor: keeps its Posts published before
-     * the load started (undated ones too), cut at the cap, and returns them
-     * with the progress to store with them. `next` is the reader's cursor for
-     * the following page; undefined when this was the last. On a failed load
-     * this is its retry working: the load goes on and the failure is cleared.
+     * Applies one page read from the cursor: keeps all its Posts published
+     * before the load started (undated ones too), and returns them with the
+     * progress to store with them. `next` is the reader's cursor for the
+     * following page; undefined when this was the last, which completes the
+     * load. There is no count limit. On a failed load this is its retry
+     * working: the load goes on and the failure is cleared.
      */
     takePage(
         posts: readonly Post[],
         next: string | undefined,
-        cap: number,
         now: Date,
     ): { history: SourceHistory; posts: Post[] } {
         if (!this.resumable)
             throw new InvalidSourceHistory("This load has finished")
-        if (!Number.isInteger(cap) || cap <= 0)
-            throw new InvalidSourceHistory("The cap must be a positive count")
-        const older = posts.filter(
+        const kept = posts.filter(
             (post) =>
                 post.publishedAt === undefined ||
                 post.publishedAt.getTime() <= this.startedAt.getTime(),
         )
-        const room = Math.max(0, cap - this.loaded)
-        const kept = older.slice(0, room)
-        const loaded = this.loaded + kept.length
-        const cut = older.length > room
-        let state: SourceHistoryState = "loading"
-        if (loaded >= cap && (cut || next !== undefined)) state = "capped"
-        else if (next === undefined) state = "complete"
+        const state: SourceHistoryState =
+            next === undefined ? "complete" : "loading"
         return {
             posts: kept,
             history: new SourceHistory({
@@ -189,7 +180,7 @@ export class SourceHistory {
                 state,
                 ...(state === "loading" ? { cursor: next } : {}),
                 pages: this.pages + 1,
-                loaded,
+                loaded: this.loaded + kept.length,
                 startedAt: this.startedAt,
                 updatedAt: now,
             }),
@@ -216,7 +207,7 @@ export class SourceHistory {
      * provider expired it), so resuming from it can never work: the load
      * fails and its daily retry starts again from the newest page. It
      * counts its Posts again as it meets them (Posts already stored are
-     * not stored twice), so the cap still counts each Post once.
+     * not stored twice), so `loaded` still counts each Post once.
      */
     failFromStart(error: string, now: Date): SourceHistory {
         const failed = this.fail(error, now)

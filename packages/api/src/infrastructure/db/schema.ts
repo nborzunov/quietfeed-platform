@@ -150,7 +150,7 @@ export const sourceHistories = pgTable(
     (table) => [
         check(
             "source_histories_state_check",
-            sql`${table.state} in ('loading', 'complete', 'capped', 'failed')`,
+            sql`${table.state} in ('loading', 'complete', 'failed')`,
         ),
         check(
             "source_histories_counts_check",

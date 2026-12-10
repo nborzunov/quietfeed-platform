@@ -116,13 +116,9 @@
 
 	/** A Topic's note names its Sources; a Subscription's is about itself. */
 	function noteText(note: OlderPostsNote): string {
-		if (note.kind === 'failed')
-			return note.sources.length > 0
-				? m.olderPostsFailedFrom(note.sources)
-				: m.olderPostsFailed
 		return note.sources.length > 0
-			? m.olderPostsCappedFrom(note.cap, note.sources)
-			: m.olderPostsCapped(note.cap)
+			? m.olderPostsFailedFrom(note.sources)
+			: m.olderPostsFailed
 	}
 
 	let newPosts = $derived(view === NEW_POSTS)
@@ -402,7 +398,7 @@
 						>
 							<p
 								class="max-w-prose text-center text-sm text-muted"
-								role={note.kind === 'failed' ? 'status' : undefined}
+								role="status"
 							>
 								{noteText(note)}
 							</p>

@@ -487,7 +487,7 @@ test('without the event stream, a failed load whose retry finished between polls
 	// Still failed: nothing arrived.
 	await realtime.refetch()
 	assert.deepEqual(arrivals, [])
-	feeds = [feed({ olderPosts: 'capped' })]
+	feeds = [feed({ olderPosts: 'complete' })]
 	await realtime.refetch()
 	await realtime.refetch()
 

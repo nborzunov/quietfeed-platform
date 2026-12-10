@@ -381,12 +381,6 @@ export const messages = {
 	/** The end of a Topic's list: the Sources whose older Posts kept failing. */
 	olderPostsFailedFrom: (sources: string[]) =>
 		`Couldn’t load older posts from ${listOf(sources)}. Will try again tomorrow.`,
-	/** The end of a Subscription's list that stopped at the cap on older Posts. */
-	olderPostsCapped: (cap: number) =>
-		`Showing the ${cap.toLocaleString('en')} most recent posts from before you subscribed.`,
-	/** The end of a Topic's list: the Sources that stopped at the cap. */
-	olderPostsCappedFrom: (cap: number, sources: string[]) =>
-		`Showing the ${cap.toLocaleString('en')} most recent posts of ${listOf(sources)} from before you subscribed.`,
 	morePostsFailed: 'More Posts couldn’t load.',
 	unfollowedSourceDescription:
 		'You no longer follow this source. Subscribe to follow it again.',

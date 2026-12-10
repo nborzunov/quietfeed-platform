@@ -124,12 +124,10 @@ export type TimelineFeed = {
 	notifyEmail: boolean
 	/** Loading the Source's older Posts; while `loading` it shows as refreshing. */
 	olderPosts?: OlderPostsState
-	/** The most older Posts a Source loads (config), with `olderPosts`: the cap notice says it. */
-	olderPostsCap?: number
 }
 
 /** Where loading a Source's older Posts stands, as `source.olderPosts` reports it. */
-export type OlderPostsState = 'loading' | 'complete' | 'capped' | 'failed'
+export type OlderPostsState = 'loading' | 'complete' | 'failed'
 
 export type PreviewPost = {
 	postId: string

@@ -26,7 +26,14 @@ export class YouTubeApiError extends Error {
     }
 }
 
-type Cursor = { playlistId: string; pageToken?: string }
+/**
+ * `empty` counts the pages in a row, up to this one's, that listed nothing
+ * (a run of removed uploads); absent when the last page listed videos.
+ */
+type Cursor = { playlistId: string; pageToken?: string; empty?: number }
+
+/** Empty pages in a row after which a playlist is taken to have ended. */
+const MAX_EMPTY_PAGES = 3
 
 type ApiFailure = { error?: { code?: number; errors?: { reason?: string }[] } }
 
@@ -80,14 +87,24 @@ export class YouTubeOlderPosts implements OlderPostsReader {
             options.signal,
         )
         if (!list) return { items: [] }
-        const items = (list.items ?? []).flatMap(toItem)
+        const listed = list.items ?? []
+        const items = listed.flatMap(toItem)
+        // With no cap, a token that repeats the one asked for, or a long run
+        // of pages that list nothing, must end the load rather than loop on
+        // it; a few empty pages (removed uploads) carry on.
+        const empty = listed.length > 0 ? 0 : (position.empty ?? 0) + 1
+        const next =
+            list.nextPageToken !== position.pageToken && empty < MAX_EMPTY_PAGES
+                ? list.nextPageToken
+                : undefined
         return {
             items,
-            ...(list.nextPageToken
+            ...(next
                 ? {
                       next: JSON.stringify({
                           playlistId: position.playlistId,
-                          pageToken: list.nextPageToken,
+                          pageToken: next,
+                          ...(empty > 0 ? { empty } : {}),
                       } satisfies Cursor),
                   }
                 : {}),
@@ -156,11 +173,17 @@ function parseCursor(cursor: string): Cursor {
         throw new InvalidOlderPostsCursor()
     if (parsed.pageToken !== undefined && typeof parsed.pageToken !== "string")
         throw new InvalidOlderPostsCursor()
+    if (
+        parsed.empty !== undefined &&
+        (!Number.isInteger(parsed.empty) || parsed.empty < 0)
+    )
+        throw new InvalidOlderPostsCursor()
     return {
         playlistId: parsed.playlistId,
         ...(typeof parsed.pageToken === "string"
             ? { pageToken: parsed.pageToken }
             : {}),
+        ...(parsed.empty ? { empty: parsed.empty } : {}),
     }
 }
 

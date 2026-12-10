@@ -534,7 +534,7 @@
 				listShowsSources(listView, feeds, data.kind, loading),
 		})
 	})
-	/** The open list's end says when its Sources' older Posts failed or were capped. */
+	/** The open list's end says when its Sources' older Posts failed. */
 	let olderNotes = $derived(
 		olderPostsNotes({
 			view: listView,

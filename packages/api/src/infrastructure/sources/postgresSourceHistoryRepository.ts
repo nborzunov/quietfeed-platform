@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, lte } from "drizzle-orm"
 import {
     InvalidSourceHistory,
+    SOURCE_HISTORY_STATES,
     SourceHistory,
     type SourceHistoryState,
 } from "../../domain/sources/sourceHistory.js"
@@ -9,13 +10,8 @@ import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { sourceHistories, sources } from "../db/schema.js"
 
 function toState(value: string): SourceHistoryState {
-    if (
-        value === "loading" ||
-        value === "complete" ||
-        value === "capped" ||
-        value === "failed"
-    )
-        return value
+    const state = SOURCE_HISTORY_STATES.find((known) => known === value)
+    if (state) return state
     throw new InvalidSourceHistory("State is invalid")
 }
 

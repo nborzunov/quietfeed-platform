@@ -133,6 +133,72 @@ test("the cursor resumes on the next page and the last page has none", async () 
     assert.equal(second.next, undefined)
 })
 
+async function secondPageCursor() {
+    const first = (
+        await new YouTubeOlderPosts(KEY, recordedChannel()).readPage(
+            RSS_LINK,
+            undefined,
+        )
+    ).next
+    assert.ok(pageOne.nextPageToken && first)
+    return first
+}
+
+test("a page that repeats the token it was asked for is the last: the load cannot loop for good (#77)", async () => {
+    const first = await secondPageCursor()
+    const repeating = replay({
+        [`playlistItems:${pageOne.nextPageToken}`]: {
+            body: {
+                ...(recorded("playlist-page-2.json") as object),
+                nextPageToken: pageOne.nextPageToken,
+            },
+        },
+    })
+    const repeated = await new YouTubeOlderPosts(KEY, repeating).readPage(
+        RSS_LINK,
+        first,
+    )
+    assert.ok(repeated.items.length > 0)
+    assert.equal(repeated.next, undefined)
+})
+
+test("an empty page with a fresh token carries on, so a run of removed uploads drops no history; three empty pages in a row end the load (#77)", async () => {
+    let cursor: string | undefined = await secondPageCursor()
+    const tokens = [pageOne.nextPageToken!, "E1", "E2", "E3"]
+    const empties = replay(
+        Object.fromEntries(
+            tokens
+                .slice(0, 3)
+                .map((token, index) => [
+                    `playlistItems:${token}`,
+                    { body: { items: [], nextPageToken: tokens[index + 1] } },
+                ]),
+        ),
+    )
+    const reader = new YouTubeOlderPosts(KEY, empties)
+    const nexts: (string | undefined)[] = []
+    for (let page = 0; page < 3; page++) {
+        const read = await reader.readPage(RSS_LINK, cursor)
+        assert.deepEqual(read.items, [])
+        nexts.push(read.next)
+        cursor = read.next
+    }
+    assert.ok(nexts[0] && nexts[1])
+    assert.equal(nexts[2], undefined)
+
+    // A page with videos after an empty one resets the run.
+    const recovering = replay({
+        "playlistItems:E1": { body: recorded("playlist-page-2.json") },
+    })
+    const afterOne = JSON.parse(nexts[0]!) as { pageToken: string }
+    assert.equal(afterOne.pageToken, "E1")
+    const page = await new YouTubeOlderPosts(KEY, recovering).readPage(
+        RSS_LINK,
+        nexts[0],
+    )
+    assert.ok(page.items.length > 0)
+})
+
 test("a loaded video has the id, link and thumbnail polling gives the same video", async () => {
     const [video] = pageItems("playlist-page-1.json")
     const id = video!.contentDetails.videoId

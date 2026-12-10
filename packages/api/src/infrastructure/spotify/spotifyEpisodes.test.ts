@@ -366,7 +366,6 @@ function load(fetchApi: typeof fetch) {
             },
         },
         transaction: store.transaction,
-        cap: 1_000,
         log: quiet,
         now: () => startedAt,
     }

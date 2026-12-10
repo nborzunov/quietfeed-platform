@@ -151,9 +151,7 @@ function memoryQueue() {
     return queue
 }
 
-function world(
-    options: { history?: Post[]; cap?: number; reader?: boolean } = {},
-) {
+function world(options: { history?: Post[]; reader?: boolean } = {}) {
     const base = deliveryWorld()
     const { repositories } = base
     const startedAt = base.now()
@@ -180,7 +178,6 @@ function world(
         readers,
         queue,
         transaction: repositories.transaction,
-        cap: options.cap ?? 1_000,
         images,
         events: base.events,
         log: base.log,
@@ -414,34 +411,77 @@ test("the preview before subscribing stays latest-only", async () => {
     assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 15)
 })
 
-test("loading stops at the cap; polling still adds new Posts and nothing is deleted", async () => {
-    const w = world({ cap: 80 })
+test("a load over more than 20 pages (more than 1,000 Posts) loads the whole history: complete, every Post stored and read, no per-user rows, no Notifications", async () => {
+    const w = world()
+    w.reader.history = videos(1_250, w.startedAt)
     await w.setUp()
     await w.subscribe(USER_ID)
+    await w.repositories.subscriptions.saveNotify(USER_ID, CHANNEL, {
+        notify: true,
+    })
     await w.drain()
 
+    assert.equal(w.reader.cursors.length, 25)
     const history = await w.repositories.sourceHistories.find(CHANNEL)
-    assert.equal(history?.state, "capped")
-    assert.equal(history?.loaded, 80)
-    assert.deepEqual(w.reader.cursors, [undefined, "50"])
-    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 80)
-
-    w.advance(60_000)
-    const fresh = new Post({
-        id: "fresh",
+    assert.equal(history?.state, "complete")
+    assert.equal(history?.pages, 25)
+    assert.equal(history?.loaded, 1_250)
+    const stored = await w.repositories.posts.listByLink(CHANNEL)
+    assert.equal(stored.length, 1_250)
+    assert.equal(new Set(stored.map((post) => post.id)).size, 1_250)
+    assert.deepEqual(
+        await w.repositories.userPosts.listByUserAndLink(USER_ID, CHANNEL),
+        [],
+    )
+    const counts = await w.repositories.userPosts.countUnreadByLinks(USER_ID, [
+        CHANNEL,
+    ])
+    assert.equal(counts.get(CHANNEL) ?? 0, 0)
+    const oldest = await w.repositories.userPosts.find(USER_ID, "v1249")
+    assert.equal(oldest?.readState, "read")
+    assert.deepEqual(await w.notifications(USER_ID), [])
+    assert.deepEqual(w.eventsNamed("posts.discovered"), [])
+    assert.deepEqual(w.eventsNamed("source.olderPosts").at(-1), {
         rssLink: CHANNEL,
-        title: "Fresh",
-        link: "https://www.youtube.com/watch?v=fresh",
-        publishedAt: w.now(),
-        content: "",
-        contentSnippet: "",
-        summary: "",
+        state: "complete",
+        loaded: 1_250,
     })
-    w.feed([fresh, ...videos(14, w.startedAt)])
-    await w.poll()
-    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 81)
-    const state = await w.repositories.userPosts.find(USER_ID, "fresh")
-    assert.equal(state?.readState, "unread")
+})
+
+test("a quota error in the middle of a long load keeps what was stored, and the next day's retry continues from the stored cursor", async () => {
+    const w = world()
+    w.reader.history = videos(1_250, w.startedAt)
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    for (let page = 0; page < 12; page++) {
+        const job = w.queue.pending.shift()
+        assert.ok(job)
+        await loadOlderPostsPage(job, w.deps)
+    }
+    // YouTube answers quotaExceeded on every attempt of page 13.
+    w.reader.failures = 3
+    await w.drain()
+
+    const failed = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(failed?.state, "failed")
+    assert.equal(failed?.cursor, "600")
+    assert.equal(failed?.loaded, 600)
+    assert.match(failed?.error ?? "", /quotaExceeded/)
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 600)
+
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    assert.equal(await reconcileOlderPosts(w.deps), 1)
+    const readsBeforeRetry = w.reader.cursors.length
+    await w.drain()
+
+    assert.equal(w.reader.cursors[readsBeforeRetry], "600")
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "complete")
+    assert.equal(history?.loaded, 1_250)
+    assert.equal(history?.error, undefined)
+    const stored = await w.repositories.posts.listByLink(CHANNEL)
+    assert.equal(stored.length, 1_250)
+    assert.equal(new Set(stored.map((post) => post.id)).size, 1_250)
 })
 
 test("a Post polling already stored is not stored twice and keeps its reader state", async () => {

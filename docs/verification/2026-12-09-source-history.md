@@ -38,6 +38,8 @@ Counts come from `source_histories`, `posts`, `user_posts` and `notifications` i
 | YouTube channel           | 3Blue1Brown, `https://www.youtube.com/feeds/videos.xml?channel_id=UCYO_jab_esuFRV4b17AJtAw` | 252, 6 pages                                          | 252 stored, all read (2015-03-05 to 2026-12-08) ¹ | Data API `videoCount: 252`      | complete    | yes  | 0 → 0                       | 0                 | 0             |
 | Spotify show              | Dan Carlin's Hardcore History, `https://open.spotify.com/show/72qiPaoDRf8HkGKEChvG5q`       | 77, 2 pages                                           | 77 stored, all read (2006-07-27 to 2026-07-31) ¹  | Web API `total_episodes: 77`    | complete    | yes  | 0 → 0                       | 0                 | 0             |
 
+**Note (2026-12-10, #77):** WordPress News stopped at 1,000 as `capped` under the old rule, a cap of 1,000 older Posts per Source (`OLDER_POSTS_CAP`). #77 removed the cap and the `capped` state: the load now reads until the provider has no older page, so WordPress News would load all 1,127 posts and end `complete`. Migration 0014 turns a stored `capped` load into `complete` without loading the rest: a Source capped before #77 (here, WordPress News's 127 oldest posts) keeps the Posts it had. The other rows were below the cap and are unchanged.
+
 ¹ YouTube and Spotify (2026-12-10, run 5 below, database `sh_creds`): counts are from `posts` in the database, with 0 `user_posts` rows; the list was not paged through `GET /feed/posts`.
 
 Timings from the API log (`component: older-posts`, "older Posts finished loading"): JS Party finished about 0.5 s after subscribing, WordPress News about 8 s (10 pages at 2 pages per second), the Substack about 4 s (9 pages).
@@ -166,12 +168,12 @@ state() {       # state <stored link>
 
 ### YouTube
 
-Pick a channel with fewer than 1,000 videos for `complete` (3Blue1Brown, channel id `UCYO_jab_esuFRV4b17AJtAw`, is one), and optionally one with more for `capped`.
+Pick a channel (3Blue1Brown, channel id `UCYO_jab_esuFRV4b17AJtAw`, is one). There is no cap since #77: a channel with more than 1,000 videos also loads them all and ends `complete`.
 
 ```bash
 state x | head -2                                   # unread 0, notifications 0 before
 YT=$(subscribe 'https://www.youtube.com/channel/UCYO_jab_esuFRV4b17AJtAw'); echo $YT   # stored as .../feeds/videos.xml?channel_id=…
-sleep 30; state "$YT"                               # repeat until history is complete or capped
+sleep 30; state "$YT"                               # repeat until history is complete
 grep '"older-posts"' $LOGS/api.log | grep "$YT" | tail -3
 # The channel's own count, to compare:
 curl -s "https://www.googleapis.com/youtube/v3/channels?part=statistics&id=UCYO_jab_esuFRV4b17AJtAw&key=$YOUTUBE_API_KEY" | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["statistics"]["videoCount"])'
@@ -179,11 +181,11 @@ curl -s "https://www.googleapis.com/youtube/v3/channels?part=statistics&id=UCYO_
 
 ### Spotify
 
-Pick a show with fewer than 1,000 episodes.
+Pick a show (any size: there is no cap since #77).
 
 ```bash
 SP=$(subscribe 'https://open.spotify.com/show/<show id>'); echo $SP
-sleep 30; state "$SP"                               # repeat until complete or capped
+sleep 30; state "$SP"                               # repeat until complete
 grep '"older-posts"' $LOGS/api.log | grep "$SP" | tail -3
 # The show's own count, to compare (app token, client credentials):
 TOKEN=$(curl -s -u "$SPOTIFY_CLIENT_ID:$SPOTIFY_CLIENT_SECRET" -d grant_type=client_credentials https://accounts.spotify.com/api/token | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
@@ -193,7 +195,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "https://api.spotify.com/v1/shows/<sho
 ### What to record (add a row each to the table in section 2)
 
 - The Source link as stored, and the provider's own count (`videoCount`, `total_episodes`).
-- `source_histories`: final state (`complete` or `capped`), `pages`, `loaded`, and `error` (should be empty).
+- `source_histories`: final state (`complete`), `pages`, `loaded`, and `error` (should be empty).
 - Posts for the Source: count, distinct links (equal to the count), date range.
 - Read: `user_posts` rows for the Source stay 0 and the unread total stays 0 (before → after).
 - Notifications: still 0, although Notify was on during the load.

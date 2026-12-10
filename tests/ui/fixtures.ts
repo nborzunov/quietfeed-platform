@@ -83,8 +83,8 @@ export async function readerFixture(
 		topics?: { topics: TopicNode[]; places?: Record<string, string> }
 		/** Source links still loading their older Posts (`olderPosts: 'loading'`). */
 		loadingOlderPosts?: string[]
-		/** Source links whose older Posts failed or stopped at the cap (1,000). */
-		olderPostsStates?: Record<string, 'failed' | 'capped' | 'complete'>
+		/** Source links whose older Posts failed or loaded the whole history. */
+		olderPostsStates?: Record<string, 'failed' | 'complete'>
 	} = {},
 ) {
 	/** The saved shortcuts, changed in place like the API would. */
@@ -135,13 +135,10 @@ export async function readerFixture(
 		lastFetchAt: new Date(+now - 7 * 60000).toISOString(),
 		refresh: { manualAt: +now - 60000 },
 		...(options.loadingOlderPosts?.includes(feed.rssLink)
-			? { olderPosts: 'loading' as const, olderPostsCap: 1000 }
+			? { olderPosts: 'loading' as const }
 			: {}),
 		...(options.olderPostsStates?.[feed.rssLink]
-			? {
-					olderPosts: options.olderPostsStates[feed.rssLink],
-					olderPostsCap: 1000,
-				}
+			? { olderPosts: options.olderPostsStates[feed.rssLink] }
 			: {}),
 	}))
 	const posts: OpenedPost[] = [

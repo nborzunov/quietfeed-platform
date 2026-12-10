@@ -13,11 +13,7 @@ import { olderPostsReaders } from "../../infrastructure/history/olderPostsReader
 import { memoryRepositories } from "./memoryRepositories.js"
 
 /** A first Subscription's load of a recorded feed, through the older-Posts machinery. */
-export function loadRecorded(
-    rssLink: string,
-    sources: typeof fetch,
-    cap = 1_000,
-) {
+export function loadRecorded(rssLink: string, sources: typeof fetch) {
     const startedAt = new Date("2026-12-31T12:00:00Z")
     const store = memoryRepositories({
         sources: [new Source({ rssLink, lastFetchAt: startedAt })],
@@ -41,7 +37,6 @@ export function loadRecorded(
             },
         },
         transaction: store.transaction,
-        cap,
         log: quiet,
         now: () => startedAt,
     }

@@ -133,7 +133,6 @@ function loads(
                 readers,
                 queue,
                 transaction: store.transaction,
-                cap: 1_000,
                 log: quiet,
                 now: () => control.now,
             }

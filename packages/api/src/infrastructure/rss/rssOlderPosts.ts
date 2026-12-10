@@ -84,7 +84,7 @@ type SubstackCursor = Extract<Cursor, { via: "substack" }>
 /**
  * The history of an RSS Source. The first page reads the feed: a feed
  * that already lists its whole history (most podcasts) is complete with it,
- * newest first up to the cap. A WordPress blog, recognised by the feed's
+ * newest first. A WordPress blog, recognised by the feed's
  * generator or by its REST API answering, goes on through the REST API,
  * 100 posts per page, when the Source is the blog's main post feed;
  * through the feed's `?paged=N` pages when the API is closed or the Source
@@ -483,8 +483,8 @@ function pagedFeedPage(
 }
 
 /**
- * Items newest first, as a page of older Posts must be (the cap keeps the
- * first ones): a feed may list its items oldest first. Undated items keep
+ * Items newest first, as every page of older Posts is: a feed may list its
+ * items oldest first. Undated items keep
  * their place after the dated ones.
  */
 function newestFirst(items: FetchedFeedItem[]): FetchedFeedItem[] {
