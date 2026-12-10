@@ -2,7 +2,9 @@ import {
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
+import { newestPosts } from "../../domain/posts/newestPosts.js"
 import type { Post } from "../../domain/posts/post.js"
+import { DEFAULT_OLDER_POSTS_CAP } from "../../domain/sources/sourceHistory.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     Source,
@@ -43,6 +45,11 @@ export interface RefreshSourceDeps {
     newPosts?: NewPostsHook
     /** Publishes `source.refreshState` to subscribers; absent means no live status. */
     events?: RefreshEvents
+    /**
+     * Most Posts one crawl stores (`OLDER_POSTS_CAP`): the feed's newest, by
+     * `newestPosts`; defaults to `DEFAULT_OLDER_POSTS_CAP`.
+     */
+    olderPostsCap?: number
 }
 
 async function fetchAndStoreSource(
@@ -65,7 +72,11 @@ async function fetchAndStoreSource(
         throw new InvalidRssLink()
     }
 
-    const posts = fetched.items.map((item) => fetchedPost(rssLink, item))
+    // The same Posts every time, so the ones left out never come back as new.
+    const posts = newestPosts(
+        fetched.items.map((item) => fetchedPost(rssLink, item)),
+        deps.olderPostsCap ?? DEFAULT_OLDER_POSTS_CAP,
+    )
 
     const storedSource = attemptedSource.recordFetch({
         title: fetched.title,

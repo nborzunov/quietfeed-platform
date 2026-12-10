@@ -1,6 +1,7 @@
+import { newestPosts } from "../posts/newestPosts.js"
 import type { Post } from "../posts/post.js"
 
-/** How many older Posts a Source loads at most, unless configured otherwise. */
+/** How many Posts a crawl stores and older Posts a Source loads at most, unless configured otherwise. */
 export const DEFAULT_OLDER_POSTS_CAP = 1_000
 
 /**
@@ -30,8 +31,10 @@ export type SourceHistoryState = "loading" | "complete" | "capped" | "failed"
 /**
  * The one-time load of a Source's older Posts, page by page, after its first
  * Subscription. Loaded Posts are ordinary Posts: read for everyone (no
- * per-user rows) and never notified. The cap limits only how far back the
- * load goes; polling keeps adding new Posts and nothing is deleted.
+ * per-user rows) and never notified. The cap (`OLDER_POSTS_CAP`) also limits
+ * every crawl, which stores at most that many of a feed's newest Posts
+ * (`newestPosts`), so the load's first page keeps the same Posts as the crawl
+ * of the same feed. Polling keeps adding new Posts and nothing is deleted.
  */
 export class SourceHistory {
     readonly rssLink: string
@@ -155,7 +158,8 @@ export class SourceHistory {
 
     /**
      * Applies one page read from the cursor: keeps its Posts published before
-     * the load started (undated ones too), cut at the cap, and returns them
+     * the load started (undated ones too), cut at the cap by the rule a crawl
+     * keeps Posts by (`newestPosts`: the newest first), and returns them
      * with the progress to store with them. `next` is the reader's cursor for
      * the following page; undefined when this was the last. On a failed load
      * this is its retry working: the load goes on and the failure is cleared.
@@ -176,7 +180,7 @@ export class SourceHistory {
                 post.publishedAt.getTime() <= this.startedAt.getTime(),
         )
         const room = Math.max(0, cap - this.loaded)
-        const kept = older.slice(0, room)
+        const kept = newestPosts(older, room)
         const loaded = this.loaded + kept.length
         const cut = older.length > room
         let state: SourceHistoryState = "loading"

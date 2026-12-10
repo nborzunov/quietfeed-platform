@@ -277,3 +277,20 @@ test("a cursor the reader cannot read is never retried: the retry starts again f
     assert.equal(again.loaded, 50)
     assert.equal(again.state, "loading")
 })
+
+test("a page that lists the oldest first keeps its newest Posts, as a crawl of the same feed does", () => {
+    const history = SourceHistory.start(rssLink, startedAt)
+    const feed = older(1_005).reverse()
+    const { history: capped, posts } = history.takePage(
+        feed,
+        undefined,
+        1_000,
+        startedAt,
+    )
+    assert.deepEqual(
+        new Set(posts.map((entry) => entry.id)),
+        new Set(older(1_000).map((entry) => entry.id)),
+    )
+    assert.equal(capped.state, "capped")
+    assert.equal(capped.loaded, 1_000)
+})

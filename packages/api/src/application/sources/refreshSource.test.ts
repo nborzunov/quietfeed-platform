@@ -354,3 +354,117 @@ test("a refresh asks to archive the Source image and images of newly stored Post
         "https://cdn.example/two.png",
     ])
 })
+
+/** `count` dated Posts, newest first: Post `n` is `n + 1` hours old. */
+function feedOf(count: number): Post[] {
+    return Array.from(
+        { length: count },
+        (_, n) =>
+            new Post({
+                id: `p${n}`,
+                rssLink,
+                title: `p${n}`,
+                link: `https://example.com/p${n}`,
+                publishedAt: new Date(before.getTime() - (n + 1) * 3_600_000),
+                content: "",
+                contentSnippet: "",
+                summary: "",
+            }),
+    )
+}
+
+async function storedIds(store: ReturnType<typeof memoryRepositories>) {
+    return new Set((await store.posts.listByLink(rssLink)).map((p) => p.id))
+}
+
+for (const mode of ["preview", "manual", "automatic"] as const)
+    test(`a ${mode} crawl of a feed with 1,005 dated items stores its 1,000 newest`, async () => {
+        const store = memoryRepositories({
+            sources: [new Source({ rssLink, lastFetchAt: before })],
+            subscriptions: [following("ada")],
+        })
+        const feed = feedOf(1_005)
+
+        await refreshSource(
+            rssLink,
+            { ...store, feeds: fetched(feed) },
+            mode,
+            now,
+        )
+
+        const stored = await storedIds(store)
+        assert.equal(stored.size, 1_000)
+        assert.deepEqual(stored, new Set(feed.slice(0, 1_000).map((p) => p.id)))
+    })
+
+test("a crawl stores at most the configured cap of newest Posts", async () => {
+    const store = memoryRepositories({})
+    const feed = feedOf(5).reverse()
+
+    await refreshSource(rssLink, {
+        ...store,
+        feeds: fetched(feed),
+        olderPostsCap: 2,
+    })
+
+    assert.deepEqual(await storedIds(store), new Set(["p0", "p1"]))
+})
+
+test("a feed that lists the oldest first stores its 1,000 newest, and a new item at the end is stored alone", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: before })],
+        subscriptions: [following("ada")],
+    })
+    const feed = feedOf(1_005).reverse()
+    await refreshSource(
+        rssLink,
+        { ...store, feeds: fetched(feed) },
+        "manual",
+        now,
+    )
+    assert.deepEqual(
+        await storedIds(store),
+        new Set(feedOf(1_000).map((p) => p.id)),
+    )
+
+    const unread = async () =>
+        new Set(
+            (await store.userPosts.listByUserAndLink("ada", rssLink))
+                .filter((entry) => entry.readState === "unread")
+                .map((entry) => entry.postId),
+        )
+    const unreadBefore = await unread()
+    const fresh = new Post({ ...post("fresh"), publishedAt: now })
+    await refreshSource(
+        rssLink,
+        { ...store, feeds: fetched([...feed, fresh]) },
+        "manual",
+        new Date(now.getTime() + 3_600_000),
+    )
+
+    const stored = await storedIds(store)
+    assert.equal(stored.size, 1_001)
+    assert.ok(stored.has("fresh"))
+    for (const id of ["p1000", "p1001", "p1002", "p1003", "p1004"])
+        assert.ok(!stored.has(id))
+    const unreadAfter = await unread()
+    assert.deepEqual(
+        [...unreadAfter].filter((id) => !unreadBefore.has(id)),
+        ["fresh"],
+    )
+})
+
+test("a crawl of a feed with no dates stores its first items in feed order", async () => {
+    const store = memoryRepositories({})
+    const feed = Array.from({ length: 1_005 }, (_, n) => {
+        const { publishedAt: _publishedAt, ...rest } = post(`u${n}`)
+        return new Post(rest)
+    })
+
+    await refreshSource(rssLink, { ...store, feeds: fetched(feed) })
+
+    assert.deepEqual(
+        await storedIds(store),
+        new Set(feed.slice(0, 1_000).map((p) => p.id)),
+    )
+})

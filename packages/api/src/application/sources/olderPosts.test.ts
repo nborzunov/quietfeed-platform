@@ -152,12 +152,21 @@ function memoryQueue() {
 }
 
 function world(
-    options: { history?: Post[]; cap?: number; reader?: boolean } = {},
+    options: {
+        history?: Post[]
+        cap?: number
+        reader?: boolean
+        /** Items per page; a full RSS feed is one page. */
+        pageSize?: number
+    } = {},
 ) {
     const base = deliveryWorld()
     const { repositories } = base
     const startedAt = base.now()
-    const reader = fakeReader(options.history ?? videos(120, startedAt))
+    const reader = fakeReader(
+        options.history ?? videos(120, startedAt),
+        options.pageSize,
+    )
     const readers: OlderPostsReaders = {
         readerFor: (rssLink) =>
             rssLink === CHANNEL && options.reader !== false
@@ -211,6 +220,7 @@ function world(
         ...repositories,
         feeds,
         images,
+        olderPostsCap: deps.cap,
         newPosts: newPostsHook({
             notify,
             userPosts: repositories.userPosts,
@@ -1028,4 +1038,73 @@ test("a stored cursor still unreadable on its retry makes the next retry start f
     assert.equal(history?.state, "complete")
     assert.equal(history?.loaded, 120)
     assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 120)
+})
+
+test("a first Subscription to a feed with more than 1,000 items ends with its 1,000 newest Posts and the load capped", async () => {
+    const base = deliveryWorld()
+    // An RSS feed lists every item on one page, here the oldest first.
+    const feed = videos(3_000, base.now()).reverse()
+    const w = world({ history: feed, pageSize: 3_000 })
+    await w.setUp()
+    w.feed(feed)
+    await w.poll()
+    await w.subscribe(USER_ID)
+    await w.drain()
+
+    const stored = await w.repositories.posts.listByLink(CHANNEL)
+    assert.equal(stored.length, 1_000)
+    assert.deepEqual(
+        new Set(stored.map((post) => post.id)),
+        new Set(videos(1_000, w.startedAt).map((post) => post.id)),
+    )
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "capped")
+    assert.equal(history?.loaded, 1_000)
+})
+
+test("a second crawl with one new item on top stores only it: one unread Post per subscriber, one Notification", async () => {
+    const w = world({ history: videos(1_005, deliveryWorld().now()) })
+    await w.setUp()
+    w.feed(videos(1_005, w.startedAt))
+    await w.poll()
+    await w.subscribe(USER_ID)
+    await w.subscribe(SECOND_USER)
+    await w.repositories.subscriptions.saveNotify(USER_ID, CHANNEL, {
+        notify: true,
+    })
+    await w.drain()
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 1_000)
+
+    w.advance(60_000)
+    const fresh = new Post({
+        id: "fresh",
+        rssLink: CHANNEL,
+        title: "Fresh",
+        link: "https://www.youtube.com/watch?v=fresh",
+        publishedAt: w.now(),
+        content: "",
+        contentSnippet: "",
+        summary: "",
+    })
+    w.feed([fresh, ...videos(1_005, w.startedAt)])
+    await w.poll()
+
+    const stored = new Set(
+        (await w.repositories.posts.listByLink(CHANNEL)).map((post) => post.id),
+    )
+    assert.equal(stored.size, 1_001)
+    assert.ok(stored.has("fresh"))
+    for (const id of ["v1000", "v1001", "v1002", "v1003", "v1004"])
+        assert.ok(!stored.has(id))
+    for (const userId of [USER_ID, SECOND_USER]) {
+        const unread = (
+            await w.repositories.userPosts.listByUserAndLink(userId, CHANNEL)
+        ).filter((entry) => entry.readState === "unread")
+        assert.deepEqual(
+            unread.map((entry) => entry.postId),
+            ["fresh"],
+        )
+    }
+    assert.equal((await w.notifications(USER_ID)).length, 1)
+    assert.equal((await w.notifications(SECOND_USER)).length, 0)
 })
