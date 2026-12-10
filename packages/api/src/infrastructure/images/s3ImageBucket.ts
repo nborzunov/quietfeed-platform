@@ -7,6 +7,23 @@ import {
 } from "@aws-sdk/client-s3"
 import type { PrunableImageBucket } from "../../application/images/imageArchive.js"
 
+/**
+ * A GET that found no object: NoSuchKey, any 404, or AccessDenied, which a
+ * store answers for a missing key when the identity may not list the bucket.
+ */
+function readsAsMissing(error: unknown): boolean {
+    if (error instanceof NoSuchKey) return true
+    const failure = error as {
+        name?: string
+        $metadata?: { httpStatusCode?: number }
+    }
+    return (
+        failure?.$metadata?.httpStatusCode === 404 ||
+        failure?.name === "NotFound" ||
+        failure?.name === "AccessDenied"
+    )
+}
+
 /** Objects live under content-hash keys and never change, so caches may keep them for a year. */
 export const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
@@ -64,7 +81,7 @@ export class S3ImageBucket implements PrunableImageBucket {
             if (!response.Body) return null
             return Buffer.from(await response.Body.transformToByteArray())
         } catch (error) {
-            if (error instanceof NoSuchKey) return null
+            if (readsAsMissing(error)) return null
             throw error
         }
     }
