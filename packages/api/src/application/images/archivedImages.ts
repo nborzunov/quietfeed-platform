@@ -11,9 +11,7 @@ import {
     imageUrlFor,
     type ArchivedImage,
 } from "../../domain/images/imageUrl.js"
-
-/** Inline article images show at the article column's size (#80). */
-const INLINE_IMAGE_SIZE = 1200
+import { INLINE_IMAGE_SIZE } from "../../domain/images/imageSizes.js"
 
 /** Archived images by normalized origin URL. */
 export type ArchivedImages = ReadonlyMap<string, ArchivedImage>

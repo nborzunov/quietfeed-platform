@@ -20,6 +20,11 @@ export const IMAGE_SIZES_BY_USE: Readonly<
     inline: [1200],
 }
 
+/** The size inline article images show at: the largest inline size. */
+export const INLINE_IMAGE_SIZE: ImageSize = Math.max(
+    ...IMAGE_SIZES_BY_USE.inline,
+) as ImageSize
+
 /** Every size the uses need, ascending; an image of unknown use keeps every size. */
 export function imageSizesFor(uses: readonly ImageUse[]): ImageSize[] {
     if (uses.length === 0) return [...IMAGE_SIZES]
@@ -46,4 +51,24 @@ export function collapsedSizes(
         groups.push([size])
     }
     return groups
+}
+
+/**
+ * The files to store (`collapsedSizes`), each with the size it is named
+ * after. A file the image is no wider than is named after the first size on
+ * the full ladder (`IMAGE_SIZES`) the image fits, so the same picture gets one
+ * key whatever use asked for it (review round 1); any other file after its size.
+ */
+export function collapsedFiles(
+    width: number,
+    sizes: readonly ImageSize[],
+): { name: ImageSize; sizes: ImageSize[] }[] {
+    const fits = IMAGE_SIZES.find((size) => width <= size)
+    return collapsedSizes(width, sizes).map((group) => {
+        const head = group[0]!
+        return {
+            name: fits !== undefined && width <= head ? fits : head,
+            sizes: group,
+        }
+    })
 }

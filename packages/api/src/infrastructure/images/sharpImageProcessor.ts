@@ -5,7 +5,7 @@ import {
     type ImageProcessor,
 } from "../../application/images/imageArchive.js"
 import { IMAGE_SIZES } from "../../domain/images/imageAsset.js"
-import { collapsedSizes } from "../../domain/images/imageSizes.js"
+import { collapsedFiles } from "../../domain/images/imageSizes.js"
 
 /** 40 megapixels; larger images (and decompression bombs) are refused before decoding. */
 export const MAX_IMAGE_PIXELS = 40_000_000
@@ -71,16 +71,18 @@ export function createSharpImageProcessor(
                 ((metadata.orientation ?? 1) >= 5 ? height : width)
             const files: ImageFile[] = []
             try {
-                for (const group of collapsedSizes(shownWidth, sizes)) {
-                    const size = group[0]!
+                for (const file of collapsedFiles(shownWidth, sizes)) {
                     const webp = await input(frames > 1)
                         .rotate()
-                        .resize({ width: size, withoutEnlargement: true })
+                        .resize({
+                            width: file.sizes[0]!,
+                            withoutEnlargement: true,
+                        })
                         .webp({ quality: 80 })
                         .toBuffer()
                     files.push({
-                        variant: `${size}`,
-                        sizes: group,
+                        variant: `${file.name}`,
+                        sizes: file.sizes,
                         bytes: webp,
                         contentType: "image/webp",
                         extension: "webp",
