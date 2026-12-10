@@ -46,7 +46,7 @@ export function emailLink(label: string, url: string): SafeHtml {
 /**
  * The shared frame for every notification email: product name, the template's
  * body, then the footer with the email's single unsubscribe action and
- * "Manage notifications". Returns the HTML and plain-text versions.
+ * "Manage notifications", followed by the legal links. Returns the HTML and plain-text versions.
  */
 export const renderEmailLayout: EmailLayout = (
     body: EmailBody,
@@ -61,7 +61,8 @@ export const renderEmailLayout: EmailLayout = (
     const brand = markup`<tr><td style="padding:0 4px 16px;${font};font-size:16px;font-weight:600;color:${EMAIL_COLORS.muted}">${PRODUCT_NAME}</td></tr>`
     const card = markup`<tr><td style="padding:28px 24px;background:${EMAIL_COLORS.reader};border:1px solid ${EMAIL_COLORS.line};border-radius:16px;${font};font-size:16px;line-height:1.65;color:${EMAIL_COLORS.ink}">${new SafeHtml(body.html)}</td></tr>`
     const links = markup`<tr><td style="padding:20px 4px 0;${font};font-size:14px;line-height:1.5;color:${EMAIL_COLORS.muted}">${emailLink(unsubscribeLabel, footer.unsubscribe.url)} &middot; ${emailLink(MANAGE_NOTIFICATIONS_LABEL, footer.manageNotificationsUrl)}</td></tr>`
-    const frame = markup`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${EMAIL_COLORS.canvas}"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px">${brand}${card}${links}</table></td></tr></table>`
+    const legal = markup`<tr><td style="padding:8px 4px 0;${font};font-size:14px;line-height:1.5;color:${EMAIL_COLORS.muted}">${emailLink("Privacy policy", footer.privacyUrl)} &middot; ${emailLink("Terms of service", footer.termsUrl)}</td></tr>`
+    const frame = markup`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${EMAIL_COLORS.canvas}"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px">${brand}${card}${links}${legal}</table></td></tr></table>`
     const document = markup`<!doctype html><html lang="en">${head}<body style="margin:0;padding:0;background:${EMAIL_COLORS.canvas}">${preheader}${frame}</body></html>`
     const text = [
         body.text.trim(),
@@ -69,6 +70,8 @@ export const renderEmailLayout: EmailLayout = (
         "--",
         `${unsubscribeLabel}: ${footer.unsubscribe.url}`,
         `${MANAGE_NOTIFICATIONS_LABEL}: ${footer.manageNotificationsUrl}`,
+        `Privacy policy: ${footer.privacyUrl}`,
+        `Terms of service: ${footer.termsUrl}`,
         "",
     ].join("\n")
     return { html: document.value, text }

@@ -1,0 +1,123 @@
+import { expect, test } from '@playwright/test'
+import { readerFixture } from './fixtures.ts'
+
+test.skip(
+	process.env.UI_SERVER !== 'caddy',
+	'Requires the built web app behind Caddy',
+)
+
+test('Caddy protects the built reader and public pages without CSP violations', async ({
+	page,
+}) => {
+	const violations: string[] = []
+	await page.exposeFunction(
+		'recordCspViolation',
+		(directive: string, uri: string) => {
+			violations.push(`${directive}: ${uri}`)
+		},
+	)
+	await page.addInitScript(() => {
+		document.addEventListener('securitypolicyviolation', (event) => {
+			void (
+				window as Window & {
+					recordCspViolation?(directive: string, uri: string): Promise<void>
+				}
+			).recordCspViolation?.(event.effectiveDirective, event.blockedURI)
+		})
+	})
+
+	await readerFixture(page, { media: {} })
+	for (const url of [
+		'https://www.youtube-nocookie.com/embed/**',
+		'https://open.spotify.com/embed/episode/**',
+	]) {
+		await page.route(url, (route) =>
+			route.fulfill({
+				contentType: 'text/html',
+				body: '<p>Provider player fixture</p>',
+			}),
+		)
+	}
+	const spotifyBundle =
+		'https://embed-cdn.spotifycdn.com/_next/static/player-fixture.js'
+	await page.route('https://www.youtube.com/iframe_api', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: '/* Provider API fixture */',
+		}),
+	)
+	await page.route('https://open.spotify.com/embed/iframe-api/v1', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: `const script = document.createElement('script');
+				script.src = '${spotifyBundle}';
+				document.head.append(script);`,
+		}),
+	)
+	await page.route(spotifyBundle, (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: `eval("document.documentElement.dataset.spotifyFixture = 'loaded'")`,
+		}),
+	)
+	await page.route(
+		(url) => url.pathname === '/api/digests',
+		(route) =>
+			route.fulfill({ json: { ok: true, digests: [], nextCursor: null } }),
+	)
+	await page.route('**/api/unsubscribe**', (route) =>
+		route.fulfill({ json: { ok: true, purpose: 'digest_email' } }),
+	)
+
+	const documents = [
+		['/', 'reader'],
+		['/?source=&post=bridges', 'video'],
+		['/?source=later&post=material', 'podcast'],
+		['/settings', 'Settings'],
+		['/sign-in', 'Sign in'],
+		['/digests', 'Digest history'],
+		['/notifications', 'Notifications'],
+		['/unsubscribe?token=signed.token', 'unsubscribe'],
+		['/privacy', 'Privacy policy'],
+		['/terms', 'Terms of service'],
+	] as const
+	for (const [path, target] of documents) {
+		const response = await page.goto(path)
+		expect(response?.status(), path).toBe(200)
+		const headers = response?.headers() ?? {}
+		expect(headers).toMatchObject({
+			'strict-transport-security': 'max-age=31536000',
+			'x-frame-options': 'DENY',
+			'x-content-type-options': 'nosniff',
+			'referrer-policy': 'strict-origin-when-cross-origin',
+			'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+		})
+		expect(headers['content-security-policy']).toContain(
+			"frame-ancestors 'none'",
+		)
+		expect(
+			headers['content-security-policy'].match(/'sha256-[^']+'/g),
+		).toHaveLength(2)
+		if (target === 'reader') {
+			await expect(page.getByRole('region', { name: 'Posts' })).toBeVisible()
+		} else if (target === 'video' || target === 'podcast') {
+			await expect(
+				page
+					.locator('article iframe')
+					.contentFrame()
+					.getByText('Provider player fixture'),
+			).toBeVisible()
+		} else {
+			const name = target === 'unsubscribe' ? /stop digest emails/i : target
+			await expect(
+				page.getByRole('heading', { name, level: 1, exact: true }),
+			).toBeVisible()
+		}
+		if (target === 'podcast')
+			await expect(page.locator('html')).toHaveAttribute(
+				'data-spotify-fixture',
+				'loaded',
+			)
+		expect(violations, path).toEqual([])
+	}
+})

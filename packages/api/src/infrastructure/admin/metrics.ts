@@ -1,9 +1,17 @@
+import { createHash, timingSafeEqual } from "node:crypto"
+import { count, inArray } from "drizzle-orm"
+import type { FastifyInstance } from "fastify"
+import { emailDeliveries } from "../db/schema.js"
 import type { QueueName } from "../../domain/events/catalog.js"
+
+const EMAIL_STATUSES = ["pending", "sending", "failed"] as const
+type EmailStatus = (typeof EMAIL_STATUSES)[number]
 
 export interface QueueMetrics {
     redisUp: boolean
     /** Absent when Redis cannot be read. */
     deadLetter?: Record<QueueName, number>
+    email?: Record<EmailStatus, number>
 }
 
 /** Renders metrics in the Prometheus text exposition format. */
@@ -23,5 +31,62 @@ export function prometheusMetrics(metrics: QueueMetrics): string {
             ),
         )
     }
+    if (metrics.email) {
+        lines.push(
+            "# HELP media_crawler_email_deliveries Email deliveries in each operational state.",
+            "# TYPE media_crawler_email_deliveries gauge",
+            ...Object.entries(metrics.email).map(
+                ([status, count]) =>
+                    `media_crawler_email_deliveries{status="${status}"} ${count}`,
+            ),
+        )
+    }
     return `${lines.join("\n")}\n`
+}
+
+function hash(value: string) {
+    return createHash("sha256").update(value).digest()
+}
+
+export function registerMetrics(
+    app: FastifyInstance,
+    token: string | undefined,
+) {
+    if (!token) return
+    const expected = hash(`Bearer ${token}`)
+    app.get("/metrics", { schema: { hide: true } }, async (request, reply) => {
+        reply.header("cache-control", "no-store")
+        if (
+            !timingSafeEqual(
+                hash(request.headers.authorization ?? ""),
+                expected,
+            )
+        ) {
+            return reply.callNotFound()
+        }
+        const [redisUp, email] = await Promise.all([
+            app.redis.checkRedisHealth(),
+            deliveryCounts(app).catch(() => undefined),
+        ])
+        const deadLetter = redisUp
+            ? await app.jobs.deadLetterCounts().catch(() => undefined)
+            : undefined
+        return reply
+            .header("content-type", "text/plain; version=0.0.4")
+            .send(prometheusMetrics({ redisUp, deadLetter, email }))
+    })
+}
+
+async function deliveryCounts(app: FastifyInstance) {
+    const rows = await app.db
+        .select({ status: emailDeliveries.status, total: count() })
+        .from(emailDeliveries)
+        .where(inArray(emailDeliveries.status, EMAIL_STATUSES))
+        .groupBy(emailDeliveries.status)
+    const totals = { pending: 0, sending: 0, failed: 0 }
+    for (const { status, total } of rows) {
+        const name = EMAIL_STATUSES.find((candidate) => candidate === status)
+        if (name) totals[name] = total
+    }
+    return totals
 }

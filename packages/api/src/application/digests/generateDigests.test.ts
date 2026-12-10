@@ -173,6 +173,30 @@ test("an empty period creates nothing: no Digest, notification, email or event",
     assert.deepEqual(w.events.published, [])
 })
 
+test("an empty period is queried once until the next delivery time moves its end", async () => {
+    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    let queries = 0
+    const listDiscoveredWhileSubscribed =
+        w.deps.posts.listDiscoveredWhileSubscribed.bind(w.deps.posts)
+    const deps: DigestGenerationDeps = {
+        ...w.deps,
+        emptyPeriods: new Map(),
+        posts: {
+            listDiscoveredWhileSubscribed: (...args) => {
+                queries++
+                return listDiscoveredWhileSubscribed(...args)
+            },
+        },
+    }
+    await runDigestTick(deps)
+    await runDigestTick(deps)
+    assert.equal(queries, 1)
+
+    w.setNow("2026-11-24T12:05:00Z")
+    await runDigestTick(deps)
+    assert.equal(queries, 2)
+})
+
 test("only Posts discovered while subscribed: not before subscribing, not after unsubscribing", async () => {
     const w = world({
         subscriptions: [
@@ -332,4 +356,42 @@ test("a failing user does not stop the tick for others", async () => {
     })
     assert.deepEqual(result, { created: 1, failed: 1 })
     assert.ok(w.logs.includes("digest generation failed"))
+})
+
+test("a Post whose crawl commits after the empty check still makes that period's Digest", async () => {
+    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    const deps: DigestGenerationDeps = { ...w.deps, emptyPeriods: new Map() }
+    assert.equal((await runDigestTick(deps)).created, 0)
+
+    // A crawl that started before 12:00 commits its Post a few minutes late.
+    await w.repositories.posts.saveAll([
+        post("late", FEED, "2026-11-23T11:59:00Z"),
+    ])
+    w.setNow("2026-11-23T12:30:00Z")
+    assert.equal((await runDigestTick(deps)).created, 1)
+    const [summary] = await w.digests()
+    assert.deepEqual(summary?.periodEnd, at("2026-11-23T12:00:00Z"))
+})
+
+test("an empty period stops being checked again once late commits can no longer land", async () => {
+    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    let queries = 0
+    const listDiscoveredWhileSubscribed =
+        w.deps.posts.listDiscoveredWhileSubscribed.bind(w.deps.posts)
+    const deps: DigestGenerationDeps = {
+        ...w.deps,
+        emptyPeriods: new Map(),
+        posts: {
+            listDiscoveredWhileSubscribed: (...args) => {
+                queries++
+                return listDiscoveredWhileSubscribed(...args)
+            },
+        },
+    }
+    await runDigestTick(deps)
+    w.setNow("2026-11-23T14:00:00Z")
+    await runDigestTick(deps)
+    w.setNow("2026-11-23T18:00:00Z")
+    await runDigestTick(deps)
+    assert.equal(queries, 2)
 })

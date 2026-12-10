@@ -60,7 +60,7 @@ async function claimAndDie(
 test("a pending delivery that lost its job is re-added", async () => {
     const world = deliveryWorld()
     const id = await stuckDelivery(world)
-    assert.deepEqual(await sweep(world), { requeued: 1 })
+    assert.deepEqual(await sweep(world), { requeued: 1, failed: 0 })
     assert.deepEqual(world.enqueued, [
         { deliveryId: id, replaceFinished: true, replaceFailed: false },
     ])
@@ -71,13 +71,13 @@ test("a delivery whose job is dead-lettered ends failed and is never re-added", 
     const id = await stuckDelivery(world)
     world.queue.deadLettered.add(id)
 
-    assert.deepEqual(await sweep(world), { requeued: 0 })
+    assert.deepEqual(await sweep(world), { requeued: 0, failed: 1 })
     const stored = await world.repositories.emailDeliveries.findById(id)
     assert.equal(stored?.status, "failed")
     assert.match(stored?.lastError ?? "", /dead-lettered/)
 
     world.advance(STUCK_DELIVERY_AFTER_MS + 1)
-    assert.deepEqual(await sweep(world), { requeued: 0 })
+    assert.deepEqual(await sweep(world), { requeued: 0, failed: 0 })
     assert.deepEqual(world.enqueued, [])
 })
 
@@ -89,7 +89,7 @@ test("a delivery left mid-send is re-added after its lease, even if its job died
     world.queue.deadLettered.add(id)
     world.advance(STUCK_DELIVERY_AFTER_MS + 1)
 
-    assert.deepEqual(await sweep(world), { requeued: 1 })
+    assert.deepEqual(await sweep(world), { requeued: 1, failed: 0 })
     assert.deepEqual(world.enqueued, [
         { deliveryId: id, replaceFinished: true, replaceFailed: true },
     ])
@@ -107,6 +107,7 @@ test("a delivery claimed within its lease is left to the run holding it", async 
 
     assert.deepEqual(await sweep(world, { stuckAfterMs: 1_000 }), {
         requeued: 0,
+        failed: 0,
     })
     assert.deepEqual(world.enqueued, [])
 })
@@ -117,7 +118,7 @@ test("a claim older than the idempotency window is failed, not re-sent", async (
     await claimAndDie(world, id)
     world.advance(IDEMPOTENCY_WINDOW_MS)
 
-    assert.deepEqual(await sweep(world), { requeued: 0 })
+    assert.deepEqual(await sweep(world), { requeued: 0, failed: 1 })
     const stored = await world.repositories.emailDeliveries.findById(id)
     assert.equal(stored?.status, "failed")
     assert.equal(stored?.lastError, IDEMPOTENCY_WINDOW_PASSED)
@@ -141,7 +142,7 @@ test("a delivery that used up its attempts is failed even when its job is gone",
     }
     world.advance(STUCK_DELIVERY_AFTER_MS + 1)
 
-    assert.deepEqual(await sweep(world), { requeued: 0 })
+    assert.deepEqual(await sweep(world), { requeued: 0, failed: 1 })
     assert.deepEqual(world.enqueued, [])
     const stored = await deliveries.findById(id)
     assert.equal(stored?.status, "failed")

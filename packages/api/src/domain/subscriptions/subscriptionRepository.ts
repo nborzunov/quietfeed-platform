@@ -22,6 +22,7 @@ export interface SubscriptionRepository {
         rssLink: string,
         change: NotifyChange,
     ): Promise<Subscription>
+    /** Turns Email off for one Source, including a removed Subscription so resubscribing keeps it off. */
     disableSourceEmail(userId: string, rssLink: string): Promise<void>
     /** Number of active Subscriptions with Notify on. */
     countNotify(userId: string): Promise<number>

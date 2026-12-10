@@ -38,6 +38,8 @@ export const featureSpecs = {
 	digests: ['digests.spec.ts'],
 	notifications: ['notifications.spec.ts', 'notification-feed.spec.ts'],
 	unsubscribe: ['unsubscribe.spec.ts'],
+	legal: ['legal.spec.ts'],
+	security: ['security-headers.spec.ts'],
 	shortcuts: ['shortcuts.spec.ts'],
 	topics: ['topics.spec.ts'],
 }
@@ -45,6 +47,8 @@ export const featureSpecs = {
 const featureAlias = {
 	posts: 'reader',
 	settings: 'reader',
+	privacy: 'legal',
+	terms: 'legal',
 	'sign-in': 'reader',
 	account: 'reader',
 	auth: 'reader',

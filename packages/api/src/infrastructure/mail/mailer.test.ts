@@ -79,14 +79,22 @@ test("production sends notification emails with HTML, headers and an idempotency
     })
 })
 
-test("a failed notification email rejects so the job retries", async () => {
+test("direct mail failures report immediately and notification failures still reject for retry", async () => {
+    const failures: unknown[] = []
     const original = globalThis.fetch
     globalThis.fetch = async () => new Response(null, { status: 503 })
     try {
         const mailer = createMailer(
             { ...resendConfig, NODE_ENV: "production" },
             { info: () => {} },
+            { onDirectDeliveryFailed: (error) => failures.push(error) },
         )
+        await assert.rejects(
+            mailer.sendSignInCode("a@example.com", "123456"),
+            /503/,
+        )
+        await assert.rejects(mailer.sendAccountDeleted("a@example.com"), /503/)
+        assert.equal(failures.length, 2)
         await assert.rejects(
             mailer.sendEmail({
                 to: "a@example.com",
@@ -98,6 +106,7 @@ test("a failed notification email rejects so the job retries", async () => {
             }),
             /503/,
         )
+        assert.equal(failures.length, 2)
     } finally {
         globalThis.fetch = original
     }

@@ -27,6 +27,9 @@ export function topicIdOf(view: string): string | null {
 
 /** Query flag that opens a Source with the Unread filter on (notifications, emails). */
 export const UNREAD_PARAM = 'unread'
+/** Opens Add a subscription on arrival, for pages outside the reader (the shell's Add). */
+export const ADD_PARAM = 'add'
+export const ADD_SOURCE_HREF = `/?${ADD_PARAM}=1`
 
 export function readerHref(input: {
 	kind: KindFilter

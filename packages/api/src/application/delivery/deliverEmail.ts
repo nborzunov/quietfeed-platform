@@ -278,6 +278,8 @@ async function prepare(
     if (!body) return { kind: "skip" }
     const { html, text } = deps.layout(body, {
         manageNotificationsUrl: links.manageNotificationsUrl,
+        privacyUrl: links.appUrl("/privacy"),
+        termsUrl: links.appUrl("/terms"),
         unsubscribe: {
             purpose: unsubscribeTarget.purpose,
             url: links.unsubscribeUrl,

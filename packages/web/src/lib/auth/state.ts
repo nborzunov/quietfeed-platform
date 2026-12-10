@@ -15,6 +15,8 @@ export function createSignInState(effects: {
 		code: '',
 		phase: 'email' as 'email' | 'code',
 		message: '',
+		/** Whether `message` reports a failure (shown under the field) or news ("A new code is on its way"). */
+		error: false,
 		busy: false,
 	})
 	let current: Parameters<typeof state.set>[0]
@@ -37,13 +39,19 @@ export function createSignInState(effects: {
 		},
 		changeEmail() {
 			if (disposed || current.busy) return
-			state.update((s) => ({ ...s, phase: 'email', code: '', message: '' }))
+			state.update((s) => ({
+				...s,
+				phase: 'email',
+				code: '',
+				message: '',
+				error: false,
+			}))
 		},
 		async sendCode() {
 			if (disposed || current.busy) return
 			const email = current.email
 			const resending = current.phase === 'code'
-			state.update((s) => ({ ...s, busy: true, message: '' }))
+			state.update((s) => ({ ...s, busy: true, message: '', error: false }))
 			try {
 				await request(email)
 				if (!disposed)
@@ -54,7 +62,11 @@ export function createSignInState(effects: {
 					}))
 			} catch (error) {
 				if (!disposed)
-					state.update((s) => ({ ...s, message: errorMessage(error) }))
+					state.update((s) => ({
+						...s,
+						message: errorMessage(error),
+						error: true,
+					}))
 			} finally {
 				if (!disposed) state.update((s) => ({ ...s, busy: false }))
 			}
@@ -62,7 +74,7 @@ export function createSignInState(effects: {
 		async verifyCode() {
 			if (disposed || current.busy || current.phase !== 'code') return
 			const { email, code } = current
-			state.update((s) => ({ ...s, busy: true, message: '' }))
+			state.update((s) => ({ ...s, busy: true, message: '', error: false }))
 			try {
 				await verify(email, code.trim())
 				if (disposed) return
@@ -70,7 +82,11 @@ export function createSignInState(effects: {
 				await effects.onSignedIn()
 			} catch (error) {
 				if (!disposed)
-					state.update((s) => ({ ...s, message: errorMessage(error) }))
+					state.update((s) => ({
+						...s,
+						message: errorMessage(error),
+						error: true,
+					}))
 			} finally {
 				if (!disposed) state.update((s) => ({ ...s, busy: false }))
 			}

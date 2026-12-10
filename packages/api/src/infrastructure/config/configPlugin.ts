@@ -5,6 +5,10 @@ import { Type, type Static } from "@sinclair/typebox"
 const schema = Type.Object({
     PORT: Type.Number({ default: 3000 }),
     HOST: Type.String({ default: "0.0.0.0" }),
+    SENTRY_DSN: Type.Optional(Type.String()),
+    SENTRY_ENVIRONMENT: Type.Optional(Type.String()),
+    SENTRY_RELEASE: Type.Optional(Type.String()),
+    METRICS_TOKEN: Type.Optional(Type.String({ minLength: 32 })),
     DATABASE_URL: Type.String({ minLength: 1 }),
     /** redis://, rediss:// or redis+sentinel://host:26379,host2:26379/master */
     REDIS_URL: Type.String({ default: "redis://localhost:6379", minLength: 1 }),

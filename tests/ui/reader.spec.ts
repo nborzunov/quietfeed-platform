@@ -495,9 +495,15 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 	expect(requests).toBe(2)
 	await code.fill('123456')
 	await code.press('Enter')
-	await expect(page.getByRole('status')).toHaveText(
+	// The failure sits under the field it is about, which is marked invalid.
+	await expect(page.getByRole('alert')).toHaveText(
 		'That code didn’t work. Check the six digits, or ask for a new code.',
 	)
+	await expect(code).toHaveAttribute('aria-invalid', 'true')
+	await expect(code).toHaveAccessibleDescription(
+		'That code didn’t work. Check the six digits, or ask for a new code.',
+	)
+	await expect(page.getByRole('status')).toHaveCount(0)
 	await expect(code).toBeEnabled()
 	await expect(changeEmail).toBeEnabled()
 	await expect(resendCode).toBeEnabled()
@@ -507,6 +513,7 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 		page.getByRole('textbox', { name: 'Email address' }),
 	).toHaveValue('reader@local.test')
 	await expect(page.getByRole('status')).toHaveCount(0)
+	await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('one explicit sort menu, Kind icons and compact post header', async ({

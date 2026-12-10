@@ -41,7 +41,7 @@
 >
 	{#if item.type === 'digest'}
 		<span
-			class="grid size-12 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"
+			class="grid size-12 shrink-0 place-items-center rounded-xl bg-sunken text-muted"
 			aria-hidden="true"
 		>
 			<NewspaperIcon size={24} aria-hidden="true" />

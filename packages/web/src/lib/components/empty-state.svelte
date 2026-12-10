@@ -58,11 +58,13 @@
 		class="empty-state-body mx-auto grid w-full max-w-md justify-items-center gap-3 px-5 py-8 text-center"
 	>
 		<EmptyIllustration variant={illustration} />
-		<h2 class="empty-state-title text-lg leading-tight font-bold text-ink">
+		<h2
+			class="empty-state-title text-lg leading-tight font-bold text-balance text-ink"
+		>
 			{title}
 		</h2>
 		<p
-			class="empty-state-description max-w-sm text-base leading-relaxed text-muted"
+			class="empty-state-description max-w-sm text-base leading-relaxed text-pretty text-muted"
 		>
 			{description}
 		</p>

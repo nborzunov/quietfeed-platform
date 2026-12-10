@@ -61,6 +61,24 @@ body {
 	line-height: 1.65;
 }
 
+/* The rail and a page: the bottom bar on phones, the rail on the left from md.
+   The reader and the pages outside it (Notifications, Digests) share it. */
+.app-shell {
+	display: grid;
+	height: 100dvh;
+	min-height: 0;
+	overflow: hidden;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr) 4.5rem;
+}
+
+@media (min-width: 768px) {
+	.app-shell {
+		grid-template-columns: 4.25rem minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+	}
+}
+
 @supports (padding-bottom: env(safe-area-inset-bottom)) {
 	@media (max-width: 767px) {
 		.mobile-app-shell {

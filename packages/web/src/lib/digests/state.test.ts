@@ -74,6 +74,7 @@ test('the Unread filter keeps only unread Posts and drops emptied Sources', () =
 
 test('loading a Digest, then read and collection actions update it in place', async () => {
 	const calls: string[] = []
+	let favorite: string | undefined
 	const digest = createDigestState({
 		digestId: 'd1',
 		userId: 'u1',
@@ -87,8 +88,9 @@ test('loading a Digest, then read and collection actions update it in place', as
 		},
 		toggleCollection: async (userId, postId, collection) => {
 			calls.push(`${collection} ${userId} ${postId}`)
+			favorite = favorite ? undefined : '2026-11-23T13:00:00.000Z'
+			return { postId, favoriteAt: favorite }
 		},
-		now: () => new Date('2026-11-23T13:00:00.000Z'),
 	})
 	assert.equal(get(digest).status, 'loading')
 	await digest.load()
@@ -243,4 +245,97 @@ test('a Digest follows read, Favorite and Later changes from other tabs, and rel
 	await refetchers[0]!()
 	assert.equal(loads, 2)
 	assert.equal(get(state).detail!.unreadCount, 2)
+})
+
+function fakeStream() {
+	const handlers: Array<(payload: never) => void> = []
+	const refetchers: Array<() => unknown> = []
+	return {
+		handlers,
+		refetchers,
+		realtime: {
+			on: (_name: string, handler: (payload: never) => void) => {
+				handlers.push(handler)
+				return () => {}
+			},
+			onRefetch: (handler: () => unknown) => {
+				refetchers.push(handler)
+				return () => {}
+			},
+		} as never,
+	}
+}
+
+test("Favorite applies the server's answer, even when the live event for it arrived first", async () => {
+	const stream = fakeStream()
+	const favoriteAt = '2026-11-24T10:00:00.000Z'
+	const state = createDigestState({
+		digestId: 'd1',
+		userId: 'u1',
+		getDigest: async () => detail(),
+		toggleCollection: async (_userId, postId) => {
+			// The server announces the change before it answers the request.
+			stream.handlers[0]!({
+				userId: 'u1',
+				postId,
+				rssLink: 'show',
+				read: false,
+				favoriteAt,
+				laterAt: null,
+			} as never)
+			return { postId, favoriteAt }
+		},
+		realtime: stream.realtime,
+	})
+	await state.load()
+	state.listen()
+	await state.toggleCollection('c', 'favorite')
+	assert.equal(get(state).detail!.groups[1]!.posts[0]!.favoriteAt, favoriteAt)
+})
+
+test('a background reload that started before an action is dropped', async () => {
+	const stream = fakeStream()
+	let answer: (value: DigestDetail) => void = () => {}
+	let loads = 0
+	const state = createDigestState({
+		digestId: 'd1',
+		userId: 'u1',
+		getDigest: () => {
+			loads += 1
+			if (loads === 1) return Promise.resolve(detail())
+			return new Promise<DigestDetail>((resolve) => {
+				answer = resolve
+			})
+		},
+		toggleRead: async (_userId, postId) => ({ postId, read: true }),
+		realtime: stream.realtime,
+	})
+	await state.load()
+	state.listen()
+	const stale = stream.refetchers[0]!()
+	await state.toggleRead('b')
+	answer(detail())
+	await stale
+	assert.equal(get(state).detail!.unreadCount, 1)
+})
+
+test('a failed background reload keeps the shown Digest and never throws', async () => {
+	const stream = fakeStream()
+	let loads = 0
+	const state = createDigestState({
+		digestId: 'd1',
+		userId: 'u1',
+		getDigest: () => {
+			loads += 1
+			return loads === 1
+				? Promise.resolve(detail())
+				: Promise.reject(new Error('unreachable'))
+		},
+		realtime: stream.realtime,
+	})
+	await state.load()
+	state.listen()
+	await stream.refetchers[0]!()
+	assert.equal(get(state).status, 'ready')
+	assert.equal(get(state).detail!.unreadCount, detail().unreadCount)
 })

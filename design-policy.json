@@ -311,24 +311,6 @@
 		{
 			"file": "packages/web/src/routes/+page.svelte",
 			"rule": "arbitrary-utility",
-			"value": "grid-rows-[minmax(0,1fr)_4.5rem]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/routes/+page.svelte",
-			"rule": "arbitrary-utility",
-			"value": "md:grid-cols-[4.25rem_minmax(0,1fr)]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/routes/+page.svelte",
-			"rule": "arbitrary-utility",
-			"value": "md:grid-rows-[minmax(0,1fr)]",
-			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
-		},
-		{
-			"file": "packages/web/src/routes/+page.svelte",
-			"rule": "arbitrary-utility",
 			"value": "grid-rows-[minmax(0,1fr)]",
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},

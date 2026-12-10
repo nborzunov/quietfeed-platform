@@ -733,11 +733,18 @@ async function request<T>(
 	throw failure(response, body as FailureBody | null)
 }
 
+/** A Post's Favorite and Later after a toggle; a missing timestamp means off. */
+export type CollectionState = {
+	postId: string
+	favoriteAt?: string
+	laterAt?: string
+}
+
 export function toggleCollection(
 	userId: string,
 	postId: string,
 	collection: 'favorite' | 'later',
-): Promise<{ postId: string; favoriteAt?: string; laterAt?: string }> {
+): Promise<CollectionState> {
 	return request(
 		'/feed/items/collection',
 		{
@@ -1092,7 +1099,7 @@ export function markPostNotificationRead(
 
 export function markAllNotificationsRead(
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ marked: number; unreadCount: 0 }> {
+): Promise<{ marked: number; unreadCount?: number }> {
 	return request('/notifications/read-all', jsonInit('POST'), fetchImpl)
 }
 

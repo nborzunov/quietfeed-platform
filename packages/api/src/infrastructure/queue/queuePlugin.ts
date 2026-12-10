@@ -1,5 +1,5 @@
 import fp from "fastify-plugin"
-import { JobRuntime } from "./jobRuntime.js"
+import { JobRuntime, type JobRuntimeOptions } from "./jobRuntime.js"
 
 declare module "fastify" {
     interface FastifyInstance {
@@ -11,11 +11,12 @@ declare module "fastify" {
  * Decorates `app.jobs`. Plugins register handlers and schedules while the app
  * loads; workers start once it is ready and drain when it closes.
  */
-export const queuePlugin = fp(
-    async function queuePlugin(fastify) {
+export const queuePlugin = fp<{ onFailure?: JobRuntimeOptions["onFailure"] }>(
+    async function queuePlugin(fastify, { onFailure }) {
         const jobs = new JobRuntime({
             producer: fastify.redis.connect("producer"),
             worker: fastify.redis.connect("worker"),
+            onFailure,
             log: fastify.log.child({ component: "jobs" }),
         })
         fastify.decorate("jobs", jobs)

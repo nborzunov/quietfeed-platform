@@ -220,6 +220,30 @@ export function createReaderLive(options: Options) {
 		options.fetchPage ??
 		((userId, query, order) => api.listPosts(userId, query, { order }))
 	const state = writable<ReaderLive>(emptyLive())
+	/**
+	 * Bumped when the page data or the list reloads and when listening stops
+	 * (sign-out or another account), so a REST refetch that started before any
+	 * of them is dropped instead of laying older state, or another account's,
+	 * over the fresh data.
+	 */
+	let version = 0
+	/**
+	 * When a live event last changed each key, on a counter. A refetch keeps the
+	 * rest of its answer but skips the keys a live event changed after it began.
+	 */
+	let tick = 0
+	const changedAt = {
+		unread: new Map<string, number>(),
+		refresh: new Map<string, number>(),
+		post: new Map<string, number>(),
+		sourceReads: new Map<string, number>(),
+	}
+	function touch(keys: Map<string, number>, key: string) {
+		keys.set(key, ++tick)
+	}
+	function forget() {
+		for (const keys of Object.values(changedAt)) keys.clear()
+	}
 
 	function patch(change: (live: ReaderLive) => ReaderLive) {
 		state.update(change)
@@ -251,6 +275,10 @@ export function createReaderLive(options: Options) {
 	async function refetch() {
 		const { account, source, items, request, feeds: known } = options.context()
 		if (!account) return
+		const mine = version
+		const since = tick
+		const newer = (keys: Map<string, number>, key: string) =>
+			(keys.get(key) ?? 0) > since
 		void unread.refresh()
 		const listed = request()
 		const [feeds, page] = await Promise.all([
@@ -259,6 +287,7 @@ export function createReaderLive(options: Options) {
 				? fetchPage(listed.userId, listed.query, listed.order).catch(() => null)
 				: null,
 		])
+		if (mine !== version) return
 		const posts = page?.posts
 		/** Loads still running (pages may have arrived) and loads that ended since. */
 		const older = { loading: [] as string[], ended: [] as string[] }
@@ -268,7 +297,8 @@ export function createReaderLive(options: Options) {
 				const refresh = { ...live.refresh }
 				const olderPosts = { ...live.olderPosts }
 				for (const feed of feeds) {
-					counts[feed.rssLink] = feed.unreadCount
+					if (!newer(changedAt.unread, feed.rssLink))
+						counts[feed.rssLink] = feed.unreadCount
 					const was =
 						live.olderPosts[feed.rssLink] ??
 						known.find((entry) => entry.rssLink === feed.rssLink)?.olderPosts
@@ -282,11 +312,12 @@ export function createReaderLive(options: Options) {
 					)
 						older.ended.push(feed.rssLink)
 					if (feed.olderPosts) olderPosts[feed.rssLink] = feed.olderPosts
-					refresh[feed.rssLink] = {
-						status: feed.refresh?.error ? 'failed' : 'succeeded',
-						refresh: feed.refresh,
-						lastFetchAt: feed.lastFetchAt,
-					}
+					if (!newer(changedAt.refresh, feed.rssLink))
+						refresh[feed.rssLink] = {
+							status: feed.refresh?.error ? 'failed' : 'succeeded',
+							refresh: feed.refresh,
+							lastFetchAt: feed.lastFetchAt,
+						}
 				}
 				return { ...live, unread: counts, refresh, olderPosts }
 			})
@@ -295,7 +326,14 @@ export function createReaderLive(options: Options) {
 		if (older.ended.length > 0) options.onOlderPosts?.(older.ended, true)
 		if (posts) {
 			const shown = new Set(items.map((item) => item.postId))
-			rememberUserPosts(posts.filter((post) => shown.has(post.postId)))
+			rememberUserPosts(
+				posts.filter(
+					(post) =>
+						shown.has(post.postId) &&
+						!newer(changedAt.post, post.postId) &&
+						!newer(changedAt.sourceReads, post.rssLink),
+				),
+			)
 			const fresh = posts.filter((post) => !shown.has(post.postId))
 			if (source !== 'favorite' && source !== 'later')
 				for (const post of fresh) discover(post.rssLink, [post.postId])
@@ -309,6 +347,8 @@ export function createReaderLive(options: Options) {
 			const offs = [
 				realtime.on('unread.changed', (event) => {
 					if (event.kind !== 'posts') return
+					for (const entry of event.sources)
+						touch(changedAt.unread, entry.rssLink)
 					unread.set(event.unreadTotal)
 					patch((live) => {
 						const counts = { ...live.unread }
@@ -318,6 +358,7 @@ export function createReaderLive(options: Options) {
 					})
 				}),
 				realtime.on('source.refreshState', (event) => {
+					touch(changedAt.refresh, event.rssLink)
 					patch((live) => ({
 						...live,
 						refresh: {
@@ -342,6 +383,8 @@ export function createReaderLive(options: Options) {
 				}),
 				// Many Posts changed at once (Mark all as read or its Undo, maybe in another tab).
 				realtime.on('userPosts.readChanged', (event) => {
+					for (const rssLink of event.rssLinks)
+						touch(changedAt.sourceReads, rssLink)
 					// Earlier read overrides in these Sources would hide the change.
 					const changed = new Set(event.rssLinks)
 					patch((live) => ({
@@ -358,6 +401,7 @@ export function createReaderLive(options: Options) {
 					options.onBulkRead?.(event.rssLinks)
 				}),
 				realtime.on('userPost.changed', (event) => {
+					touch(changedAt.post, event.postId)
 					patch((live) => ({
 						...live,
 						userPosts: {
@@ -375,6 +419,8 @@ export function createReaderLive(options: Options) {
 			]
 			return () => {
 				for (const off of offs) off()
+				version += 1
+				forget()
 				state.set(emptyLive())
 			}
 		},
@@ -385,6 +431,7 @@ export function createReaderLive(options: Options) {
 		loaded() {
 			const { items } = options.context()
 			const shown = new Set(items.map((item) => item.postId))
+			version += 1
 			patch((live) => ({
 				unread: {},
 				userPosts: {},
@@ -406,6 +453,7 @@ export function createReaderLive(options: Options) {
 		},
 		/** The open list loaded its first page again: it shows what was new, so the bar empties. */
 		listReloaded() {
+			version += 1
 			const { source, feeds, kind } = options.context()
 			const links = new Set(viewLinks(source, feeds, kind))
 			patch((live) => ({

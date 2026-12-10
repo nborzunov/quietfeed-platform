@@ -15,7 +15,6 @@
 		PlusIcon,
 		TrashIcon,
 		TrayIcon,
-		TreeStructureIcon,
 	} from 'phosphor-svelte'
 	import type { TimelineFeed } from '#lib/api.ts'
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
@@ -47,7 +46,7 @@
 		segmentTabClass,
 	} from '#lib/reader/styles.ts'
 	import LoadError from '#lib/components/load-error.svelte'
-	import { sourceArtworkUrl } from '#lib/reader/media.ts'
+	import { showsArtwork } from '#lib/components/source-artwork.svelte'
 	import { formatCount } from '#lib/reader/count.ts'
 
 	let {
@@ -409,7 +408,7 @@
 								{name}
 							</a>{/snippet}
 					</Tip>
-					{#if sourceArtworkUrl(feed.imageUrl, feed.kind)}
+					{#if showsArtwork(feed.imageUrl, feed.kind)}
 						<span class="shrink-0 text-muted">
 							<KindIcon kind={feed.kind} size={14} />
 						</span>
@@ -576,27 +575,6 @@
 								class="absolute top-0 right-0 ring-2 ring-canvas"
 							/>
 						</a>{/snippet}
-				</Tip>
-				<Tip
-					content={m.topics.organizeLabel}
-					side="bottom"
-					shortcut="topics.organize"
-				>
-					{#snippet trigger({ props })}<button
-							{...props}
-							type="button"
-							class={iconButtonClass}
-							aria-label={m.topics.organizeLabel}
-							disabled={!topicsAvailable}
-							data-organize
-							onclick={() => topicActions.openStructure(null)}
-						>
-							<TreeStructureIcon
-								size={20}
-								weight="regular"
-								aria-hidden="true"
-							/>
-						</button>{/snippet}
 				</Tip>
 				<Tip content={m.addASubscription} side="bottom" shortcut="source.add">
 					{#snippet trigger({ props })}<button

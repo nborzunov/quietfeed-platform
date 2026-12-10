@@ -1,3 +1,5 @@
+import { showIdFromLink } from "../../domain/sources/sourceLink.js"
+import { crawlerUserAgent } from "../http/crawlerUserAgent.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
@@ -15,12 +17,14 @@ import { InvalidRawRssLink } from "../../domain/sources/source.js"
 export function createSourceFetch(
     options: {
         fetchPage?: typeof fetch
+        userAgent?: string
         resolveHost?: (hostname: string) => Promise<readonly string[]>
         /** Dev/test-only hosts exempt from the private-address guard; empty by default. */
         trustedHosts?: TrustedFeedHosts
     } = {},
 ): typeof fetch {
     const fetchPage = options.fetchPage ?? fetch
+    const userAgent = options.userAgent ?? crawlerUserAgent()
     const trusted = options.trustedHosts ?? NO_TRUSTED_FEED_HOSTS
     const resolveHost =
         options.resolveHost ??
@@ -56,8 +60,20 @@ export function createSourceFetch(
 
             const request =
                 input instanceof Request ? new Request(target, input) : target
+            const headers = new Headers(
+                init?.headers ??
+                    (request instanceof Request ? request.headers : undefined),
+            )
+            // Spotify returns a metadata-only shell without episode state for
+            // the crawler agent. Scope its compatibility value to show pages,
+            // and recalculate it on each hop so redirects cannot carry it away.
+            const spotifyShow =
+                target.origin === "https://open.spotify.com" &&
+                showIdFromLink(target.href)
+            headers.set("user-agent", spotifyShow ? "Mozilla/5.0" : userAgent)
             const response = await fetchPage(request, {
                 ...init,
+                headers,
                 redirect: "manual",
                 signal:
                     init?.signal ??

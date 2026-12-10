@@ -1,3 +1,4 @@
+import { crawlerUserAgent } from "../http/crawlerUserAgent.js"
 import fp from "fastify-plugin"
 import {
     archivedImageReader,
@@ -69,7 +70,9 @@ export const imagesPlugin = fp(
             secretAccessKey: config.IMAGE_BUCKET_SECRET_ACCESS_KEY,
             forcePathStyle: config.IMAGE_BUCKET_FORCE_PATH_STYLE === "true",
         })
-        const fetcher = createGuardedImageFetcher()
+        const fetcher = createGuardedImageFetcher({
+            userAgent: crawlerUserAgent(config.WEB_ORIGIN),
+        })
         const { imageAssets, posts, sources } = fastify.repositories
         const now = () => new Date()
         const queue = bullmqImageArchiveQueue(fastify.jobs)

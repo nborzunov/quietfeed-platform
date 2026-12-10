@@ -6,13 +6,14 @@ Production runs on Railway in one project (`media-crawler`) with one environment
 
 ## Services
 
-| Service    | Source                                       | Notes                                                                                                                        |
-| ---------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `web`      | `deploy/web.Dockerfile`                      | The only public service. Caddy serves the static SvelteKit build, proxies `/api` to every API replica and `/media` to MinIO. |
-| `api`      | `deploy/api.Dockerfile`                      | Two replicas, private only. Each replica applies pending migrations at start under a PostgreSQL advisory lock.               |
-| `Postgres` | Railway PostgreSQL                           | Sessions and all durable state.                                                                                              |
-| `Redis`    | Railway Redis                                | Jobs, schedules, rate limits and live fan-out. Must run with `--appendonly yes --maxmemory-policy noeviction`.               |
-| `minio`    | `pgsty/minio` image with a volume on `/data` | Image archive bucket `media-crawler-images` with anonymous download; reachable only through `web` at `/media`.               |
+| Service           | Source                                       | Notes                                                                                                                        |
+| ----------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `web`             | `deploy/web.Dockerfile`                      | The only public service. Caddy serves the static SvelteKit build, proxies `/api` to every API replica and `/media` to MinIO. |
+| `api`             | `deploy/api.Dockerfile`                      | Two replicas, private only. Each replica applies pending migrations at start under a PostgreSQL advisory lock.               |
+| `Postgres`        | Railway PostgreSQL                           | Sessions and all durable state.                                                                                              |
+| `postgres-backup` | `deploy/postgres-backup.Dockerfile`          | Private single-run cron service for PostgreSQL dumps.                                                                        |
+| `Redis`           | Railway Redis                                | Jobs, schedules, rate limits and live fan-out. Must run with `--appendonly yes --maxmemory-policy noeviction`.               |
+| `minio`           | `pgsty/minio` image with a volume on `/data` | Image archive bucket `media-crawler-images` with anonymous download; reachable only through `web` at `/media`.               |
 
 MinIO's start command creates the bucket on every boot; it is idempotent.
 
@@ -44,6 +45,202 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 
 `minio`: `MINIO_ROOT_USER` (at least 3 characters) and a random `MINIO_ROOT_PASSWORD`.
 
+## PostgreSQL backups
+
+Railway refused native PostgreSQL PITR scheduling and backup commands on this Hobby workspace with “only available for Pro workspaces.” Production uses the private `postgres-backup` cron service (`e649f4b6-5d51-40e2-ae8a-28074234d7db`), scheduled daily at **02:00 UTC**. It uses the Dockerfile builder, restart policy `NEVER`, and one replica in `europe-west4-drams3a`. It uploads a compressed PostgreSQL custom-format dump under `postgres/`, using a timestamp and UUID for each key. The dump is written to temporary disk and checked for a readable archive catalog before upload. The job bounds its dump and upload time and exits after each run. A healthy daily schedule gives approximately 24 hours of data-loss exposure. Take and verify an on-demand dump before an irreversible migration.
+
+| Variable                                      | Production value                                                |
+| --------------------------------------------- | --------------------------------------------------------------- |
+| `DATABASE_URL`                                | `${{Postgres.DATABASE_URL}}`, the private PostgreSQL connection |
+| `BACKUP_BUCKET`                               | `media-crawler-pg-backups`                                      |
+| `BACKUP_S3_ENDPOINT`                          | `https://t3.storageapi.dev` (virtual-hosted addressing)         |
+| `AWS_DEFAULT_REGION`                          | `auto`                                                          |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Railway bucket credentials with full bucket access              |
+| `RAILWAY_DOCKERFILE_PATH`                     | `deploy/postgres-backup.Dockerfile`                             |
+
+The private Railway bucket is Tigris-backed, in region `ams`, with versioning off. It shares a Railway failure domain with PostgreSQL, so an off-platform copy is still open. The live lifecycle policy was installed and read back with 14-day expiration for `postgres/`. Tigris rejected the [AWS S3 example policy](../deploy/postgres-backup-lifecycle.json) with “Lifecycle only supports expiration rule.” The live policy has no multipart-abort action. The 67,220-byte first dump was below the image's AWS CLI default 8 MiB multipart threshold. Revisit multipart cleanup if dump sizes approach that threshold.
+
+The image uses PostgreSQL 18 tools. Update the client image before upgrading production past that major. The database role needs to read all app schemas and data. A dump includes the Drizzle journal and durable app tables. Provision roles and credentials separately. Redis, deployment variables and MinIO image bytes are outside the dump.
+
+### Production verification and follow-up
+
+On 2026-12-09, the owner deployed the service with `railway up` from PR #66 at `6f70236`, while the Dockerfile was still awaiting merge to `main`. A manual `railway cron run` exited in 3 seconds and uploaded `postgres/20261209T092055Z-f98fa730-5adc-42aa-9bcd-48e69ceaca07.dump` (67,220 bytes). The image's `restore` command exited 0 against disposable PostgreSQL 18. The restored journal had all 12 repository migrations. Counts were 30 Posts, 30 `user_posts`, 34 `image_assets`, two Sources, two subscriptions and one user. The disposable copy was destroyed afterwards.
+
+After the PR reaches `main`, connect the existing service to GitHub `main` through the dashboard or a reviewed `railway config apply`. The read-only `railway config plan --environment production` on 2026-12-09 showed 0 to add, 2 to change and 0 to destroy. Both changes were on `postgres-backup`, for its GitHub source and its build watch patterns. The API's 4 CPU and 4,000,000,000-byte memory limits and the existing backup bucket are included in IaC.
+
+Confirm the first scheduled 02:00 UTC run, arrange a freshness alert when no completed dump is younger than 26 hours, and decide where to keep an off-platform copy.
+
+### Restore and drill
+
+Run the local end-to-end drill from the repository root with Docker. It creates an isolated network with disposable PostgreSQL and MinIO, uploads a real dump through the backup image, downloads that object, restores into a fresh database and fails if Source or Post row counts differ. It cleans up the containers and their volumes.
+
+```sh
+docker build -t media-crawler-postgres-backup -f deploy/postgres-backup.Dockerfile .
+deploy/postgres-restore-drill.sh
+```
+
+For a production object drill, provision a fresh PostgreSQL database on an isolated recovery host with the same server major (or a compatible newer major). Export `RESTORE_DATABASE_URL`, `BACKUP_BUCKET`, the provider region and endpoint, and the recovery credentials in that shell. Make sure the isolated database is reachable from Docker. Use the full object key from the upload log or bucket listing.
+
+```sh
+docker run --rm -e RESTORE_DATABASE_URL -e BACKUP_BUCKET -e BACKUP_S3_ENDPOINT \
+  -e AWS_DEFAULT_REGION -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+  media-crawler-postgres-backup restore "$backup_key"
+```
+
+For a local archive, mount it read-only and use `restore-file /tmp/backup.dump` in the same image. Both restore modes use a single transaction with exit-on-error and preserve the original database. The restore intentionally uses the target role for ownership and grants.
+
+Compare counts for Sources, Posts, subscriptions, users, saved Post state and the migration journal with the snapshot or incident evidence. Counts from a changing live source can differ after the dump. Check selected saved Posts and their image links with an isolated API, with production jobs and email disabled. Restrict access to restored personal data and destroy disposable copies after the drill. Repeat after changing PostgreSQL major, storage provider or backup configuration.
+
+For incident cutover, pause app writers and outbound jobs, retain the affected database for investigation if feasible, and validate the recovered database before changing the API connection. Reconcile accounts erased since the snapshot and delivery state since the snapshot before resuming access or sending mail. Start the compatible app revision and verify readiness, then resume workers. Review Redis separately for stale jobs. [ADR 0002](adr/0002-erase-deleted-accounts.md) covers erasure.
+
+## Image archive capacity
+
+The [image-origin rules](../packages/api/src/domain/images/imageOrigins.ts) select up to one Source image and up to 21 distinct images per Post (one main image and 20 inline images) per archive request. Each distinct image adds up to four objects. The [processor](../packages/api/src/infrastructure/images/sharpImageProcessor.ts) stores original bytes plus 160, 480 and 1200 px-wide WebPs at quality 80, without enlargement and with animation preserved. Each input original is capped at [10 MiB](../packages/api/src/infrastructure/images/guardedImageFetcher.ts). A Post can therefore contribute up to 84 objects and 210 MiB of originals plus variant bytes. A Source can contribute four artwork objects and up to 10 MiB of original artwork, plus its Posts. These are per-request maxima. Repeated artwork changes can accumulate over time.
+
+For estimates, sum the four file sizes for each unique content hash across the Source and its Posts. A 250 KiB original and 75 KiB of variants would add 325 KiB for one Source artwork or one Post image and about 6.7 MiB for a 21-image Post at those sizes. WebP output sizes depend on content and frame count, so measure the bucket for actual capacity. URLs are deduplicated and binary-identical images share content-hash keys across Posts and Sources. A bucket listing cannot assign shared objects exclusively to any one Post or Source.
+
+Run this from a shell that can reach MinIO (for production, use a Railway-private execution path or a secured tunnel). Supply `IMAGE_BUCKET`, `IMAGE_BUCKET_ENDPOINT` and the standard AWS credential and region variables for a MinIO identity with bucket-list permission. The script walks the bucket and prints object count and exact payload bytes. It exits unsuccessfully at **4,000,000,000 bytes** or on listing failure.
+
+```sh
+deploy/image-archive-usage.sh
+```
+
+The Railway volume definition already declares alerts at 80%, 95% and 100%. The owner should verify the 80% alert and its recipients, record the initial bucket and Railway volume readings, and use the volume reading as the capacity signal because it includes filesystem and MinIO overhead. If the archive reaches 80%, investigate growth and plan storage expansion or migration before it fills. Favorites/Later membership alone cannot establish whether an image still serves a retained Post, and the same image may serve multiple Posts or Sources. Keep objects intact under [ADR 0001](adr/0001-retain-removed-domain-entities.md). The owner still needs to decide whether to replicate the image archive off-volume for recovery and where to move it as it grows.
+
+## Migration rehearsal
+
+Before shipping a migration that can rewrite a table or block readers, take a custom-format dump of the last deployed schema, including the `drizzle` schema and journal. Use a securely handled production snapshot or seed a disposable database at the last deployed revision with representative Post counts, text sizes and date formats, user state and indexes. Capture a fresh dump before the first test run. A snapshot taken after a migration cannot measure that migration. Set the rehearsal server image to the production PostgreSQL major.
+
+```sh
+docker build -t media-crawler-postgres-backup -f deploy/postgres-backup.Dockerfile .
+docker build -t media-crawler-api-candidate -f deploy/api.Dockerfile .
+deploy/time-migrations.sh /secure/path/before-migration.dump media-crawler-api-candidate
+```
+
+The script restores into a new PostgreSQL container on an isolated Docker network, runs `ANALYZE`, invokes the candidate's migration-only entry point (which calls the same `migrateWithLock` as API startup), and prints elapsed time, database and Posts size, Post count and journal position before and after. Override `REHEARSAL_POSTGRES_IMAGE` (default `postgres:18-bookworm`) or `REHEARSAL_BACKUP_IMAGE` to match the drill environment. Check that the journal advanced for the expected migration and record hardware, input size and elapsed time alongside the deployment decision. Use a fresh clone for each run.
+
+The advisory lock serializes the starting replicas. It does not prevent normal queries or limit the wait for PostgreSQL table locks. Drizzle runs the pending migration SQL in a transaction. `0011_reader_flow` takes an `ACCESS EXCLUSIVE` lock and rewrites `posts` when it converts the publication date from text to a timestamp. This can block reads and writes until commit. Existing transactions, including an overlapping `pg_dump`, can delay lock acquisition. An idle rehearsal measures rewrite cost, with no production lock queue. For a risky deploy, use a disposable workload with representative concurrency as a separate check, review free disk for the rewrite and indexes, and compare the measured time plus lock wait against the API's 120-second readiness budget. Arrange a write pause or an explicit migration window if needed.
+
 ## Limits
 
 Without a verified email domain, Resend delivers only to the Resend account owner, so only that address can sign in. The Hobby plan caps each volume at 5 GB.
+
+## Error tracking and operational alerts
+
+Create separate **Node.js** and **Browser JavaScript** projects in Sentry. Use their DSNs on the matching Railway services. Each SDK loads only with its DSN configured.
+
+| Service | Variable                    | Value                                                                                                |
+| ------- | --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `api`   | `SENTRY_DSN`                | Node project DSN, set at runtime                                                                     |
+| `api`   | `SENTRY_ENVIRONMENT`        | Optional override. Defaults to `NODE_ENV` or `development`.                                          |
+| `api`   | `SENTRY_RELEASE`            | Optional commit SHA override. Defaults to `RAILWAY_GIT_COMMIT_SHA` when Railway provides it.         |
+| `api`   | `METRICS_TOKEN`             | Optional random bearer token, at least 32 characters. Generate one with `openssl rand -hex 32`.      |
+| `web`   | `PUBLIC_SENTRY_DSN`         | Browser project DSN, embedded in the static build                                                    |
+| `web`   | `PUBLIC_SENTRY_ENVIRONMENT` | Defaults to `production` in the Docker build.                                                        |
+| `web`   | `PUBLIC_SENTRY_RELEASE`     | Optional commit SHA override. Defaults to the Docker build's `RAILWAY_GIT_COMMIT_SHA` when provided. |
+
+Redeploy both services after setting the DSNs. Browser variables take effect on rebuild. Releases fall back to `unknown` when there is no commit SHA. If that occurs on Railway, set the release override to the deployed commit SHA and update it on each deploy. The production CSP allows the browser project’s ingest origin, `https://o4512570889666560.ingest.de.sentry.io`. If the project moves to another ingest origin, update `connect-src` before switching DSNs. The API only needs outbound HTTPS to its ingest host.
+
+Sentry receives fixed error labels, release and environment, status codes, registered API route templates and job names, and stack line/column numbers. Exception text, frame paths, requests, breadcrumbs and user fields are discarded, including sign-in codes and tokens wherever they appeared. Stack coordinates can identify a failure within a release. Use Railway logs and Bull Board for diagnosis. Sentry captures browser exceptions and unhandled rejections, plus errors handled by SvelteKit's client error hook. The API reports thrown and explicit 5xx responses and job failures, including retryable attempts.
+
+Create [Sentry issue alerts](https://docs.sentry.io/api/monitors/create-an-alert-for-an-organization/) in the `production` environment and send them to the owner's verified email:
+
+- **Dead-lettered jobs** (Node project, `signal=job_dead_lettered`). Notify on a new issue or regression and on another occurrence, with a 30-minute notification interval. This includes Email jobs that exhaust their retries. A retryable `job_attempt_failed` stays in Sentry for diagnosis.
+- **Failed email** (Node project, `signal=email_delivery_failed`). Use the same rule. This covers direct mail provider failures and notification or Digest deliveries marked failed without a remaining retry, including when reconciliation marks them failed.
+- **API 5xx** (Node project, `signal=request_5xx`). Notify when an issue is seen more than five times in an hour, with a 30-minute notification interval.
+- **Process and browser errors** (both projects, `signal=unhandled_error`, and `process_startup_failed` on Node). Notify on new issues and regressions.
+
+Verify the alert recipient with Sentry's test action. After deploying, visit production and use the browser console to throw a fixed, non-sensitive test exception with `setTimeout(() => { throw new Error('Production telemetry smoke test') }, 0)`. Confirm the Browser event has the expected release and environment. Verify the Node path with a controlled failure on a staging or local stack using a separate test environment. Resolve the test issues after verification.
+
+### Queue and delivery metrics
+
+Set `METRICS_TOKEN` to enable `GET /api/metrics`. Requests without the matching `Authorization: Bearer …` header receive 404. Fetch it over HTTPS from an authorized scraper or operator shell:
+
+```bash
+curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
+  https://web-production-f949fa7e.up.railway.app/api/metrics
+```
+
+`media_crawler_dead_letter_jobs` counts retained failures per BullMQ queue. `media_crawler_email_deliveries` counts durable PostgreSQL rows by `pending`, `sending` and `failed`. Failed rows reflect terminal delivery state and stay counted until the data changes. Investigate sustained pending or sending growth across multiple reconciliation intervals. Missing Redis or email series mean those counts could not be read. Each authorized scrape checks Redis and runs one grouped query over the existing email status index. A one-minute scrape interval is enough for these queues. Use a single scrape target for the shared counts across replicas.
+
+### External readiness monitor
+
+In [UptimeRobot](https://uptimerobot.com/free-uptime-monitoring/), create a keyword monitor for `https://web-production-f949fa7e.up.railway.app/api/health/ready`. Require the exact case-sensitive keyword `"ready"` (including quotes). Set a five-minute interval and enable down and recovery notifications to the owner's verified email. Its free plan supports this body check and email notifications. The public check exercises Caddy, the API and PostgreSQL, and also detects Redis degradation, which the API deliberately reports as HTTP 200 with `"status":"degraded"`. Keep Railway's deployment probe alongside it.
+
+Verify the target from an external shell and confirm the monitor reports Up:
+
+```bash
+curl --fail --silent --show-error --max-time 10 \
+  https://web-production-f949fa7e.up.railway.app/api/health/ready |
+  jq -e '.ok == true and .status == "ready" and .redis == "up"'
+```
+
+## Edge security
+
+Caddy serves HSTS for one year, blocks framing with CSP and `X-Frame-Options`, sets
+`nosniff`, sends the origin on cross-origin navigation from HTTPS, and disables
+camera, microphone and geolocation. Configure additional production CSP origins
+in `deploy/web.Caddyfile`. The Docker build hashes the inline theme initializer and
+SvelteKit bootstrap from the exact fallback served by Caddy.
+
+The CSP denies resource loads by default. It allows self-hosted application assets,
+`/media` and the same-origin `/api` SSE stream, HTTPS image hosts for feed artwork,
+and data images for bundled artwork. It permits style attributes used by the app
+and allows the YouTube and Spotify player frames and script origins. Spotify
+also uses oEmbed requests to open.spotify.com from the page. Its iframe API
+loads `embed-cdn.spotifycdn.com`, which currently serves an eval-based bundle.
+The main document therefore permits string evaluation for player compatibility.
+Remove `'unsafe-eval'` once testing confirms the provider bundle no longer needs it.
+Inline scripts in the main document require a build hash.
+
+Caddy takes the client IP from `X-Real-IP` on trusted peers and passes a single
+`X-Forwarded-For` value to the private API. Railway replaces caller-supplied values
+on public HTTP ingress. Caddy defaults to private and shared carrier-grade peer
+addresses, and `EDGE_PROXY_RANGES` overrides this list with space-separated CIDRs.
+Railway does not guarantee exclusive or stable ingress peer ranges. Private
+services can reach the same Caddy listener and bypass Railway's header cleanup,
+so keep the application services in a trusted environment and keep TCP ingress
+off. Verify that production sign-in requests from separate public IPs still reach
+the API with distinct client IPs after changing the proxy configuration. Seeing only
+a proxy IP indicates that the immediate peer is outside the configured ranges.
+[Railway's forwarding contract](https://station.railway.com/questions/official-x-real-ip-trust-guarantees-for-baaf8ac9)
+
+Run the browser checks against the production image locally:
+
+```sh
+docker build -f deploy/web.Dockerfile -t media-crawler-web .
+docker run --rm -p 127.0.0.1:5189:8080 -e API_HOST=127.0.0.1 media-crawler-web
+# In another terminal, with Playwright Chromium installed:
+UI_SERVER=caddy UI_TEST_PORT=5189 pnpm test:ui security-headers.spec.ts legal.spec.ts
+```
+
+These browser checks use deterministic API and player fixtures. The CSP smoke
+test checks the headers and browser violations during full document loads.
+
+## Crawler identity and request limits
+
+The Source and image transports send
+`MediaCrawler/1.0 (+<WEB_ORIGIN>/privacy)`. Publish the operator contact there
+before using the draft as a production notice. Only HTTPS show pages on
+`open.spotify.com` use the compatibility agent `Mozilla/5.0`. Spotify delivered
+HTTP 200 and a metadata-only shell to both the identified crawler and the
+browser-prefix-plus-crawler agent, while the legacy agent returned the episode
+state. The transport applies the exception individually on each redirect hop.
+
+Automatic refresh is serialized across workers, scheduled per Source and slows
+down when the Source stays quiet. Failed requests back off and honor valid
+`Retry-After` on feed and provider responses. A Source's manual refresh has a
+five-minute cooldown and also honors the provider retry time. Image downloads
+use a bounded, deduplicated queue and handle HTTP 429 as retryable. The crawler
+fetches reader-selected public Sources and their linked artwork. It does not
+currently parse `robots.txt` or enforce per-host quotas across different Sources.
+
+## Legal copy
+
+Sign-in, Settings, and Digest and Notification email footers link to `/privacy`
+and `/terms`. Both pages are marked as drafts. Before public roll-out, replace the
+visible TODOs with the controller and operator identities, postal and email
+contacts, effective date, governing law and jurisdiction, legal bases, retention
+periods, Resend processing locations and transfer safeguards, and the supervisory
+authority's details. Confirm the backup schedule before stating a backup retention
+period.
