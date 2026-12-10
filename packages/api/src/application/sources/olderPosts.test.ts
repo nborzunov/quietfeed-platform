@@ -151,9 +151,7 @@ function memoryQueue() {
     return queue
 }
 
-function world(
-    options: { history?: Post[]; reader?: boolean } = {},
-) {
+function world(options: { history?: Post[]; reader?: boolean } = {}) {
     const base = deliveryWorld()
     const { repositories } = base
     const startedAt = base.now()

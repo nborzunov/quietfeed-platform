@@ -38,7 +38,6 @@ const storedPubDates: [string, string | null][] = [
     ["Thu, 31 Feb 2024 10:00:00 GMT", null],
 ]
 
-
 test(
     "migration 0011 turns every stored publication text into a timestamp and adds the reader flow columns",
     { skip },

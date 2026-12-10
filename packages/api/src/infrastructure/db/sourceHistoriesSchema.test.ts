@@ -35,7 +35,11 @@ test(
                     `select rss_link, state, loaded from source_histories order by rss_link`,
                 )
                 assert.deepEqual(
-                    rows.rows.map((row) => [row.rss_link, row.state, row.loaded]),
+                    rows.rows.map((row) => [
+                        row.rss_link,
+                        row.state,
+                        row.loaded,
+                    ]),
                     [
                         ["https://example.com/capped.xml", "complete", 1000],
                         ["https://example.com/complete.xml", "complete", 1000],

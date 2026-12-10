@@ -57,7 +57,7 @@ test("a page advances the cursor and counts its Posts", () => {
     const { history: next, posts } = history.takePage(
         older(50),
         "cursor-2",
-            startedAt,
+        startedAt,
     )
     assert.equal(posts.length, 50)
     assert.equal(next.state, "loading")
@@ -68,11 +68,7 @@ test("a page advances the cursor and counts its Posts", () => {
 
 test("the last page completes the load", () => {
     const history = SourceHistory.start(rssLink, startedAt)
-    const { history: done } = history.takePage(
-        older(7),
-        undefined,
-            startedAt,
-    )
+    const { history: done } = history.takePage(older(7), undefined, startedAt)
     assert.equal(done.state, "complete")
     assert.equal(done.isLoading, false)
     assert.equal(done.loaded, 7)
@@ -108,7 +104,7 @@ test("Posts published after the load started are left to polling, so they still 
     const { history: next, posts } = history.takePage(
         [fresh, ...older(2), undated],
         "c1",
-            startedAt,
+        startedAt,
     )
     assert.deepEqual(
         posts.map((entry) => entry.id),
@@ -225,11 +221,7 @@ test("a page job belongs to the load as it stands: its pages while loading, its 
     assert.equal(failed.ownsPage({ load, retryOf: load }), false)
     assert.equal(failed.ownsPage({ load, retryOf: failedAt.getTime() }), true)
 
-    const { history: complete } = failed.takePage(
-        older(1),
-        undefined,
-        failedAt,
-    )
+    const { history: complete } = failed.takePage(older(1), undefined, failedAt)
     assert.equal(complete.state, "complete")
     assert.equal(complete.ownsPage({ load }), false)
     assert.equal(
