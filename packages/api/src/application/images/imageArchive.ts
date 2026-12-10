@@ -1,7 +1,4 @@
-import type {
-    ImageSize,
-    ImageVariant,
-} from "../../domain/images/imageAsset.js"
+import type { ImageSize, ImageVariant } from "../../domain/images/imageAsset.js"
 import type { ImageUses } from "../../domain/images/imageOrigins.js"
 
 /**
@@ -55,6 +52,14 @@ export interface ImageProcessor {
 /** S3-compatible object storage with public, immutable reads. */
 export interface ImageBucket {
     put(key: string, bytes: Buffer, contentType: string): Promise<void>
+}
+
+/** The bucket as the one-off cleanup (#80) needs it: read and delete objects too. */
+export interface PrunableImageBucket extends ImageBucket {
+    /** The object's bytes, or null when there is no such object. */
+    get(key: string): Promise<Buffer | null>
+    /** Deletes the objects; a key without an object is not an error. */
+    delete(keys: readonly string[]): Promise<void>
 }
 
 /**

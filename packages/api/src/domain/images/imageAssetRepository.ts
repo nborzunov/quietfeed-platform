@@ -17,4 +17,16 @@ export interface ImageAssetRepository {
         status: ImageAssetStatus,
         input: { updatedBefore: Date; limit: number },
     ): Promise<ImageAsset[]>
+    /** Ready assets in a stable order, a page at a time; `next` continues after the page. */
+    listReady(page: {
+        after?: string
+        limit: number
+    }): Promise<{ assets: ImageAsset[]; next?: string }>
+    /** Remembers bucket objects to delete (#80); a key already queued stays once. */
+    queueObjectDeletions(keys: readonly string[]): Promise<void>
+    /** Queued objects, each saying whether an asset still lists its key. */
+    listObjectDeletions(
+        limit: number,
+    ): Promise<{ key: string; inUse: boolean }[]>
+    forgetObjectDeletions(keys: readonly string[]): Promise<void>
 }

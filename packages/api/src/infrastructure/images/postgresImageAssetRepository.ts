@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { and, asc, eq, inArray, lt } from "drizzle-orm"
+import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm"
 import {
     ImageAsset,
     type ImageAssetStatus,
@@ -8,7 +8,7 @@ import {
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
 import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { imageAssets } from "../db/schema.js"
+import { imageAssets, imageObjectDeletions } from "../db/schema.js"
 
 /** SHA-256 hex of an origin URL: the `image_assets` primary key. */
 export function originUrlHash(originUrl: string): string {
@@ -151,5 +151,70 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
             .orderBy(asc(imageAssets.updatedAt))
             .limit(input.limit)
         return rows.map(toAsset)
+    }
+
+    /** Pages by primary key; the cursor is the last row's origin URL hash. */
+    async listReady(page: {
+        after?: string
+        limit: number
+    }): Promise<{ assets: ImageAsset[]; next?: string }> {
+        const rows = await this.database.current
+            .select()
+            .from(imageAssets)
+            .where(
+                and(
+                    eq(imageAssets.status, "ready"),
+                    page.after === undefined
+                        ? undefined
+                        : gt(imageAssets.originUrlHash, page.after),
+                ),
+            )
+            .orderBy(asc(imageAssets.originUrlHash))
+            .limit(page.limit + 1)
+        const assets = rows.slice(0, page.limit)
+        const last = assets.at(-1)
+        return rows.length > page.limit && last
+            ? { assets: assets.map(toAsset), next: last.originUrlHash }
+            : { assets: assets.map(toAsset) }
+    }
+
+    async queueObjectDeletions(keys: readonly string[]): Promise<void> {
+        for (const batch of batches(keys)) {
+            await this.database.current
+                .insert(imageObjectDeletions)
+                .values(batch.map((key) => ({ key })))
+                .onConflictDoNothing()
+        }
+    }
+
+    async listObjectDeletions(
+        limit: number,
+    ): Promise<{ key: string; inUse: boolean }[]> {
+        const result = await this.database.current.execute<{
+            key: string
+            in_use: boolean
+        }>(sql`
+            with page as (
+                select key, created_at from image_object_deletions
+                order by created_at, key
+                limit ${limit}
+            )
+            -- An uncorrelated IN: one pass over the assets per page.
+            select page.key, page.key in (
+                select v.value from image_assets a
+                cross join jsonb_each_text(a.variants) v
+            ) as in_use
+            from page
+            order by page.created_at, page.key
+        `)
+        return result.rows.map((row) => ({ key: row.key, inUse: row.in_use }))
+    }
+
+    async forgetObjectDeletions(keys: readonly string[]): Promise<void> {
+        for (const batch of batches(keys)) {
+            await this.database.current
+                .delete(imageObjectDeletions)
+                .where(inArray(imageObjectDeletions.key, batch))
+        }
     }
 }

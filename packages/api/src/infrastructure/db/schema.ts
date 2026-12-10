@@ -543,7 +543,10 @@ export const imageAssets = pgTable(
         originUrl: text("origin_url").notNull(),
         /** SHA-256 hex of the fetched bytes; the bucket keys derive from it. */
         contentHash: text("content_hash"),
-        /** Bucket object keys by variant: `160`, `480`, `1200`, `original`. */
+        /**
+         * Bucket object keys by size: `160`, `480`, `1200`, only those the
+         * image's uses need; sizes collapsed into one file share its key (#80).
+         */
         variants: jsonb("variants").notNull().default({}),
         status: text("status").notNull().default("pending"),
         attempts: integer("attempts").notNull().default(0),
@@ -577,3 +580,17 @@ export const imageAssets = pgTable(
         check("image_assets_attempts_check", sql`${table.attempts} >= 0`),
     ],
 )
+
+/**
+ * Bucket objects no image asset lists any more (originals, duplicate copies,
+ * #80), waiting for `images:prune` to delete them from object storage.
+ */
+export const imageObjectDeletions = pgTable("image_object_deletions", {
+    key: text("key").primaryKey(),
+    createdAt: timestamp("created_at", {
+        withTimezone: true,
+        mode: "date",
+    })
+        .notNull()
+        .defaultNow(),
+})

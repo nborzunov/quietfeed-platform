@@ -130,6 +130,7 @@ export function memoryRepositories(
     let imageRows = new Map(
         (seed.imageAssets ?? []).map((row) => [row.originUrl, row]),
     )
+    const objectDeletions = new Set<string>()
     let historyRows = new Map(
         (seed.sourceHistories ?? []).map((row) => [row.rssLink, row]),
     )
@@ -1032,6 +1033,37 @@ export function memoryRepositories(
                         left.updatedAt.getTime() - right.updatedAt.getTime(),
                 )
                 .slice(0, limit)
+        },
+        async listReady({ after, limit }) {
+            const ready = [...imageRows.values()]
+                .filter(
+                    (row) =>
+                        row.status === "ready" &&
+                        (after === undefined || row.originUrl > after),
+                )
+                .sort((left, right) =>
+                    left.originUrl < right.originUrl ? -1 : 1,
+                )
+            const assets = ready.slice(0, limit)
+            return ready.length > limit
+                ? { assets, next: assets.at(-1)!.originUrl }
+                : { assets }
+        },
+        async queueObjectDeletions(keys) {
+            for (const key of keys) objectDeletions.add(key)
+        },
+        async listObjectDeletions(limit) {
+            const listed = new Set(
+                [...imageRows.values()].flatMap((row) =>
+                    Object.values(row.variants),
+                ),
+            )
+            return [...objectDeletions]
+                .slice(0, limit)
+                .map((key) => ({ key, inUse: listed.has(key) }))
+        },
+        async forgetObjectDeletions(keys) {
+            for (const key of keys) objectDeletions.delete(key)
         },
     }
     const sourceHistories: SourceHistoryRepository = {

@@ -4,10 +4,7 @@ import {
     type ImageVariant,
 } from "../../domain/images/imageAsset.js"
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
-import {
-    imageSizesFor,
-    type ImageUse,
-} from "../../domain/images/imageSizes.js"
+import { imageSizesFor, type ImageUse } from "../../domain/images/imageSizes.js"
 import {
     imageObjectKey,
     ImageRejected,

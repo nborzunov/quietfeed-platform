@@ -90,7 +90,9 @@ async function jpeg(width: number, height: number, orientation?: number) {
     const image = sharp({
         create: { width, height, channels: 3, background: "#cc6633" },
     }).jpeg()
-    return (orientation ? image.withMetadata({ orientation }) : image).toBuffer()
+    return (
+        orientation ? image.withMetadata({ orientation }) : image
+    ).toBuffer()
 }
 
 test("a size the image is no wider than shares one file with every larger size (#80)", async () => {

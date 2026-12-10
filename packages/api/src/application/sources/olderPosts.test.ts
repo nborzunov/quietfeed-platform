@@ -642,9 +642,7 @@ test("loaded Posts' thumbnails are archived as artwork only (#80)", async () => 
     assert.equal(w.imageQueue.low.length, 120)
     assert.deepEqual(
         new Set(
-            w.imageQueue.low.map((url) =>
-                String(w.imageQueue.uses.get(url)),
-            ),
+            w.imageQueue.low.map((url) => String(w.imageQueue.uses.get(url))),
         ),
         new Set(["artwork"]),
     )

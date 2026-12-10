@@ -98,6 +98,36 @@ export class ImageAsset {
         })
     }
 
+    /**
+     * Points every size whose stored copy is identical to a smaller size's
+     * (same `digests` value) at the smaller copy's key, and returns the keys
+     * no size lists any more (#80). Keys without a digest are left alone.
+     */
+    foldDuplicates(
+        digests: ReadonlyMap<string, string>,
+        at: Date,
+    ): { asset: ImageAsset; released: string[] } {
+        const variants = { ...this.variants }
+        const keyByDigest = new Map<string, string>()
+        for (const size of IMAGE_SIZES) {
+            const key = variants[`${size}`]
+            const digest = key ? digests.get(key) : undefined
+            if (!key || digest === undefined) continue
+            const first = keyByDigest.get(digest)
+            if (first === undefined) keyByDigest.set(digest, key)
+            else variants[`${size}`] = first
+        }
+        const kept = new Set(Object.values(variants))
+        const released = [...new Set(Object.values(this.variants))].filter(
+            (key) => key && !kept.has(key),
+        ) as string[]
+        if (released.length === 0) return { asset: this, released }
+        return {
+            asset: new ImageAsset({ ...this, variants, updatedAt: at }),
+            released,
+        }
+    }
+
     markFailed(at: Date, error: string): ImageAsset {
         return new ImageAsset({
             ...this,

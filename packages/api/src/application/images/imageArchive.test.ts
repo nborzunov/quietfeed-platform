@@ -111,7 +111,9 @@ describe("archiving one image", () => {
     })
 
     test("sizes collapsed into one file share its key, and that file is written once (#80)", async () => {
-        const { deps, bucket } = archiveDeps(fetcherReturning(async () => BYTES))
+        const { deps, bucket } = archiveDeps(
+            fetcherReturning(async () => BYTES),
+        )
         const narrow: ImageProcessor = {
             async process() {
                 return [
