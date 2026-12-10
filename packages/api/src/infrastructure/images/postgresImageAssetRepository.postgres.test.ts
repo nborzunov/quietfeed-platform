@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
+import { sql } from "drizzle-orm"
 import { ImageAsset } from "../../domain/images/imageAsset.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import { PostgresImageAssetRepository } from "./postgresImageAssetRepository.js"
@@ -53,7 +54,7 @@ test(
 )
 
 test(
-    "PostgreSQL: queued object deletions say whether an asset still lists the key (#80)",
+    "PostgreSQL: claiming takes queued keys off the queue and says which an asset lists (#80)",
     { skip },
     async () => {
         const { handle } = await connect()
@@ -76,16 +77,45 @@ test(
         await images.queueObjectDeletions([orphan, listed])
         await images.queueObjectDeletions([orphan])
 
-        const mine = async () =>
-            (await images.listObjectDeletions(10_000))
-                .filter((row) => row.key.startsWith(run))
-                .sort((left, right) => left.key.localeCompare(right.key))
-        assert.deepEqual(await mine(), [
-            { key: listed, inUse: true },
-            { key: orphan, inUse: false },
-        ])
+        const claimed = await images.claimObjectDeletions(10_000)
+        assert.deepEqual(
+            claimed.filter((row) => row.key.startsWith(run)),
+            [
+                { key: listed, inUse: true },
+                { key: orphan, inUse: false },
+            ],
+        )
+        const left = await handle.current.execute(
+            sql`select key from image_object_deletions where key like ${`${run}%`}`,
+        )
+        assert.deepEqual(left.rows, [])
+    },
+)
 
-        await images.forgetObjectDeletions([orphan, listed])
-        assert.deepEqual(await mine(), [])
+test(
+    "PostgreSQL: saving an asset takes its keys off the deletion queue (review round 1, #80)",
+    { skip },
+    async () => {
+        const { handle } = await connect()
+        const images = new PostgresImageAssetRepository(handle)
+        const run = randomUUID()
+        const key = `${run}/160.webp`
+        const other = `${run}/original.jpg`
+        await images.queueObjectDeletions([key, other])
+        const asset = new ImageAsset({
+            originUrl: `https://e.com/${run}.jpg`,
+            createdAt: at,
+        })
+        await images.register(asset)
+        await images.save(
+            asset.markReady(at, { contentHash: run, variants: { "160": key } }),
+        )
+        const left = await handle.current.execute<{ key: string }>(
+            sql`select key from image_object_deletions where key like ${`${run}%`}`,
+        )
+        assert.deepEqual(
+            left.rows.map((row) => row.key),
+            [other],
+        )
     },
 )

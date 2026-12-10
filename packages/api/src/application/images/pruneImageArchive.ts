@@ -9,16 +9,20 @@ export interface PruneImageArchiveDeps {
 }
 
 /**
- * The one-off cleanup of archives stored before #80. First every ready asset
- * whose copies repeat a smaller one (a 320 px thumbnail's "480" and "1200"
- * copies) points those sizes at the smaller copy, and the repeated objects
- * are queued for deletion. Then every queued object (the originals migration
- * 0015 queued, and these) is deleted from the bucket unless an asset still
- * lists its key (identical bytes share keys), and forgotten.
+ * The one-off cleanup of archives stored before #80.
  *
- * Safe to repeat and to stop at any point: a folded asset has nothing left to
- * fold, objects are queued before the asset stops listing them, and deleting
- * an object that is already gone is not an error.
+ * First, every ready asset loses any `original` entry (migration 0015 strips
+ * them once; an instance from before #80 may write more during a rolling
+ * deploy), whose key is queued for deletion, and every size whose copy repeats
+ * a smaller one is pointed at the smaller copy. The repeated objects stay in
+ * the bucket: their URLs were already sent in emails, Digests and cached API
+ * responses. Originals never were (readers always preferred the 1200 copy).
+ *
+ * Then queued objects are claimed (taken off the queue, skipping keys an
+ * asset lists) and deleted from the bucket. When the bucket refuses, the
+ * claimed keys go back on the queue and the error is thrown.
+ *
+ * Safe to repeat and to stop at any point.
  */
 export async function pruneImageArchive(
     deps: PruneImageArchiveDeps,
@@ -29,36 +33,44 @@ export async function pruneImageArchive(
     let after: string | undefined
     do {
         const page = await deps.imageAssets.listReady({ after, limit })
-        for (const asset of page.assets) {
+        for (const listed of page.assets) {
+            const { asset, original } = listed.withoutOriginal(deps.now())
             const keys = [...new Set(Object.values(asset.variants))]
-            if (keys.length < 2) continue
             const digests = new Map<string, string>()
-            for (const key of keys) {
-                const bytes = await deps.bucket.get(key)
-                if (bytes)
-                    digests.set(
-                        key,
-                        createHash("sha256").update(bytes).digest("hex"),
-                    )
+            if (keys.length > 1) {
+                for (const key of keys) {
+                    if (!key) continue
+                    const bytes = await deps.bucket.get(key)
+                    if (bytes)
+                        digests.set(
+                            key,
+                            createHash("sha256").update(bytes).digest("hex"),
+                        )
+                }
             }
             const result = asset.foldDuplicates(digests, deps.now())
-            if (result.released.length === 0) continue
-            await deps.imageAssets.queueObjectDeletions(result.released)
+            if (result.released.length === 0 && result.asset === listed)
+                continue
+            if (original)
+                await deps.imageAssets.queueObjectDeletions([original])
             await deps.imageAssets.save(result.asset)
-            folded += 1
+            if (result.released.length > 0) folded += 1
         }
         after = page.next
     } while (after !== undefined)
 
     let deleted = 0
     for (;;) {
-        const queued = await deps.imageAssets.listObjectDeletions(limit)
-        if (queued.length === 0) break
-        const unused = queued.filter((row) => !row.inUse).map((row) => row.key)
-        if (unused.length > 0) await deps.bucket.delete(unused)
-        await deps.imageAssets.forgetObjectDeletions(
-            queued.map((row) => row.key),
-        )
+        const claimed = await deps.imageAssets.claimObjectDeletions(limit)
+        if (claimed.length === 0) break
+        const unused = claimed.filter((row) => !row.inUse).map((row) => row.key)
+        if (unused.length === 0) continue
+        try {
+            await deps.bucket.delete(unused)
+        } catch (error) {
+            await deps.imageAssets.queueObjectDeletions(unused)
+            throw error
+        }
         deleted += unused.length
     }
     return { folded, deleted }

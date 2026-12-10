@@ -1020,6 +1020,8 @@ export function memoryRepositories(
         },
         async save(asset) {
             imageRows.set(asset.originUrl, asset)
+            for (const key of Object.values(asset.variants))
+                if (key) objectDeletions.delete(key)
         },
         async listByStatus(status, { updatedBefore, limit }) {
             return [...imageRows.values()]
@@ -1052,18 +1054,15 @@ export function memoryRepositories(
         async queueObjectDeletions(keys) {
             for (const key of keys) objectDeletions.add(key)
         },
-        async listObjectDeletions(limit) {
+        async claimObjectDeletions(limit) {
             const listed = new Set(
                 [...imageRows.values()].flatMap((row) =>
                     Object.values(row.variants),
                 ),
             )
-            return [...objectDeletions]
-                .slice(0, limit)
-                .map((key) => ({ key, inUse: listed.has(key) }))
-        },
-        async forgetObjectDeletions(keys) {
-            for (const key of keys) objectDeletions.delete(key)
+            const claimed = [...objectDeletions].sort().slice(0, limit)
+            for (const key of claimed) objectDeletions.delete(key)
+            return claimed.map((key) => ({ key, inUse: listed.has(key) }))
         },
     }
     const sourceHistories: SourceHistoryRepository = {

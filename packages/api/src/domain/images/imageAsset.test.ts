@@ -72,3 +72,18 @@ test("distinct copies, unread copies and already folded ones are left alone (#80
     assert.equal(unchanged.asset, asset)
     assert.deepEqual(unchanged.released, [])
 })
+
+test("an original left by an instance from before #80 is dropped and its key returned (review round 1)", () => {
+    const legacy = ready({
+        original: "k/original.jpg",
+        "160": "k/160.webp",
+    } as ImageAsset["variants"])
+    const { asset, original } = legacy.withoutOriginal(later)
+    assert.equal(original, "k/original.jpg")
+    assert.deepEqual(asset.variants, { "160": "k/160.webp" })
+    assert.equal(asset.updatedAt, later)
+
+    const current = ready({ "160": "k/160.webp" })
+    assert.equal(current.withoutOriginal(later).asset, current)
+    assert.equal(current.withoutOriginal(later).original, undefined)
+})

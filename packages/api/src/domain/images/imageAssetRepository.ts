@@ -24,9 +24,14 @@ export interface ImageAssetRepository {
     }): Promise<{ assets: ImageAsset[]; next?: string }>
     /** Remembers bucket objects to delete (#80); a key already queued stays once. */
     queueObjectDeletions(keys: readonly string[]): Promise<void>
-    /** Queued objects, each saying whether an asset still lists its key. */
-    listObjectDeletions(
+    /**
+     * Takes up to `limit` queued keys off the queue in one step, each saying
+     * whether an asset lists it: the caller deletes the others from the
+     * bucket and keeps these. `save` takes the keys of the asset it saves off
+     * the queue in the same step, so a key is not claimed once an asset lists
+     * it. Empty once the queue is.
+     */
+    claimObjectDeletions(
         limit: number,
     ): Promise<{ key: string; inUse: boolean }[]>
-    forgetObjectDeletions(keys: readonly string[]): Promise<void>
 }

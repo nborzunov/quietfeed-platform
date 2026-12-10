@@ -67,13 +67,13 @@ function world() {
     }
 }
 
-test("pruning folds duplicate copies and deletes originals and duplicates from storage (#80)", async () => {
+test("pruning points duplicate copies at the kept one and deletes only originals (#80)", async () => {
     const w = world()
     await w.seed()
 
     const result = await pruneImageArchive(w.deps, { pageSize: 1 })
 
-    assert.deepEqual(result, { folded: 1, deleted: 3 })
+    assert.deepEqual(result, { folded: 1, deleted: 2 })
     assert.deepEqual(
         (
             await w.repositories.imageAssets.findByOriginUrl(
@@ -86,17 +86,65 @@ test("pruning folds duplicate copies and deletes originals and duplicates from s
             "1200": "images/th/thumb/480.webp",
         },
     )
+    assert.deepEqual(
+        await w.repositories.imageAssets.claimObjectDeletions(10),
+        [],
+    )
+})
+
+test("a folded duplicate's URL was handed out, so its object stays (review round 1, #80)", async () => {
+    const w = world()
+    await w.seed()
+
+    await pruneImageArchive(w.deps)
+
     assert.deepEqual([...w.bucket.objects.keys()].sort(), [
         "images/ph/photo/1200.webp",
         "images/ph/photo/160.webp",
         "images/ph/photo/480.webp",
+        "images/th/thumb/1200.webp",
         "images/th/thumb/160.webp",
         "images/th/thumb/480.webp",
     ])
-    assert.deepEqual(
-        await w.repositories.imageAssets.listObjectDeletions(10),
-        [],
+})
+
+test("an original written after migration 0015 (a rolling deploy) is stripped and deleted too (review round 1, #80)", async () => {
+    const w = world()
+    await w.seed()
+    const late = new ImageAsset({
+        originUrl: "https://e.com/late.jpg",
+        status: "ready",
+        contentHash: "late",
+        variants: {
+            original: "images/la/late/original.jpg",
+            "160": "images/la/late/160.webp",
+        } as ImageAsset["variants"],
+        createdAt: now,
+    })
+    await w.repositories.imageAssets.save(late)
+    await w.bucket.put(
+        "images/la/late/original.jpg",
+        Buffer.from("jpeg"),
+        "image/jpeg",
     )
+    await w.bucket.put(
+        "images/la/late/160.webp",
+        Buffer.from("160"),
+        "image/webp",
+    )
+
+    await pruneImageArchive(w.deps)
+
+    assert.deepEqual(
+        (
+            await w.repositories.imageAssets.findByOriginUrl(
+                "https://e.com/late.jpg",
+            )
+        )?.variants,
+        { "160": "images/la/late/160.webp" },
+    )
+    assert.equal(w.bucket.objects.has("images/la/late/original.jpg"), false)
+    assert.ok(w.bucket.objects.has("images/la/late/160.webp"))
 })
 
 test("pruning again changes nothing (#80)", async () => {
@@ -112,20 +160,53 @@ test("pruning again changes nothing (#80)", async () => {
 test("an object another asset still lists is kept, only forgotten (#80)", async () => {
     const w = world()
     await w.seed()
-    // Identical bytes from another URL archived after #80 reuse the key.
+    // Identical bytes from another URL reuse the key.
     await w.repositories.imageAssets.save(
-        ready("mirror", { "1200": "images/th/thumb/1200.webp" }),
+        ready("mirror", { "160": "images/th/thumb/original.jpg" }),
     )
     await w.repositories.imageAssets.queueObjectDeletions([
-        "images/th/thumb/1200.webp",
+        "images/th/thumb/original.jpg",
     ])
 
     await pruneImageArchive(w.deps)
 
-    assert.ok(w.bucket.objects.has("images/th/thumb/1200.webp"))
+    assert.ok(w.bucket.objects.has("images/th/thumb/original.jpg"))
     assert.deepEqual(
-        await w.repositories.imageAssets.listObjectDeletions(10),
+        await w.repositories.imageAssets.claimObjectDeletions(10),
         [],
+    )
+})
+
+test("an asset saved with a queued key takes it off the queue (review round 1, #80)", async () => {
+    const w = world()
+    await w.seed()
+    await w.repositories.imageAssets.save(
+        ready("mirror", { "160": "images/th/thumb/original.jpg" }),
+    )
+    assert.deepEqual(
+        await w.repositories.imageAssets.claimObjectDeletions(10),
+        [{ key: "images/ph/photo/original.png", inUse: false }],
+    )
+})
+
+test("keys claimed for a bucket delete that fails go back on the queue (review round 1, #80)", async () => {
+    const w = world()
+    await w.seed()
+    const failing = {
+        ...w.bucket,
+        async delete() {
+            throw new Error("bucket unreachable")
+        },
+    }
+    await assert.rejects(
+        pruneImageArchive({ ...w.deps, bucket: failing }),
+        /bucket unreachable/,
+    )
+    assert.deepEqual(
+        (await w.repositories.imageAssets.claimObjectDeletions(10))
+            .map((row) => row.key)
+            .sort(),
+        ["images/ph/photo/original.png", "images/th/thumb/original.jpg"],
     )
 })
 

@@ -119,20 +119,36 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
         return result
     }
 
+    /**
+     * In one transaction: takes the asset's keys off the deletion queue
+     * first (locking those rows against a concurrent claim), then saves it.
+     */
     async save(asset: ImageAsset): Promise<void> {
-        await this.database.current
-            .update(imageAssets)
-            .set({
-                status: asset.status,
-                contentHash: asset.contentHash ?? null,
-                variants: asset.variants,
-                attempts: asset.attempts,
-                lastError: asset.lastError ?? null,
-                updatedAt: asset.updatedAt,
-            })
-            .where(
-                eq(imageAssets.originUrlHash, originUrlHash(asset.originUrl)),
-            )
+        const keys = [
+            ...new Set(Object.values(asset.variants).filter(Boolean)),
+        ] as string[]
+        await this.database.current.transaction(async (tx) => {
+            if (keys.length > 0)
+                await tx
+                    .delete(imageObjectDeletions)
+                    .where(inArray(imageObjectDeletions.key, keys))
+            await tx
+                .update(imageAssets)
+                .set({
+                    status: asset.status,
+                    contentHash: asset.contentHash ?? null,
+                    variants: asset.variants,
+                    attempts: asset.attempts,
+                    lastError: asset.lastError ?? null,
+                    updatedAt: asset.updatedAt,
+                })
+                .where(
+                    eq(
+                        imageAssets.originUrlHash,
+                        originUrlHash(asset.originUrl),
+                    ),
+                )
+        })
     }
 
     async listByStatus(
@@ -187,34 +203,37 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
         }
     }
 
-    async listObjectDeletions(
+    /**
+     * One statement: locks a page of queued keys (skipping rows a concurrent
+     * `save` holds), deletes them and says which ones an asset lists.
+     */
+    async claimObjectDeletions(
         limit: number,
     ): Promise<{ key: string; inUse: boolean }[]> {
         const result = await this.database.current.execute<{
             key: string
             in_use: boolean
-        }>(sql`
+        }>(
+            sql`
             with page as (
-                select key, created_at from image_object_deletions
-                order by created_at, key
+                select key from image_object_deletions
+                order by key
                 limit ${limit}
+                for update skip locked
+            ), claimed as (
+                delete from image_object_deletions d using page
+                where d.key = page.key
+                returning d.key
             )
             -- An uncorrelated IN: one pass over the assets per page.
-            select page.key, page.key in (
+            select key, key in (
                 select v.value from image_assets a
                 cross join jsonb_each_text(a.variants) v
             ) as in_use
-            from page
-            order by page.created_at, page.key
-        `)
+            from claimed
+            order by key
+        `,
+        )
         return result.rows.map((row) => ({ key: row.key, inUse: row.in_use }))
-    }
-
-    async forgetObjectDeletions(keys: readonly string[]): Promise<void> {
-        for (const batch of batches(keys)) {
-            await this.database.current
-                .delete(imageObjectDeletions)
-                .where(inArray(imageObjectDeletions.key, batch))
-        }
     }
 }

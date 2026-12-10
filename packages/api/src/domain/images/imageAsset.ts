@@ -99,6 +99,29 @@ export class ImageAsset {
     }
 
     /**
+     * Drops an `original` entry an instance from before #80 may still have
+     * written (it is no size), returning its key for deletion. Originals were
+     * never served: every asset that had one also had a 1200 copy, which
+     * readers always preferred.
+     */
+    withoutOriginal(at: Date): { asset: ImageAsset; original?: string } {
+        const { original, ...sizes } = this.variants as Record<
+            string,
+            string | undefined
+        >
+        if (original === undefined && !("original" in this.variants))
+            return { asset: this }
+        return {
+            asset: new ImageAsset({
+                ...this,
+                variants: sizes as ImageAsset["variants"],
+                updatedAt: at,
+            }),
+            ...(original ? { original } : {}),
+        }
+    }
+
+    /**
      * Points every size whose stored copy is identical to a smaller size's
      * (same `digests` value) at the smaller copy's key, and returns the keys
      * no size lists any more (#80). Keys without a digest are left alone.
