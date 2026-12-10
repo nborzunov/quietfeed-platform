@@ -17,12 +17,15 @@ import {
     requestImageArchive,
     type RequestImageArchiveDeps,
 } from "../../application/images/requestImageArchive.js"
+import type { ImageUse } from "../../domain/images/imageSizes.js"
 import type { JobLog, JobRuntime, JobSchedule } from "../queue/jobRuntime.js"
 import { deterministicJobId } from "../queue/jobs.js"
 import { originUrlHash } from "./postgresImageAssetRepository.js"
 
 export interface ArchiveJobData {
     originUrl: string
+    /** How the image is shown (#80); missing (and in jobs queued before #80): every size. */
+    uses?: ImageUse[]
 }
 
 export interface BackfillJobData {
@@ -60,9 +63,19 @@ export const DEFAULT_IMAGE_JOB_SETTINGS: ImageJobSettings = {
  */
 const LOW_PRIORITY = 100
 
-/** One archive job per origin URL: duplicate adds collapse into it. */
-export function archiveJobId(originUrl: string): string {
-    return deterministicJobId("image.archive", originUrlHash(originUrl))
+/**
+ * One archive job per origin URL and uses: duplicate adds collapse into it,
+ * while a later request for another use (which may need sizes the image
+ * lacks) is a job of its own, not swallowed by a finished one (review round 1).
+ */
+export function archiveJobId(
+    originUrl: string,
+    uses?: readonly ImageUse[],
+): string {
+    const hash = originUrlHash(originUrl)
+    return uses && uses.length > 0
+        ? deterministicJobId("image.archive", hash, [...uses].sort().join("+"))
+        : deterministicJobId("image.archive", hash)
 }
 
 export function bullmqImageArchiveQueue(jobs: JobRuntime): ImageArchiveQueue {
@@ -71,16 +84,17 @@ export function bullmqImageArchiveQueue(jobs: JobRuntime): ImageArchiveQueue {
             const priority =
                 options.priority === "low" ? LOW_PRIORITY : undefined
             await Promise.all(
-                originUrls.map((originUrl) =>
-                    jobs.enqueue<ArchiveJobData>(
+                originUrls.map((originUrl) => {
+                    const uses = options.uses?.get(originUrl)
+                    return jobs.enqueue<ArchiveJobData>(
                         "image.archive",
-                        { originUrl },
+                        { originUrl, ...(uses ? { uses: [...uses] } : {}) },
                         {
-                            jobId: archiveJobId(originUrl),
+                            jobId: archiveJobId(originUrl, uses),
                             ...(priority ? { priority } : {}),
                         },
-                    ),
-                ),
+                    )
+                }),
             )
         },
     }
@@ -125,7 +139,10 @@ export function registerImageJobs(
     jobs.configureQueue("images", { concurrency: 2, globalConcurrency: 4 })
 
     jobs.handle<ArchiveJobData>("image.archive", async (job, { signal }) => {
-        const asset = await archiveImage(job.data.originUrl, deps, { signal })
+        const asset = await archiveImage(job.data.originUrl, deps, {
+            signal,
+            uses: job.data.uses,
+        })
         if (asset.status === "failed") {
             options.log.info(
                 { originUrl: asset.originUrl, reason: asset.lastError },

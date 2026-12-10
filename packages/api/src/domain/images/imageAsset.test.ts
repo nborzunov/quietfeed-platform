@@ -73,7 +73,7 @@ test("distinct copies, unread copies and already folded ones are left alone (#80
     assert.deepEqual(unchanged.released, [])
 })
 
-test("an original left by an instance from before #80 is dropped and its key returned (#80)", () => {
+test("an original left by an instance from before #80 is dropped and its key returned (review round 1)", () => {
     const legacy = ready({
         original: "k/original.jpg",
         "160": "k/160.webp",

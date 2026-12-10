@@ -93,7 +93,7 @@ test(
 )
 
 test(
-    "PostgreSQL: saving an asset takes its keys off the deletion queue (#80)",
+    "PostgreSQL: saving an asset takes its keys off the deletion queue (review round 1, #80)",
     { skip },
     async () => {
         const { handle } = await connect()

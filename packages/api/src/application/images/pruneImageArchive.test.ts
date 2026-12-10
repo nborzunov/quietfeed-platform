@@ -92,7 +92,7 @@ test("pruning points duplicate copies at the kept one and deletes only originals
     )
 })
 
-test("a folded duplicate's URL was handed out, so its object stays (#80)", async () => {
+test("a folded duplicate's URL was handed out, so its object stays (review round 1, #80)", async () => {
     const w = world()
     await w.seed()
 
@@ -108,7 +108,7 @@ test("a folded duplicate's URL was handed out, so its object stays (#80)", async
     ])
 })
 
-test("an original written after migration 0015 (a rolling deploy) is stripped and deleted too (#80)", async () => {
+test("an original written after migration 0015 (a rolling deploy) is stripped and deleted too (review round 1, #80)", async () => {
     const w = world()
     await w.seed()
     const late = new ImageAsset({
@@ -177,7 +177,7 @@ test("an object another asset still lists is kept, only forgotten (#80)", async 
     )
 })
 
-test("an asset saved with a queued key takes it off the queue (#80)", async () => {
+test("an asset saved with a queued key takes it off the queue (review round 1, #80)", async () => {
     const w = world()
     await w.seed()
     await w.repositories.imageAssets.save(
@@ -189,7 +189,7 @@ test("an asset saved with a queued key takes it off the queue (#80)", async () =
     )
 })
 
-test("keys claimed for a bucket delete that fails go back on the queue (#80)", async () => {
+test("keys claimed for a bucket delete that fails go back on the queue (review round 1, #80)", async () => {
     const w = world()
     await w.seed()
     const failing = {
