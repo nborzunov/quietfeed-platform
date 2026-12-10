@@ -22,6 +22,7 @@ import type {
     DiscoveryPeriod,
     PostRepository,
 } from "../../domain/posts/postRepository.js"
+import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { posts, subscriptions } from "../db/schema.js"
 
@@ -222,26 +223,32 @@ export class PostgresPostRepository implements PostRepository {
         const rows = [...byId.values()]
         if (rows.length === 0) return []
 
-        const inserted = await this.database.current
-            .insert(posts)
-            .values(
-                rows.map((post) => ({
-                    id: post.id,
-                    rssLink: post.rssLink,
-                    title: post.title,
-                    link: post.link,
-                    pubDate: post.publishedAt ?? null,
-                    content: post.content,
-                    contentSnippet: post.contentSnippet,
-                    summary: post.summary,
-                    imageUrl: post.imageUrl ?? null,
-                    // Never new: no Digest lists it.
-                    discoveredAt: null,
-                })),
-            )
-            // Polling (or another Source) stored it first: keep that row.
-            .onConflictDoNothing({ target: posts.id })
-            .returning({ id: posts.id })
+        // A page may be a whole huge feed: batches keep each statement under
+        // PostgreSQL's 65,535 bind parameters.
+        const inserted: { id: string }[] = []
+        for (const batch of batches(rows)) {
+            const added = await this.database.current
+                .insert(posts)
+                .values(
+                    batch.map((post) => ({
+                        id: post.id,
+                        rssLink: post.rssLink,
+                        title: post.title,
+                        link: post.link,
+                        pubDate: post.publishedAt ?? null,
+                        content: post.content,
+                        contentSnippet: post.contentSnippet,
+                        summary: post.summary,
+                        imageUrl: post.imageUrl ?? null,
+                        // Never new: no Digest lists it.
+                        discoveredAt: null,
+                    })),
+                )
+                // Polling (or another Source) stored it first: keep that row.
+                .onConflictDoNothing({ target: posts.id })
+                .returning({ id: posts.id })
+            inserted.push(...added)
+        }
         return inserted.flatMap(({ id }) => byId.get(id) ?? [])
     }
 

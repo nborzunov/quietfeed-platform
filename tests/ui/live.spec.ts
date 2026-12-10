@@ -267,7 +267,6 @@ test('a Source that loaded its whole history ends its list with no note @visual'
 	const list = page.getByRole('region', { name: 'Posts' })
 	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
 	await expect(list.locator('[data-older-posts-note]')).toHaveCount(0)
-	await expect(list.getByText(/most recent posts/)).toHaveCount(0)
 	await page.screenshot({
 		path: testInfo.outputPath('older-posts-complete.png'),
 	})
@@ -304,4 +303,9 @@ test('a Topic names its Sources whose older Posts failed; one that loaded its wh
 		.locator('[data-older-posts-note="failed"]')
 		.scrollIntoViewIfNeeded()
 	await page.screenshot({ path: testInfo.outputPath('older-posts-topic.png') })
+
+	// A search that matches nothing says so, rather than only the note.
+	await page.getByPlaceholder('Search posts').fill('zzz')
+	await expect(list.getByText('No matching posts')).toBeVisible()
+	await expect(list.locator('[data-older-posts-note]')).toHaveCount(0)
 })

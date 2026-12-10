@@ -398,3 +398,41 @@ test(
         )
     },
 )
+
+test(
+    "one page of a huge feed (7,000 older Posts, over PostgreSQL's 65,535 bind parameters in one statement) stores every Post",
+    { skip },
+    async () => {
+        const { db, handle } = await connect()
+        const run = randomUUID()
+        const rssLink = `https://example.com/huge-${run}.xml`
+        await db
+            .insert(schema.sources)
+            .values({ rssLink, lastFetchAt: new Date() })
+        const page = Array.from(
+            { length: 7_000 },
+            (_, index) =>
+                new Post({
+                    id: `${run}-${index}`,
+                    rssLink,
+                    title: `Episode ${index}`,
+                    link: `https://example.com/${run}/${index}`,
+                    publishedAt: new Date(
+                        Date.UTC(2000, 0, 1) + index * 60_000,
+                    ),
+                    content: "",
+                    contentSnippet: "",
+                    summary: "",
+                }),
+        )
+
+        const stored = await new PostgresPostRepository(handle).addOlder(page)
+
+        assert.equal(stored.length, 7_000)
+        const [row] = await db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(schema.posts)
+            .where(eq(schema.posts.rssLink, rssLink))
+        assert.equal(row?.count, 7_000)
+    },
+)
