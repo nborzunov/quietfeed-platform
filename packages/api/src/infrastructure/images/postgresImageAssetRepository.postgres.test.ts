@@ -2,7 +2,11 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { sql } from "drizzle-orm"
+import { drizzle } from "drizzle-orm/node-postgres"
 import { ImageAsset } from "../../domain/images/imageAsset.js"
+import { DatabaseHandle } from "../db/databaseHandle.js"
+import * as schema from "../db/schema.js"
+import { withScratchDatabase } from "../../test/support/scratchDatabase.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import { PostgresImageAssetRepository } from "./postgresImageAssetRepository.js"
 
@@ -53,43 +57,90 @@ test(
     },
 )
 
+/** The repository on a scratch database of its own: its queue is the test's alone. */
+function onOwnDatabase(
+    work: (
+        images: PostgresImageAssetRepository,
+        handle: DatabaseHandle,
+    ) => Promise<void>,
+) {
+    return withScratchDatabase(async (pool) => {
+        const handle = new DatabaseHandle(drizzle(pool, { schema }), pool)
+        await work(new PostgresImageAssetRepository(handle), handle)
+    })
+}
+
+async function queuedRows(handle: DatabaseHandle) {
+    const result = await handle.current.execute<{
+        key: string
+        claimed_by: string | null
+    }>(sql`select key, claimed_by from image_object_deletions order by key`)
+    return result.rows
+}
+
 test(
-    "PostgreSQL: claiming takes queued keys off the queue and says which an asset lists (#80)",
+    "PostgreSQL: claiming says which queued keys an asset lists and drops those from the queue (#80)",
     { skip },
-    async () => {
-        const { handle } = await connect()
-        const images = new PostgresImageAssetRepository(handle)
-        const run = randomUUID()
-        const listed = `${run}/480.webp`
-        const orphan = `${run}/original.jpg`
-        const asset = new ImageAsset({
-            originUrl: `https://e.com/${run}.jpg`,
-            createdAt: at,
-        })
-        await images.register(asset)
-        await images.save(
-            asset.markReady(at, {
-                contentHash: run,
-                variants: { "480": listed, "1200": listed },
-            }),
-        )
+    () =>
+        onOwnDatabase(async (images, handle) => {
+            const asset = new ImageAsset({
+                originUrl: "https://e.com/cover.jpg",
+                createdAt: at,
+            })
+            await images.register(asset)
+            await images.save(
+                asset.markReady(at, {
+                    contentHash: "cover",
+                    variants: { "480": "c/480.webp", "1200": "c/480.webp" },
+                }),
+            )
+            await images.queueObjectDeletions(["c/original.jpg", "c/480.webp"])
+            await images.queueObjectDeletions(["c/original.jpg"])
 
-        await images.queueObjectDeletions([orphan, listed])
-        await images.queueObjectDeletions([orphan])
+            assert.deepEqual(await images.claimObjectDeletions(10, "run-1"), [
+                { key: "c/480.webp", inUse: true },
+                { key: "c/original.jpg", inUse: false },
+            ])
+            assert.deepEqual(await queuedRows(handle), [
+                { key: "c/original.jpg", claimed_by: "run-1" },
+            ])
+        }),
+)
 
-        const claimed = await images.claimObjectDeletions(10_000)
-        assert.deepEqual(
-            claimed.filter((row) => row.key.startsWith(run)),
-            [
-                { key: listed, inUse: true },
-                { key: orphan, inUse: false },
-            ],
-        )
-        const left = await handle.current.execute(
-            sql`select key from image_object_deletions where key like ${`${run}%`}`,
-        )
-        assert.deepEqual(left.rows, [])
-    },
+test(
+    "PostgreSQL: a claimed key stays queued until its delete is finished; another run claims it again (#80)",
+    { skip },
+    () =>
+        onOwnDatabase(async (images, handle) => {
+            await images.queueObjectDeletions([
+                "a/original.jpg",
+                "b/original.png",
+            ])
+
+            assert.equal(
+                (await images.claimObjectDeletions(1, "run-1")).length,
+                1,
+            )
+            assert.deepEqual(
+                (await images.claimObjectDeletions(10, "run-1")).map(
+                    (row) => row.key,
+                ),
+                ["b/original.png"],
+            )
+            assert.deepEqual(await images.claimObjectDeletions(10, "run-1"), [])
+
+            // run-1 stopped before deleting anything: run-2 gets both keys.
+            assert.deepEqual(
+                (await images.claimObjectDeletions(10, "run-2")).map(
+                    (row) => row.key,
+                ),
+                ["a/original.jpg", "b/original.png"],
+            )
+            await images.finishObjectDeletions(["a/original.jpg"])
+            assert.deepEqual(await queuedRows(handle), [
+                { key: "b/original.png", claimed_by: "run-2" },
+            ])
+        }),
 )
 
 test(

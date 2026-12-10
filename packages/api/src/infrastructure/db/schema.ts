@@ -593,4 +593,9 @@ export const imageObjectDeletions = pgTable("image_object_deletions", {
     })
         .notNull()
         .defaultNow(),
+    /**
+     * The `images:prune` run deleting its object; the key stays queued until
+     * the delete succeeds, and any other run claims it again.
+     */
+    claimedBy: text("claimed_by"),
 })

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
 import type { PrunableImageBucket } from "./imageArchive.js"
 
@@ -18,11 +18,13 @@ export interface PruneImageArchiveDeps {
  * the bucket: their URLs were already sent in emails, Digests and cached API
  * responses. Originals never were (readers always preferred the 1200 copy).
  *
- * Then queued objects are claimed (taken off the queue, skipping keys an
- * asset lists) and deleted from the bucket. When the bucket refuses, the
- * claimed keys go back on the queue and the error is thrown.
+ * Then queued objects are claimed (keys an asset lists are only taken off
+ * the queue) and deleted from the bucket; a key leaves the queue only after
+ * its object is deleted. When the bucket refuses, the error is thrown and the
+ * claimed keys stay queued.
  *
- * Safe to repeat and to stop at any point.
+ * Safe to repeat and to stop at any point: a run that stops between claiming
+ * keys and deleting them leaves them queued for the next run.
  */
 export async function pruneImageArchive(
     deps: PruneImageArchiveDeps,
@@ -60,17 +62,14 @@ export async function pruneImageArchive(
     } while (after !== undefined)
 
     let deleted = 0
+    const run = randomUUID()
     for (;;) {
-        const claimed = await deps.imageAssets.claimObjectDeletions(limit)
+        const claimed = await deps.imageAssets.claimObjectDeletions(limit, run)
         if (claimed.length === 0) break
         const unused = claimed.filter((row) => !row.inUse).map((row) => row.key)
         if (unused.length === 0) continue
-        try {
-            await deps.bucket.delete(unused)
-        } catch (error) {
-            await deps.imageAssets.queueObjectDeletions(unused)
-            throw error
-        }
+        await deps.bucket.delete(unused)
+        await deps.imageAssets.finishObjectDeletions(unused)
         deleted += unused.length
     }
     return { folded, deleted }

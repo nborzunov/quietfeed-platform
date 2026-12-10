@@ -113,6 +113,13 @@
       "when": 1796933171184,
       "tag": "0015_image_sizes",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796935982755,
+      "tag": "0016_image_deletion_claims",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { Transaction } from "../../application/transaction.js"
 import type { Digest, DigestSummary } from "../../domain/digests/digest.js"
 import type { DigestRepository } from "../../domain/digests/digestRepository.js"
@@ -130,7 +131,8 @@ export function memoryRepositories(
     let imageRows = new Map(
         (seed.imageAssets ?? []).map((row) => [row.originUrl, row]),
     )
-    const objectDeletions = new Set<string>()
+    /** Queued keys with the run that claimed them, if any. */
+    const objectDeletions = new Map<string, string | undefined>()
     let historyRows = new Map(
         (seed.sourceHistories ?? []).map((row) => [row.rssLink, row]),
     )
@@ -1062,17 +1064,28 @@ export function memoryRepositories(
                 : { assets }
         },
         async queueObjectDeletions(keys) {
-            for (const key of keys) objectDeletions.add(key)
+            for (const key of keys)
+                if (!objectDeletions.has(key))
+                    objectDeletions.set(key, undefined)
         },
-        async claimObjectDeletions(limit) {
+        async claimObjectDeletions(limit, run = randomUUID()) {
             const listed = new Set(
                 [...imageRows.values()].flatMap((row) =>
                     Object.values(row.variants),
                 ),
             )
-            const claimed = [...objectDeletions].sort().slice(0, limit)
-            for (const key of claimed) objectDeletions.delete(key)
+            const claimed = [...objectDeletions]
+                .filter(([, claimedBy]) => claimedBy !== run)
+                .map(([key]) => key)
+                .sort()
+                .slice(0, limit)
+            for (const key of claimed)
+                if (listed.has(key)) objectDeletions.delete(key)
+                else objectDeletions.set(key, run)
             return claimed.map((key) => ({ key, inUse: listed.has(key) }))
+        },
+        async finishObjectDeletions(keys) {
+            for (const key of keys) objectDeletions.delete(key)
         },
     }
     const sourceHistories: SourceHistoryRepository = {

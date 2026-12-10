@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm"
 import {
     ImageAsset,
@@ -204,11 +204,13 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
     }
 
     /**
-     * One statement: locks a page of queued keys (skipping rows a concurrent
-     * `save` holds), deletes them and says which ones an asset lists.
+     * One statement: locks a page of queued keys not claimed by `run`
+     * (skipping rows a concurrent `save` holds), drops the ones an asset lists
+     * from the queue, marks the rest claimed by `run` and says which is which.
      */
     async claimObjectDeletions(
         limit: number,
+        run: string = randomUUID(),
     ): Promise<{ key: string; inUse: boolean }[]> {
         const result = await this.database.current.execute<{
             key: string
@@ -217,23 +219,36 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
             sql`
             with page as (
                 select key from image_object_deletions
+                where claimed_by is distinct from ${run}
                 order by key
                 limit ${limit}
                 for update skip locked
+            ), marked as (
+                -- An uncorrelated IN: one pass over the assets per page.
+                select key, key in (
+                    select v.value from image_assets a
+                    cross join jsonb_each_text(a.variants) v
+                ) as in_use
+                from page
+            ), dropped as (
+                delete from image_object_deletions d using marked
+                where d.key = marked.key and marked.in_use
             ), claimed as (
-                delete from image_object_deletions d using page
-                where d.key = page.key
-                returning d.key
+                update image_object_deletions d set claimed_by = ${run}
+                from marked
+                where d.key = marked.key and not marked.in_use
             )
-            -- An uncorrelated IN: one pass over the assets per page.
-            select key, key in (
-                select v.value from image_assets a
-                cross join jsonb_each_text(a.variants) v
-            ) as in_use
-            from claimed
-            order by key
+            select key, in_use from marked order by key
         `,
         )
         return result.rows.map((row) => ({ key: row.key, inUse: row.in_use }))
+    }
+
+    async finishObjectDeletions(keys: readonly string[]): Promise<void> {
+        for (const batch of batches(keys)) {
+            await this.database.current
+                .delete(imageObjectDeletions)
+                .where(inArray(imageObjectDeletions.key, [...batch]))
+        }
     }
 }

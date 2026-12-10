@@ -210,6 +210,29 @@ test("keys claimed for a bucket delete that fails go back on the queue (review r
     )
 })
 
+test("a prune stopped between claiming keys and deleting them loses none: the next run deletes them (#80)", async () => {
+    const w = world()
+    await w.seed()
+    let reached!: () => void
+    const deleting = new Promise<void>((resolve) => (reached = resolve))
+    const stopped = {
+        ...w.bucket,
+        // The process dies here: the delete never finishes.
+        delete: () => {
+            reached()
+            return new Promise<void>(() => {})
+        },
+    }
+    void pruneImageArchive({ ...w.deps, bucket: stopped })
+    await deleting
+
+    const result = await pruneImageArchive(w.deps)
+
+    assert.equal(result.deleted, 2)
+    assert.ok(!w.bucket.objects.has("images/th/thumb/original.jpg"))
+    assert.ok(!w.bucket.objects.has("images/ph/photo/original.png"))
+})
+
 test("a copy missing from storage is left as it is (#80)", async () => {
     const w = world()
     await w.seed()
