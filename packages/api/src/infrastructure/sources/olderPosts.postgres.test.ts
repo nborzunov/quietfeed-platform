@@ -18,6 +18,8 @@ import { OLDER_POSTS_RETRY_AFTER_MS } from "../../domain/sources/sourceHistory.j
 import { fetchedItems } from "../../test/support/fetchedItems.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import * as schema from "../db/schema.js"
+import { ImageAsset } from "../../domain/images/imageAsset.js"
+import { PostgresImageAssetRepository } from "../images/postgresImageAssetRepository.js"
 import { PostgresPostRepository } from "../posts/postgresPostRepository.js"
 import { PostgresSubscriptionRepository } from "../subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../userPosts/postgresUserPostRepository.js"
@@ -434,5 +436,27 @@ test(
             .from(schema.posts)
             .where(eq(schema.posts.rssLink, rssLink))
         assert.equal(row?.count, 7_000)
+    },
+)
+
+test(
+    "the images of a huge finished load (70,000 thumbnails, over 65,535 bind parameters) are looked up in batches",
+    { skip },
+    async () => {
+        const { handle } = await connect()
+        const run = randomUUID()
+        const urls = Array.from(
+            { length: 70_000 },
+            (_, index) =>
+                `https://i.ytimg.com/vi/${run}-${index}/mqdefault.jpg`,
+        )
+        const images = new PostgresImageAssetRepository(handle)
+        await images.registerMany([
+            new ImageAsset({ originUrl: urls[69_999]!, createdAt: new Date() }),
+        ])
+
+        const found = await images.findByOriginUrls(urls)
+
+        assert.deepEqual([...found.keys()], [urls[69_999]])
     },
 )

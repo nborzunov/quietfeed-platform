@@ -80,14 +80,21 @@ export class YouTubeOlderPosts implements OlderPostsReader {
             options.signal,
         )
         if (!list) return { items: [] }
-        const items = (list.items ?? []).flatMap(toItem)
+        const listed = list.items ?? []
+        const items = listed.flatMap(toItem)
+        // With no cap, a token that repeats the one asked for, or a page that
+        // lists nothing, must end the load rather than loop on it.
+        const next =
+            listed.length > 0 && list.nextPageToken !== position.pageToken
+                ? list.nextPageToken
+                : undefined
         return {
             items,
-            ...(list.nextPageToken
+            ...(next
                 ? {
                       next: JSON.stringify({
                           playlistId: position.playlistId,
-                          pageToken: list.nextPageToken,
+                          pageToken: next,
                       } satisfies Cursor),
                   }
                 : {}),

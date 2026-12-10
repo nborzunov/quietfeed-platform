@@ -133,6 +133,41 @@ test("the cursor resumes on the next page and the last page has none", async () 
     assert.equal(second.next, undefined)
 })
 
+test("a page that repeats its own token, or lists nothing yet names a next token, is the last: the load cannot loop for good (#77)", async () => {
+    const first = (
+        await new YouTubeOlderPosts(KEY, recordedChannel()).readPage(
+            RSS_LINK,
+            undefined,
+        )
+    ).next
+    assert.ok(pageOne.nextPageToken && first)
+    const repeating = replay({
+        [`playlistItems:${pageOne.nextPageToken}`]: {
+            body: {
+                ...(recorded("playlist-page-2.json") as object),
+                nextPageToken: pageOne.nextPageToken,
+            },
+        },
+    })
+    const repeated = await new YouTubeOlderPosts(KEY, repeating).readPage(
+        RSS_LINK,
+        first,
+    )
+    assert.ok(repeated.items.length > 0)
+    assert.equal(repeated.next, undefined)
+
+    const empty = replay({
+        [`playlistItems:${pageOne.nextPageToken}`]: {
+            body: { items: [], nextPageToken: "AFTER_THE_END" },
+        },
+    })
+    const nothing = await new YouTubeOlderPosts(KEY, empty).readPage(
+        RSS_LINK,
+        first,
+    )
+    assert.deepEqual(nothing, { items: [] })
+})
+
 test("a loaded video has the id, link and thumbnail polling gives the same video", async () => {
     const [video] = pageItems("playlist-page-1.json")
     const id = video!.contentDetails.videoId
