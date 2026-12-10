@@ -27,17 +27,21 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Fetches one provider image once, stores its variants under content-hash keys
- * and marks the asset ready. Idempotent: a ready asset is returned untouched,
- * and re-running after a crash rewrites the same objects.
+ * Fetches one provider image, stores its variants under content-hash keys
+ * and marks the asset ready. Idempotent: a ready asset that has every size
+ * its `uses` need is returned untouched, and re-running after a crash
+ * rewrites the same objects.
  *
  * Only the sizes its `uses` need are stored (every size when no use is
- * known), and sizes the image is no wider than share one file (#80).
+ * known), and sizes the image is no wider than share one file (#80). A ready
+ * asset asked for a use whose sizes it lacks is fetched again and gets them,
+ * keeping the sizes it has (review round 1); with no use given it is left
+ * alone.
  *
  * A permanent refusal (`ImageRejected`) marks the asset failed and resolves, so
  * the job is not retried. Any other error also records the failure, then
  * rethrows so the queue retries with backoff; readers use the provider URL
- * until the asset is ready.
+ * until the asset is ready. A ready asset stays ready when adding sizes fails.
  */
 export async function archiveImage(
     originUrl: string,
@@ -47,16 +51,21 @@ export async function archiveImage(
     const { asset } = await deps.imageAssets.register(
         new ImageAsset({ originUrl, createdAt: deps.now() }),
     )
-    if (asset.status === "ready") return asset
+    const requested = imageSizesFor(options.uses ?? [])
+    const wasReady = asset.status === "ready"
+    if (wasReady && (!options.uses || !asset.lacks(requested))) return asset
+    const sizes = wasReady
+        ? imageSizesFor([]).filter(
+              (size) =>
+                  requested.includes(size) || asset.storedSizes.includes(size),
+          )
+        : requested
 
     const attempt = asset.recordAttempt(deps.now())
     await deps.imageAssets.save(attempt)
     try {
         const fetched = await deps.fetcher.fetch(attempt.originUrl, options)
-        const files = await deps.processor.process(
-            fetched.bytes,
-            imageSizesFor(options.uses ?? []),
-        )
+        const files = await deps.processor.process(fetched.bytes, sizes)
         const contentHash = createHash("sha256")
             .update(fetched.bytes)
             .digest("hex")
@@ -73,10 +82,24 @@ export async function archiveImage(
             ) ?? [file.variant]
             for (const variant of served) variants[variant] = key
         }
-        const ready = attempt.markReady(deps.now(), { contentHash, variants })
+        // A job for another use of the same image may have finished meanwhile:
+        // keep the sizes it stored from the same bytes.
+        const current = await deps.imageAssets.findByOriginUrl(originUrl)
+        const merged =
+            current?.status === "ready" && current.contentHash === contentHash
+                ? { ...current.variants, ...variants }
+                : variants
+        const ready = attempt.markReady(deps.now(), {
+            contentHash,
+            variants: merged,
+        })
         await deps.imageAssets.save(ready)
         return ready
     } catch (error) {
+        if (wasReady) {
+            if (error instanceof ImageRejected) return attempt
+            throw error
+        }
         const failed = attempt.markFailed(deps.now(), errorMessage(error))
         await deps.imageAssets.save(failed)
         if (error instanceof ImageRejected) return failed

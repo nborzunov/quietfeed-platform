@@ -303,6 +303,105 @@ describe("requesting archives by use (#80)", () => {
     })
 })
 
+describe("an image asked for a size it lacks (review round 1, #80)", () => {
+    const artworkOnly = (originUrl: string) =>
+        new ImageAsset({
+            originUrl,
+            status: "ready",
+            contentHash: HASH,
+            variants: { "160": "k/160.webp", "480": "k/480.webp" },
+            createdAt: now,
+        })
+
+    test("a ready image asked for a use needing a missing size is queued again; one that has it, or of unknown use, is not", async () => {
+        const repositories = memoryRepositories({
+            imageAssets: [
+                artworkOnly("https://e.com/cover.png"),
+                artworkOnly("https://e.com/thumb.png"),
+                artworkOnly("https://e.com/any.png"),
+            ],
+        })
+        const queue = memoryImageArchiveQueue()
+        const queued = await requestImageArchive(
+            [
+                "https://e.com/cover.png",
+                "https://e.com/thumb.png",
+                "https://e.com/any.png",
+            ],
+            { imageAssets: repositories.imageAssets, queue, now: () => now },
+            {
+                uses: new Map([
+                    ["https://e.com/cover.png", ["artwork", "inline"] as const],
+                    ["https://e.com/thumb.png", ["artwork"] as const],
+                ]),
+            },
+        )
+        assert.deepEqual(queued, ["https://e.com/cover.png"])
+        assert.deepEqual(queue.uses.get("https://e.com/cover.png"), [
+            "artwork",
+            "inline",
+        ])
+    })
+
+    test("archiving adds the missing sizes and keeps the ones stored", async () => {
+        const fetcher = fetcherReturning(async () => BYTES)
+        const { deps, repositories } = archiveDeps(fetcher)
+        await repositories.imageAssets.save(
+            artworkOnly("https://e.com/cover.png"),
+        )
+        const asked: (readonly number[] | undefined)[] = []
+        const asset = await archiveImage(
+            "https://e.com/cover.png",
+            {
+                ...deps,
+                processor: {
+                    async process(bytes, sizes) {
+                        asked.push(sizes)
+                        return processor.process(bytes, sizes)
+                    },
+                },
+            },
+            { uses: ["inline"] },
+        )
+        const prefix = `images/${HASH.slice(0, 2)}/${HASH}`
+        assert.equal(fetcher.calls.length, 1)
+        assert.deepEqual(asked, [[160, 480, 1200]])
+        assert.deepEqual(asset.variants, {
+            "160": `${prefix}/160.webp`,
+            "480": `${prefix}/480.webp`,
+            "1200": `${prefix}/1200.webp`,
+        })
+
+        await archiveImage("https://e.com/cover.png", deps, {
+            uses: ["artwork", "inline"],
+        })
+        assert.equal(fetcher.calls.length, 1)
+    })
+
+    test("a ready image stays ready, with its sizes, when adding sizes fails", async () => {
+        const { deps, repositories } = archiveDeps(
+            fetcherReturning(async () => {
+                throw new ImageRejected("404 from the provider")
+            }),
+        )
+        await repositories.imageAssets.save(
+            artworkOnly("https://e.com/gone.png"),
+        )
+        const asset = await archiveImage("https://e.com/gone.png", deps, {
+            uses: ["inline"],
+        })
+        assert.equal(asset.status, "ready")
+        const stored = await repositories.imageAssets.findByOriginUrl(
+            "https://e.com/gone.png",
+        )
+        assert.equal(stored?.status, "ready")
+        assert.deepEqual(Object.keys(stored?.variants ?? {}).sort(), [
+            "160",
+            "480",
+        ])
+    })
+})
+
 describe("backfill", () => {
     const rssLink = "https://e.com/feed"
     const post = (
@@ -342,6 +441,8 @@ describe("backfill", () => {
                     originUrl: "https://e.com/p5.png",
                     status: "ready",
                     contentHash: HASH,
+                    // Its artwork sizes: a ready image lacking them is queued again.
+                    variants: { "160": "p5/160.webp", "480": "p5/480.webp" },
                     createdAt: now,
                 }),
                 // Its job was lost (Redis was down) two hours ago.

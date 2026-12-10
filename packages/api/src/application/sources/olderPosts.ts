@@ -65,9 +65,12 @@ export interface OlderPostsLog {
     warn(details: object, message: string): void
 }
 
+/** Older Posts read per query when queuing their images. */
+const OLDER_IMAGE_PAGE = 500
+
 export interface OlderPostsDeps {
     histories: SourceHistoryRepository
-    posts: Pick<PostRepository, "addOlder" | "olderImageUrls">
+    posts: Pick<PostRepository, "addOlder" | "olderImagePosts">
     readers: OlderPostsReaders
     queue: OlderPostsQueue
     transaction: Transaction
@@ -312,12 +315,23 @@ async function finished(history: SourceHistory, deps: OlderPostsDeps) {
     if (!deps.images) return
     try {
         // Thumbnails only; the daily image backfill covers images in content.
-        const urls = await deps.posts.olderImageUrls(history.rssLink)
-        if (urls.length > 0)
-            await deps.images.request(urls, {
-                priority: "low",
-                uses: imageUses({ artwork: urls }),
+        // A thumbnail that also shows in its Post's text is archived for both
+        // uses, so the article column gets its large copy (#80 review 1).
+        let afterId: string | undefined
+        for (;;) {
+            const page = await deps.posts.olderImagePosts(history.rssLink, {
+                afterId,
+                limit: OLDER_IMAGE_PAGE,
             })
+            const urls = [...new Set(page.map((post) => post.imageUrl))]
+            if (urls.length > 0)
+                await deps.images.request(urls, {
+                    priority: "low",
+                    uses: imageUses({ posts: page }),
+                })
+            if (page.length < OLDER_IMAGE_PAGE) break
+            afterId = page.at(-1)!.id
+        }
     } catch (error) {
         // The daily image backfill archives what this missed.
         deps.log.warn(

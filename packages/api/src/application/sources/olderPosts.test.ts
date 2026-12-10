@@ -648,6 +648,30 @@ test("loaded Posts' thumbnails are archived as artwork only (#80)", async () => 
     )
 })
 
+test("an older Post's image that is also in its text is archived for both uses (review round 1, #80)", async () => {
+    const history = videos(3, new Date("2026-11-01T00:00:00Z")).map(
+        (post, index) =>
+            index === 0
+                ? new Post({
+                      ...post,
+                      content: `<p>Intro</p><img src="${post.imageUrl}">`,
+                  })
+                : post,
+    )
+    const w = world({ history })
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await w.drain()
+    assert.deepEqual(
+        w.imageQueue.uses.get("https://i.ytimg.com/vi/v0/mqdefault.jpg"),
+        ["artwork", "inline"],
+    )
+    assert.deepEqual(
+        w.imageQueue.uses.get("https://i.ytimg.com/vi/v1/mqdefault.jpg"),
+        ["artwork"],
+    )
+})
+
 test("a page that waits on its provider does not hold up polling of other Sources", async () => {
     const w = world()
     await w.setUp()
