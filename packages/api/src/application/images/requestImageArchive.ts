@@ -1,7 +1,6 @@
 import { ImageAsset } from "../../domain/images/imageAsset.js"
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
 import { archivableImageUrl } from "../../domain/images/imageOrigins.js"
-import { imageSizesFor } from "../../domain/images/imageSizes.js"
 import type { ImageArchiveOptions, ImageArchiveQueue } from "./imageArchive.js"
 
 export interface RequestImageArchiveDeps {
@@ -12,7 +11,8 @@ export interface RequestImageArchiveDeps {
 
 /**
  * Registers a pending asset for each new image URL and queues the ones not yet
- * archived. Ready and failed assets are left alone, so asking again is cheap.
+ * archived. Ready and failed assets are left alone whatever use asks (#80: an
+ * image keeps the sizes of its first archive), so asking again is cheap.
  * Registering first lets the backfill re-queue images whose job was lost
  * (for example while Redis was down). Returns the URLs it queued.
  */
@@ -35,18 +35,9 @@ export async function requestImageArchive(
                     new ImageAsset({ originUrl, createdAt: deps.now() }),
             ),
     )
-    const queued = urls.filter((url) => {
-        const asset = existing.get(url) ?? inserted.get(url)
-        if (asset?.status === "pending") return true
-        // A ready image asked for a use whose sizes it lacks gets them
-        // (review round 1, #80); an image of unknown use asks for nothing.
-        const uses = options.uses?.get(url)
-        return (
-            asset?.status === "ready" &&
-            uses !== undefined &&
-            asset.lacks(imageSizesFor(uses))
-        )
-    })
+    const queued = urls.filter(
+        (url) => (existing.get(url) ?? inserted.get(url))?.status === "pending",
+    )
     if (queued.length > 0) await deps.queue.enqueue(queued, options)
     return queued
 }

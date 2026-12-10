@@ -183,50 +183,29 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
         )
     })
 
-    test("an image archived as artwork gets its large size when later asked as inline (review round 1, #80)", async () => {
-        const repositories = memoryRepositories()
+    test("an image asked for again under another use keeps its one archive job (#80 option C: no re-archive)", async () => {
         const jobs = runtime(`t-${randomUUID()}`)
         const queue = bullmqImageArchiveQueue(jobs)
-        const deps = {
-            ...repositories,
-            fetcher: {
-                async fetch(url: string) {
-                    return { bytes: Buffer.from(url), contentType: "image/png" }
-                },
-            },
-            processor: {
-                async process(bytes: Buffer, sizes: readonly number[] = []) {
-                    return sizes.map((size) => ({
-                        variant: `${size}` as "160",
-                        bytes,
-                        contentType: "image/webp",
-                        extension: "webp",
-                    }))
-                },
-            },
-            bucket: memoryImageBucket(),
-            queue,
-            now: () => new Date(),
-        }
-        registerImageJobs(jobs, deps, { log: silent })
-        jobs.start()
         const url = "https://e.com/cover.png"
-        const requests = imageArchiveRequests(deps, silent)
 
-        await requests.request([url], { uses: new Map([[url, ["artwork"]]]) })
-        await eventually(async () => {
-            const asset = await repositories.imageAssets.findByOriginUrl(url)
-            assert.equal(asset?.status, "ready")
+        await queue.enqueue([url], { uses: new Map([[url, ["artwork"]]]) })
+        await queue.enqueue([url], { uses: new Map([[url, ["inline"]]]) })
+
+        const waiting = await jobs.queue("images").getJobs(["waiting"])
+        assert.deepEqual(
+            waiting.map((job) => [job.id, job.data]),
+            [[archiveJobId(url), { originUrl: url, uses: ["artwork"] }]],
+        )
+    })
+
+    test("an empty list of uses is queued like an unknown use (#80)", async () => {
+        const jobs = runtime(`t-${randomUUID()}`)
+        const url = "https://e.com/any.png"
+        await bullmqImageArchiveQueue(jobs).enqueue([url], {
+            uses: new Map([[url, []]]),
         })
-        await requests.request([url], { uses: new Map([[url, ["inline"]]]) })
-        await eventually(async () => {
-            const asset = await repositories.imageAssets.findByOriginUrl(url)
-            assert.deepEqual(Object.keys(asset?.variants ?? {}).sort(), [
-                "1200",
-                "160",
-                "480",
-            ])
-        })
+        const job = await jobs.queue("images").getJob(archiveJobId(url))
+        assert.deepEqual(job?.data, { originUrl: url })
     })
 
     test("an archive job keeps the uses it was asked for; a job without uses keeps every size (#80)", async () => {

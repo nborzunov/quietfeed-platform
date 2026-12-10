@@ -57,7 +57,7 @@ export function collapsedSizes(
  * The files to store (`collapsedSizes`), each with the size it is named
  * after. A file the image is no wider than is named after the first size on
  * the full ladder (`IMAGE_SIZES`) the image fits, so the same picture gets one
- * key whatever use asked for it (review round 1); any other file after its size.
+ * key whatever use asked for it (#80); any other file after its size.
  */
 export function collapsedFiles(
     width: number,

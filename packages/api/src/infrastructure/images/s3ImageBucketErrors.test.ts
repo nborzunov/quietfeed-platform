@@ -17,7 +17,7 @@ function s3Error(name: string, status: number) {
     })
 }
 
-test("a GET answered 404 or AccessDenied reads as a missing object (review round 1, #80)", async () => {
+test("a GET answered 404 or AccessDenied reads as a missing object (#80)", async () => {
     for (const error of [
         s3Error("NotFound", 404),
         s3Error("UnknownError", 404),

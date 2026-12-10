@@ -648,7 +648,7 @@ test("loaded Posts' thumbnails are archived as artwork only (#80)", async () => 
     )
 })
 
-test("an older Post's image that is also in its text is archived for both uses (review round 1, #80)", async () => {
+test("an older Post's image that is also in its text is archived for both uses (#80)", async () => {
     const history = videos(3, new Date("2026-11-01T00:00:00Z")).map(
         (post, index) =>
             index === 0

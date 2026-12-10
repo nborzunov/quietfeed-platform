@@ -316,7 +316,7 @@ async function finished(history: SourceHistory, deps: OlderPostsDeps) {
     try {
         // Thumbnails only; the daily image backfill covers images in content.
         // A thumbnail that also shows in its Post's text is archived for both
-        // uses, so the article column gets its large copy (#80 review 1).
+        // uses, so the article column gets its large copy (#80).
         let afterId: string | undefined
         for (;;) {
             const page = await deps.posts.olderImagePosts(history.rssLink, {

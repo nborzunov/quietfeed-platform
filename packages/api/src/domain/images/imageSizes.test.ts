@@ -31,7 +31,7 @@ test("a size the image is no wider than collapses with every larger size into on
     assert.deepEqual(collapsedSizes(320, [1200]), [[1200]])
 })
 
-test("a collapsed file is named after the first ladder size the image fits, whatever the use (review round 1, #80)", () => {
+test("a collapsed file is named after the first ladder size the image fits, whatever the use (#80)", () => {
     assert.deepEqual(collapsedFiles(320, [1200]), [
         { name: 480, sizes: [1200] },
     ])
@@ -46,6 +46,6 @@ test("a collapsed file is named after the first ladder size the image fits, what
     ])
 })
 
-test("inline images show at the largest inline size (review round 1, #80)", () => {
+test("inline images show at the largest inline size (#80)", () => {
     assert.equal(INLINE_IMAGE_SIZE, Math.max(...IMAGE_SIZES_BY_USE.inline))
 })

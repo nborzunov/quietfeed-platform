@@ -63,19 +63,9 @@ export const DEFAULT_IMAGE_JOB_SETTINGS: ImageJobSettings = {
  */
 const LOW_PRIORITY = 100
 
-/**
- * One archive job per origin URL and uses: duplicate adds collapse into it,
- * while a later request for another use (which may need sizes the image
- * lacks) is a job of its own, not swallowed by a finished one (review round 1).
- */
-export function archiveJobId(
-    originUrl: string,
-    uses?: readonly ImageUse[],
-): string {
-    const hash = originUrlHash(originUrl)
-    return uses && uses.length > 0
-        ? deterministicJobId("image.archive", hash, [...uses].sort().join("+"))
-        : deterministicJobId("image.archive", hash)
+/** One archive job per origin URL: later adds, whatever their uses, collapse into it. */
+export function archiveJobId(originUrl: string): string {
+    return deterministicJobId("image.archive", originUrlHash(originUrl))
 }
 
 export function bullmqImageArchiveQueue(jobs: JobRuntime): ImageArchiveQueue {
@@ -88,9 +78,13 @@ export function bullmqImageArchiveQueue(jobs: JobRuntime): ImageArchiveQueue {
                     const uses = options.uses?.get(originUrl)
                     return jobs.enqueue<ArchiveJobData>(
                         "image.archive",
-                        { originUrl, ...(uses ? { uses: [...uses] } : {}) },
                         {
-                            jobId: archiveJobId(originUrl, uses),
+                            originUrl,
+                            // No uses, like an empty list: every size.
+                            ...(uses?.length ? { uses: [...uses] } : {}),
+                        },
+                        {
+                            jobId: archiveJobId(originUrl),
                             ...(priority ? { priority } : {}),
                         },
                     )

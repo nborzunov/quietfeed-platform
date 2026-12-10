@@ -124,7 +124,7 @@ test("only the requested sizes are written (#80)", async () => {
     assert.equal((await sharp(inline[0]!.bytes).metadata()).width, 1200)
 })
 
-test("the same small picture gets one key under any use (review round 1, #80)", async () => {
+test("the same small picture gets one key under any use (#80)", async () => {
     const processor = createSharpImageProcessor()
     const thumb = await jpeg(320, 180)
     const [inline] = await processor.process(thumb, [1200])
