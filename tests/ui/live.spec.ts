@@ -221,8 +221,6 @@ test('a list whose Sources load nothing older, or with the Unread filter, never 
 })
 
 const failedNote = 'Couldn’t load older posts. Will try again tomorrow.'
-const capNotice =
-	'Showing the 1,000 most recent posts from before you subscribed.'
 
 test('a Source whose older Posts kept failing ends its list with a quiet note, no toast, until a retry works @visual', async ({
 	page,
@@ -258,36 +256,33 @@ test('a Source whose older Posts kept failing ends its list with a quiet note, n
 	await expect(list.getByText(failedNote)).toHaveCount(0)
 })
 
-test('a Source that stopped at the cap says so at the end of its list; one below the cap says nothing @visual', async ({
+test('a Source that loaded its whole history ends its list with no note @visual', async ({
 	page,
 }, testInfo) => {
 	const channel = 'https://youtube.com/channel/practical'
 	await readerFixture(page, {
-		olderPostsStates: { [channel]: 'capped', [source]: 'complete' },
+		olderPostsStates: { [channel]: 'complete', [source]: 'complete' },
 	})
 	await page.goto(`/?source=${encodeURIComponent(channel)}`)
 	const list = page.getByRole('region', { name: 'Posts' })
 	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
-	await expect(list.getByText(capNotice)).toBeVisible()
-	await expect(list.getByText(failedNote)).toHaveCount(0)
-	await page.screenshot({ path: testInfo.outputPath('older-posts-capped.png') })
-
-	// A search that matches nothing says so, rather than only the notice.
-	await page.getByPlaceholder('Search posts').fill('zzz')
-	await expect(list.getByText('No matching posts')).toBeVisible()
-	await expect(list.getByText(capNotice)).toHaveCount(0)
+	await expect(list.locator('[data-older-posts-note]')).toHaveCount(0)
+	await expect(list.getByText(/most recent posts/)).toHaveCount(0)
+	await page.screenshot({
+		path: testInfo.outputPath('older-posts-complete.png'),
+	})
 
 	await page.goto(sourceUrl)
 	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
-	await expect(list.getByText(/most recent posts/)).toHaveCount(0)
+	await expect(list.locator('[data-older-posts-note]')).toHaveCount(0)
 })
 
-test('a Topic names its Sources whose older Posts failed or stopped at the cap @visual', async ({
+test('a Topic names its Sources whose older Posts failed; one that loaded its whole history is not named @visual', async ({
 	page,
 }, testInfo) => {
 	const channel = 'https://youtube.com/channel/practical'
 	await readerFixture(page, {
-		olderPostsStates: { [channel]: 'failed', [source]: 'capped' },
+		olderPostsStates: { [channel]: 'failed', [source]: 'complete' },
 		topics: {
 			topics: [{ id: 'eng', parentId: null, name: 'Engineering', position: 0 }],
 			places: { [source]: 'eng', [channel]: 'eng' },
@@ -302,13 +297,11 @@ test('a Topic names its Sources whose older Posts failed or stopped at the cap @
 				'Couldn’t load older posts from Practical Engineering. Will try again tomorrow.',
 		}),
 	).toBeVisible()
-	await expect(
-		list.getByText(
-			'Showing the 1,000 most recent posts of Increment from before you subscribed.',
-		),
-	).toBeVisible()
+	const notes = list.locator('[data-older-posts-note]')
+	await expect(notes).toHaveCount(1)
+	await expect(notes).not.toContainText('Increment')
 	await list
-		.locator('[data-older-posts-note="capped"]')
+		.locator('[data-older-posts-note="failed"]')
 		.scrollIntoViewIfNeeded()
 	await page.screenshot({ path: testInfo.outputPath('older-posts-topic.png') })
 })

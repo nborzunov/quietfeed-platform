@@ -796,10 +796,10 @@ test('a Subscription or a Topic in newest order waits at its end for older Posts
 	assert.equal(waits('favorite'), false)
 })
 
-test('the end of a Subscription says its older Posts failed or stopped at the cap; a Source below the cap says nothing', () => {
+test('the end of a Subscription says its older Posts failed; one that loaded its whole history says nothing', () => {
 	const feed = 'https://example.com/feed'
 	const notes = (
-		olderPosts: 'loading' | 'complete' | 'capped' | 'failed' | undefined,
+		olderPosts: 'loading' | 'complete' | 'failed' | undefined,
 		patch: Partial<PostListState> = {},
 		filterPatch: Partial<Filters> = {},
 	) =>
@@ -812,13 +812,12 @@ test('the end of a Subscription says its older Posts failed or stopped at the ca
 				{
 					rssLink: feed,
 					feedTitle: 'Feed',
-					...(olderPosts ? { olderPosts, olderPostsCap: 250 } : {}),
+					...(olderPosts ? { olderPosts } : {}),
 				},
 				{ rssLink: 'other', olderPosts: 'failed' },
 			],
 		})
 	assert.deepEqual(notes('failed'), [{ kind: 'failed', sources: [] }])
-	assert.deepEqual(notes('capped'), [{ kind: 'capped', cap: 250, sources: [] }])
 	assert.deepEqual(notes('complete'), [])
 	assert.deepEqual(notes('loading'), [])
 	assert.deepEqual(notes(undefined), [])
@@ -826,13 +825,13 @@ test('the end of a Subscription says its older Posts failed or stopped at the ca
 	assert.deepEqual(notes('failed', { nextCursor: 'more' }), [])
 	assert.deepEqual(notes('failed', { loading: true }), [])
 	assert.deepEqual(notes('failed', { error: 'offline' }), [])
-	assert.deepEqual(notes('capped', {}, { unread: true }), [])
-	assert.deepEqual(notes('capped', {}, { favorites: true }), [])
-	assert.deepEqual(notes('capped', {}, { sort: 'publication-asc' }), [])
-	assert.deepEqual(notes('capped', {}, { search: 'zzz' }), [])
+	assert.deepEqual(notes('failed', {}, { unread: true }), [])
+	assert.deepEqual(notes('failed', {}, { favorites: true }), [])
+	assert.deepEqual(notes('failed', {}, { sort: 'publication-asc' }), [])
+	assert.deepEqual(notes('failed', {}, { search: 'zzz' }), [])
 })
 
-test('the end of a Topic names its Sources whose older Posts failed or were capped, in its Kind tab', () => {
+test('the end of a Topic names its Sources whose older Posts failed, in its Kind tab', () => {
 	const topicNotes = (kind: 'all' | 'video') =>
 		olderPostsNotes({
 			view: 'topic:tech',
@@ -856,19 +855,16 @@ test('the end of a Topic names its Sources whose older Posts failed or were capp
 					rssLink: 'c',
 					feedTitle: 'Gamma',
 					kind: 'video',
-					olderPosts: 'capped',
-					olderPostsCap: 1000,
+					olderPosts: 'complete',
 				},
 				{ rssLink: 'd', feedTitle: 'Delta', olderPosts: 'complete' },
 			],
 		})
 	assert.deepEqual(topicNotes('all'), [
 		{ kind: 'failed', sources: ['Alpha', 'Beta'] },
-		{ kind: 'capped', cap: 1000, sources: ['Gamma'] },
 	])
 	assert.deepEqual(topicNotes('video'), [
 		{ kind: 'failed', sources: ['Alpha'] },
-		{ kind: 'capped', cap: 1000, sources: ['Gamma'] },
 	])
 	assert.deepEqual(
 		olderPostsNotes({
