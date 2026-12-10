@@ -233,6 +233,13 @@ export function memoryRepositories(
                 ids.filter((id) => postRows.get(id)?.rssLink === rssLink),
             )
         },
+        async newestPublishedAt(rssLink, rank) {
+            const dates = [...postRows.values()]
+                .filter((row) => row.rssLink === rssLink)
+                .flatMap((row) => (row.publishedAt ? [row.publishedAt] : []))
+                .sort((a, b) => b.getTime() - a.getTime())
+            return dates[rank - 1]
+        },
         async publicationsByLinks(links) {
             const eligible = new Set(links)
             const byLink = new Map<string, { count: number; latestAt?: Date }>()

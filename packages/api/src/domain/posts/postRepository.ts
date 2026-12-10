@@ -11,6 +11,11 @@ export interface PostRepository {
     listByLink(rssLink: string): Promise<Post[]>
     listByIds(ids: string[]): Promise<Post[]>
     storedIds(rssLink: string, postIds: string[]): Promise<Set<string>>
+    /**
+     * The publication time of the Source's `rank`-th newest dated Post
+     * (1 is the newest); undefined while it holds fewer dated Posts.
+     */
+    newestPublishedAt(rssLink: string, rank: number): Promise<Date | undefined>
     /** Posts ordered by id after `afterId` (from the start when undefined), for batch sweeps. */
     listAfter(afterId: string | undefined, limit: number): Promise<Post[]>
     /**

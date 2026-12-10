@@ -399,3 +399,37 @@ test(
         )
     },
 )
+
+test(
+    "a feed that drops a recent item never brings back the Post the crawl's cap left out",
+    { skip },
+    async () => {
+        const w = await world(4)
+        const crawl = (items: Post[], at: Date) =>
+            refreshSource(
+                w.rssLink,
+                {
+                    ...w.repositories,
+                    feeds: {
+                        fetch: async () => ({
+                            title: "Channel",
+                            fetchedAt: at,
+                            items: fetchedItems(items),
+                        }),
+                    },
+                    olderPostsCap: 3,
+                },
+                "manual",
+                at,
+            )
+        const oldest = w.history[3]!.id
+        await crawl(w.history, new Date(w.now.getTime() + 600_000))
+        await crawl(w.history.slice(1), new Date(w.now.getTime() + 1_200_000))
+
+        const stored = (await w.repositories.posts.listByLink(w.rssLink)).map(
+            (post) => post.id,
+        )
+        assert.equal(stored.length, 3)
+        assert.ok(!stored.includes(oldest))
+    },
+)

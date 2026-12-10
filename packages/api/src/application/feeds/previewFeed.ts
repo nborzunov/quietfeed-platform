@@ -77,6 +77,8 @@ export async function previewFeed(
         transaction: Transaction
         sourceLinks: SourceLinkResolver
         archivedImages?: ArchivedImageReader
+        /** Most Posts the preview's crawl stores (`OLDER_POSTS_CAP`). */
+        olderPostsCap?: number
     },
 ): Promise<PreviewFeedResult> {
     const userId = input.userId.trim()

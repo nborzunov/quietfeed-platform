@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Post } from "./post.js"
-import { newestPosts } from "./newestPosts.js"
+import { crawlPosts, newestPosts } from "./newestPosts.js"
 
 const rssLink = "https://example.com/feed"
 const now = new Date("2026-12-10T10:00:00Z")
@@ -101,4 +101,35 @@ test("kept Posts come back in feed order, and a feed under the cap keeps everyth
     assert.deepEqual(ids(newestPosts(feed, 1_000)), ids(feed))
     assert.deepEqual(ids(newestPosts(feed, 2)), ["p1", "p0"])
     assert.deepEqual(newestPosts(feed, 0), [])
+})
+
+test("an item the feed lists twice counts once against the cap", () => {
+    const feed = newestFirst(5)
+    const repeated = [feed[0]!, feed[0]!, ...feed.slice(1)]
+
+    assert.deepEqual(
+        new Set(ids(newestPosts(repeated, 4))),
+        new Set(["p0", "p1", "p2", "p3"]),
+    )
+})
+
+test("a crawl never takes a Post it has not stored that is no newer than the Source's cap-th newest stored Post", () => {
+    const feed = newestFirst(5)
+    // The Source holds Posts down to p3, its cap-th newest; p4 was left out by an earlier crawl.
+    const floor = feed[3]!.publishedAt!
+    const stored = new Set(["p1", "p2", "p3"])
+    const undated = post("undated")
+
+    assert.deepEqual(
+        ids(crawlPosts([...feed.slice(1), undated], 5, { stored, floor })),
+        ["p1", "p2", "p3", "undated"],
+    )
+    const tied = post("tied", floor)
+    assert.deepEqual(ids(crawlPosts([feed[0]!, tied], 4, { stored, floor })), [
+        "p0",
+    ])
+    assert.deepEqual(
+        ids(crawlPosts(feed, 4, { stored })),
+        ids(feed.slice(0, 4)),
+    )
 })

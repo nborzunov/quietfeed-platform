@@ -2,7 +2,7 @@ import {
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
-import { newestPosts } from "../../domain/posts/newestPosts.js"
+import { crawlPosts } from "../../domain/posts/newestPosts.js"
 import type { Post } from "../../domain/posts/post.js"
 import { DEFAULT_OLDER_POSTS_CAP } from "../../domain/sources/sourceHistory.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
@@ -47,7 +47,7 @@ export interface RefreshSourceDeps {
     events?: RefreshEvents
     /**
      * Most Posts one crawl stores (`OLDER_POSTS_CAP`): the feed's newest, by
-     * `newestPosts`; defaults to `DEFAULT_OLDER_POSTS_CAP`.
+     * `crawlPosts`; defaults to `DEFAULT_OLDER_POSTS_CAP`.
      */
     olderPostsCap?: number
 }
@@ -73,10 +73,17 @@ async function fetchAndStoreSource(
     }
 
     // The same Posts every time, so the ones left out never come back as new.
-    const posts = newestPosts(
-        fetched.items.map((item) => fetchedPost(rssLink, item)),
-        deps.olderPostsCap ?? DEFAULT_OLDER_POSTS_CAP,
+    const cap = deps.olderPostsCap ?? DEFAULT_OLDER_POSTS_CAP
+    const listed = fetched.items.map((item) => fetchedPost(rssLink, item))
+    const before = await deps.posts.storedIds(
+        rssLink,
+        listed.map((post) => post.id),
     )
+    const floor = await deps.posts.newestPublishedAt(rssLink, cap)
+    const posts = crawlPosts(listed, cap, {
+        stored: before,
+        ...(floor ? { floor } : {}),
+    })
 
     const storedSource = attemptedSource.recordFetch({
         title: fetched.title,
@@ -85,10 +92,6 @@ async function fetchAndStoreSource(
         imageUrl: fetched.imageUrl ?? null,
         fetchedAt: fetched.fetchedAt,
     })
-    const before = await deps.posts.storedIds(
-        rssLink,
-        posts.map((post) => post.id),
-    )
     const { newPosts, discovery } = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
         // New to this Source: a Post another Source stored first stays there.

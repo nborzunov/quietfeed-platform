@@ -49,3 +49,37 @@ test("a stored feed is previewed newest first", async () => {
         ["november", "january"],
     )
 })
+
+test("a preview of a feed longer than the cap stores only its newest Posts", async () => {
+    const store = memoryRepositories({})
+    const items = [3, 2, 1].map((hours) => ({
+        id: `p${hours}`,
+        title: `p${hours}`,
+        link: `https://example.com/p${hours}`,
+        pubDate: new Date(now.getTime() - hours * 3_600_000).toISOString(),
+        content: "",
+        contentSnippet: "",
+        summary: "",
+    }))
+
+    await previewFeed(
+        { userId: "user", rawRssLink: rssLink, now },
+        {
+            ...store,
+            sourceLinks: { resolve: resolveSourceLink },
+            feeds: {
+                fetch: async () => ({
+                    title: "Example",
+                    fetchedAt: now,
+                    items,
+                }),
+            },
+            olderPostsCap: 2,
+        },
+    )
+
+    assert.deepEqual(
+        (await store.posts.listByLink(rssLink)).map((post) => post.id).sort(),
+        ["p1", "p2"],
+    )
+})

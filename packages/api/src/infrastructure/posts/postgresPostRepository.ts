@@ -96,6 +96,18 @@ export class PostgresPostRepository implements PostRepository {
         )
     }
 
+    async newestPublishedAt(rssLink: string, rank: number) {
+        // Walks posts_rss_link_published_idx newest first.
+        const [row] = await this.database.current
+            .select({ publishedAt: posts.pubDate })
+            .from(posts)
+            .where(and(eq(posts.rssLink, rssLink), isNotNull(posts.pubDate)))
+            .orderBy(desc(posts.pubDate))
+            .offset(Math.max(0, rank - 1))
+            .limit(1)
+        return row?.publishedAt ?? undefined
+    }
+
     async listByLink(rssLink: string): Promise<Post[]> {
         const rows = await this.database.current
             .select()

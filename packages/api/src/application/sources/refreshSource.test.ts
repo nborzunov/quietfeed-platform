@@ -468,3 +468,28 @@ test("a crawl of a feed with no dates stores its first items in feed order", asy
         new Set(feed.slice(0, 1_000).map((p) => p.id)),
     )
 })
+
+test("a feed that drops a recent item never brings back the Post the cap left out", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: before })],
+        subscriptions: [following("ada")],
+    })
+    const feed = feedOf(1_001)
+    await refreshSource(
+        rssLink,
+        { ...store, feeds: fetched(feed) },
+        "manual",
+        now,
+    )
+    assert.ok(!(await storedIds(store)).has("p1000"))
+
+    await refreshSource(
+        rssLink,
+        { ...store, feeds: fetched(feed.slice(1)) },
+        "manual",
+        new Date(now.getTime() + 3_600_000),
+    )
+
+    assert.ok(!(await storedIds(store)).has("p1000"))
+    assert.equal(await store.userPosts.find("ada", "p1000"), null)
+})
