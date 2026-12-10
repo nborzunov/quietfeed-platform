@@ -102,7 +102,6 @@ async function world(historyLength = 120) {
             },
         },
         transaction: repositories.transaction,
-        cap: 1_000,
         log: { info() {}, warn() {} },
         now: () => clock.now,
     }

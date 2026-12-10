@@ -60,8 +60,6 @@ const schema = Type.Object({
     SPOTIFY_CLIENT_SECRET: Type.Optional(Type.String({ minLength: 1 })),
     /** Country (ISO 3166-1 alpha-2) the Spotify catalog is read in; an app token needs one. */
     SPOTIFY_MARKET: Type.String({ default: "US", pattern: "^[A-Z]{2}$" }),
-    /** Most older Posts one Source loads after its first Subscription. */
-    OLDER_POSTS_CAP: Type.Integer({ default: 1_000, minimum: 1 }),
     /** Pages of older Posts read per second across all instances. */
     OLDER_POSTS_PAGES_PER_SECOND: Type.Number({
         default: 2,

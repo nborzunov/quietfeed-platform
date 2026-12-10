@@ -699,7 +699,7 @@ test("a feed that is gone (410) reads as a last, empty page", async () => {
     })
 })
 
-test("a feed listing its items oldest first is read newest first, so the cap keeps the newest", async () => {
+test("a feed listing its items oldest first is read newest first", async () => {
     const xml = recordedText("podcast-feed.xml")
     const start = xml.indexOf("<item>")
     const end = xml.lastIndexOf("</item>") + "</item>".length
@@ -1075,20 +1075,7 @@ test("an aborted page job is rethrown as it is", async () => {
     )
 })
 
-test("a feed listing more items than the cap stores items up to the cap and finishes without paging", async () => {
-    const { store, run } = load(PODCAST_FEED, recordedSources(), 50)
-    assert.equal(await run(), 1)
-    const history = await store.sourceHistories.find(PODCAST_FEED)
-    assert.equal(history?.state, "capped")
-    assert.equal(history?.loaded, 50)
-    const stored = await store.posts.listByLink(PODCAST_FEED)
-    assert.equal(stored.length, 50)
-    // The newest 50, as the feed lists them.
-    assert.ok(stored.some((post) => post.id === "http://relay.fm/cortex/185"))
-    assert.ok(!stored.some((post) => post.id === "http://relay.fm/cortex/1"))
-})
-
-test("a full podcast feed under the cap is complete with every episode", async () => {
+test("a full podcast feed is complete with every episode", async () => {
     const { store, run } = load(PODCAST_FEED, recordedSources())
     assert.equal(await run(), 1)
     const history = await store.sourceHistories.find(PODCAST_FEED)

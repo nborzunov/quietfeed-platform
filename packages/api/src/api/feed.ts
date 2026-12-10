@@ -49,6 +49,7 @@ import type { ImageArchiveRequests } from "../application/images/imageArchive.js
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
 import type { OlderPostsHook } from "../application/sources/olderPosts.js"
 import type { SourceHistoryRepository } from "../domain/sources/sourceHistoryRepository.js"
+import { SOURCE_HISTORY_STATES } from "../domain/sources/sourceHistory.js"
 import type { NotificationReadDeps } from "../application/notifications/notificationFeed.js"
 import {
     ownImageUrl,
@@ -76,8 +77,6 @@ export type FeedDeps = {
     olderPosts?: OlderPostsHook
     /** Where each Source's older-Posts load stands, for `GET /feed`. */
     sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
-    /** The most older Posts a Source loads (config), for the cap notice. */
-    olderPostsCap?: number
 } & Partial<NotificationReadDeps>
 
 type PostListQuery = z.output<typeof postListQuery>
@@ -378,15 +377,8 @@ export function feedRoutes(
                                     notifyEmail: z.boolean(),
                                     /** Loading the Source's older Posts; `loading` shows as refreshing. */
                                     olderPosts: z
-                                        .enum([
-                                            "loading",
-                                            "complete",
-                                            "capped",
-                                            "failed",
-                                        ])
+                                        .enum(SOURCE_HISTORY_STATES)
                                         .optional(),
-                                    /** The most older Posts a Source loads (config), with `olderPosts`. */
-                                    olderPostsCap: z.number().optional(),
                                 }),
                             ),
                         }),
@@ -417,7 +409,6 @@ export function feedRoutes(
                         notify: item.notify,
                         notifyEmail: item.notifyEmail,
                         olderPosts: item.olderPosts,
-                        olderPostsCap: item.olderPostsCap,
                     })),
                 }
             },

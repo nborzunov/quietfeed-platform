@@ -295,14 +295,6 @@ test("a load stores each post once, including what polling stored, up to the arc
     assert.equal(new Set(stored.map((post) => post.id)).size, stored.length)
 })
 
-test("the cap stops a Substack's load", async () => {
-    const { store, run } = loadRecorded(SUBSTACK_FEED, recordedSources(), 30)
-    assert.equal(await run(), 2)
-    const history = await store.sourceHistories.find(SUBSTACK_FEED)
-    assert.equal(history?.state, "capped")
-    assert.equal((await store.posts.listByLink(SUBSTACK_FEED)).length, 30)
-})
-
 test("a feed guid written differently from the archive's URL keeps its polled id on every archive page", async () => {
     // The feed names its newest post and a post on page 2 by the bare host.
     const bare = (url: string) => url.replace("https://", "http://www.")

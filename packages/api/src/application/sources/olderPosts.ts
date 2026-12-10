@@ -70,8 +70,6 @@ export interface OlderPostsDeps {
     readers: OlderPostsReaders
     queue: OlderPostsQueue
     transaction: Transaction
-    /** Most older Posts one Source loads. */
-    cap: number
     /** Archives the loaded Posts' images at low priority once loading ends. */
     images?: ImageArchiveRequests
     /** Publishes `source.olderPosts`; absent means no live status. */
@@ -198,7 +196,7 @@ export async function loadOlderPostsPage(
         const current = await deps.histories.lockForPage(rssLink)
         if (!current?.ownsPage(input) || current.pages !== history.pages)
             return undefined
-        const taken = current.takePage(posts, page.next, deps.cap, deps.now())
+        const taken = current.takePage(posts, page.next, deps.now())
         const stored = await deps.posts.addOlder(taken.posts)
         await deps.histories.save(taken.history)
         return { history: taken.history, stored: stored.length }

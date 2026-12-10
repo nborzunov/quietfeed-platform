@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Post } from "../posts/post.js"
 import {
-    DEFAULT_OLDER_POSTS_CAP,
     InvalidSourceHistory,
     OLDER_POSTS_RETRY_AFTER_MS,
     SourceHistory,
@@ -58,8 +57,7 @@ test("a page advances the cursor and counts its Posts", () => {
     const { history: next, posts } = history.takePage(
         older(50),
         "cursor-2",
-        DEFAULT_OLDER_POSTS_CAP,
-        startedAt,
+            startedAt,
     )
     assert.equal(posts.length, 50)
     assert.equal(next.state, "loading")
@@ -73,40 +71,34 @@ test("the last page completes the load", () => {
     const { history: done } = history.takePage(
         older(7),
         undefined,
-        DEFAULT_OLDER_POSTS_CAP,
-        startedAt,
+            startedAt,
     )
     assert.equal(done.state, "complete")
     assert.equal(done.isLoading, false)
     assert.equal(done.loaded, 7)
 })
 
-test("the cap stops the load part-way through a page", () => {
+test("a load keeps every older Post, page by page, with no count limit, until there is no next page", () => {
     let history = SourceHistory.start(rssLink, startedAt)
-    ;({ history } = history.takePage(older(50), "c1", 80, startedAt))
-    const { history: capped, posts } = history.takePage(
-        older(50, 50),
-        "c2",
-        80,
-        startedAt,
-    )
-    assert.deepEqual(
-        posts.map((entry) => entry.id),
-        older(30, 50).map((entry) => entry.id),
-    )
-    assert.equal(capped.state, "capped")
-    assert.equal(capped.loaded, 80)
-})
-
-test("reaching the cap on the very last Post completes rather than caps", () => {
-    const history = SourceHistory.start(rssLink, startedAt)
-    const { history: done } = history.takePage(
-        older(10),
+    for (let page = 0; page < 24; page++) {
+        const taken = history.takePage(
+            older(50, page * 50),
+            `c${page + 1}`,
+            startedAt,
+        )
+        assert.equal(taken.posts.length, 50)
+        history = taken.history
+        assert.equal(history.state, "loading")
+    }
+    const { history: done, posts } = history.takePage(
+        older(50, 1_200),
         undefined,
-        10,
         startedAt,
     )
+    assert.equal(posts.length, 50)
     assert.equal(done.state, "complete")
+    assert.equal(done.loaded, 1_250)
+    assert.equal(done.pages, 25)
 })
 
 test("Posts published after the load started are left to polling, so they still notify", () => {
@@ -116,8 +108,7 @@ test("Posts published after the load started are left to polling, so they still 
     const { history: next, posts } = history.takePage(
         [fresh, ...older(2), undated],
         "c1",
-        DEFAULT_OLDER_POSTS_CAP,
-        startedAt,
+            startedAt,
     )
     assert.deepEqual(
         posts.map((entry) => entry.id),
@@ -128,7 +119,7 @@ test("Posts published after the load started are left to polling, so they still 
 
 test("a failed load keeps what it loaded and stops", () => {
     let history = SourceHistory.start(rssLink, startedAt)
-    ;({ history } = history.takePage(older(50), "c1", 1000, startedAt))
+    ;({ history } = history.takePage(older(50), "c1", startedAt))
     const failed = history.fail("quota exceeded", startedAt)
     assert.equal(failed.state, "failed")
     assert.equal(failed.loaded, 50)
@@ -136,7 +127,7 @@ test("a failed load keeps what it loaded and stops", () => {
     assert.equal(failed.isLoading, false)
 })
 
-test("a load cannot have a negative count or a non-positive cap", () => {
+test("a load cannot have a negative count", () => {
     assert.throws(
         () =>
             new SourceHistory({
@@ -147,16 +138,6 @@ test("a load cannot have a negative count or a non-positive cap", () => {
                 startedAt,
                 updatedAt: startedAt,
             }),
-        InvalidSourceHistory,
-    )
-    assert.throws(
-        () =>
-            SourceHistory.start(rssLink, startedAt).takePage(
-                [],
-                undefined,
-                0,
-                startedAt,
-            ),
         InvalidSourceHistory,
     )
 })
@@ -172,7 +153,7 @@ test("a load owns only its own page jobs, not those of an earlier load of the So
 
 test("a failed load is due for its retry a day after it failed", () => {
     let history = SourceHistory.start(rssLink, startedAt)
-    ;({ history } = history.takePage(older(50), "c1", 1000, startedAt))
+    ;({ history } = history.takePage(older(50), "c1", startedAt))
     const failedAt = new Date(startedAt.getTime() + 3_600_000)
     const failed = history.fail("quota exceeded", failedAt)
 
@@ -195,7 +176,7 @@ test("a failed load is due for its retry a day after it failed", () => {
 
 test("a retry resumes from the stored cursor and clears the failure once a page stores", () => {
     let history = SourceHistory.start(rssLink, startedAt)
-    ;({ history } = history.takePage(older(50), "c1", 1000, startedAt))
+    ;({ history } = history.takePage(older(50), "c1", startedAt))
     const failed = history.fail("quota exceeded", startedAt)
     assert.equal(failed.cursor, "c1")
 
@@ -203,7 +184,6 @@ test("a retry resumes from the stored cursor and clears the failure once a page 
     const { history: resumed, posts } = failed.takePage(
         older(50, 50),
         "c2",
-        1000,
         retried,
     )
     assert.equal(posts.length, 50)
@@ -217,7 +197,7 @@ test("a retry resumes from the stored cursor and clears the failure once a page 
 
 test("a retry that fails again waits another day", () => {
     let history = SourceHistory.start(rssLink, startedAt)
-    ;({ history } = history.takePage(older(50), "c1", 1000, startedAt))
+    ;({ history } = history.takePage(older(50), "c1", startedAt))
     const failed = history.fail("quota exceeded", startedAt)
     const again = new Date(startedAt.getTime() + OLDER_POSTS_RETRY_AFTER_MS)
 
@@ -248,7 +228,6 @@ test("a page job belongs to the load as it stands: its pages while loading, its 
     const { history: complete } = failed.takePage(
         older(1),
         undefined,
-        1000,
         failedAt,
     )
     assert.equal(complete.state, "complete")
@@ -262,7 +241,7 @@ test("a page job belongs to the load as it stands: its pages while loading, its 
 
 test("a cursor the reader cannot read is never retried: the retry starts again from the newest page", () => {
     let history = SourceHistory.start(rssLink, startedAt)
-    ;({ history } = history.takePage(older(50), "c1", 60, startedAt))
+    ;({ history } = history.takePage(older(50), "c1", startedAt))
     const failed = history.failFromStart("cursor unreadable", startedAt)
 
     assert.equal(failed.state, "failed")
@@ -272,8 +251,8 @@ test("a cursor the reader cannot read is never retried: the retry starts again f
     assert.equal(failed.pages, 1)
     const retried = new Date(startedAt.getTime() + OLDER_POSTS_RETRY_AFTER_MS)
     assert.equal(failed.retryDue(retried), true)
-    // Meeting the same 50 Posts again counts them once against the cap.
-    const { history: again } = failed.takePage(older(50), "c1", 60, retried)
+    // Meeting the same 50 Posts again counts them once.
+    const { history: again } = failed.takePage(older(50), "c1", retried)
     assert.equal(again.loaded, 50)
     assert.equal(again.state, "loading")
 })

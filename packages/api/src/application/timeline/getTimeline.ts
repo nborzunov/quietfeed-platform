@@ -3,10 +3,7 @@ import { MissingSource, type SourceKind } from "../../domain/sources/source.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
-import {
-    DEFAULT_OLDER_POSTS_CAP,
-    type SourceHistoryState,
-} from "../../domain/sources/sourceHistory.js"
+import type { SourceHistoryState } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import {
     noArchivedImages,
@@ -41,8 +38,6 @@ export interface TimelineItem {
     notifyEmail: boolean
     /** Where loading the Source's older Posts stands; absent when it never loaded any. */
     olderPosts?: SourceHistoryState
-    /** The most older Posts a Source loads (config), with `olderPosts`: the cap notice says it. */
-    olderPostsCap?: number
 }
 
 export async function getTimeline(
@@ -53,8 +48,6 @@ export async function getTimeline(
         userPosts: UserPostRepository
         archivedImages?: ArchivedImageReader
         sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
-        /** The configured cap on older Posts; defaults to `DEFAULT_OLDER_POSTS_CAP`. */
-        olderPostsCap?: number
     },
 ): Promise<TimelineItem[]> {
     const entries = await deps.subscriptions.listByUserWithSources(input.userId)
@@ -71,7 +64,6 @@ export async function getTimeline(
             deps.sourceHistories?.statesByLinks(rssLinks) ??
                 new Map<string, SourceHistoryState>(),
         ])
-    const olderPostsCap = deps.olderPostsCap ?? DEFAULT_OLDER_POSTS_CAP
     const sourcesByLink = new Map(
         sources.map((source) => [source.rssLink, source]),
     )
@@ -99,10 +91,7 @@ export async function getTimeline(
             notify: subscription.notify,
             notifyEmail: subscription.notifyEmail,
             ...(histories.has(subscription.rssLink)
-                ? {
-                      olderPosts: histories.get(subscription.rssLink),
-                      olderPostsCap,
-                  }
+                ? { olderPosts: histories.get(subscription.rssLink) }
                 : {}),
         }
     })

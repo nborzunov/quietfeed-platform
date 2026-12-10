@@ -39,7 +39,7 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 | `YOUTUBE_API_KEY`                                               | set by the owner; without it YouTube channels load no older Posts (logged once)       |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; without them shows poll their web page, load no older Posts              |
 | `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                   |
-| `OLDER_POSTS_CAP` / `OLDER_POSTS_PAGES_PER_SECOND`              | optional; default `1000` / `2`                                                        |
+| `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                 |
 
 `web`: `PORT=8080`, `API_HOST=${{api.RAILWAY_PRIVATE_DOMAIN}}`, `API_PORT=3000`, `MEDIA_HOST=${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`.
 

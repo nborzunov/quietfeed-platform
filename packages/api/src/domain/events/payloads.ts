@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { SOURCE_HISTORY_STATES } from "../sources/sourceHistory.js"
 
 /*
  * Payloads of the cross-instance events (names live in `catalog.ts`, owned by the
@@ -58,13 +59,13 @@ export const sourceRefreshStatePayload = z.object({
 })
 
 /**
- * A Source's older Posts started loading or finished (complete, capped or
+ * A Source's older Posts started loading or finished (complete or
  * failed). Shared per Source, like `source.refreshState`: while loading,
  * readers show the Source as refreshing.
  */
 export const sourceOlderPostsPayload = z.object({
     rssLink: z.string().min(1),
-    state: z.enum(["loading", "complete", "capped", "failed"]),
+    state: z.enum(SOURCE_HISTORY_STATES),
     loaded: z.number().int().nonnegative(),
 })
 
