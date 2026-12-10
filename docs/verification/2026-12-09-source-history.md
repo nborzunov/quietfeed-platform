@@ -4,7 +4,7 @@ Date: 2026-12-09. Integration branch `nborzunov/feat/source-history` at `400ae95
 
 Environment: Linux 7.3.7 (CachyOS), Node v26.14.0, pnpm 10.34.9, PostgreSQL 19.0 and Redis 7.4.12 in Docker (`media-crawler-app-db-dev`, `media-crawler-app-redis-dev`), the API (`tsx src/index.ts`, `NODE_ENV=development`) and Vite on the host. `docker compose` is not used on this machine.
 
-**Result:** `pnpm verify` passes. On the real stack, a podcast feed, a WordPress blog and a Substack each loaded their older Posts after the first Subscription: all read, unread count unchanged at 0, 0 Notifications. Polling then found a genuinely new Post on a fixture feed, and it arrived unread with one Notification. No bugs found in #49's scope. YouTube and Spotify still need the owner's credentials; the steps are at the end.
+**Result:** `pnpm verify` passes. On the real stack, a podcast feed, a WordPress blog and a Substack each loaded their older Posts after the first Subscription: all read, unread count unchanged at 0, 0 Notifications. Polling then found a genuinely new Post on a fixture feed, and it arrived unread with one Notification. No bugs found in #49's scope. With the owner's credentials (2026-12-10), a YouTube channel and a Spotify show loaded their whole history the same way, matching the provider's own counts (252 videos, 77 episodes), and Spotify polling goes through the Web API without duplicates.
 
 ## 1. `pnpm verify`
 
@@ -29,12 +29,16 @@ Fresh database `sh_verify_run` (created empty, then `pnpm db:migrate`). Nobody h
 
 Counts come from `source_histories`, `posts`, `user_posts` and `notifications` in the database, and from paging the Subscription's list through `GET /feed/posts` to its end.
 
-| Platform                  | Source                                                          | Older Posts loaded (`source_histories.loaded`, pages) | Posts in the Subscription's list           | Provider's own count            | Final state | Read | Unread total before → after | `user_posts` rows | Notifications |
-| ------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------ | ------------------------------- | ----------- | ---- | --------------------------- | ----------------- | ------------- |
-| Full podcast feed (RSS)   | JS Party, `https://changelog.com/jsparty/feed`                  | 361, 1 page                                           | 361, all read                              | feed lists 361 items            | complete    | yes  | 0 → 0                       | 0                 | 0             |
-| WordPress blog            | WordPress News, `https://wordpress.org/news/feed`               | 1,000, 10 pages                                       | 1,000, all read (2004-11-19 to 2026-12-08) | REST API `X-WP-Total: 1127`     | capped      | yes  | 0 → 0                       | 0                 | 0             |
-| Substack                  | Simon Willison's Newsletter, `https://simonw.substack.com/feed` | 202, 9 pages                                          | 202, all read (2022-11-04 to 2026-12-09)   | archive API: 9 pages, 202 posts | complete    | yes  | 0 → 0                       | 0                 | 0             |
-| Plain RSS (local fixture) | `http://127.0.0.1:8765/feed.xml`, 30 items, no generator        | 30, 1 page                                            | 30, all read                               | 30 items                        | complete    | yes  | 0 → 0                       | 0                 | 0             |
+| Platform                  | Source                                                                                      | Older Posts loaded (`source_histories.loaded`, pages) | Posts in the Subscription's list                  | Provider's own count            | Final state | Read | Unread total before → after | `user_posts` rows | Notifications |
+| ------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- | ------------------------------- | ----------- | ---- | --------------------------- | ----------------- | ------------- |
+| Full podcast feed (RSS)   | JS Party, `https://changelog.com/jsparty/feed`                                              | 361, 1 page                                           | 361, all read                                     | feed lists 361 items            | complete    | yes  | 0 → 0                       | 0                 | 0             |
+| WordPress blog            | WordPress News, `https://wordpress.org/news/feed`                                           | 1,000, 10 pages                                       | 1,000, all read (2004-11-19 to 2026-12-08)        | REST API `X-WP-Total: 1127`     | capped      | yes  | 0 → 0                       | 0                 | 0             |
+| Substack                  | Simon Willison's Newsletter, `https://simonw.substack.com/feed`                             | 202, 9 pages                                          | 202, all read (2022-11-04 to 2026-12-09)          | archive API: 9 pages, 202 posts | complete    | yes  | 0 → 0                       | 0                 | 0             |
+| Plain RSS (local fixture) | `http://127.0.0.1:8765/feed.xml`, 30 items, no generator                                    | 30, 1 page                                            | 30, all read                                      | 30 items                        | complete    | yes  | 0 → 0                       | 0                 | 0             |
+| YouTube channel           | 3Blue1Brown, `https://www.youtube.com/feeds/videos.xml?channel_id=UCYO_jab_esuFRV4b17AJtAw` | 252, 6 pages                                          | 252 stored, all read (2015-03-05 to 2026-12-08) ¹ | Data API `videoCount: 252`      | complete    | yes  | 0 → 0                       | 0                 | 0             |
+| Spotify show              | Dan Carlin's Hardcore History, `https://open.spotify.com/show/72qiPaoDRf8HkGKEChvG5q`       | 77, 2 pages                                           | 77 stored, all read (2006-07-27 to 2026-07-31) ¹  | Web API `total_episodes: 77`    | complete    | yes  | 0 → 0                       | 0                 | 0             |
+
+¹ YouTube and Spotify (2026-12-10, run 5 below, database `sh_creds`): counts are from `posts` in the database, with 0 `user_posts` rows; the list was not paged through `GET /feed/posts`.
 
 Timings from the API log (`component: older-posts`, "older Posts finished loading"): JS Party finished about 0.5 s after subscribing, WordPress News about 8 s (10 pages at 2 pages per second), the Substack about 4 s (9 pages).
 
@@ -96,7 +100,14 @@ No bugs found in #49's scope. Outside it:
 
 ## 5. YouTube and Spotify: steps for the owner's credentials
 
-These two checks need the owner's YouTube Data API key and Spotify app. They were not run. Do them in one go as below.
+These two checks need the owner's YouTube Data API key and Spotify app. They were run on 2026-12-10 with the steps below, on the integration branch at `51d28aa`.
+
+**Results (2026-12-10):**
+
+- **YouTube**, 3Blue1Brown (`UCYO_jab_esuFRV4b17AJtAw`): `source_histories` complete, 6 pages, 252 loaded, no error, about 30 s after subscribing. 252 Posts, 252 distinct links, 2015-03-05 to 2026-12-08. The channel's `videoCount` is 252.
+- **Spotify**, Dan Carlin's Hardcore History (`72qiPaoDRf8HkGKEChvG5q`, market US): complete, 2 pages, 77 loaded, no error. 77 Posts, 77 distinct links, 2006-07-27 to 2026-07-31. The show's `total_episodes` is 77. The automatic poll 15 minutes later (12:51 UTC) left the count at 77, and the log has no fallback to the show's web page, so polling went through the Web API without duplicates.
+- For both: `user_posts` 0 rows, unread total 0 → 0, Notifications 0 although Notify was on, and no "is not set" warning in the API log.
+- The stack was stopped by PID and `sh_creds` was dropped afterwards.
 
 ### Settings
 
