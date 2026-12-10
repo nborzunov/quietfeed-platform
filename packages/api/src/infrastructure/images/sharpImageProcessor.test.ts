@@ -45,7 +45,7 @@ async function rejects(bytes: Buffer, pattern: RegExp) {
     )
 }
 
-test("a large image becomes 160/480/1200 px WebP variants plus its original", async () => {
+test("a large image becomes 160/480/1200 px WebP variants and no original (#80)", async () => {
     const original = await sharp({
         create: {
             width: 2000,
@@ -59,10 +59,7 @@ test("a large image becomes 160/480/1200 px WebP variants plus its original", as
     const files = await createSharpImageProcessor().process(original)
 
     const byVariant = new Map(files.map((file) => [file.variant, file]))
-    assert.deepEqual([...byVariant.keys()], ["original", "160", "480", "1200"])
-    assert.equal(byVariant.get("original")?.bytes, original)
-    assert.equal(byVariant.get("original")?.contentType, "image/jpeg")
-    assert.equal(byVariant.get("original")?.extension, "jpg")
+    assert.deepEqual([...byVariant.keys()], ["160", "480", "1200"])
     for (const width of [160, 480, 1200]) {
         const file = byVariant.get(String(width) as "160")!
         assert.equal(file.contentType, "image/webp")
@@ -84,9 +81,57 @@ test("small images are never enlarged", async () => {
         .png()
         .toBuffer()
     const files = await createSharpImageProcessor().process(original)
-    for (const file of files.filter((file) => file.variant !== "original")) {
+    for (const file of files) {
         assert.equal((await sharp(file.bytes).metadata()).width, 100)
     }
+})
+
+async function jpeg(width: number, height: number, orientation?: number) {
+    const image = sharp({
+        create: { width, height, channels: 3, background: "#cc6633" },
+    }).jpeg()
+    return (orientation ? image.withMetadata({ orientation }) : image).toBuffer()
+}
+
+test("a size the image is no wider than shares one file with every larger size (#80)", async () => {
+    const files = await createSharpImageProcessor().process(
+        await jpeg(320, 180),
+    )
+    assert.deepEqual(
+        files.map((file) => [file.variant, file.sizes]),
+        [
+            ["160", [160]],
+            ["480", [480, 1200]],
+        ],
+    )
+    assert.equal((await sharp(files[1]!.bytes).metadata()).width, 320)
+})
+
+test("only the requested sizes are written (#80)", async () => {
+    const processor = createSharpImageProcessor()
+    const artwork = await processor.process(await jpeg(640, 640), [160, 480])
+    assert.deepEqual(
+        artwork.map((file) => file.sizes),
+        [[160], [480]],
+    )
+    const inline = await processor.process(await jpeg(2000, 1000), [1200])
+    assert.deepEqual(
+        inline.map((file) => file.variant),
+        ["1200"],
+    )
+    assert.equal((await sharp(inline[0]!.bytes).metadata()).width, 1200)
+})
+
+test("collapsing reads the width the picture is shown at, after EXIF rotation (#80)", async () => {
+    // Stored 1000×300, shown 300×1000: 480 and 1200 would both be 300 wide.
+    const files = await createSharpImageProcessor().process(
+        await jpeg(1000, 300, 6),
+    )
+    assert.deepEqual(
+        files.map((file) => file.sizes),
+        [[160], [480, 1200]],
+    )
+    assert.equal((await sharp(files[1]!.bytes).metadata()).width, 300)
 })
 
 test("decompression bombs are refused by the pixel limit", async () => {

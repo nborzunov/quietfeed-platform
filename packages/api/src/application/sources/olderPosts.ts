@@ -1,5 +1,6 @@
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
+import { imageUses } from "../../domain/images/imageOrigins.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     OLDER_POSTS_RETRY_AFTER_MS,
@@ -313,7 +314,10 @@ async function finished(history: SourceHistory, deps: OlderPostsDeps) {
         // Thumbnails only; the daily image backfill covers images in content.
         const urls = await deps.posts.olderImageUrls(history.rssLink)
         if (urls.length > 0)
-            await deps.images.request(urls, { priority: "low" })
+            await deps.images.request(urls, {
+                priority: "low",
+                uses: imageUses({ artwork: urls }),
+            })
     } catch (error) {
         // The daily image backfill archives what this missed.
         deps.log.warn(

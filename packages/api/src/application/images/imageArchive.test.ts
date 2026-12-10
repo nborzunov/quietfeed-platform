@@ -28,21 +28,13 @@ const BYTES = Buffer.from("pretend these are image bytes")
 const HASH = createHash("sha256").update(BYTES).digest("hex")
 
 const processor: ImageProcessor = {
-    async process(bytes) {
-        return [
-            {
-                variant: "original",
-                bytes,
-                contentType: "image/png",
-                extension: "png",
-            },
-            ...(["160", "480", "1200"] as const).map((variant) => ({
-                variant,
-                bytes: Buffer.from(variant),
-                contentType: "image/webp",
-                extension: "webp",
-            })),
-        ]
+    async process(_bytes, sizes = [160, 480, 1200]) {
+        return sizes.map((size) => ({
+            variant: `${size}` as const,
+            bytes: Buffer.from(`${size}`),
+            contentType: "image/webp",
+            extension: "webp",
+        }))
     },
 }
 
@@ -87,12 +79,11 @@ describe("archiving one image", () => {
         assert.equal(asset.attempts, 1)
         const prefix = `images/${HASH.slice(0, 2)}/${HASH}`
         assert.deepEqual(asset.variants, {
-            original: `${prefix}/original.png`,
             "160": `${prefix}/160.webp`,
             "480": `${prefix}/480.webp`,
             "1200": `${prefix}/1200.webp`,
         })
-        assert.equal(bucket.objects.get(`${prefix}/original.png`)?.bytes, BYTES)
+        assert.equal(bucket.objects.size, 3)
         assert.equal(
             bucket.objects.get(`${prefix}/480.webp`)?.contentType,
             "image/webp",
@@ -116,7 +107,79 @@ describe("archiving one image", () => {
 
         const other = await archiveImage("https://mirror.e.com/a.png", deps)
         assert.equal(other.contentHash, HASH)
-        assert.equal(bucket.objects.size, 4)
+        assert.equal(bucket.objects.size, 3)
+    })
+
+    test("sizes collapsed into one file share its key, and that file is written once (#80)", async () => {
+        const { deps, bucket } = archiveDeps(fetcherReturning(async () => BYTES))
+        const narrow: ImageProcessor = {
+            async process() {
+                return [
+                    {
+                        variant: "160",
+                        sizes: [160],
+                        bytes: Buffer.from("160"),
+                        contentType: "image/webp",
+                        extension: "webp",
+                    },
+                    {
+                        variant: "480",
+                        sizes: [480, 1200],
+                        bytes: Buffer.from("320 wide"),
+                        contentType: "image/webp",
+                        extension: "webp",
+                    },
+                ]
+            },
+        }
+        const asset = await archiveImage("https://e.com/thumb.jpg", {
+            ...deps,
+            processor: narrow,
+        })
+        const prefix = `images/${HASH.slice(0, 2)}/${HASH}`
+        assert.deepEqual(asset.variants, {
+            "160": `${prefix}/160.webp`,
+            "480": `${prefix}/480.webp`,
+            "1200": `${prefix}/480.webp`,
+        })
+        assert.equal(bucket.puts, 2)
+        assert.deepEqual([...bucket.objects.keys()].sort(), [
+            `${prefix}/160.webp`,
+            `${prefix}/480.webp`,
+        ])
+    })
+
+    test("an image is stored only in the sizes its uses need (#80)", async () => {
+        const asked: (readonly number[] | undefined)[] = []
+        const { deps } = archiveDeps(fetcherReturning(async () => BYTES))
+        const recording: ImageProcessor = {
+            async process(bytes, sizes) {
+                asked.push(sizes)
+                return processor.process(bytes, sizes)
+            },
+        }
+        const artwork = await archiveImage(
+            "https://e.com/cover.jpg",
+            { ...deps, processor: recording },
+            { uses: ["artwork"] },
+        )
+        assert.deepEqual(Object.keys(artwork.variants).sort(), ["160", "480"])
+        const inline = await archiveImage(
+            "https://e.com/figure.jpg",
+            { ...deps, processor: recording },
+            { uses: ["inline"] },
+        )
+        assert.deepEqual(Object.keys(inline.variants), ["1200"])
+        const unknown = await archiveImage("https://e.com/any.jpg", {
+            ...deps,
+            processor: recording,
+        })
+        assert.deepEqual(Object.keys(unknown.variants).sort(), [
+            "1200",
+            "160",
+            "480",
+        ])
+        assert.deepEqual(asked, [[160, 480], [1200], [160, 480, 1200]])
     })
 
     test("a permanent refusal marks the asset failed without throwing", async () => {
@@ -205,6 +268,35 @@ describe("requesting archives", () => {
                 )
             )?.status,
             "pending",
+        )
+    })
+})
+
+describe("requesting archives by use (#80)", () => {
+    test("each queued image carries its uses; an image of unknown use carries none", async () => {
+        const repositories = memoryRepositories()
+        const queue = memoryImageArchiveQueue()
+        await requestImageArchive(
+            [
+                "https://e.com/cover.png",
+                "https://e.com/figure.png#x",
+                "https://e.com/unknown.png",
+            ],
+            { imageAssets: repositories.imageAssets, queue, now: () => now },
+            {
+                uses: new Map([
+                    ["https://e.com/cover.png", ["artwork"] as const],
+                    ["https://e.com/figure.png", ["inline"] as const],
+                ]),
+            },
+        )
+        assert.deepEqual(
+            [...queue.uses],
+            [
+                ["https://e.com/cover.png", ["artwork"]],
+                ["https://e.com/figure.png", ["inline"]],
+                ["https://e.com/unknown.png", undefined],
+            ],
         )
     })
 })
@@ -300,6 +392,21 @@ describe("backfill", () => {
         ])
     })
 
+    test("queues each image with its uses; a lost job's image, of unknown use, keeps every size (#80)", async () => {
+        const { deps, queue } = setup()
+        await run(deps)
+        assert.deepEqual(
+            [...queue.uses],
+            [
+                ["https://e.com/source.png", ["artwork"]],
+                ["https://e.com/lost.png", undefined],
+                ["https://e.com/p1.png", ["artwork"]],
+                ["https://e.com/inline.jpg", ["inline"]],
+                ["https://e.com/p4.png", ["artwork"]],
+            ],
+        )
+    })
+
     test("resumes from a cursor and is idempotent when repeated", async () => {
         const { deps, queue } = setup()
         await run(deps, { phase: "posts", afterPostId: "p2" })
@@ -322,7 +429,6 @@ describe("archived images in responses", () => {
             status: "ready",
             contentHash: hash,
             variants: {
-                original: `images/${hash}/original.png`,
                 "160": `images/${hash}/160.webp`,
                 "480": `images/${hash}/480.webp`,
                 "1200": `images/${hash}/1200.webp`,
@@ -394,6 +500,38 @@ describe("archived images in responses", () => {
             "https://img.test/images/cc/160.webp",
         )
         assert.equal(ownImageUrl(sources[1]!, 160), undefined)
+    })
+
+    test("an inline image without a large copy shows the largest one stored (#80)", async () => {
+        const repositories = memoryRepositories({
+            imageAssets: [
+                new ImageAsset({
+                    originUrl: "https://e.com/cover.png",
+                    status: "ready",
+                    contentHash: "dd",
+                    variants: {
+                        "160": "images/dd/160.webp",
+                        "480": "images/dd/480.webp",
+                    },
+                    createdAt: now,
+                }),
+            ],
+        })
+        const { posts } = await withArchivedImages(
+            archivedImageReader(repositories.imageAssets, "https://img.test"),
+            {
+                posts: [
+                    {
+                        link: "https://e.com/post",
+                        content: '<img src="https://e.com/cover.png">',
+                    },
+                ],
+            },
+        )
+        assert.equal(
+            posts[0]!.content,
+            '<img src="https://img.test/images/dd/480.webp">',
+        )
     })
 
     test("an http public base is not offered to readers", async () => {

@@ -634,6 +634,22 @@ test("images of loaded Posts are archived at low priority, only after loading en
     )
 })
 
+test("loaded Posts' thumbnails are archived as artwork only (#80)", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await w.drain()
+    assert.equal(w.imageQueue.low.length, 120)
+    assert.deepEqual(
+        new Set(
+            w.imageQueue.low.map((url) =>
+                String(w.imageQueue.uses.get(url)),
+            ),
+        ),
+        new Set(["artwork"]),
+    )
+})
+
 test("a page that waits on its provider does not hold up polling of other Sources", async () => {
     const w = world()
     await w.setUp()

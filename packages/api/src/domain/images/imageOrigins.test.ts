@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
     archivableImageUrl,
+    imageUses,
     inlineImageUrls,
     MAX_INLINE_IMAGES,
     postImageOrigins,
@@ -93,4 +94,33 @@ test("a Post's images are its own image then inline images, de-duplicated and ca
         "https://e.com/s.png",
     ])
     assert.deepEqual(sourceImageOrigins({}), [])
+})
+
+test("each image URL knows its uses: own images are artwork, images in text are inline (#80)", () => {
+    const uses = imageUses({
+        sources: [{ imageUrl: "https://e.com/logo.png" }, {}],
+        posts: [
+            {
+                imageUrl: "https://e.com/cover.png#top",
+                link: "https://e.com/post",
+                content:
+                    '<img src="/figure.png"><img src="https://e.com/cover.png">',
+            },
+            {
+                imageUrl: "https://e.com/logo.png",
+                link: "https://e.com/other",
+                content: "",
+            },
+        ],
+        artwork: ["https://e.com/thumb.jpg", "not a url"],
+    })
+    assert.deepEqual(
+        [...uses],
+        [
+            ["https://e.com/logo.png", ["artwork"]],
+            ["https://e.com/cover.png", ["artwork", "inline"]],
+            ["https://e.com/figure.png", ["inline"]],
+            ["https://e.com/thumb.jpg", ["artwork"]],
+        ],
+    )
 })

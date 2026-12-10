@@ -3,7 +3,12 @@ export const IMAGE_SIZES = [160, 480, 1200] as const
 
 export type ImageSize = (typeof IMAGE_SIZES)[number]
 
-export type ImageVariant = "160" | "480" | "1200" | "original"
+/**
+ * A stored WebP copy by the width it is for. Sizes the image is no wider than
+ * share one file, so several variants may name the same key (#80). The original
+ * bytes are not kept.
+ */
+export type ImageVariant = `${ImageSize}`
 
 export type ImageAssetStatus = "pending" | "ready" | "failed"
 

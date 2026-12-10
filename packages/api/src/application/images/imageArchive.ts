@@ -1,4 +1,8 @@
-import type { ImageVariant } from "../../domain/images/imageAsset.js"
+import type {
+    ImageSize,
+    ImageVariant,
+} from "../../domain/images/imageAsset.js"
+import type { ImageUses } from "../../domain/images/imageOrigins.js"
 
 /**
  * The provider image cannot be archived and retrying will not help: a blocked
@@ -27,16 +31,25 @@ export interface ImageFetcher {
 }
 
 export interface ImageFile {
+    /** The size the file is named after: the smallest it stands for. */
     variant: ImageVariant
+    /**
+     * Every requested size this one file stands for (#80): sizes the image is
+     * no wider than share it. Just `variant` when omitted.
+     */
+    sizes?: readonly ImageSize[]
     bytes: Buffer
     contentType: string
     /** File extension without the dot. */
     extension: string
 }
 
-/** Turns fetched bytes into the stored files; throws `ImageRejected` for bad input. */
+/**
+ * Turns fetched bytes into the stored files for `sizes` (every size when
+ * omitted); throws `ImageRejected` for bad input.
+ */
 export interface ImageProcessor {
-    process(bytes: Buffer): Promise<ImageFile[]>
+    process(bytes: Buffer, sizes?: readonly ImageSize[]): Promise<ImageFile[]>
 }
 
 /** S3-compatible object storage with public, immutable reads. */
@@ -52,6 +65,12 @@ export type ImageArchivePriority = "normal" | "low"
 
 export interface ImageArchiveOptions {
     priority?: ImageArchivePriority
+    /**
+     * How each image is shown, by normalized URL (`imageUses`), so it is
+     * stored only in the sizes that needs (#80). An image without an entry
+     * keeps every size.
+     */
+    uses?: ImageUses
 }
 
 /** Adds archive jobs; one job per origin URL however often it is asked. */

@@ -7,6 +7,7 @@ import type {
     ImageFetcher,
     ImageProcessor,
 } from "../../application/images/imageArchive.js"
+import { ImageAsset } from "../../domain/images/imageAsset.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import { memoryImageBucket } from "../../test/support/memoryImageArchive.js"
@@ -51,14 +52,18 @@ async function eventually(
     }
 }
 
+/** Sizes each processed image was asked for, in order. */
+const asked: (readonly number[] | undefined)[] = []
+
 const processor: ImageProcessor = {
-    async process(bytes) {
+    async process(bytes, sizes) {
+        asked.push(sizes)
         return [
             {
-                variant: "original",
+                variant: "160",
                 bytes,
-                contentType: "image/png",
-                extension: "png",
+                contentType: "image/webp",
+                extension: "webp",
             },
         ]
     },
@@ -176,6 +181,50 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
             new Set(fetched).size,
             fetched.length,
             `refetched: ${fetched}`,
+        )
+    })
+
+    test("an archive job keeps the uses it was asked for; a job without uses keeps every size (#80)", async () => {
+        const repositories = memoryRepositories()
+        const fetcher: ImageFetcher = {
+            async fetch(url) {
+                return { bytes: Buffer.from(url), contentType: "image/png" }
+            },
+        }
+        const jobs = runtime(`t-${randomUUID()}`)
+        const queue = bullmqImageArchiveQueue(jobs)
+        const deps = {
+            ...repositories,
+            fetcher,
+            processor,
+            bucket: memoryImageBucket(),
+            queue,
+            now: () => new Date(),
+        }
+        registerImageJobs(jobs, deps, { log: silent })
+        jobs.start()
+        asked.length = 0
+
+        await imageArchiveRequests(deps, silent).request(
+            ["https://e.com/figure.png"],
+            { uses: new Map([["https://e.com/figure.png", ["inline"]]]) },
+        )
+        // A job queued before #80 has no uses.
+        await jobs.enqueue(
+            "image.archive",
+            { originUrl: "https://e.com/old.png" },
+            { jobId: archiveJobId("https://e.com/old.png") },
+        )
+        await repositories.imageAssets.register(
+            new ImageAsset({
+                originUrl: "https://e.com/old.png",
+                createdAt: new Date(),
+            }),
+        )
+        await eventually(() => assert.equal(asked.length, 2))
+        assert.deepEqual(
+            [...asked].sort((left, right) => left!.length - right!.length),
+            [[1200], [160, 480, 1200]],
         )
     })
 })
