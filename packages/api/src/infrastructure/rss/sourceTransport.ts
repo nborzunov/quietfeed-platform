@@ -99,6 +99,7 @@ export function createSourceFetch(
                           : `Provider unavailable (${response.status})`,
                     Number.isFinite(retryAt) ? retryAt : undefined,
                     response.status === 404 || response.status === 410,
+                    response.status,
                 )
             }
             if (![301, 302, 303, 307, 308].includes(response.status))

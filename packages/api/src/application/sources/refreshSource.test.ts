@@ -126,8 +126,7 @@ test("refresh distributes new Posts to every subscriber and repeated refresh pre
     const deps = { ...store, feeds: fetched([post("older"), post("new")]) }
 
     await refreshSource(rssLink, deps)
-    const readNew = (await store.userPosts.find("ada", "new"))!.toggleRead()
-    await store.userPosts.update(readNew)
+    await store.userPosts.setRead("ada", "new", true)
     await refreshSource(rssLink, deps)
 
     assert.equal(
@@ -143,9 +142,10 @@ test("refresh distributes new Posts to every subscriber and repeated refresh pre
         (await store.userPosts.find("grace", "new"))?.readState,
         "unread",
     )
+    // Reading "new" brought it back to the default state, which is not stored.
     assert.equal(
         (await store.userPosts.listByUserAndLink("ada", rssLink)).length,
-        2,
+        1,
     )
     assert.equal(
         (await store.userPosts.listByUserAndLink("grace", rssLink)).length,

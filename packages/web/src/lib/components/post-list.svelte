@@ -24,7 +24,7 @@
 		topicIdOf,
 		type KindFilter,
 	} from '#lib/reader/href.ts'
-	import { NEW_POSTS } from '#lib/reader/post-list.ts'
+	import { NEW_POSTS, type OlderPostsNote } from '#lib/reader/post-list.ts'
 	import { iconButtonClass, quietButtonClass } from '#lib/reader/styles.ts'
 	import { kindLabel, postCountLabel } from '#lib/reader/text.ts'
 	import { listHasArtwork } from '#lib/reader/media.ts'
@@ -47,6 +47,10 @@
 		loadingMore,
 		moreError,
 		onLoadMore,
+		awaitingOlder,
+		olderNotes,
+		olderPages,
+		onReachEnd,
 		canMarkAll,
 		markingAll,
 		onMarkAll,
@@ -89,6 +93,14 @@
 		moreError: string | null
 		/** `retry` after a failed page (Try again); scrolling never retries. */
 		onLoadMore: (options?: { retry?: boolean }) => void
+		/** The list waits at its end for older Posts (`awaitsOlderPosts`). */
+		awaitingOlder: boolean
+		/** What the list's end says about its older Posts (`olderPostsNotes`). */
+		olderNotes: OlderPostsNote[]
+		/** Pages of older Posts that arrived; each lets the row ask again while in view. */
+		olderPages: number
+		/** The "Loading older posts…" row came into view. */
+		onReachEnd: () => void
 		canMarkAll: boolean
 		markingAll: boolean
 		onMarkAll: () => void
@@ -102,29 +114,37 @@
 		onNotify: (change: { notify?: boolean; email?: boolean }) => void
 	} = $props()
 
+	/** A Topic's note names its Sources; a Subscription's is about itself. */
+	function noteText(note: OlderPostsNote): string {
+		return note.sources.length > 0
+			? m.olderPostsFailedFrom(note.sources)
+			: m.olderPostsFailed
+	}
+
 	let newPosts = $derived(view === NEW_POSTS)
 	let collection = $derived(view === 'favorite' || view === 'later')
-	/** A Topic's list: the unread Posts of every Subscription under it. */
+	/** A Topic's list: the Posts of every Subscription under it. */
 	let topic = $derived(topicIdOf(view) !== null)
 	let subscription = $derived(!newPosts && !collection && !topic)
 	let withArtwork = $derived(listHasArtwork(items, podcastArtwork))
 	let countLabel = (value: number) =>
-		newPosts || topic ? m.unreadPostCount(value) : postCountLabel(value)
+		newPosts ? m.unreadPostCount(value) : postCountLabel(value)
 	let listHref = $derived(readerHref({ kind, source: SUBSCRIPTIONS_VIEW }))
 	/** A search or filter narrows the list: the count then stays in view. */
 	let filtered = $derived(count !== listCount)
 
 	/**
-	 * Loads the next page when the end of the list comes into view. It observes
-	 * again after each page and load, so a sentinel that stays in view still asks.
+	 * Runs `action` when the end of the list comes into view: the next page, or
+	 * older Posts sooner. It observes again after each page and load, so a
+	 * sentinel that stays in view still asks.
 	 */
 	const nearEnd =
-		(..._watched: unknown[]): Attachment<HTMLElement> =>
+		(action: () => void, ..._watched: unknown[]): Attachment<HTMLElement> =>
 		(node) => {
 			const root = node.closest('[data-scroll-viewport]')
 			const observer = new IntersectionObserver(
 				(entries) => {
-					if (entries.some((entry) => entry.isIntersecting)) onLoadMore()
+					if (entries.some((entry) => entry.isIntersecting)) action()
 				},
 				{ root, rootMargin: '0px 0px 600px 0px' },
 			)
@@ -268,7 +288,7 @@
 				</div>
 			{/each}
 		</div>
-	{:else if items.length === 0}
+	{:else if items.length === 0 && !awaitingOlder && olderNotes.length === 0}
 		<EmptyState
 			class="min-h-0 flex-1 overflow-y-auto"
 			illustration={listCount > 0
@@ -280,7 +300,7 @@
 						: 'posts'}
 			title={listCount > 0
 				? m.noMatchingPosts
-				: newPosts || topic
+				: newPosts
 					? m.allCaughtUp
 					: view === 'favorite'
 						? m.noFavoritesYet
@@ -292,7 +312,7 @@
 				: newPosts
 					? m.allCaughtUpDescription
 					: topic
-						? m.topics.topicPostsCaughtUp
+						? m.topics.topicHasNoPostsYet
 						: view === 'favorite'
 							? m.addAPostToFavoritesFromItsOptionsMenu
 							: view === 'later'
@@ -331,7 +351,12 @@
 					{#if hasMore || loadingMore || moreError}
 						<li
 							class="grid min-h-16 place-items-center py-3"
-							{@attach nearEnd(items.length, loading, loadingMore)}
+							{@attach nearEnd(
+								() => onLoadMore(),
+								items.length,
+								loading,
+								loadingMore,
+							)}
 						>
 							{#if moreError}
 								<div class="grid justify-items-center gap-2">
@@ -352,7 +377,33 @@
 								</span>
 							{/if}
 						</li>
+					{:else if awaitingOlder}
+						<li
+							class="grid min-h-16 place-items-center py-3"
+							data-older-posts
+							{@attach nearEnd(onReachEnd, items.length, olderPages)}
+						>
+							<span
+								class="inline-flex items-center gap-2 text-sm text-muted"
+								role="status"
+							>
+								<Spinner size={16} />{m.loadingOlderPosts}
+							</span>
+						</li>
 					{/if}
+					{#each olderNotes as note (note.kind)}
+						<li
+							class="grid min-h-16 place-items-center px-4 py-3"
+							data-older-posts-note={note.kind}
+						>
+							<p
+								class="max-w-prose text-center text-sm text-muted"
+								role="status"
+							>
+								{noteText(note)}
+							</p>
+						</li>
+					{/each}
 				</ul>
 			</ScrollArea.Viewport>
 			<ScrollArea.Scrollbar

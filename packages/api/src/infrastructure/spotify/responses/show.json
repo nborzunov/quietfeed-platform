@@ -1,0 +1,807 @@
+{
+  "available_markets": ["US", "GB", "DE"],
+  "copyrights": [],
+  "description": "Two friends roast one idea a week.",
+  "html_description": "<p>Two friends roast one idea a week.</p>",
+  "explicit": false,
+  "external_urls": {
+    "spotify": "https://open.spotify.com/show/5R4tKNUYdD3OfF1bU40aVR"
+  },
+  "href": "https://api.spotify.com/v1/shows/5R4tKNUYdD3OfF1bU40aVR",
+  "id": "5R4tKNUYdD3OfF1bU40aVR",
+  "images": [
+    {
+      "url": "https://i.scdn.co/image/ab6765630000ba8a1d0c2b3a4f5e6d7c8b9a0f1e",
+      "height": 640,
+      "width": 640
+    },
+    {
+      "url": "https://i.scdn.co/image/ab67656300005f1f1d0c2b3a4f5e6d7c8b9a0f1e",
+      "height": 300,
+      "width": 300
+    },
+    {
+      "url": "https://i.scdn.co/image/ab6765630000f68d1d0c2b3a4f5e6d7c8b9a0f1e",
+      "height": 64,
+      "width": 64
+    }
+  ],
+  "is_externally_hosted": false,
+  "languages": ["en"],
+  "media_type": "audio",
+  "name": "The Idea Roastery ",
+  "publisher": "Jason and Herman",
+  "type": "show",
+  "uri": "spotify:show:5R4tKNUYdD3OfF1bU40aVR",
+  "total_episodes": 57,
+  "episodes": {
+    "href": "https://api.spotify.com/v1/shows/5R4tKNUYdD3OfF1bU40aVR/episodes?offset=0&limit=50&market=US",
+    "items": [
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/0pkps0ks7yx8fupxrqnpkj00/clip.mp3",
+        "description": "Jason and Herman discuss their reading habits.",
+        "html_description": "<p>Jason and Herman discuss their reading habits.</p>",
+        "duration_ms": 1800000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/0pkPS0ks7Yx8fupXRqnPkj"
+        },
+        "href": "https://api.spotify.com/v1/episodes/0pkPS0ks7Yx8fupXRqnPkj",
+        "id": "0pkPS0ks7Yx8fupXRqnPkj",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8a0pkps0ks7yx8fupxrqnpkj00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1f0pkps0ks7yx8fupxrqnpkj00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68d0pkps0ks7yx8fupxrqnpkj00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Why does reading still matter?",
+        "release_date": "2026-10-09",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:0pkPS0ks7Yx8fupXRqnPkj"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/lsh9pg14e9ml9dxbep5ytd00/clip.mp3",
+        "description": "Jason and Herman talk through week 56.",
+        "html_description": "<p>Jason and Herman talk through week 56.</p>",
+        "duration_ms": 1801000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/lSh9pg14E9ML9DXBEp5ytD"
+        },
+        "href": "https://api.spotify.com/v1/episodes/lSh9pg14E9ML9DXBEp5ytD",
+        "id": "lSh9pg14E9ML9DXBEp5ytD",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8alsh9pg14e9ml9dxbep5ytd00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1flsh9pg14e9ml9dxbep5ytd00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dlsh9pg14e9ml9dxbep5ytd00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 56: notes from week 56",
+        "release_date": "2026-10-02",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:lSh9pg14E9ML9DXBEp5ytD"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/mem3exjbst1yzucvjoxswt00/clip.mp3",
+        "description": "Jason and Herman talk through week 55.",
+        "html_description": "<p>Jason and Herman talk through week 55.</p>",
+        "duration_ms": 1802000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/meM3ExJBst1yzuCVJoXSwT"
+        },
+        "href": "https://api.spotify.com/v1/episodes/meM3ExJBst1yzuCVJoXSwT",
+        "id": "meM3ExJBst1yzuCVJoXSwT",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8amem3exjbst1yzucvjoxswt00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fmem3exjbst1yzucvjoxswt00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dmem3exjbst1yzucvjoxswt00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 55: notes from week 55",
+        "release_date": "2026-09-25",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:meM3ExJBst1yzuCVJoXSwT"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/2imcjzs0lvskyjofkgcsce00/clip.mp3",
+        "description": "Jason and Herman talk through week 54.",
+        "html_description": "<p>Jason and Herman talk through week 54.</p>",
+        "duration_ms": 1803000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/2iMcjZS0lVskYjOFkgcScE"
+        },
+        "href": "https://api.spotify.com/v1/episodes/2iMcjZS0lVskYjOFkgcScE",
+        "id": "2iMcjZS0lVskYjOFkgcScE",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8a2imcjzs0lvskyjofkgcsce00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1f2imcjzs0lvskyjofkgcsce00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68d2imcjzs0lvskyjofkgcsce00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 54: notes from week 54",
+        "release_date": "2026-09-18",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:2iMcjZS0lVskYjOFkgcScE"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/vmh0lm5pdynqolmarwvawf00/clip.mp3",
+        "description": "Jason and Herman talk through week 53.",
+        "html_description": "<p>Jason and Herman talk through week 53.</p>",
+        "duration_ms": 1804000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/vMH0lm5PdYnqOLmARwvaWf"
+        },
+        "href": "https://api.spotify.com/v1/episodes/vMH0lm5PdYnqOLmARwvaWf",
+        "id": "vMH0lm5PdYnqOLmARwvaWf",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8avmh0lm5pdynqolmarwvawf00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fvmh0lm5pdynqolmarwvawf00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dvmh0lm5pdynqolmarwvawf00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 53: notes from week 53",
+        "release_date": "2026-09-11",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:vMH0lm5PdYnqOLmARwvaWf"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/ps0rkd2qbkzrncwwaag9rj00/clip.mp3",
+        "description": "Jason and Herman talk through week 52.",
+        "html_description": "<p>Jason and Herman talk through week 52.</p>",
+        "duration_ms": 1805000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/PS0RkD2qbKzRNcwWAaG9Rj"
+        },
+        "href": "https://api.spotify.com/v1/episodes/PS0RkD2qbKzRNcwWAaG9Rj",
+        "id": "PS0RkD2qbKzRNcwWAaG9Rj",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8aps0rkd2qbkzrncwwaag9rj00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fps0rkd2qbkzrncwwaag9rj00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dps0rkd2qbkzrncwwaag9rj00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 52: notes from week 52",
+        "release_date": "2026-09-04",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:PS0RkD2qbKzRNcwWAaG9Rj"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/k3s8poeywf6wf4yk3cuu3200/clip.mp3",
+        "description": "Jason and Herman talk through week 51.",
+        "html_description": "<p>Jason and Herman talk through week 51.</p>",
+        "duration_ms": 1806000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/k3s8POeYwf6wf4Yk3cUu32"
+        },
+        "href": "https://api.spotify.com/v1/episodes/k3s8POeYwf6wf4Yk3cUu32",
+        "id": "k3s8POeYwf6wf4Yk3cUu32",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8ak3s8poeywf6wf4yk3cuu3200",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fk3s8poeywf6wf4yk3cuu3200",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dk3s8poeywf6wf4yk3cuu3200",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 51: notes from week 51",
+        "release_date": "2026-08-28",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:k3s8POeYwf6wf4Yk3cUu32"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/lpvdipyoirlln44pqhzutq00/clip.mp3",
+        "description": "Jason and Herman talk through week 50.",
+        "html_description": "<p>Jason and Herman talk through week 50.</p>",
+        "duration_ms": 1807000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/LPVDIpyOiRLln44PqHzUTq"
+        },
+        "href": "https://api.spotify.com/v1/episodes/LPVDIpyOiRLln44PqHzUTq",
+        "id": "LPVDIpyOiRLln44PqHzUTq",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8alpvdipyoirlln44pqhzutq00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1flpvdipyoirlln44pqhzutq00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dlpvdipyoirlln44pqhzutq00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 50: notes from week 50",
+        "release_date": "2026-08-21",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:LPVDIpyOiRLln44PqHzUTq"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/g0wrldi5b8ekoklvkd3daz00/clip.mp3",
+        "description": "Jason and Herman talk through week 49.",
+        "html_description": "<p>Jason and Herman talk through week 49.</p>",
+        "duration_ms": 1808000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/G0WRldi5b8EkoKlvkD3daz"
+        },
+        "href": "https://api.spotify.com/v1/episodes/G0WRldi5b8EkoKlvkD3daz",
+        "id": "G0WRldi5b8EkoKlvkD3daz",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8ag0wrldi5b8ekoklvkd3daz00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fg0wrldi5b8ekoklvkd3daz00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dg0wrldi5b8ekoklvkd3daz00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 49: notes from week 49",
+        "release_date": "2026-08-14",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:G0WRldi5b8EkoKlvkD3daz"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/uj3ugndvvjazyblnjlktoh00/clip.mp3",
+        "description": "Jason and Herman talk through week 48.",
+        "html_description": "<p>Jason and Herman talk through week 48.</p>",
+        "duration_ms": 1809000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/uJ3UGNDvvjAZybLNJlkToH"
+        },
+        "href": "https://api.spotify.com/v1/episodes/uJ3UGNDvvjAZybLNJlkToH",
+        "id": "uJ3UGNDvvjAZybLNJlkToH",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8auj3ugndvvjazyblnjlktoh00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fuj3ugndvvjazyblnjlktoh00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68duj3ugndvvjazyblnjlktoh00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 48: notes from week 48",
+        "release_date": "2026-08-07",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:uJ3UGNDvvjAZybLNJlkToH"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/0g9iqfqbqbdahed9tjnucf00/clip.mp3",
+        "description": "Jason and Herman talk through week 47.",
+        "html_description": "<p>Jason and Herman talk through week 47.</p>",
+        "duration_ms": 1810000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/0G9IQFqbqBDAHeD9TJNUcf"
+        },
+        "href": "https://api.spotify.com/v1/episodes/0G9IQFqbqBDAHeD9TJNUcf",
+        "id": "0G9IQFqbqBDAHeD9TJNUcf",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8a0g9iqfqbqbdahed9tjnucf00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1f0g9iqfqbqbdahed9tjnucf00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68d0g9iqfqbqbdahed9tjnucf00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 47: notes from week 47",
+        "release_date": "2026-07-31",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:0G9IQFqbqBDAHeD9TJNUcf"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/8sljrxueftudhtnqni1h1f00/clip.mp3",
+        "description": "Jason and Herman talk through week 46.",
+        "html_description": "<p>Jason and Herman talk through week 46.</p>",
+        "duration_ms": 1811000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/8slJRxueFtuDHTNQni1h1f"
+        },
+        "href": "https://api.spotify.com/v1/episodes/8slJRxueFtuDHTNQni1h1f",
+        "id": "8slJRxueFtuDHTNQni1h1f",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8a8sljrxueftudhtnqni1h1f00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1f8sljrxueftudhtnqni1h1f00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68d8sljrxueftudhtnqni1h1f00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 46: notes from week 46",
+        "release_date": "2026-07-24",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:8slJRxueFtuDHTNQni1h1f"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/infgw9mq2u4e2751hcrflc00/clip.mp3",
+        "description": "Jason and Herman talk through week 45.",
+        "html_description": "<p>Jason and Herman talk through week 45.</p>",
+        "duration_ms": 1812000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/Infgw9mq2U4e2751hCrFlC"
+        },
+        "href": "https://api.spotify.com/v1/episodes/Infgw9mq2U4e2751hCrFlC",
+        "id": "Infgw9mq2U4e2751hCrFlC",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8ainfgw9mq2u4e2751hcrflc00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1finfgw9mq2u4e2751hcrflc00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dinfgw9mq2u4e2751hcrflc00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 45: notes from week 45",
+        "release_date": "2026-07-17",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:Infgw9mq2U4e2751hCrFlC"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/7a00cbggdvnaww5wyhfhjg00/clip.mp3",
+        "description": "Jason and Herman talk through week 44.",
+        "html_description": "<p>Jason and Herman talk through week 44.</p>",
+        "duration_ms": 1813000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/7A00CbGgDVNaww5WyhfHjg"
+        },
+        "href": "https://api.spotify.com/v1/episodes/7A00CbGgDVNaww5WyhfHjg",
+        "id": "7A00CbGgDVNaww5WyhfHjg",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8a7a00cbggdvnaww5wyhfhjg00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1f7a00cbggdvnaww5wyhfhjg00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68d7a00cbggdvnaww5wyhfhjg00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 44: notes from week 44",
+        "release_date": "2026-07-10",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:7A00CbGgDVNaww5WyhfHjg"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/fqaktsg9gj455iufjd5obl00/clip.mp3",
+        "description": "Jason and Herman talk through week 43.",
+        "html_description": "<p>Jason and Herman talk through week 43.</p>",
+        "duration_ms": 1814000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/FQAKTSg9gj455iuFJd5oBL"
+        },
+        "href": "https://api.spotify.com/v1/episodes/FQAKTSg9gj455iuFJd5oBL",
+        "id": "FQAKTSg9gj455iuFJd5oBL",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8afqaktsg9gj455iufjd5obl00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1ffqaktsg9gj455iufjd5obl00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dfqaktsg9gj455iufjd5obl00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 43: notes from week 43",
+        "release_date": "2026-07-03",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:FQAKTSg9gj455iuFJd5oBL"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/uwsxzcnpqbmosa26gyuv2h00/clip.mp3",
+        "description": "Jason and Herman talk through week 42.",
+        "html_description": "<p>Jason and Herman talk through week 42.</p>",
+        "duration_ms": 1815000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/uwsxZCNpqbmOSA26GYUv2H"
+        },
+        "href": "https://api.spotify.com/v1/episodes/uwsxZCNpqbmOSA26GYUv2H",
+        "id": "uwsxZCNpqbmOSA26GYUv2H",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8auwsxzcnpqbmosa26gyuv2h00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fuwsxzcnpqbmosa26gyuv2h00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68duwsxzcnpqbmosa26gyuv2h00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 42: notes from week 42",
+        "release_date": "2026-06-26",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:uwsxZCNpqbmOSA26GYUv2H"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/mgptf8pq97oqkznhxfgr9100/clip.mp3",
+        "description": "Jason and Herman talk through week 41.",
+        "html_description": "<p>Jason and Herman talk through week 41.</p>",
+        "duration_ms": 1816000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/MGpTf8Pq97oqkznhxfGR91"
+        },
+        "href": "https://api.spotify.com/v1/episodes/MGpTf8Pq97oqkznhxfGR91",
+        "id": "MGpTf8Pq97oqkznhxfGR91",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8amgptf8pq97oqkznhxfgr9100",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fmgptf8pq97oqkznhxfgr9100",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dmgptf8pq97oqkznhxfgr9100",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 41: notes from week 41",
+        "release_date": "2026-06-19",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:MGpTf8Pq97oqkznhxfGR91"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/9ojpq9nm6gkuccwqyhjlij00/clip.mp3",
+        "description": "Jason and Herman talk through week 40.",
+        "html_description": "<p>Jason and Herman talk through week 40.</p>",
+        "duration_ms": 1817000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/9oJpQ9nM6gKuCCWqyHjliJ"
+        },
+        "href": "https://api.spotify.com/v1/episodes/9oJpQ9nM6gKuCCWqyHjliJ",
+        "id": "9oJpQ9nM6gKuCCWqyHjliJ",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8a9ojpq9nm6gkuccwqyhjlij00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1f9ojpq9nm6gkuccwqyhjlij00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68d9ojpq9nm6gkuccwqyhjlij00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 40: notes from week 40",
+        "release_date": "2026-06-12",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:9oJpQ9nM6gKuCCWqyHjliJ"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/exjpsig0f026m7lcskgfbk00/clip.mp3",
+        "description": "Jason and Herman talk through week 39.",
+        "html_description": "<p>Jason and Herman talk through week 39.</p>",
+        "duration_ms": 1818000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/eXJpSIG0f026M7LcSkGFbK"
+        },
+        "href": "https://api.spotify.com/v1/episodes/eXJpSIG0f026M7LcSkGFbK",
+        "id": "eXJpSIG0f026M7LcSkGFbK",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8aexjpsig0f026m7lcskgfbk00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1fexjpsig0f026m7lcskgfbk00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68dexjpsig0f026m7lcskgfbk00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 39: notes from week 39",
+        "release_date": "2026-06-05",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:eXJpSIG0f026M7LcSkGFbK"
+      },
+      {
+        "audio_preview_url": "https://podz-content.spotifycdn.com/audio/clips/7oqdlclinel1oiioggacjg00/clip.mp3",
+        "description": "Jason and Herman talk through week 38.",
+        "html_description": "<p>Jason and Herman talk through week 38.</p>",
+        "duration_ms": 1819000,
+        "explicit": false,
+        "external_urls": {
+          "spotify": "https://open.spotify.com/episode/7oqDlcLInEl1oiIOGGACjG"
+        },
+        "href": "https://api.spotify.com/v1/episodes/7oqDlcLInEl1oiIOGGACjG",
+        "id": "7oqDlcLInEl1oiIOGGACjG",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/ab6765630000ba8a7oqdlclinel1oiioggacjg00",
+            "height": 640,
+            "width": 640
+          },
+          {
+            "url": "https://i.scdn.co/image/ab67656300005f1f7oqdlclinel1oiioggacjg00",
+            "height": 300,
+            "width": 300
+          },
+          {
+            "url": "https://i.scdn.co/image/ab6765630000f68d7oqdlclinel1oiioggacjg00",
+            "height": 64,
+            "width": 64
+          }
+        ],
+        "is_externally_hosted": false,
+        "is_playable": true,
+        "language": "en",
+        "languages": ["en"],
+        "name": "Episode 38: notes from week 38",
+        "release_date": "2026-05-29",
+        "release_date_precision": "day",
+        "type": "episode",
+        "uri": "spotify:episode:7oqDlcLInEl1oiIOGGACjG"
+      }
+    ],
+    "limit": 50,
+    "next": "https://api.spotify.com/v1/shows/5R4tKNUYdD3OfF1bU40aVR/episodes?offset=50&limit=50&market=US",
+    "offset": 0,
+    "previous": null,
+    "total": 57
+  }
+}

@@ -60,17 +60,20 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
         originUrls: string[],
     ): Promise<Map<string, ImageAsset>> {
         const result = new Map<string, ImageAsset>()
-        if (originUrls.length === 0) return result
-        const rows = await this.database.current
-            .select()
-            .from(imageAssets)
-            .where(
-                inArray(
-                    imageAssets.originUrlHash,
-                    originUrls.map(originUrlHash),
-                ),
-            )
-        for (const row of rows) result.set(row.originUrl, toAsset(row))
+        // A finished load of a huge Source asks for all its thumbnails:
+        // batches keep each query under PostgreSQL's 65,535 bind parameters.
+        for (const batch of batches(originUrls)) {
+            const rows = await this.database.current
+                .select()
+                .from(imageAssets)
+                .where(
+                    inArray(
+                        imageAssets.originUrlHash,
+                        batch.map(originUrlHash),
+                    ),
+                )
+            for (const row of rows) result.set(row.originUrl, toAsset(row))
+        }
         return result
     }
 

@@ -28,6 +28,7 @@ import {
     withArchivedImages,
     type ArchivedImageReader,
 } from "../images/archivedImages.js"
+import type { OlderPostsHook } from "../sources/olderPosts.js"
 import { announceReadChanges } from "../userPosts/userPostEvents.js"
 
 export interface PostListDeps {
@@ -76,6 +77,8 @@ export type PostListItem = {
 export type OpenedPost = PostListItem & { content: string }
 
 export type PostListPage = Page<PostListItem> & {
+    /** Where the list ends so far (`ListedPage.endCursor`). */
+    endCursor: string | null
     /** Only on the first page (no cursor). */
     first?: {
         /** Mark all as read covers Posts found up to this moment. */
@@ -172,6 +175,7 @@ export async function listPosts(
     return {
         items: posts.map(({ content: _content, ...item }) => item),
         nextCursor: page.nextCursor,
+        endCursor: page.endCursor,
         ...(counts
             ? {
                   first: {
@@ -182,6 +186,31 @@ export async function listPosts(
               }
             : {}),
     }
+}
+
+/**
+ * The reader reached the end of a Subscription's or a Topic's list: each of
+ * its Sources still loading older Posts gets its next page sooner. Returns
+ * those Sources; the list continues as their pages are stored.
+ */
+export async function reachListEnd(
+    input: {
+        userId: string
+        scope: Extract<PostListRequestScope, { list: "subscription" | "topic" }>
+    },
+    deps: Pick<PostListDeps, "subscriptions" | "topics"> & {
+        olderPosts?: Pick<OlderPostsHook, "hurry">
+    },
+): Promise<string[]> {
+    const scope = await resolveScope(deps, input.userId, input.scope)
+    const rssLinks =
+        scope.list === "subscription"
+            ? [scope.rssLink]
+            : scope.list === "topic"
+              ? scope.rssLinks
+              : []
+    if (!deps.olderPosts || rssLinks.length === 0) return []
+    return deps.olderPosts.hurry(rssLinks)
 }
 
 /** Opening a Post loads its content. */

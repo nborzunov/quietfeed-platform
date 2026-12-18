@@ -2,7 +2,7 @@ import {
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
-import { parsePublicationDate, Post } from "../../domain/posts/post.js"
+import type { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     Source,
@@ -14,6 +14,7 @@ import type { SubscriptionRepository } from "../../domain/subscriptions/subscrip
 import { postsForSubscribers } from "../../domain/userPosts/postDistribution.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
+import { fetchedPost } from "../feeds/fetchedPost.js"
 import type { ImageArchiveRequests } from "../images/imageArchive.js"
 import {
     postImageOrigins,
@@ -64,20 +65,7 @@ async function fetchAndStoreSource(
         throw new InvalidRssLink()
     }
 
-    const posts = fetched.items.map(
-        (item) =>
-            new Post({
-                id: item.id,
-                rssLink,
-                title: item.title,
-                link: item.link,
-                publishedAt: parsePublicationDate(item.pubDate),
-                content: item.content,
-                contentSnippet: item.contentSnippet,
-                summary: item.summary,
-                imageUrl: item.imageUrl,
-            }),
-    )
+    const posts = fetched.items.map((item) => fetchedPost(rssLink, item))
 
     const storedSource = attemptedSource.recordFetch({
         title: fetched.title,
@@ -90,19 +78,28 @@ async function fetchAndStoreSource(
         rssLink,
         posts.map((post) => post.id),
     )
-    const newPosts = posts.filter((post) => !before.has(post.id))
-    const discovery = await deps.transaction(async () => {
+    const { newPosts, discovery } = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
-        await deps.posts.saveAll(posts)
+        // New to this Source: a Post another Source stored first stays there.
+        const newPosts = await deps.posts.saveAll(posts)
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
-            postsForSubscribers(subscribers, posts),
+            postsForSubscribers(subscribers, newPosts),
         )
         // In the same transaction, so a crawl's Posts and their notifications commit together.
-        return deps.newPosts?.record(created, subscribers)
+        return {
+            newPosts,
+            discovery: await deps.newPosts?.record(created, subscribers),
+        }
     })
+    const own = new Set([...before, ...newPosts.map((post) => post.id)])
 
-    return { posts, newPosts, storedSource, discovery }
+    return {
+        posts: posts.filter((post) => own.has(post.id)),
+        newPosts,
+        storedSource,
+        discovery,
+    }
 }
 
 type RefreshResult = { posts: Post[]; source?: Source }

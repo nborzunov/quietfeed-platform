@@ -33,12 +33,15 @@ import {
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { Source } from "../../domain/sources/source.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
+import type { SourceHistory } from "../../domain/sources/sourceHistory.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import {
     AlreadySubscribed,
     NotSubscribed,
     Subscription,
 } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
+import { followedWhenFound } from "../../domain/userPosts/postDistribution.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import { MissingUser, type User } from "../../domain/users/user.js"
@@ -64,6 +67,7 @@ type Seed = {
     emailDeliveries?: EmailDelivery[]
     imageAssets?: ImageAsset[]
     topicTrees?: TopicTree[]
+    sourceHistories?: SourceHistory[]
 }
 
 /** Newest-first keyset page over an in-memory list; the cursor is the last item's index key. */
@@ -126,6 +130,9 @@ export function memoryRepositories(
     let imageRows = new Map(
         (seed.imageAssets ?? []).map((row) => [row.originUrl, row]),
     )
+    let historyRows = new Map(
+        (seed.sourceHistories ?? []).map((row) => [row.rssLink, row]),
+    )
 
     const sources: SourceRepository = {
         async listForCrawl() {
@@ -160,12 +167,31 @@ export function memoryRepositories(
     }
     /** The Mark all as read batch of each UserPost it made read (by user key). */
     const readBatches = new Map<string, string>()
-    /** Every UserPost of a user with what list rules read. */
+    /** The user's state for a Post in their feed: stored, or the default. */
+    function stateOf(userId: string, post: Post): UserPost | null {
+        const stored = userPostRows.get(userKey(userId, post.id))
+        if (stored) return stored
+        const subscription = subscriptionRows.get(userKey(userId, post.rssLink))
+        return followedWhenFound(subscription, post)
+            ? UserPost.byDefault({
+                  userId,
+                  postId: post.id,
+                  rssLink: post.rssLink,
+              })
+            : null
+    }
+    /** Stores a state only when it differs from the default, or Undo still needs it. */
+    function storeState(userPost: UserPost) {
+        const key = userKey(userPost.userId, userPost.postId)
+        if (userPost.isDefault && !readBatches.has(key))
+            userPostRows.delete(key)
+        else userPostRows.set(key, userPost)
+    }
+    /** Every Post in a user's feed with what list rules read. */
     function listedPosts(userId: string) {
-        return [...userPostRows.values()].flatMap((userPost) => {
-            if (userPost.userId !== userId) return []
-            const post = postRows.get(userPost.postId)
-            if (!post) return []
+        return [...postRows.values()].flatMap((post) => {
+            const userPost = stateOf(userId, post)
+            if (!userPost) return []
             const source = sourceRows.get(post.rssLink) ?? null
             const subscription = subscriptionRows.get(
                 userKey(userId, post.rssLink),
@@ -264,20 +290,41 @@ export function memoryRepositories(
                         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
                 )
         },
+        async olderImageUrls(link) {
+            const urls = new Set<string>()
+            for (const post of postRows.values()) {
+                if (post.rssLink !== link || post.discoveredAt) continue
+                if (post.imageUrl) urls.add(post.imageUrl)
+            }
+            return [...urls]
+        },
+        async addOlder(input) {
+            const stored: Post[] = []
+            for (const post of input) {
+                if (postRows.has(post.id)) continue
+                const { discoveredAt: _never, ...older } = post
+                const saved = new Post(older)
+                postRows.set(post.id, saved)
+                stored.push(saved)
+            }
+            return stored
+        },
         async saveAll(input) {
+            const stored: Post[] = []
             for (const post of input) {
                 const existing = postRows.get(post.id)
-                postRows.set(
-                    post.id,
-                    new Post({
-                        ...post,
-                        imageUrl: post.imageUrl ?? existing?.imageUrl,
-                        discoveredAt: existing
-                            ? existing.discoveredAt
-                            : (post.discoveredAt ?? new Date()),
-                    }),
-                )
+                if (existing && existing.rssLink !== post.rssLink) continue
+                const saved = new Post({
+                    ...post,
+                    imageUrl: post.imageUrl ?? existing?.imageUrl,
+                    discoveredAt: existing
+                        ? existing.discoveredAt
+                        : (post.discoveredAt ?? clock()),
+                })
+                postRows.set(post.id, saved)
+                if (!existing) stored.push(saved)
             }
+            return stored
         },
     }
     const subscriptions: SubscriptionRepository = {
@@ -314,6 +361,11 @@ export function memoryRepositories(
         async listByLink(link) {
             return [...subscriptionRows.values()].filter(
                 (row) => row.rssLink === link && !row.removedAt,
+            )
+        },
+        async subscribedBefore(link) {
+            return [...subscriptionRows.values()].some(
+                (row) => row.rssLink === link,
             )
         },
         async listNotifyByLink(link) {
@@ -386,7 +438,7 @@ export function memoryRepositories(
             const subscription = subscriptionRows.get(key)
             if (!subscription || subscription.removedAt)
                 throw new NotSubscribed()
-            subscriptionRows.set(key, subscription.remove())
+            subscriptionRows.set(key, subscription.remove(clock()))
             return subscription
         },
     }
@@ -427,12 +479,13 @@ export function memoryRepositories(
                 )
             const items = rows.slice(0, page.limit)
             const last = items.at(-1)?.entry
+            const endCursor = last
+                ? encodePageCursor(positionOf(list.order, last))
+                : (page.cursor ?? null)
             return {
                 items: items.map(({ listed }) => listed),
-                nextCursor:
-                    rows.length > page.limit && last
-                        ? encodePageCursor(positionOf(list.order, last))
-                        : null,
+                nextCursor: rows.length > page.limit ? endCursor : null,
+                endCursor,
             }
         },
         async countList(list) {
@@ -441,8 +494,8 @@ export function memoryRepositories(
             ).length
         },
         async findWithPost(userId, postId) {
-            const userPost = userPostRows.get(userKey(userId, postId))
-            const post = userPost && postRows.get(userPost.postId)
+            const post = postRows.get(postId)
+            const userPost = post && stateOf(userId, post)
             if (!userPost || !post) return null
             const subscription = subscriptionRows.get(
                 userKey(userId, post.rssLink),
@@ -468,6 +521,18 @@ export function memoryRepositories(
                 readBatches.set(key, batchId)
                 changed.push(read)
             }
+            // Only the latest marking that changed something can be undone.
+            if (changed.length > 0)
+                for (const [key, batch] of readBatches) {
+                    const row = userPostRows.get(key)
+                    if (
+                        batch === batchId ||
+                        row?.userId !== marking.list.userId
+                    )
+                        continue
+                    readBatches.delete(key)
+                    storeState(row)
+                }
             return changed
         },
         async markUnread(userId, batchId) {
@@ -484,31 +549,33 @@ export function memoryRepositories(
             return changed
         },
         async setRead(userId, postId, read) {
-            const key = userKey(userId, postId)
-            const row = userPostRows.get(key)
+            const post = postRows.get(postId)
+            const row = post && stateOf(userId, post)
             if (!row) return null
-            readBatches.delete(key)
+            readBatches.delete(userKey(userId, postId))
             const next = new UserPost({
                 ...row,
                 readState: read ? "read" : "unread",
             })
-            userPostRows.set(key, next)
+            storeState(next)
             return next
         },
         async savePlayback(userId, postId, record) {
-            const key = userKey(userId, postId)
-            const row = userPostRows.get(key)
+            const post = postRows.get(postId)
+            const row = post && stateOf(userId, post)
             if (!row) return null
             const next = record(row)
-            if (next.readState !== row.readState) readBatches.delete(key)
-            userPostRows.set(key, next)
+            if (next.readState !== row.readState)
+                readBatches.delete(userKey(userId, postId))
+            storeState(next)
             return next
         },
         async currentTime() {
-            return new Date()
+            return clock()
         },
         async find(userId, id) {
-            return userPostRows.get(userKey(userId, id)) ?? null
+            const post = postRows.get(id)
+            return post ? stateOf(userId, post) : null
         },
         async listByPostIds(userId, ids) {
             return ids.flatMap((id) => {
@@ -560,52 +627,17 @@ export function memoryRepositories(
             }
             return inserted
         },
-        async seedFromSource(userId, rssLink, readState) {
-            for (const post of postRows.values()) {
-                if (post.rssLink !== rssLink) continue
-                const key = userKey(userId, post.id)
-                if (!userPostRows.has(key))
-                    userPostRows.set(
-                        key,
-                        new UserPost({
-                            userId,
-                            postId: post.id,
-                            rssLink,
-                            readState,
-                        }),
-                    )
-            }
-        },
         async toggle(userId, postId, field, at) {
-            const key = userKey(userId, postId)
-            if (field === "read") readBatches.delete(key)
-            const existing = userPostRows.get(key)
+            const post = postRows.get(postId)
+            const existing = post && stateOf(userId, post)
             if (!existing) return null
+            if (field === "read") readBatches.delete(userKey(userId, postId))
             const updated =
                 field === "read"
                     ? existing.toggleRead()
                     : existing.toggleCollection(field, at)
-            userPostRows.set(key, updated)
+            storeState(updated)
             return updated
-        },
-        async update(row, collection) {
-            const key = userKey(row.userId, row.postId)
-            if (!userPostRows.has(key))
-                throw new Error(
-                    "Cannot update a user post that has not been created",
-                )
-            const previous = userPostRows.get(key)!
-            userPostRows.set(
-                key,
-                new UserPost({
-                    ...previous,
-                    ...(collection === "favorite"
-                        ? { favoriteAt: row.favoriteAt }
-                        : collection === "later"
-                          ? { laterAt: row.laterAt }
-                          : { readState: row.readState }),
-                }),
-            )
         },
     }
     const users: UserRepository = {
@@ -1002,6 +1034,61 @@ export function memoryRepositories(
                 .slice(0, limit)
         },
     }
+    const sourceHistories: SourceHistoryRepository = {
+        async start(history) {
+            if (!sourceRows.has(history.rssLink))
+                throw new Error(`No Source ${history.rssLink}`)
+            if (historyRows.has(history.rssLink)) return false
+            historyRows.set(history.rssLink, history)
+            return true
+        },
+        async find(link) {
+            return historyRows.get(link) ?? null
+        },
+        // Sequential in memory: nothing interleaves with a page.
+        async lockForPage(link) {
+            return historyRows.get(link) ?? null
+        },
+        async save(history) {
+            historyRows.set(history.rssLink, history)
+        },
+        async listLoading(limit) {
+            return [...historyRows.values()]
+                .filter((row) => row.isLoading)
+                .sort(
+                    (left, right) =>
+                        left.updatedAt.getTime() - right.updatedAt.getTime(),
+                )
+                .slice(0, limit)
+        },
+        async listFailedBefore(failedBefore, limit) {
+            return [...historyRows.values()]
+                .filter(
+                    (row) =>
+                        row.state === "failed" &&
+                        row.updatedAt.getTime() <= failedBefore.getTime(),
+                )
+                .sort(
+                    (left, right) =>
+                        left.updatedAt.getTime() - right.updatedAt.getTime(),
+                )
+                .slice(0, limit)
+        },
+        async listLoadingOf(links) {
+            return links.flatMap((link) => {
+                const row = historyRows.get(link)
+                return row?.isLoading ? [row] : []
+            })
+        },
+        async statesByLinks(links) {
+            return new Map(
+                links.flatMap((link) => {
+                    const row = historyRows.get(link)
+                    return row ? [[link, row.state] as const] : []
+                }),
+            )
+        },
+    }
     const transaction: Transaction = async (work) => {
         const snapshot = [
             new Map(sourceRows),
@@ -1014,6 +1101,7 @@ export function memoryRepositories(
             new Map(digestRows),
             new Map(deliveryRows),
             new Map(imageRows),
+            new Map(historyRows),
         ] as const
         try {
             return await work()
@@ -1029,6 +1117,7 @@ export function memoryRepositories(
                 digestRows,
                 deliveryRows,
                 imageRows,
+                historyRows,
             ] = snapshot
             throw error
         }
@@ -1046,6 +1135,7 @@ export function memoryRepositories(
         digests,
         emailDeliveries,
         imageAssets,
+        sourceHistories,
         transaction,
     }
 }

@@ -2,7 +2,8 @@ import type { SourceKind } from "../sources/source.js"
 
 /**
  * Post lists: New posts (unread Posts from all active Subscriptions), one
- * Subscription's Posts, a Topic's unread Posts (every Subscription under it),
+ * Subscription's Posts, a Topic's Posts (every Subscription under it; owner,
+ * 2026-12-08: read Posts too, which the Unread filter hides),
  * Favorites and Later. Every list is read in pages of
  * `POST_PAGE_SIZE` with a keyset cursor on (sort time, Post id).
  */
@@ -108,10 +109,9 @@ export function postList(input: {
         filters: {
             ...(input.filters?.kind ? { kind: input.filters.kind } : {}),
             ...(search ? { search } : {}),
-            // New posts and a Topic hold unread Posts only; Favorites ignore the Unread filter.
+            // New posts holds unread Posts only; Favorites ignore the Unread filter.
             unreadOnly:
                 input.scope.list === "new" ||
-                input.scope.list === "topic" ||
                 (input.scope.list !== "favorite" &&
                     (input.filters?.unreadOnly ?? false)),
             favoritesOnly:
@@ -122,6 +122,20 @@ export function postList(input: {
                 : {}),
         },
     }
+}
+
+/**
+ * Only Posts whose state differs from the default (`UserPost.isDefault`) can be
+ * in the list: it holds unread Posts, Favorites or Later only. Such a list is
+ * read from the stored states; any other one from its Sources' Posts.
+ */
+export function holdsChangedStatesOnly(list: PostList): boolean {
+    return (
+        list.scope.list === "favorite" ||
+        list.scope.list === "later" ||
+        list.filters.unreadOnly ||
+        list.filters.favoritesOnly
+    )
 }
 
 /** A Post without a Kind is an article (Posts Kind). */
@@ -232,7 +246,9 @@ export type MarkAllAsRead = {
  * Mark all as read marks the unread Posts the list shows after its filters, and
  * only those found before the list loaded, so a Post that arrived since is never
  * marked unseen. Works for New posts, a Subscription and a Topic, not for
- * collections.
+ * collections. Undo restores the latest marking that changed something; a
+ * reader's earlier markings can no longer be undone, as the reader offers one
+ * Undo at a time.
  */
 export function markAllAsRead(list: PostList, cutoff: Date): MarkAllAsRead {
     if (list.scope.list === "favorite" || list.scope.list === "later")

@@ -1,0 +1,18 @@
+{
+  "kind": "youtube#channelListResponse",
+  "etag": "rT0f8lS9yA7n3XhJbD0zq2y2N6Q",
+  "pageInfo": { "totalResults": 1, "resultsPerPage": 5 },
+  "items": [
+    {
+      "kind": "youtube#channel",
+      "etag": "C2lS0xFvY8bq1mI1oYbqkQyq7Pk",
+      "id": "UCQXaIyeRqHjK9EK41b8J3yQ",
+      "contentDetails": {
+        "relatedPlaylists": {
+          "likes": "",
+          "uploads": "UUQXaIyeRqHjK9EK41b8J3yQ"
+        }
+      }
+    }
+  ]
+}

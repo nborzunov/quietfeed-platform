@@ -163,7 +163,7 @@ test('the tree shows Topics with their unread totals, and the chevron is remembe
 	])
 })
 
-test('a Topic opens the unread Posts of everything under it, with Back and Mark all as read', async ({
+test('a Topic opens the Posts of everything under it, read ones too, with Back and Mark all as read', async ({
 	page,
 }) => {
 	await readerFixture(page, { topics })
@@ -174,8 +174,9 @@ test('a Topic opens the unread Posts of everything under it, with Back and Mark 
 	await expect(
 		posts(page).getByRole('heading', { name: 'Engineering', level: 1 }),
 	).toBeVisible()
-	await expect(posts(page).getByText('3 unread Posts')).toBeVisible()
-	await expect(postRows(page)).toHaveCount(3)
+	// Owner, 2026-12-08: a Topic lists read Posts too, like a Subscription.
+	await expect(posts(page).getByText('4 Posts')).toBeVisible()
+	await expect(postRows(page)).toHaveCount(4)
 	if (!isMobile(page))
 		await expect(
 			posts(page).getByRole('link', { name: 'Back to New posts' }),
@@ -185,9 +186,15 @@ test('a Topic opens the unread Posts of everything under it, with Back and Mark 
 	await expect(
 		page.locator('[data-undo-toast]').getByText('3 Posts marked as read'),
 	).toBeVisible()
-	await expect(posts(page).getByText('You’re all caught up')).toBeVisible()
+	await expect(postRows(page)).toHaveCount(4)
+	await expect(
+		posts(page).getByRole('button', { name: 'Mark all as read' }),
+	).toBeDisabled()
 	await page.getByRole('button', { name: 'Undo' }).click()
-	await expect(postRows(page)).toHaveCount(3)
+	await expect(postRows(page)).toHaveCount(4)
+	await expect(
+		posts(page).getByRole('button', { name: 'Mark all as read' }),
+	).toBeEnabled()
 })
 
 test('sorting stays inside each level with Topics first; filters hide empty Topics and search opens parents', async ({

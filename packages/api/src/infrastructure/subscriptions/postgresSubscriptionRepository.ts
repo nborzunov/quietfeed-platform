@@ -103,6 +103,15 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
         return rows.map(toSubscription)
     }
 
+    async subscribedBefore(rssLink: string): Promise<boolean> {
+        const rows = await this.database.current
+            .select({ one: sql`1` })
+            .from(subscriptions)
+            .where(eq(subscriptions.rssLink, rssLink))
+            .limit(1)
+        return rows.length > 0
+    }
+
     async listNotifyByLink(rssLink: string): Promise<Subscription[]> {
         const rows = await this.database.current
             .select()
@@ -173,7 +182,8 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
     async delete(userId: string, rssLink: string): Promise<Subscription> {
         const rows = await this.database.current
             .update(subscriptions)
-            .set({ removedAt: new Date() })
+            // The database clock, which also stamps when crawls found Posts.
+            .set({ removedAt: sql`now()` })
             .where(
                 and(
                     eq(subscriptions.userId, userId),

@@ -1,0 +1,29 @@
+{
+  "posts": [
+    {
+      "id": 108231935,
+      "slug": "the-stable-diffusion-moment-for-large",
+      "type": "newsletter",
+      "audience": "everyone",
+      "canonical_url": "https://simonw.substack.com/p/the-stable-diffusion-moment-for-large",
+      "title": "The Stable Diffusion moment for Large Language Models",
+      "subtitle": "Also the first edition of my new weekly-ish newsletter",
+      "description": "Also the first edition of my new weekly-ish newsletter",
+      "post_date": "2023-03-13T20:19:30.907Z",
+      "cover_image": "https://substackcdn.com/image/fetch/$s_!vrsc!,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F98838d9d-0f1a-4533-982c-ad27c6f33458_1016x501.gif"
+    },
+    {
+      "id": 82443353,
+      "slug": "coming-soon",
+      "type": "newsletter",
+      "audience": "everyone",
+      "canonical_url": "https://simonw.substack.com/p/coming-soon",
+      "title": "Coming soon",
+      "subtitle": "",
+      "description": "This is Simon Willison’s Newsletter, a newsletter about Web engineering, open source, data science, Datasette, SQLite, Python and more My blog: https://simonwillison.net/ - my TILs: https://til.simonwillison.net/",
+      "post_date": "2022-11-04T01:49:24.986Z",
+      "cover_image": null
+    }
+  ],
+  "nextCursor": null
+}

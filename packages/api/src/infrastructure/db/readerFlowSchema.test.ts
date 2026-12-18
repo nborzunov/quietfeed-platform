@@ -1,16 +1,9 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { test } from "node:test"
 import { eq } from "drizzle-orm"
-import { drizzle } from "drizzle-orm/node-postgres"
-import { migrate } from "drizzle-orm/node-postgres/migrator"
-import { Pool } from "pg"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
-import { migrateWithLock } from "./migrateWithLock.js"
-import { migrationsFolder } from "./migrationsFolder.js"
+import { withDatabaseBefore } from "../../test/support/scratchDatabase.js"
 import * as schema from "./schema.js"
 
 const { skip, connect } = postgresTestDatabase()
@@ -44,47 +37,6 @@ const storedPubDates: [string, string | null][] = [
     ["not a date", null],
     ["Thu, 31 Feb 2024 10:00:00 GMT", null],
 ]
-
-/** Runs `work` on a scratch database migrated up to (not including) `tag`. */
-async function withDatabaseBefore(
-    tag: string,
-    work: (pool: Pool, migrateRest: () => Promise<void>) => Promise<void>,
-) {
-    const admin = new Pool({ connectionString: process.env.TEST_DATABASE_URL })
-    const name = `rf_migration_${randomUUID().replaceAll("-", "")}`
-    const folder = await mkdtemp(join(tmpdir(), "migrations-"))
-    try {
-        await admin.query(`create database ${name}`)
-        const url = new URL(process.env.TEST_DATABASE_URL!)
-        url.pathname = `/${name}`
-        const pool = new Pool({ connectionString: url.toString() })
-        try {
-            await cp(migrationsFolder(), folder, { recursive: true })
-            const journalPath = join(folder, "meta/_journal.json")
-            const journal = JSON.parse(await readFile(journalPath, "utf8"))
-            const entries = journal.entries as { tag: string }[]
-            const index = entries.findIndex((entry) => entry.tag === tag)
-            assert.ok(index > 0, `${tag} is in the journal`)
-            await writeFile(
-                journalPath,
-                JSON.stringify({
-                    ...journal,
-                    entries: entries.slice(0, index),
-                }),
-            )
-            await migrate(drizzle(pool, { schema }), {
-                migrationsFolder: folder,
-            })
-            await work(pool, () => migrateWithLock(pool))
-        } finally {
-            await pool.end()
-        }
-    } finally {
-        await admin.query(`drop database if exists ${name}`)
-        await admin.end()
-        await rm(folder, { recursive: true, force: true })
-    }
-}
 
 test(
     "migration 0011 turns every stored publication text into a timestamp and adds the reader flow columns",
@@ -343,6 +295,111 @@ test(
         assert.equal(
             await violation(update({ playbackDuration: 0 })),
             "user_posts_playback_check",
+        )
+        // A position and its saved time come together; a duration only with a position.
+        assert.equal(
+            await violation(update({ playbackUpdatedAt: null })),
+            "user_posts_playback_check",
+        )
+        assert.equal(
+            await violation(
+                update({ playbackPosition: null, playbackUpdatedAt: null }),
+            ),
+            "user_posts_playback_check",
+        )
+        await update({
+            playbackPosition: null,
+            playbackDuration: null,
+            playbackUpdatedAt: null,
+        })
+        await update({ playbackPosition: 0, playbackUpdatedAt: at })
+    },
+)
+
+test(
+    "migration 0012 keeps only per-user Post states that differ from the default and tightens playback",
+    { skip },
+    async () => {
+        await withDatabaseBefore(
+            "0012_sparse_user_posts",
+            async (pool, migrateRest) => {
+                const feed = "https://example.com/sparse.xml"
+                await pool.query(
+                    `insert into users (id, email, created_at) values ('u', 'u@example.com', now())`,
+                )
+                await pool.query(
+                    `insert into sources (rss_link, last_fetch_at) values ($1, now())`,
+                    [feed],
+                )
+                const rows: [string, string, string][] = [
+                    // [post id, columns, values]
+                    ["default", "read_state", "'read'"],
+                    ["unread", "read_state", "'unread'"],
+                    ["favorite", "read_state, favorite_at", "'read', now()"],
+                    ["later", "read_state, later_at", "'read', now()"],
+                    [
+                        "playback",
+                        "read_state, playback_position, playback_duration, playback_updated_at",
+                        "'read', 30, 600, now()",
+                    ],
+                    ["batch", "read_state, read_batch", "'read', 'b1'"],
+                    // Playback readers never saw as a position: no position, so the default.
+                    [
+                        "half-playback",
+                        "read_state, playback_duration",
+                        "'read', 600",
+                    ],
+                    [
+                        "past-end",
+                        "read_state, playback_position, playback_duration, playback_updated_at",
+                        "'read', 700, 600, now()",
+                    ],
+                    [
+                        "unread-half-playback",
+                        "read_state, playback_position",
+                        "'unread', 30",
+                    ],
+                ]
+                for (const [id, columns, values] of rows) {
+                    await pool.query(
+                        `insert into posts (id, rss_link, title, link, content, content_snippet, summary)
+                         values ($1, $2, 't', 'l', 'c', 's', 's')`,
+                        [id, feed],
+                    )
+                    await pool.query(
+                        `insert into user_posts (user_id, post_id, rss_link, ${columns})
+                         values ('u', $1, $2, ${values})`,
+                        [id, feed],
+                    )
+                }
+
+                await migrateRest()
+
+                const kept = await pool.query<{
+                    post_id: string
+                    read_state: string
+                    playback_position: number | null
+                    playback_duration: number | null
+                }>(
+                    `select post_id, read_state, playback_position, playback_duration
+                     from user_posts order by post_id`,
+                )
+                assert.deepEqual(
+                    kept.rows.map((row) => [
+                        row.post_id,
+                        row.read_state,
+                        row.playback_position,
+                        row.playback_duration,
+                    ]),
+                    [
+                        ["favorite", "read", null, null],
+                        ["later", "read", null, null],
+                        ["playback", "read", 30, 600],
+                        ["unread", "unread", null, null],
+                        ["unread-half-playback", "unread", null, null],
+                    ],
+                )
+            },
         )
     },
 )

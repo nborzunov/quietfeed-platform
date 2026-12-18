@@ -54,6 +54,12 @@ export const DEFAULT_IMAGE_JOB_SETTINGS: ImageJobSettings = {
     backfill: DEFAULT_BACKFILL_OPTIONS,
 }
 
+/**
+ * BullMQ takes jobs without a priority before any prioritized job, so `low`
+ * images wait until no normal image is queued.
+ */
+const LOW_PRIORITY = 100
+
 /** One archive job per origin URL: duplicate adds collapse into it. */
 export function archiveJobId(originUrl: string): string {
     return deterministicJobId("image.archive", originUrlHash(originUrl))
@@ -61,13 +67,18 @@ export function archiveJobId(originUrl: string): string {
 
 export function bullmqImageArchiveQueue(jobs: JobRuntime): ImageArchiveQueue {
     return {
-        async enqueue(originUrls) {
+        async enqueue(originUrls, options = {}) {
+            const priority =
+                options.priority === "low" ? LOW_PRIORITY : undefined
             await Promise.all(
                 originUrls.map((originUrl) =>
                     jobs.enqueue<ArchiveJobData>(
                         "image.archive",
                         { originUrl },
-                        { jobId: archiveJobId(originUrl) },
+                        {
+                            jobId: archiveJobId(originUrl),
+                            ...(priority ? { priority } : {}),
+                        },
                     ),
                 ),
             )
@@ -81,9 +92,9 @@ export function imageArchiveRequests(
     log: Pick<JobLog, "warn">,
 ): ImageArchiveRequests {
     return {
-        async request(originUrls) {
+        async request(originUrls, options) {
             try {
-                await requestImageArchive(originUrls, deps)
+                await requestImageArchive(originUrls, deps, options)
             } catch (error) {
                 log.warn(
                     { err: error, images: originUrls.length },

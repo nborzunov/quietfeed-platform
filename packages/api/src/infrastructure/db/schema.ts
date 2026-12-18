@@ -122,6 +122,47 @@ export const sources = pgTable(
     ],
 )
 
+/**
+ * The one-time load of a Source's older Posts (`SourceHistory`): its progress
+ * commits with each page, so a restart resumes from `cursor`.
+ */
+export const sourceHistories = pgTable(
+    "source_histories",
+    {
+        rssLink: text("rss_link")
+            .primaryKey()
+            .references(() => sources.rssLink, { onDelete: "cascade" }),
+        state: text("state").notNull(),
+        /** The reader's opaque position after the last stored page. */
+        cursor: text("cursor"),
+        pages: integer("pages").notNull().default(0),
+        loaded: integer("loaded").notNull().default(0),
+        startedAt: timestamp("started_at", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+        updatedAt: timestamp("updated_at", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+        error: text("error"),
+    },
+    (table) => [
+        check(
+            "source_histories_state_check",
+            sql`${table.state} in ('loading', 'complete', 'failed')`,
+        ),
+        check(
+            "source_histories_counts_check",
+            sql`${table.pages} >= 0 and ${table.loaded} >= 0`,
+        ),
+        // The reconciler's sweep of loads still in progress.
+        index("source_histories_loading_idx")
+            .on(table.updatedAt)
+            .where(sql`${table.state} = 'loading'`),
+    ],
+)
+
 export const posts = pgTable(
     "posts",
     {
@@ -248,6 +289,10 @@ export const subscriptions = pgTable(
     ],
 )
 
+/**
+ * A reader's state for a Post, stored only when it differs from the default
+ * (read, in no collection, no playback); no row means the default.
+ */
 export const userPosts = pgTable(
     "user_posts",
     {
@@ -301,10 +346,13 @@ export const userPosts = pgTable(
         index("user_posts_user_id_later_at_idx")
             .on(table.userId, table.laterAt)
             .where(sql`${table.laterAt} is not null`),
+        // A position and the time it was saved come together; a duration only with a position.
         check(
             "user_posts_playback_check",
             sql`(${table.playbackPosition} is null or ${table.playbackPosition} >= 0)
-            and (${table.playbackDuration} is null or ${table.playbackDuration} > 0)`,
+            and (${table.playbackDuration} is null or ${table.playbackDuration} > 0)
+            and (${table.playbackPosition} is null) = (${table.playbackUpdatedAt} is null)
+            and (${table.playbackDuration} is null or ${table.playbackPosition} is not null)`,
         ),
     ],
 )

@@ -21,6 +21,11 @@ export class MissingUserPost extends Error {
 /** The saved playback position of a video or podcast, and when it was saved. */
 export type SavedPlayback = Playback & { updatedAt: Date }
 
+/**
+ * A reader's state for one Post. The default is read, in no collection and
+ * with no playback: a Post the reader never changed has exactly this state, so
+ * only a state that differs from it is stored.
+ */
 export class UserPost {
     readonly userId: string
     readonly postId: string
@@ -59,6 +64,25 @@ export class UserPost {
             assertPlayback(input.playback)
             this.playback = input.playback
         }
+    }
+
+    /** The state of a Post the reader never changed. */
+    static byDefault(input: {
+        userId: string
+        postId: string
+        rssLink: string
+    }): UserPost {
+        return new UserPost({ ...input, readState: "read" })
+    }
+
+    /** Equal to the default state, so nothing needs to be stored for it. */
+    get isDefault(): boolean {
+        return (
+            this.readState === "read" &&
+            this.favoriteAt === undefined &&
+            this.laterAt === undefined &&
+            this.playback === undefined
+        )
     }
 
     toggleCollection(

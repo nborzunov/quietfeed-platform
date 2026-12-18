@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+    <generator uri="https://blog.rust-lang.org/" version="0.1.0">Rust Blog</generator>
+    <link href="https://blog.rust-lang.org/feed.xml" rel="self" type="application/atom+xml" />
+    <link href="https://blog.rust-lang.org/" rel="alternate" type="text/html" />
+    <id>https://blog.rust-lang.org/</id>
+    <title>Rust Blog</title>
+    <subtitle>Empowering everyone to build reliable and efficient software.</subtitle>
+    <author>
+        <name>Maintained by the Rust Teams.</name>
+        <uri>https://github.com/rust-lang/blog.rust-lang.org/</uri>
+    </author>
+    <updated>2026-12-06T14:03:55+00:00</updated>
+
+    
+    <entry>
+        <title>Announcing Rust 1.100.1</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/" type="text/html" title="Announcing Rust 1.100.1" />
+        <published>2026-11-27T00:00:00+00:00</published>
+        <updated>2026-11-27T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/">p The Rust team has published a new point release of Rust, 1.100.1. Rust is a programming language that is empowering everyone to build reliable and efficient software. /p p If you have a previous ve…</content>
+
+        <author>
+            <name>The Rust Release Team</name>
+        </author>
+    </entry>
+    <entry>
+        <title>Enabling the parallel frontend on nightly</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/" type="text/html" title="Enabling the parallel frontend on nightly" />
+        <published>2026-11-16T00:00:00+00:00</published>
+        <updated>2026-11-16T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/">p TL;DR: We are enabling the parallel frontend of the Rust compiler on nightly by default, to find remaining issues in preparation for its stabilization. /p h2 id context a class anchor href #context…</content>
+
+        <author>
+            <name>Jakub Beránek</name>
+        </author>
+    </entry>
+    <entry>
+        <title>Announcing Rust 1.100.0</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/" type="text/html" title="Announcing Rust 1.100.0" />
+        <published>2026-11-12T00:00:00+00:00</published>
+        <updated>2026-11-12T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/">p The Rust team is happy to announce a new version of Rust, 1.100.0. Rust is a programming language empowering everyone to build reliable and efficient software. /p p If you have a previous version o…</content>
+
+        <author>
+            <name>The Rust Release Team</name>
+        </author>
+    </entry>
+    <entry>
+        <title>Google Summer of Code 2026 results</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/" type="text/html" title="Google Summer of Code 2026 results" />
+        <published>2026-11-11T00:00:00+00:00</published>
+        <updated>2026-11-11T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/">p The Rust Project a rel external href https://blog.rust-lang.org/2026/04/30/gsoc-2026-selected-projects/ participated /a in a rel external href https://summerofcode.withgoogle.com Google Summer of C…</content>
+
+        <author>
+            <name>Jakub Beránek</name>
+        </author>
+    </entry>
+    <entry>
+        <title>Announcing rustup 1.29.3</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/11/03/Rustup-1.29.3/" type="text/html" title="Announcing rustup 1.29.3" />
+        <published>2026-11-03T00:00:00+00:00</published>
+        <updated>2026-11-03T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/11/03/Rustup-1.29.3/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/11/03/Rustup-1.29.3/">p The rustup team has published a new point release of rustup, 1.29.3. /p p a rel external href https://rustup.rs Rustup /a is the recommended tool to install a rel external href https://www.rust-lan…</content>
+
+        <author>
+            <name>The Rustup Team</name>
+        </author>
+    </entry>
+    <entry>
+        <title>How to fund Rust contributors</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/10/26/how-to-fund-rust-contributors/" type="text/html" title="How to fund Rust contributors" />
+        <published>2026-10-26T00:00:00+00:00</published>
+        <updated>2026-10-26T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/10/26/how-to-fund-rust-contributors/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/10/26/how-to-fund-rust-contributors/">blockquote p TLDR: /p ul li To fund general maintenance, donate to the a rel external href https://github.com/sponsors/rustfoundation Rust Foundation Maintainers Fund /a or sponsor the a rel external…</content>
+
+        <author>
+            <name>Jakub Beránek</name>
+        </author>
+    </entry>
+    <entry>
+        <title>Announcing rustup 1.29.2</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/10/20/Rustup-1.29.2/" type="text/html" title="Announcing rustup 1.29.2" />
+        <published>2026-10-20T00:00:00+00:00</published>
+        <updated>2026-10-20T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/10/20/Rustup-1.29.2/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/10/20/Rustup-1.29.2/">p The rustup team is happy to announce the release of rustup version 1.29.2. /p p a rel external href https://rustup.rs Rustup /a is the recommended tool to install a rel external href https://www.ru…</content>
+
+        <author>
+            <name>The Rustup Team</name>
+        </author>
+    </entry>
+    <entry>
+        <title>Announcing Rust 1.99.1</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/10/15/Rust-1.99.1/" type="text/html" title="Announcing Rust 1.99.1" />
+        <published>2026-10-15T00:00:00+00:00</published>
+        <updated>2026-10-15T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/10/15/Rust-1.99.1/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/10/15/Rust-1.99.1/">p The Rust team has published a new point release of Rust, 1.99.1. Rust is a programming language that is empowering everyone to build reliable and efficient software. /p p If you have a previous ver…</content>
+
+        <author>
+            <name>The Rust Release Team</name>
+        </author>
+    </entry>
+    <entry>
+        <title>Demoting i686 Windows targets to std-only</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/10/02/demoting-i686-windows-targets-to-std-only/" type="text/html" title="Demoting i686 Windows targets to std-only" />
+        <published>2026-10-02T00:00:00+00:00</published>
+        <updated>2026-10-02T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/10/02/demoting-i686-windows-targets-to-std-only/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/10/02/demoting-i686-windows-targets-to-std-only/">p With Rust 1.100.0, the following changes to 32-bit Windows targets will happen: /p ul li code i686-pc-windows-msvc /code Tier 1 em with /em host tools target will be demoted to Tier 1 em without /e…</content>
+
+        <author>
+            <name>Mateusz Mikuła, Ralf Jung</name>
+        </author>
+    </entry>
+    <entry>
+        <title>Announcing Rust 1.99.0</title>
+        <link rel="alternate" href="https://blog.rust-lang.org/2026/10/01/Rust-1.99.0/" type="text/html" title="Announcing Rust 1.99.0" />
+        <published>2026-10-01T00:00:00+00:00</published>
+        <updated>2026-10-01T00:00:00+00:00</updated>
+        <id>https://blog.rust-lang.org/2026/10/01/Rust-1.99.0/</id>
+        <content type="html" xml:base="https://blog.rust-lang.org/2026/10/01/Rust-1.99.0/">p The Rust team is happy to announce a new version of Rust, 1.99.0. Rust is a programming language empowering everyone to build reliable and efficient software. /p p If you have a previous version of…</content>
+
+        <author>
+            <name>The Rust Release Team</name>
+        </author>
+    </entry>
+</feed>

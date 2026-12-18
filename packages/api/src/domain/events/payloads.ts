@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { SOURCE_HISTORY_STATES } from "../sources/sourceHistory.js"
 
 /*
  * Payloads of the cross-instance events (names live in `catalog.ts`, owned by the
@@ -6,7 +7,7 @@ import { z } from "zod"
  * the SSE stream and the polling fallback both converge on the REST endpoints.
  *
  * Routing: every payload names its audience. User events carry `userId`; Source
- * refresh events are shared and carry the Source's `rssLink` (the Source id), and
+ * refresh and older-Posts events are shared and carry the Source's `rssLink` (the Source id), and
  * the SSE endpoint forwards them to users with an active Subscription to it.
  */
 
@@ -57,6 +58,17 @@ export const sourceRefreshStatePayload = z.object({
     lastFetchAt: isoDateTime.optional(),
 })
 
+/**
+ * A Source's older Posts started loading or finished (complete or
+ * failed). Shared per Source, like `source.refreshState`: while loading,
+ * readers show the Source as refreshing.
+ */
+export const sourceOlderPostsPayload = z.object({
+    rssLink: z.string().min(1),
+    state: z.enum(SOURCE_HISTORY_STATES),
+    loaded: z.number().int().nonnegative(),
+})
+
 /** New Posts reached one user's Subscription (drives the "N new Posts" bar). */
 export const postsDiscoveredPayload = z.object({
     userId: z.string().min(1),
@@ -90,6 +102,7 @@ export const eventPayloadSchemas = {
     "notification.created": notificationCreatedPayload,
     "unread.changed": unreadChangedPayload,
     "source.refreshState": sourceRefreshStatePayload,
+    "source.olderPosts": sourceOlderPostsPayload,
     "posts.discovered": postsDiscoveredPayload,
     "userPost.changed": userPostChangedPayload,
     "userPosts.readChanged": userPostsReadChangedPayload,
@@ -103,6 +116,7 @@ export type RefreshStateView = z.infer<typeof refreshStateView>
 export type SourceRefreshStatePayload = z.infer<
     typeof sourceRefreshStatePayload
 >
+export type SourceOlderPostsPayload = z.infer<typeof sourceOlderPostsPayload>
 export type PostsDiscoveredPayload = z.infer<typeof postsDiscoveredPayload>
 export type UserPostChangedPayload = z.infer<typeof userPostChangedPayload>
 export type UserPostsReadChangedPayload = z.infer<
@@ -113,6 +127,7 @@ export type EventPayloads = {
     "notification.created": NotificationCreatedPayload
     "unread.changed": UnreadChangedPayload
     "source.refreshState": SourceRefreshStatePayload
+    "source.olderPosts": SourceOlderPostsPayload
     "posts.discovered": PostsDiscoveredPayload
     "userPost.changed": UserPostChangedPayload
     "userPosts.readChanged": UserPostsReadChangedPayload
@@ -129,6 +144,8 @@ export function eventAudience<K extends EventPayloadName>(
 ): EventAudience {
     if (name === "source.refreshState")
         return { rssLink: (payload as SourceRefreshStatePayload).rssLink }
+    if (name === "source.olderPosts")
+        return { rssLink: (payload as SourceOlderPostsPayload).rssLink }
     return { userId: (payload as { userId: string }).userId }
 }
 

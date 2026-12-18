@@ -1,0 +1,60 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { withDatabaseBefore } from "../../test/support/scratchDatabase.js"
+
+const skip = !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL is not set"
+
+test(
+    "migration 0014 turns every capped load into a complete one and no longer accepts capped (#77)",
+    { skip },
+    async () => {
+        await withDatabaseBefore(
+            "0014_source_histories_no_cap",
+            async (pool, migrateRest) => {
+                const states = ["loading", "complete", "capped", "failed"]
+                for (const state of states) {
+                    const rssLink = `https://example.com/${state}.xml`
+                    await pool.query(
+                        `insert into sources (rss_link, last_fetch_at) values ($1, now())`,
+                        [rssLink],
+                    )
+                    await pool.query(
+                        `insert into source_histories (rss_link, state, cursor, pages, loaded, started_at, updated_at)
+                         values ($1, $2, $3, 20, 1000, now(), now())`,
+                        [rssLink, state, state === "loading" ? "c20" : null],
+                    )
+                }
+
+                await migrateRest()
+
+                const rows = await pool.query<{
+                    rss_link: string
+                    state: string
+                    loaded: number
+                }>(
+                    `select rss_link, state, loaded from source_histories order by rss_link`,
+                )
+                assert.deepEqual(
+                    rows.rows.map((row) => [
+                        row.rss_link,
+                        row.state,
+                        row.loaded,
+                    ]),
+                    [
+                        ["https://example.com/capped.xml", "complete", 1000],
+                        ["https://example.com/complete.xml", "complete", 1000],
+                        ["https://example.com/failed.xml", "failed", 1000],
+                        ["https://example.com/loading.xml", "loading", 1000],
+                    ],
+                )
+                await assert.rejects(
+                    pool.query(
+                        `update source_histories set state = 'capped' where rss_link = $1`,
+                        ["https://example.com/complete.xml"],
+                    ),
+                    /source_histories_state_check/,
+                )
+            },
+        )
+    },
+)

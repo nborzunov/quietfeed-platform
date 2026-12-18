@@ -58,6 +58,14 @@ import {
 import { databasePlugin } from "./infrastructure/db/databasePlugin.js"
 import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
 import { RssFeedFetcher } from "./infrastructure/rss/rssFeedFetcher.js"
+import { createSourceFetch } from "./infrastructure/rss/sourceTransport.js"
+import { olderPostsHook } from "./application/sources/olderPosts.js"
+import { olderPostsReaders } from "./infrastructure/history/olderPostsReaders.js"
+import { spotifyApiFromConfig } from "./infrastructure/spotify/spotifyConfig.js"
+import {
+    bullmqOlderPostsQueue,
+    registerHistoryJobs,
+} from "./infrastructure/history/historyJobs.js"
 
 const config = loadConfig()
 const tracking = await startErrorTracking(config)
@@ -185,9 +193,11 @@ if (trustedHosts.size > 0)
         { hosts: [...trustedHosts] },
         "DEV_TRUSTED_FEED_HOSTS: these feed hosts bypass the private-address guard (never in production)",
     )
+const spotify = spotifyApiFromConfig(config, app.log)
 const sourceReader = RssFeedFetcher.guarded(
     trustedHosts,
     crawlerUserAgent(config.WEB_ORIGIN),
+    spotify,
 )
 
 const policy = deliveryPolicy({
@@ -229,6 +239,27 @@ await app.register(
     }),
 )
 
+const historyLog = app.log.child({ component: "older-posts" })
+const olderPosts = {
+    histories: app.repositories.sourceHistories,
+    posts: app.repositories.posts,
+    readers: olderPostsReaders({
+        youtubeApiKey: config.YOUTUBE_API_KEY,
+        spotify,
+        fetchSource: createSourceFetch({
+            trustedHosts,
+            userAgent: crawlerUserAgent(config.WEB_ORIGIN),
+        }),
+        log: historyLog,
+    }),
+    queue: bullmqOlderPostsQueue(app.jobs),
+    transaction: app.transaction,
+    images: app.images.requests,
+    events: app.events,
+    log: historyLog,
+    now: () => new Date(),
+}
+
 const deps = {
     sources: app.repositories.sources,
     subscriptions: app.repositories.subscriptions,
@@ -247,6 +278,11 @@ const deps = {
         events: app.events,
         log: app.log.child({ component: "new-posts" }),
     }),
+    olderPosts: olderPostsHook({
+        ...olderPosts,
+        subscriptions: app.repositories.subscriptions,
+    }),
+    sourceHistories: app.repositories.sourceHistories,
     notifications: app.repositories.notifications,
     digests: app.repositories.digests,
     events: app.events,
@@ -367,6 +403,10 @@ await app.register(
     }),
 )
 await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
+registerHistoryJobs(app.jobs, olderPosts, {
+    log: historyLog,
+    pagesPerSecond: config.OLDER_POSTS_PAGES_PER_SECOND,
+})
 const digestLog = app.log.child({ component: "digests" })
 const emptyDigestPeriods: EmptyDigestPeriods = new Map()
 registerDigestTick(app.jobs, () =>

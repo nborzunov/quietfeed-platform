@@ -1,6 +1,12 @@
 /** English interface catalog. Add future languages with the same message keys. */
 export const locale = 'en-GB' as const
 export const languages = [{ code: 'en', label: 'English' }] as const
+/** "A", "A and B", "A, B and C": Source names in a sentence. */
+const listOf = (items: string[]) =>
+	new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(
+		items,
+	)
+
 export const messages = {
 	/** Toasts: what an action did, or what failed (DESIGN.md → Toasts). */
 	toast: {
@@ -176,8 +182,7 @@ export const messages = {
 					: ''
 			return `${moves}You stay subscribed to every Source. You can’t undo this.`
 		},
-		topicPostsCaughtUp:
-			'Unread Posts from this Topic’s Subscriptions show up here.',
+		topicHasNoPostsYet: 'Posts from this Topic’s Subscriptions show up here.',
 		topicPostCount: (count: number) =>
 			`${count} unread ${count === 1 ? 'Post' : 'Posts'}`,
 		structureTitle: 'Organize Subscriptions',
@@ -369,6 +374,13 @@ export const messages = {
 	allCaughtUp: 'You’re all caught up',
 	allCaughtUpDescription: 'New Posts from your Subscriptions show up here.',
 	loadingMorePosts: 'Loading more Posts',
+	/** The end of a list whose Sources are still loading their older Posts. */
+	loadingOlderPosts: 'Loading older posts…',
+	/** The end of a Subscription's list whose older Posts kept failing to load. */
+	olderPostsFailed: 'Couldn’t load older posts. Will try again tomorrow.',
+	/** The end of a Topic's list: the Sources whose older Posts kept failing. */
+	olderPostsFailedFrom: (sources: string[]) =>
+		`Couldn’t load older posts from ${listOf(sources)}. Will try again tomorrow.`,
 	morePostsFailed: 'More Posts couldn’t load.',
 	unfollowedSourceDescription:
 		'You no longer follow this source. Subscribe to follow it again.',

@@ -13,7 +13,20 @@ export interface PostRepository {
     storedIds(rssLink: string, postIds: string[]): Promise<Set<string>>
     /** Posts ordered by id after `afterId` (from the start when undefined), for batch sweeps. */
     listAfter(afterId: string | undefined, limit: number): Promise<Post[]>
-    saveAll(posts: Post[]): Promise<void>
+    /**
+     * Stores the Posts and updates the ones already stored under the same
+     * Source (a Post never moves to another Source that lists its id);
+     * returns the ones stored for the first time.
+     */
+    saveAll(posts: Post[]): Promise<Post[]>
+    /**
+     * Stores older Posts loaded from a Source's history that no Source has
+     * stored yet, with no discovery time (they were never new, so no Digest
+     * lists them); leaves stored ones untouched. Returns the ones it stored.
+     */
+    addOlder(posts: Post[]): Promise<Post[]>
+    /** Image URLs of a Source's Posts that have no discovery time (loaded older Posts). */
+    olderImageUrls(rssLink: string): Promise<string[]>
     /**
      * Posts discovered within the period from Sources the user was subscribed to at
      * discovery time, newest discovery first. Posts without a discovery time are

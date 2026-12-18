@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Page 13 &#124; WordPress News</title>
+	<atom:link href="https://wordpress.org/news/feed/?paged=13" rel="self" type="application/rss+xml" />
+	<link>https://wordpress.org/news</link>
+	<description>The latest news about WordPress and the WordPress community</description>
+	<lastBuildDate>Tue, 10 Nov 2026 19:42:15 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.3-alpha-65970</generator>
+
+<image>
+	<url>https://s.w.org/favicon.ico?2</url>
+	<title>Page 13 &#124; WordPress News</title>
+	<link>https://wordpress.org/news</link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+<site xmlns="com-wordpress:feed-additions:1">14607090</site>	<item>
+		<title>Forking is Beautiful</title>
+		<link>https://wordpress.org/news/2024/10/spoon/</link>
+		
+		<dc:creator><![CDATA[Matt Mullenweg]]></dc:creator>
+		<pubDate>Thu, 10 Oct 2024 21:00:01 +0000</pubDate>
+				<category><![CDATA[General]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17953</guid>
+
+					<description><![CDATA[The right to fork the software is at the heart of open source. WordPress itself started as a fork of the b2/cafelog project. WordPress was one of several forks from b2, which included b2++ (which even…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17953</post-id>	</item>
+		<item>
+		<title>Please Welcome Mary Hubbard</title>
+		<link>https://wordpress.org/news/2024/10/proud-mary/</link>
+		
+		<dc:creator><![CDATA[Matt Mullenweg]]></dc:creator>
+		<pubDate>Tue, 08 Oct 2024 19:26:15 +0000</pubDate>
+				<category><![CDATA[General]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17900</guid>
+
+					<description><![CDATA[We re proud to announce that Mary Hubbard (@4thhubbard) has resigned as the Head of TikTok Americas, Governance and Experience, and will be starting as the next Executive Director of WordPress.org on …]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17900</post-id>	</item>
+		<item>
+		<title>WordPress 6.7 Beta 2</title>
+		<link>https://wordpress.org/news/2024/10/wordpress-6-7-beta-2/</link>
+		
+		<dc:creator><![CDATA[David Baumwald]]></dc:creator>
+		<pubDate>Tue, 08 Oct 2024 00:44:58 +0000</pubDate>
+				<category><![CDATA[Development]]></category>
+		<category><![CDATA[Releases]]></category>
+		<category><![CDATA[6.7]]></category>
+		<category><![CDATA[development]]></category>
+		<category><![CDATA[releases]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17887</guid>
+
+					<description><![CDATA[WordPress 6.7 Beta 2 is now ready for testing! This beta version of the WordPress software is under development. Please do not install, run, or test this version of WordPress on production or mission-…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17887</post-id>	</item>
+		<item>
+		<title>WPGraphQL is Canonical</title>
+		<link>https://wordpress.org/news/2024/10/wpgraphql/</link>
+		
+		<dc:creator><![CDATA[Matt Mullenweg]]></dc:creator>
+		<pubDate>Mon, 07 Oct 2024 18:44:09 +0000</pubDate>
+				<category><![CDATA[General]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17891</guid>
+
+					<description><![CDATA[Happy to announce that WP GraphQL is becoming canonical on WordPress.org. I could say more, but I ll let Jason tell his story.]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17891</post-id>	</item>
+		<item>
+		<title>WordPress 6.7 Beta 1</title>
+		<link>https://wordpress.org/news/2024/10/wordpress-6-7-beta-1/</link>
+		
+		<dc:creator><![CDATA[David Baumwald]]></dc:creator>
+		<pubDate>Tue, 01 Oct 2024 04:41:44 +0000</pubDate>
+				<category><![CDATA[Development]]></category>
+		<category><![CDATA[Releases]]></category>
+		<category><![CDATA[6.7]]></category>
+		<category><![CDATA[development]]></category>
+		<category><![CDATA[releases]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17857</guid>
+
+					<description><![CDATA[WordPress 6.7 Beta 1 is now ready for download and testing! This version of the WordPress software is under development. Please do not install, run, or test this version of WordPress on production or …]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17857</post-id>	</item>
+		<item>
+		<title>WP Engine Reprieve</title>
+		<link>https://wordpress.org/news/2024/09/wp-engine-reprieve/</link>
+		
+		<dc:creator><![CDATA[Matt Mullenweg]]></dc:creator>
+		<pubDate>Fri, 27 Sep 2024 21:03:26 +0000</pubDate>
+				<category><![CDATA[Community]]></category>
+		<category><![CDATA[Meta]]></category>
+		<category><![CDATA[Security]]></category>
+		<category><![CDATA[Updates]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17850</guid>
+
+					<description><![CDATA[I ve heard from WP Engine customers that they are frustrated that WP Engine hasn t been able to make updates, plugin directory, theme directory, and Openverse work on their sites. It saddens me that t…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17850</post-id>	</item>
+		<item>
+		<title>WP Engine is banned from WordPress.org</title>
+		<link>https://wordpress.org/news/2024/09/wp-engine-banned/</link>
+		
+		<dc:creator><![CDATA[Matt Mullenweg]]></dc:creator>
+		<pubDate>Wed, 25 Sep 2024 22:50:29 +0000</pubDate>
+				<category><![CDATA[Community]]></category>
+		<category><![CDATA[Development]]></category>
+		<category><![CDATA[General]]></category>
+		<category><![CDATA[Security]]></category>
+		<category><![CDATA[Updates]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17834</guid>
+
+					<description><![CDATA[Pending their legal claims and litigation against WordPress.org, WP Engine no longer has free access to WordPress.org's resources.]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17834</post-id>	</item>
+		<item>
+		<title>WP Engine is not WordPress</title>
+		<link>https://wordpress.org/news/2024/09/wp-engine/</link>
+		
+		<dc:creator><![CDATA[Matt Mullenweg]]></dc:creator>
+		<pubDate>Sat, 21 Sep 2024 23:57:40 +0000</pubDate>
+				<category><![CDATA[Community]]></category>
+		<category><![CDATA[WordCamp]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17786</guid>
+
+					<description><![CDATA[It has to be said and repeated: WP Engine is not WordPress. My own mother was confused and thought WP Engine was an official thing. Their branding, marketing, advertising, and entire promise to custom…]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17786</post-id>	</item>
+		<item>
+		<title>PDX + WCUS 2024: A Recap</title>
+		<link>https://wordpress.org/news/2024/09/pdx-wcus-2024-a-recap/</link>
+		
+		<dc:creator><![CDATA[Dan Soschin]]></dc:creator>
+		<pubDate>Sat, 21 Sep 2024 07:10:48 +0000</pubDate>
+				<category><![CDATA[Events]]></category>
+		<category><![CDATA[WCUS]]></category>
+		<category><![CDATA[WordCamp]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?p=17750</guid>
+
+					<description><![CDATA[WordCamp US (WCUS), North America's largest WordPress event, hosted over 1,500 attendees from around the world at the Oregon Convention Center in Portland, from September 17 to 20.]]></description>
+										
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">17750</post-id>	</item>
+		<item>
+		<title>WP Briefing: Episode 86: My First WordPress Experience</title>
+		<link>https://wordpress.org/news/2024/09/episode-86-my-first-wordpress-experience/</link>
+		
+		<dc:creator><![CDATA[Brett McSherry]]></dc:creator>
+		<pubDate>Mon, 16 Sep 2024 12:00:00 +0000</pubDate>
+				<category><![CDATA[Podcast]]></category>
+		<category><![CDATA[wp-briefing]]></category>
+		<guid isPermaLink="false">https://wordpress.org/news/?post_type=podcast&#038;p=17684</guid>
+
+					<description><![CDATA[Join us this week as Josepha takes a personal journey down memory lane to her first encounters with WordPress. In this episode, she shares the story of her very first WordPress website, the excitement…]]></description>
+										
+					
+		
+		<enclosure url="https://wordpress.org/news/files/2024/09/WPB086.mp3" length="10013967" type="audio/mpeg" />
+
+		<post-id xmlns="com-wordpress:feed-additions:1">17684</post-id>	</item>
+	</channel>
+</rss>

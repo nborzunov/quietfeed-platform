@@ -1,7 +1,7 @@
 import { ImageAsset } from "../../domain/images/imageAsset.js"
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
 import { archivableImageUrl } from "../../domain/images/imageOrigins.js"
-import type { ImageArchiveQueue } from "./imageArchive.js"
+import type { ImageArchiveOptions, ImageArchiveQueue } from "./imageArchive.js"
 
 export interface RequestImageArchiveDeps {
     imageAssets: ImageAssetRepository
@@ -18,6 +18,7 @@ export interface RequestImageArchiveDeps {
 export async function requestImageArchive(
     originUrls: readonly string[],
     deps: RequestImageArchiveDeps,
+    options: ImageArchiveOptions = {},
 ): Promise<string[]> {
     const urls = [
         ...new Set(originUrls.flatMap((url) => archivableImageUrl(url) ?? [])),
@@ -36,6 +37,6 @@ export async function requestImageArchive(
     const queued = urls.filter(
         (url) => (existing.get(url) ?? inserted.get(url))?.status === "pending",
     )
-    if (queued.length > 0) await deps.queue.enqueue(queued)
+    if (queued.length > 0) await deps.queue.enqueue(queued, options)
     return queued
 }

@@ -103,3 +103,209 @@ test('mobile: Notifications stay one tap away from every view through More', asy
 	await item.click()
 	await expect(page).toHaveURL(/\/notifications$/)
 })
+
+test('a Source loading its older Posts shows the usual refreshing state @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	await readerFixture(page, { loadingOlderPosts: [channel] })
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+
+	const refreshing = page.getByRole('button', { name: 'Refreshing…' })
+	await expect(refreshing).toBeVisible()
+	await expect(refreshing).toHaveAttribute('data-refreshing', 'true')
+	await expect(
+		page.getByRole('status').filter({ hasText: 'Refreshing…' }),
+	).toHaveCount(1)
+	await page.screenshot({
+		path: testInfo.outputPath('older-posts-refreshing.png'),
+	})
+
+	// Another Source without a load shows no refreshing state.
+	await page.goto(sourceUrl)
+	await expect(page.getByRole('button', { name: 'Refreshing…' })).toHaveCount(0)
+})
+
+/** The fixtures poll on focus; each focus needs a later clock to count. */
+async function poll(page: Page, minutes: number) {
+	await page.clock.setFixedTime(new Date(+now + minutes * 60_000))
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+}
+
+test('the end of a list loading older Posts shows "Loading older posts…", asks for them sooner and continues as they arrive @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	const fixture = await readerFixture(page, { loadingOlderPosts: [channel] })
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+	const list = page.getByRole('region', { name: 'Posts' })
+	const rows = list.getByRole('link', { name: /^Open post:/ })
+	await expect(rows).toHaveCount(1)
+	const loadingOlder = list
+		.getByRole('status')
+		.filter({ hasText: 'Loading older posts…' })
+	await expect(loadingOlder).toBeVisible()
+	await expect
+		.poll(() => fixture.listEndRequests)
+		.toEqual([`subscription ${channel}`])
+	await page.screenshot({
+		path: testInfo.outputPath('loading-older-posts.png'),
+	})
+
+	fixture.storeOlderPosts(channel, 3)
+	await poll(page, 1)
+	await expect(rows).toHaveCount(4)
+	await expect(
+		list.getByRole('link', {
+			name: /^Open post: Practical Engineering from the archive 1/,
+		}),
+	).toBeVisible()
+	// Still loading: the row stays at the new end and asks again for that end.
+	await expect(loadingOlder).toBeVisible()
+	await expect.poll(() => fixture.listEndRequests.length).toBe(2)
+	await expect(page.getByRole('button', { name: /new Post/ })).toHaveCount(0)
+	await page.screenshot({
+		path: testInfo.outputPath('older-posts-continued.png'),
+	})
+
+	fixture.storeOlderPosts(channel, 2)
+	fixture.finishOlderPosts(channel)
+	await poll(page, 2)
+	await expect(rows).toHaveCount(6)
+	await expect(loadingOlder).toHaveCount(0)
+	await expect(list.getByText('No posts yet')).toHaveCount(0)
+})
+
+test('a Topic waits at its end for each of its Sources still loading older Posts', async ({
+	page,
+}) => {
+	const channel = 'https://youtube.com/channel/practical'
+	const fixture = await readerFixture(page, {
+		loadingOlderPosts: [channel],
+		topics: {
+			topics: [{ id: 'eng', parentId: null, name: 'Engineering', position: 0 }],
+			places: { [source]: 'eng', [channel]: 'eng' },
+		},
+	})
+	await page.goto(`/?source=${encodeURIComponent('topic:eng')}`)
+	const list = page.getByRole('region', { name: 'Posts' })
+	const rows = list.getByRole('link', { name: /^Open post:/ })
+	// Read Posts show in a Topic too (owner, 2026-12-08).
+	await expect(rows).toHaveCount(4)
+	await expect(
+		list.getByRole('status').filter({ hasText: 'Loading older posts…' }),
+	).toBeVisible()
+	await expect.poll(() => fixture.listEndRequests).toEqual(['topic eng'])
+
+	fixture.storeOlderPosts(channel, 2)
+	fixture.finishOlderPosts(channel)
+	await poll(page, 1)
+	await expect(rows).toHaveCount(6)
+	await expect(
+		list.getByRole('status').filter({ hasText: 'Loading older posts…' }),
+	).toHaveCount(0)
+})
+
+test('a list whose Sources load nothing older, or with the Unread filter, never waits for older Posts', async ({
+	page,
+}) => {
+	const channel = 'https://youtube.com/channel/practical'
+	const fixture = await readerFixture(page, { loadingOlderPosts: [channel] })
+	await page.goto(sourceUrl)
+	const list = page.getByRole('region', { name: 'Posts' })
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+	await page.goto(`/?source=${encodeURIComponent(channel)}&unread=1`)
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
+	await expect(list.getByText('Loading older posts…')).toHaveCount(0)
+	expect(fixture.listEndRequests).toEqual([])
+})
+
+const failedNote = 'Couldn’t load older posts. Will try again tomorrow.'
+
+test('a Source whose older Posts kept failing ends its list with a quiet note, no toast, until a retry works @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	const fixture = await readerFixture(page, {
+		olderPostsStates: { [channel]: 'failed' },
+	})
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+	const list = page.getByRole('region', { name: 'Posts' })
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
+	const note = list.getByRole('status').filter({ hasText: failedNote })
+	await expect(note).toBeVisible()
+	// The reader didn't start it: no toast, no refresh failure, no waiting row.
+	await expect(page.getByRole('alert')).toHaveCount(0)
+	await expect(page.locator('[data-toast]')).toHaveCount(0)
+	await expect(list.getByText('Loading older posts…')).toHaveCount(0)
+	await expect(page.getByRole('button', { name: 'Refreshing…' })).toHaveCount(0)
+	expect(fixture.listEndRequests).toEqual([])
+	await page.screenshot({ path: testInfo.outputPath('older-posts-failed.png') })
+
+	// The next day's retry stored its pages: the note goes away.
+	fixture.storeOlderPosts(channel, 2)
+	fixture.setOlderPosts(channel, 'complete')
+	await poll(page, 1)
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+	await expect(list.getByText(failedNote)).toHaveCount(0)
+
+	// The Unread filter hides older Posts, so it says nothing about them.
+	fixture.setOlderPosts(channel, 'failed')
+	await page.goto(`/?source=${encodeURIComponent(channel)}&unread=1`)
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
+	await expect(list.getByText(failedNote)).toHaveCount(0)
+})
+
+test('a Source that loaded its whole history ends its list with no note @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	await readerFixture(page, {
+		olderPostsStates: { [channel]: 'complete', [source]: 'complete' },
+	})
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+	const list = page.getByRole('region', { name: 'Posts' })
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(1)
+	await expect(list.locator('[data-older-posts-note]')).toHaveCount(0)
+	await page.screenshot({
+		path: testInfo.outputPath('older-posts-complete.png'),
+	})
+
+	await page.goto(sourceUrl)
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+	await expect(list.locator('[data-older-posts-note]')).toHaveCount(0)
+})
+
+test('a Topic names its Sources whose older Posts failed; one that loaded its whole history is not named @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	await readerFixture(page, {
+		olderPostsStates: { [channel]: 'failed', [source]: 'complete' },
+		topics: {
+			topics: [{ id: 'eng', parentId: null, name: 'Engineering', position: 0 }],
+			places: { [source]: 'eng', [channel]: 'eng' },
+		},
+	})
+	await page.goto(`/?source=${encodeURIComponent('topic:eng')}`)
+	const list = page.getByRole('region', { name: 'Posts' })
+	await expect(list.getByRole('link', { name: /^Open post:/ })).toHaveCount(4)
+	await expect(
+		list.getByRole('status').filter({
+			hasText:
+				'Couldn’t load older posts from Practical Engineering. Will try again tomorrow.',
+		}),
+	).toBeVisible()
+	const notes = list.locator('[data-older-posts-note]')
+	await expect(notes).toHaveCount(1)
+	await expect(notes).not.toContainText('Increment')
+	await list
+		.locator('[data-older-posts-note="failed"]')
+		.scrollIntoViewIfNeeded()
+	await page.screenshot({ path: testInfo.outputPath('older-posts-topic.png') })
+
+	// A search that matches nothing says so, rather than only the note.
+	await page.getByPlaceholder('Search posts').fill('zzz')
+	await expect(list.getByText('No matching posts')).toBeVisible()
+	await expect(list.locator('[data-older-posts-note]')).toHaveCount(0)
+})

@@ -37,6 +37,8 @@
 	import StructureDialog from '#lib/components/topics/structure-dialog.svelte'
 	import { createReaderState } from '#lib/reader/state.ts'
 	import {
+		awaitsOlderPosts,
+		olderPostsNotes,
 		createPostList,
 		listSummary,
 		NEW_POSTS,
@@ -61,6 +63,7 @@
 		createReaderLive,
 		isRefreshing,
 		listShowsSources,
+		olderPostsLoading,
 		pendingPostCount,
 	} from '#lib/reader/live.ts'
 	import NewPostsBar from '#lib/components/new-posts-bar.svelte'
@@ -236,6 +239,11 @@
 		}
 	}
 	/** Live counts, refresh status, new Posts and read/Favorite/Later sync. */
+	/** Loads the open list again when it can show Posts of these Sources. */
+	function reloadListShowing(rssLinks: string[]) {
+		if (listShowsSources(listView, scopeFeeds(data.feeds), data.kind, rssLinks))
+			void postList.reload()
+	}
 	const live = createReaderLive({
 		context: () => ({
 			account: data.account,
@@ -245,11 +253,13 @@
 			kind: data.kind,
 			request: postList.request,
 		}),
-		onBulkRead: (rssLinks) => {
+		onBulkRead: reloadListShowing,
+		// A page of older Posts was stored: a list showing that Source continues.
+		onOlderPosts: (rssLinks, finished) => {
 			if (
 				listShowsSources(listView, scopeFeeds(data.feeds), data.kind, rssLinks)
 			)
-				void postList.reload()
+				void postList.olderPostsArrived(finished)
 		},
 	})
 	let accountId = $derived(data.account?.id)
@@ -424,7 +434,7 @@
 					// The toast shows only beside the list, not over an open Post.
 					canUndo: !!$postList.undo && !data.post,
 					busy: $reader.busy,
-					refreshing: isRefreshing($live, listView),
+					refreshing: isRefreshing($live, listView, selectedFeed),
 					now: $reader.now,
 				}),
 				{
@@ -506,6 +516,32 @@
 			kind: data.kind,
 			feeds: scopeFeeds(liveFeeds),
 			items: liveItems,
+		}),
+	)
+	/** The open list ends with "Loading older posts…" while a Source it shows loads them. */
+	let awaitingOlder = $derived.by(() => {
+		const feeds = scopeFeeds(liveFeeds)
+		const loading = feeds
+			.filter((feed) => olderPostsLoading($live, feed.rssLink, feed))
+			.map((feed) => feed.rssLink)
+		return awaitsOlderPosts({
+			view: listView,
+			state: $postList,
+			filters: $filters,
+			kind: data.kind,
+			sourceLoading:
+				loading.length > 0 &&
+				listShowsSources(listView, feeds, data.kind, loading),
+		})
+	})
+	/** The open list's end says when its Sources' older Posts failed. */
+	let olderNotes = $derived(
+		olderPostsNotes({
+			view: listView,
+			state: $postList,
+			filters: $filters,
+			kind: data.kind,
+			feeds: scopeFeeds(liveFeeds),
 		}),
 	)
 	let backHref = $derived(readerHref({ kind: data.kind, source: data.source }))
@@ -772,6 +808,10 @@
 									loadingMore={$postList.loadingMore}
 									moreError={$postList.moreError}
 									onLoadMore={(options) => void postList.loadMore(options)}
+									{awaitingOlder}
+									{olderNotes}
+									olderPages={$postList.olderPages}
+									onReachEnd={() => void postList.reachEnd()}
 									canMarkAll={summary.canMarkAll}
 									markingAll={$postList.markingAll}
 									onMarkAll={() => void postList.markAllRead()}
@@ -809,7 +849,7 @@
 												feed={selectedFeed}
 												now={$reader.now}
 												busy={$reader.busy}
-												refreshing={isRefreshing($live, listView)}
+												refreshing={isRefreshing($live, listView, selectedFeed)}
 												onRefresh={reader.refresh}
 											/>{/if}
 									{/snippet}

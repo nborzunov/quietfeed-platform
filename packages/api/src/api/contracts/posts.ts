@@ -96,6 +96,11 @@ export const listPostsContract = {
                 ok: z.literal(true),
                 posts: z.array(postSummary),
                 nextCursor: z.string().nullable(),
+                /**
+                 * Where the list ends so far: listing from it later returns
+                 * Posts stored after the end since (older Posts that arrived).
+                 */
+                endCursor: z.string().nullable(),
                 /** First page only: when the list loaded, for Mark all as read. */
                 foundBefore: isoDateTime.optional(),
                 /** First page only: Posts in the list with its filters. */
@@ -184,6 +189,31 @@ export const savePlaybackContract = {
             }),
             400: failure,
             404: failure,
+        },
+    },
+} as const
+
+/**
+ * The reader reached the end of a Subscription's or a Topic's list: the next
+ * page of each of its Sources still loading older Posts moves ahead of other
+ * waiting pages (within the global rate limit). `loading` lists those Sources.
+ */
+export const reachListEndContract = {
+    method: "POST",
+    url: "/feed/posts/end",
+    schema: {
+        body: z.object({
+            userId: z.string(),
+            list: z.enum(["subscription", "topic"]),
+            rssLink: z.string().min(1).optional(),
+            topicId: z.string().min(1).max(100).optional(),
+        }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                loading: z.array(z.string()),
+            }),
+            400: failure,
         },
     },
 } as const

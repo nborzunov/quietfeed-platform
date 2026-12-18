@@ -44,9 +44,19 @@ export interface ImageBucket {
     put(key: string, bytes: Buffer, contentType: string): Promise<void>
 }
 
+/**
+ * How soon an image is archived: `normal` for what polling just found,
+ * `low` for bulk work (older Posts) that waits behind every normal image.
+ */
+export type ImageArchivePriority = "normal" | "low"
+
+export interface ImageArchiveOptions {
+    priority?: ImageArchivePriority
+}
+
 /** Adds archive jobs; one job per origin URL however often it is asked. */
 export interface ImageArchiveQueue {
-    enqueue(originUrls: string[]): Promise<void>
+    enqueue(originUrls: string[], options?: ImageArchiveOptions): Promise<void>
 }
 
 /**
@@ -54,7 +64,7 @@ export interface ImageArchiveQueue {
  * queue is logged and the backfill picks the image up later.
  */
 export interface ImageArchiveRequests {
-    request(originUrls: string[]): Promise<void>
+    request(originUrls: string[], options?: ImageArchiveOptions): Promise<void>
 }
 
 /** Content-addressed key: identical bytes from any URL share their objects. */

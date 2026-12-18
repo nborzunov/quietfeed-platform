@@ -73,6 +73,18 @@ export type ContractChecks = [
 			C.ContractBody<typeof C.markListReadContract>
 		>
 	>,
+	Expect<
+		Same<
+			{ userId: string } & api.ListEndQuery,
+			C.ContractBody<typeof C.reachListEndContract>
+		>
+	>,
+	Expect<
+		Same<
+			{ loading: string[] },
+			Ok<C.ContractResponse<typeof C.reachListEndContract>>
+		>
+	>,
 	Expect<Same<api.ShortcutSettings, C.ShortcutSettingsView>>,
 	Expect<Same<api.TopicNode, C.TopicView>>,
 	Expect<Same<api.SubscriptionPlace, C.SubscriptionPlaceView>>,
