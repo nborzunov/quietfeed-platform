@@ -61,3 +61,22 @@ test("known Source identity can be resolved without accessing the network", asyn
         "https://source.example/feed",
     )
 })
+
+test("a stored link of a platform's site that is not its Source link is read as a feed", async () => {
+    for (const link of [
+        `https://www.youtube.com/channel/${channelId}`,
+        "https://www.youtube.com/feeds/videos.xml?playlist_id=PL1",
+        "https://open.spotify.com/episode/0pkPS0ks7Yx8fupXRqnPkj",
+    ]) {
+        const read: string[] = []
+        const feed = await new RssFeedFetcher(async (input) => {
+            read.push(String(input))
+            return new Response(
+                '<rss version="2.0"><channel><title>Plain</title></channel></rss>',
+            )
+        }).fetch(link)
+        assert.equal(feed.title, "Plain")
+        assert.equal(feed.kind, "posts")
+        assert.deepEqual(read, [link])
+    }
+})

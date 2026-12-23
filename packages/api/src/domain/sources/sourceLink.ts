@@ -106,7 +106,7 @@ type PlatformSources = {
     ownFeed?(rssLink: string): string
 }
 
-/** One entry per platform whose Source links are not feeds themselves. */
+/** The platforms whose Sources differ from an RSS feed's in one of these. */
 const PLATFORM_SOURCES: readonly PlatformSources[] = [
     {
         owns: (link) => blueskyDidFromLink(link) !== undefined,
