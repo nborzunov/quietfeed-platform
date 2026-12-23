@@ -82,9 +82,15 @@ export class BlueskyAccounts implements SourcePlatform {
         const [profile, page, replies] = await Promise.all([
             this.#profile(did),
             this.#feed(did, "posts_and_author_threads"),
-            // Only an addition: a poll goes on without it.
+            // Only an addition: a poll goes on without it, unless Bluesky asks
+            // us to wait, which the next poll must do.
             this.#feed(did, "posts_with_replies").catch((error: unknown) => {
-                if (error instanceof SourceUnavailable) return undefined
+                if (
+                    error instanceof SourceUnavailable &&
+                    error.status !== 429 &&
+                    error.retryAt === undefined
+                )
+                    return undefined
                 throw error
             }),
         ])

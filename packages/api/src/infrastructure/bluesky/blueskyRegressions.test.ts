@@ -387,6 +387,40 @@ test("a poll works when only the list of replies fails", async () => {
     assert.ok(feed.items.length > 0)
 })
 
+test("a ratio that is not fully reduced is still a ratio", async () => {
+    for (const [width, height, shown] of [
+        [16, 10, 625],
+        [21, 9, 429],
+    ] as const) {
+        const post = await read({
+            embed: {
+                images: [
+                    {
+                        fullsize: "https://cdn.bsky.app/a.jpg",
+                        aspectRatio: { width, height },
+                    },
+                ],
+            },
+        })
+        assert.match(post.content, new RegExp(`width="1000" height="${shown}"`))
+    }
+})
+
+test("a rate limit on the list of replies is respected", async () => {
+    const sources = blueskySources()
+    const retryAt = Date.parse("2026-12-23T13:00:00Z")
+    const fetchSource: typeof fetch = async (input, init) => {
+        if (String(input).includes("posts_with_replies"))
+            throw new SourceUnavailable("busy", retryAt, false, 429)
+        return sources(input, init)
+    }
+    await assert.rejects(
+        new RssFeedFetcher(fetchSource).fetch(ACCOUNT_LINK),
+        (error) =>
+            error instanceof SourceUnavailable && error.retryAt === retryAt,
+    )
+})
+
 test("an opened post behind a warning says why it has no text", async () => {
     const post = await read({ labels: [{ val: "!warn" }] })
     assert.match(post.content, /behind a warning/)
