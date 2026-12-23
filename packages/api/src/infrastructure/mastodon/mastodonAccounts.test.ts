@@ -441,3 +441,23 @@ test("the check for a feed asks for one, as reading it does", async () => {
     }
     assert.equal(await new RssFeedFetcher(fetchSource).resolve(link), link)
 })
+
+test("a Mastodon profile is never followed as RSS while its lookup fails", async () => {
+    const link = `${HOST}/@Mastodon`
+    const busy: Reply = { status: 429, body: "" }
+    // Mastodon answers its profile address with RSS when a feed is asked for.
+    const feed: Reply = {
+        body: '<rss version="2.0"><channel><generator>Mastodon v5.0.4</generator></channel></rss>',
+    }
+    const down = { [LOOKUP]: busy, [link]: feed }
+    for (const extra of [
+        down,
+        { ...down, [`${HOST}/api/v2/instance`]: busy },
+        // Another server with the same API, known by its instance answer.
+        { ...down, [link]: { body: "<rss><channel/></rss>" } },
+    ])
+        await assert.rejects(
+            sourceReader(extra).reader.resolve(link),
+            SourceUnavailable,
+        )
+})

@@ -63,15 +63,7 @@ export class MastodonAccounts implements SourcePlatform {
         if (stored) return mastodonAccountLink(stored.origin, stored.id)
         const name = link.pathname.match(PROFILE_PATH)?.[1]
         if (!name) return undefined
-        let account: MastodonAccount | undefined
-        try {
-            account = await this.#lookup(link.origin, name)
-        } catch (error) {
-            // A site that fails unknown addresses may still have a feed here.
-            if (isTemporary(error) && (await this.#isFeed(link)))
-                return undefined
-            throw error
-        }
+        const account = await this.#lookup(link.origin, name, link)
         if (!account) return undefined
         // An account of another instance is complete only on its own.
         const home = new URL(webUrl(account.url) ?? link.origin).origin
@@ -168,11 +160,14 @@ export class MastodonAccounts implements SourcePlatform {
 
     /**
      * The account called `name` on the server at `origin`; undefined when
-     * that server is not an instance.
+     * that server is not an instance. When it does not say, `link`, the
+     * pasted address, decides: a feed there means a site that fails unknown
+     * addresses.
      */
     async #lookup(
         origin: string,
         name: string,
+        link?: URL,
     ): Promise<MastodonAccount | undefined> {
         const url = new URL("/api/v1/accounts/lookup", origin)
         url.searchParams.set("acct", name)
@@ -185,7 +180,13 @@ export class MastodonAccounts implements SourcePlatform {
                 return account
         } catch (error) {
             if (!(error instanceof SourceUnavailable)) throw error
-            if (!(await this.#isInstance(origin))) return undefined
+            const instance = await this.#isInstance(origin).catch(
+                async (undecided: unknown) => {
+                    if (link && (await this.#isOtherFeed(link))) return false
+                    throw undecided
+                },
+            )
+            if (!instance) return undefined
             if (refusedSignedOut(error)) throw new PrivateProfile()
             if (error.removed) throw new UnreadableProfile()
             throw error
@@ -193,14 +194,18 @@ export class MastodonAccounts implements SourcePlatform {
         return undefined
     }
 
-    async #isFeed(link: URL): Promise<boolean> {
+    /** A feed, but not the one Mastodon serves at a profile's address. */
+    async #isOtherFeed(link: URL): Promise<boolean> {
         try {
             const response = await this.fetchSource(link, {
                 headers: { accept: FEED_ACCEPT },
                 signal: AbortSignal.timeout(15_000),
             })
             const start = (await response.text()).slice(0, 2_000)
-            return /<(?:rss|feed|rdf:RDF)[\s>]/i.test(start)
+            return (
+                /<(?:rss|feed|rdf:RDF)[\s>]/i.test(start) &&
+                !/<generator[^>]*>\s*Mastodon/i.test(start)
+            )
         } catch {
             return false
         }
