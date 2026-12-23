@@ -1,3 +1,4 @@
+import { faultOf } from "../../domain/sources/refreshPolicy.js"
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
@@ -1294,4 +1295,54 @@ test("a missing reader (its key removed) never stops a load", async () => {
         (await w.repositories.sourceHistories.find(CHANNEL))?.state,
         "failed",
     )
+})
+
+test("an error while storing a page is ours, one while reading it is not", async () => {
+    const w = await failedWorld()
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    const job = w.queue.pending.shift()!
+    const fault = async (deps: OlderPostsDeps) =>
+        faultOf(await loadOlderPostsPage(job, deps).catch((error) => error))
+    const broken = async () => {
+        throw new Error("statement timeout")
+    }
+    assert.equal(
+        await fault({
+            ...w.deps,
+            posts: { ...w.deps.posts, addOlder: broken },
+        }),
+        "ours",
+    )
+    w.reader.failures = 1
+    assert.equal(await fault(w.deps), "unclear")
+})
+
+test("Sources reached before an outage of ours do not stop a load", async () => {
+    for (const [hoursBefore, state] of [
+        [3, "failed"],
+        [0.5, "unreachable"],
+    ] as const) {
+        const w = await failedWorld()
+        for (let day = 0; day < 3; day += 1) {
+            w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+            await reconcileOlderPosts(w.deps)
+            const job = w.queue.pending.shift()!
+            const last = day === 2
+            if (last)
+                await w.repositories.sources.save(
+                    new Source({
+                        rssLink: OTHER_SOURCE,
+                        lastFetchAt: new Date(
+                            w.now().getTime() - hoursBefore * 3_600_000,
+                        ),
+                    }),
+                )
+            await failOlderPosts(job, "no answer", w.deps, {
+                fault: last ? "unclear" : "source",
+            })
+        }
+        const history = await w.repositories.sourceHistories.find(CHANNEL)
+        assert.equal(history?.state, state)
+    }
 })

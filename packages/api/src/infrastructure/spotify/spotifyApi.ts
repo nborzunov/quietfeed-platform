@@ -246,13 +246,15 @@ export class SpotifyApi {
                 }
             }
             return { ok: true, status, body: await response.json() }
-        } catch {
+        } catch (error) {
             // Shutting down: not a provider failure, so it uses no attempt's verdict.
             if (signal?.aborted) throw abortReason(signal)
             // Never pass the fetch error on: its request holds the credentials.
+            // Cut off halfway is no answer; only a whole one can be unreadable.
+            const answered = error instanceof SyntaxError
             throw new SpotifyApiError(
-                status,
-                status === 0 ? "network" : "unreadable response",
+                answered ? status : 0,
+                reason ?? (answered ? "unreadable response" : "network"),
             )
         }
     }
