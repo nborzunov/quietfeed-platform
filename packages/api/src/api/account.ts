@@ -122,7 +122,6 @@ export function accountRoutes(
                     if (!(error instanceof ErasureNotConfirmed)) throw error
                     return reply.code(400).send({
                         error: "not-confirmed",
-                        message: error.message,
                     })
                 }
                 reply.clearCookie(

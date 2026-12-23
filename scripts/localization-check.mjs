@@ -1,874 +1,584 @@
+/*
+ * Fails when authored interface or email text sits outside the message catalogs.
+ *
+ * Three rules, from exact to broad:
+ * - `inline-text`: a literal that can reach a place where text is shown, found
+ *   by tracing the whole program (`localization-trace.mjs`).
+ * - `unlisted-text`: a literal that reads like a sentence or a label but whose
+ *   use the tracer can't explain. Unknown means reported, not skipped.
+ * - `raw-error`: an API response that carries an exception's English message
+ *   instead of a code.
+ */
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import {
+	copyAttribute,
+	copyName,
+	eachObject,
+	htmlText,
+	keyName,
+	Program,
+	showStyledAttributes,
+	readModule,
+	textual,
+	ts,
+} from './localization-trace.mjs'
 
-const requireWeb = createRequire(
-	new URL('../packages/web/package.json', import.meta.url),
-)
-const { parse } = requireWeb('svelte/compiler')
-const ts = requireWeb('typescript')
+const K = ts.SyntaxKind
+const policyPath = 'localization-policy.json'
 const extensions = /\.(?:svelte|html|css|[cm]?[jt]s)$/
-const textual = (value) => /\p{L}/u.test(value)
-const copyName = (name) =>
-	/^(?:title|label|description|message|text|copy|alt|placeholder|summary|caption|hint|sourceName|textContent|innerText|innerHTML)$/.test(
-		name,
-	) || /(?:Title|Label|Description|Message|Text|Copy|Caption|Hint)$/.test(name)
-const copyAttribute = (name) =>
-	copyName(name) ||
-	[
-		'aria-label',
-		'aria-description',
-		'aria-roledescription',
-		'aria-valuetext',
-	].includes(name)
-const trusted = (file) => file === 'packages/web/src/lib/i18n/en.ts'
+export const catalogs = [
+	'packages/web/src/lib/i18n/en.ts',
+	'packages/api/src/infrastructure/i18n/en.ts',
+]
+const trusted = (file) => catalogs.includes(file)
+const isApi = (file) => file.startsWith('packages/api/src/')
+const isMail = (file) =>
+	file.startsWith('packages/api/src/infrastructure/mail/')
 const relevant = (file) =>
-	file.startsWith('packages/web/src/') &&
 	extensions.test(file) &&
 	!/\.(?:test|spec)\.[cm]?[jt]s$/.test(file) &&
 	!file.endsWith('.d.ts') &&
 	!trusted(file) &&
-	!file.startsWith('packages/web/src/lib/server/') &&
-	file !== 'packages/web/src/env.ts'
-const keyName = (node) =>
-	node &&
-	(ts.isIdentifier(node) ||
-		ts.isStringLiteralLike(node) ||
-		ts.isNumericLiteral(node))
-		? node.text
-		: undefined
-const ref = (node, module, env = new Map()) => ({ node, module, env })
+	((file.startsWith('packages/web/src/') &&
+		!file.startsWith('packages/web/src/lib/server/') &&
+		file !== 'packages/web/src/env.ts') ||
+		(isApi(file) && !/^packages\/api\/src\/(?:test|bench)\//.test(file)))
 
-function eachTs(node, visit) {
-	visit(node)
-	ts.forEachChild(node, (child) => eachTs(child, visit))
-}
-function eachObject(value, visit) {
-	if (!value || typeof value !== 'object') return
-	if (Array.isArray(value)) {
-		value.forEach((item) => eachObject(item, visit))
-		return
-	}
-	visit(value)
-	for (const [key, child] of Object.entries(value))
-		if (key !== 'parent') eachObject(child, visit)
+/** Properties of the Web platform that show what they are given. */
+const shownBy = {
+	alert: [0],
+	confirm: [0],
+	prompt: [0, 1],
+	createTextNode: [0],
+	insertAdjacentText: [1],
+	insertAdjacentHTML: [1],
+	setCustomValidity: [0],
+	fillText: [0],
+	strokeText: [0],
 }
 
-function makeModule(file, source) {
-	const module = {
-		file,
-		source,
-		bindings: [],
-		scriptScopes: [],
-		exports: new Map(),
-		snippets: new Map(),
+/** Traces every place a file shows text. */
+function traceSinks(module, program) {
+	for (const { value, offset } of module.texts ?? [])
+		program.found(module, offset, value)
+	for (const { node, path: at, copyFields } of module.shown ?? []) {
+		if (copyFields) spreadCopy(node, program)
+		else program.trace(node, at)
 	}
-	let script = source
-	if (file.endsWith('.css')) {
-		module.styles = parse('<style>' + source + '</style>', { modern: true }).css
-		module.cssOffset = -7
-		script = ''
-	} else if (/\.(?:svelte|html)$/.test(file)) {
-		// SvelteKit's substitution markers are not displayed text and are not Svelte syntax.
-		const input = source.replace(/%sveltekit\.(?:head|body)%/g, (match) =>
-			' '.repeat(match.length),
-		)
-		module.markup = parse(input, { modern: true })
-		script = ' '.repeat(source.length)
-		for (const block of [module.markup.module, module.markup.instance]) {
-			if (!block) continue
-			const { start, end } = block.content
-			module.scriptScopes.push({
-				start,
-				end,
-				context: block === module.markup.module ? 'module' : 'instance',
-			})
-			script =
-				script.slice(0, start) + source.slice(start, end) + script.slice(end)
-			// Separate independent script programs without shifting original offsets.
-			script = script.slice(0, end) + ';\n' + script.slice(end + 2)
-		}
-		eachObject(module.markup.fragment, (node) => {
-			if (node.type === 'RegularElement' && node.name === 'script')
-				for (const text of node.fragment?.nodes ?? []) {
-					if (text.type === 'Text')
-						script =
-							script.slice(0, text.start) +
-							source.slice(text.start, text.end) +
-							script.slice(text.end)
-				}
-		})
-		module.styles = module.markup.css
-	}
-	module.ast = ts.createSourceFile(
-		file + '.ts',
-		script,
-		ts.ScriptTarget.Latest,
-		true,
-		ts.ScriptKind.TS,
-	)
-	for (const region of module.scriptScopes)
-		region.scope = {
-			kind: ts.SyntaxKind.SourceFile,
-			pos: region.start,
-			end: region.end,
-			context: region.context,
-			getSourceFile: () => module.ast,
-		}
-	if (module.ast.parseDiagnostics.length)
-		throw new Error(
-			ts.flattenDiagnosticMessageText(
-				module.ast.parseDiagnostics[0].messageText,
-				'\n',
-			),
-		)
-	const scope = (node) => {
-		let parent = node.parent
-		while (
-			parent &&
-			!ts.isBlock(parent) &&
-			!ts.isSourceFile(parent) &&
-			!ts.isFunctionLike(parent)
-		)
-			parent = parent.parent
-		if (parent === module.ast)
-			return (
-				module.scriptScopes.find(
-					(region) =>
-						region.start <= node.getStart(module.ast) &&
-						region.end >= node.getStart(module.ast),
-				)?.scope ?? module.ast
+	if (module.styles)
+		eachObject(module.styles, (node) => {
+			if (
+				node.type !== 'Declaration' ||
+				!['content', '--tw-content'].includes(node.property)
 			)
-		return parent ?? module.ast
-	}
-	eachTs(module.ast, (node) => {
-		if (
-			ts.isExportDeclaration(node) &&
-			node.exportClause &&
-			ts.isNamedExports(node.exportClause)
-		)
-			for (const item of node.exportClause.elements)
-				module.exports.set(
-					item.name.text,
-					item.propertyName?.text ?? item.name.text,
+				return
+			const value = node.value.replace(
+				/\b(?:url|attr|var|counters?)\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^)]*)\s*\)/gi,
+				'',
+			)
+			for (const match of value.matchAll(/(['"])(.*?)\1/g))
+				program.found(
+					module,
+					node.start + module.stylesOffset,
+					match[2].replace(/\\[0-9a-f]{1,6}\s?/gi, ''),
 				)
-		if (ts.isImportDeclaration(node) && node.importClause) {
-			const from = node.moduleSpecifier.text
-			const imported = (name, importedName) =>
-				module.bindings.push({
-					name,
-					imported: { from, name: importedName },
-					scope: scope(node),
-				})
-			if (node.importClause.name)
-				imported(node.importClause.name.text, 'default')
-			const bindings = node.importClause.namedBindings
-			if (bindings && ts.isNamedImports(bindings))
-				for (const binding of bindings.elements)
-					imported(
-						binding.name.text,
-						binding.propertyName?.text ?? binding.name.text,
-					)
-			if (bindings && ts.isNamespaceImport(bindings))
-				imported(bindings.name.text, '*')
-		}
-		if (
-			(ts.isVariableDeclaration(node) ||
-				ts.isBindingElement(node) ||
-				ts.isParameter(node)) &&
-			ts.isIdentifier(node.name)
-		)
-			module.bindings.push({
-				name: node.name.text,
-				value: node.initializer,
-				scope: scope(node),
-			})
-		if (ts.isFunctionDeclaration(node) && node.name)
-			module.bindings.push({
-				name: node.name.text,
-				value: node,
-				scope: scope(node),
-			})
-	})
-	eachTs(module.ast, (node) => {
-		if (!ts.isBindingElement(node) || !ts.isIdentifier(node.name)) return
-		let child = node
-		const names = []
-		while (ts.isBindingElement(child)) {
-			if (!ts.isObjectBindingPattern(child.parent)) return
-			names.unshift(keyName(child.propertyName ?? child.name))
-			child = child.parent.parent
-		}
-		if (!child.initializer || names.some((name) => name === undefined)) return
-		let valueRef = ref(child.initializer, module)
-		for (const name of names)
-			valueRef = { propertyOf: valueRef, property: name }
-		if (node.initializer)
-			valueRef = { alternatives: [valueRef, ref(node.initializer, module)] }
-		module.bindings.push({ name: node.name.text, valueRef, scope: scope(node) })
-	})
-	eachTs(module.ast, (node) => {
-		if (
-			!ts.isBinaryExpression(node) ||
-			node.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
-			!ts.isIdentifier(node.left)
-		)
-			return
-		const position = node.getStart(module.ast)
-		const target = module.bindings
-			.filter(
-				(item) =>
-					item.name === node.left.text &&
-					item.scope.pos <= position &&
-					item.scope.end >= position,
-			)
-			.sort(
-				(a, b) => a.scope.end - a.scope.pos - (b.scope.end - b.scope.pos),
-			)[0]
-		if (target)
-			module.bindings.push({
-				name: target.name,
-				scope: target.scope,
-				value: node.right,
-				assignment: true,
-			})
-	})
-	if (module.markup)
-		eachObject(module.markup.fragment, (node) => {
-			if (node.type === 'SnippetBlock')
-				module.snippets.set(node.expression.name, node)
 		})
-	return module
+	// Tailwind writes generated text into class names: `before:content-['New']`.
+	for (const match of module.source.matchAll(
+		/content-\[(['"])((?:(?!\1).)*)\1\]/g,
+	))
+		program.found(module, match.index, match[2])
+	for (const ast of module.asts)
+		if (isApi(module.file)) traceApi(ast, program)
+		else traceWeb(ast, program)
 }
 
-function importedModule(module, from, modules) {
-	let target
-	if (from.startsWith('#lib/')) target = 'packages/web/src/lib/' + from.slice(5)
-	else if (from.startsWith('.'))
-		target = path.posix.normalize(
-			path.posix.join(path.posix.dirname(module.file), from),
-		)
-	else return undefined
-	for (const candidate of [
-		target,
-		target.replace(/\.js$/, '.ts'),
-		target + '.ts',
-		target + '.js',
-		target + '/index.ts',
-	])
-		if (modules.has(candidate)) return modules.get(candidate)
+const spreadNames = [
+	'title',
+	'label',
+	'description',
+	'message',
+	'text',
+	'alt',
+	'placeholder',
+	'summary',
+	'caption',
+	'hint',
+	'tip',
+	'heading',
+	'aria-label',
+	'aria-description',
+	'aria-roledescription',
+	'aria-valuetext',
+]
+function spreadCopy(node, program) {
+	for (const name of spreadNames) program.trace(node, [name])
+	const written = unwrap(node)
+	if (ts.isObjectLiteralExpression(written))
+		for (const item of written.properties)
+			if (item.name && copyAttribute(keyName(item.name) ?? ''))
+				program.trace(written, [keyName(item.name)])
 }
 
-function localBindings(value, name) {
-	const { module, node, env } = value
-	const sourceFile = node.getSourceFile()
-	const position = node.getStart(sourceFile)
-	const context =
-		sourceFile === module.ast
-			? (module.scriptScopes.find(
-					(region) => region.start <= position && region.end >= position,
-				)?.context ?? 'instance')
-			: 'instance'
-	return module.bindings
-		.filter(
-			(item) =>
-				item.name === name &&
-				(item.scope.context
-					? context === 'instance' || item.scope.context === 'module'
-					: item.scope.getSourceFile() === sourceFile
-						? item.scope.pos <= position && item.scope.end >= position
-						: ts.isSourceFile(item.scope)),
-		)
-		.sort(
-			(a, b) =>
-				Number(ts.isSourceFile(a.scope)) - Number(ts.isSourceFile(b.scope)) ||
-				Number(b.scope.context === context) -
-					Number(a.scope.context === context) ||
-				a.scope.end - a.scope.pos - (b.scope.end - b.scope.pos),
-		)
-}
-
-function binding(value, name, modules) {
-	const { module, node, env } = value
-	if (env.has(name)) return env.get(name)
-	const locals = localBindings(value, name)
-	if (locals.length && !locals[0].imported) {
-		const values = locals
-			.filter(
-				(item) =>
-					item.scope === locals[0].scope && (item.value || item.valueRef),
-			)
-			.map(
-				(item) =>
-					item.valueRef ??
-					ref(
-						item.value,
-						item.value.getSourceFile() === module.ast
-							? (module.origin ?? module)
-							: module,
-						env,
-					),
-			)
-		return values.length === 1 ? values[0] : { alternatives: values }
-	}
-	const imported = locals[0]?.imported
-	if (!imported) return undefined
-	const target = importedModule(module, imported.from, modules)
-	if (!target || trusted(target.file)) return undefined
-	if (imported.name === '*') return { namespace: target }
-	const found = target.bindings.find(
-		(item) =>
-			item.name === (target.exports.get(imported.name) ?? imported.name) &&
-			ts.isSourceFile(item.scope),
-	)
-	return found ? ref(found.value, target) : undefined
-}
-
-function unwrap(value, modules, seen = new Set()) {
-	if (value?.propertyOf) {
-		const values = properties(value.propertyOf, value.property, modules)
-		return values.length === 1
-			? unwrap(values[0], modules, seen)
-			: { alternatives: values }
-	}
-	if (!value?.node || seen.has(value.node)) return value
-	const node = value.node
-	seen.add(node)
-	if (ts.isIdentifier(node))
-		return unwrap(binding(value, node.text, modules), modules, seen)
-	if (
+function unwrap(node) {
+	while (
 		ts.isParenthesizedExpression(node) ||
 		ts.isAsExpression(node) ||
 		ts.isSatisfiesExpression(node) ||
 		ts.isNonNullExpression(node)
 	)
-		return unwrap(ref(node.expression, value.module, value.env), modules, seen)
-	return value
+		node = node.expression
+	return node
 }
 
-function returnValues(value, modules) {
-	const node = value.node
-	if (!ts.isFunctionLike(node) || !node.body) return []
-	if (!ts.isBlock(node.body)) return [ref(node.body, value.module, value.env)]
-	const values = []
-	const visit = (child) => {
-		if (ts.isReturnStatement(child) && child.expression)
-			values.push(ref(child.expression, value.module, value.env))
-		else if (!ts.isFunctionLike(child)) ts.forEachChild(child, visit)
-	}
-	ts.forEachChild(node.body, visit)
-	return values
+function each(node, visit) {
+	visit(node)
+	ts.forEachChild(node, (child) => each(child, visit))
 }
 
-function properties(value, property, modules, seen = new Set()) {
-	value = unwrap(value, modules)
-	if (!value) return []
-	if (value.alternatives)
-		return value.alternatives.flatMap((item) =>
-			properties(item, property, modules, seen),
-		)
-	if (value.namespace) {
-		const found = value.namespace.bindings.find(
-			(item) =>
-				item.name === (value.namespace.exports.get(property) ?? property) &&
-				ts.isSourceFile(item.scope),
-		)
-		return found ? [ref(found.value, value.namespace)] : []
-	}
-	const { node, module, env } = value
-	if (seen.has(node)) return []
-	seen = new Set([...seen, node])
-	if (ts.isObjectLiteralExpression(node)) {
-		const values = []
-		for (const item of node.properties) {
-			if (ts.isSpreadAssignment(item))
-				values.push(
-					...properties(
-						ref(item.expression, module, env),
-						property,
-						modules,
-						seen,
-					),
-				)
-			else if (keyName(item.name) === property) {
-				if (ts.isPropertyAssignment(item))
-					values.push(ref(item.initializer, module, env))
-				if (ts.isShorthandPropertyAssignment(item))
-					values.push(ref(item.name, module, env))
-				if (ts.isMethodDeclaration(item)) values.push(ref(item, module, env))
-			}
-		}
-		return values
-	}
-	if (ts.isArrayLiteralExpression(node) && /^\d+$/.test(property))
-		return node.elements[Number(property)]
-			? [ref(node.elements[Number(property)], module, env)]
-			: []
-	if (ts.isArrayLiteralExpression(node))
-		return node.elements.flatMap((item) =>
-			properties(
-				ref(ts.isSpreadElement(item) ? item.expression : item, module, env),
-				property,
-				modules,
-				seen,
-			),
-		)
-	if (ts.isConditionalExpression(node))
-		return [node.whenTrue, node.whenFalse].flatMap((item) =>
-			properties(ref(item, module, env), property, modules, seen),
-		)
-	if (ts.isCallExpression(node))
-		return callValues(value, modules).flatMap((item) =>
-			properties(item, property, modules, seen),
-		)
-	return []
-}
-
-function callValues(value, modules) {
-	const { node, module, env } = value
-	const expression = node.expression
-	let rootExpression = expression
-	while (ts.isPropertyAccessExpression(rootExpression))
-		rootExpression = rootExpression.expression
-	if (ts.isIdentifier(rootExpression)) {
-		const imported =
-			!env.has(rootExpression.text) &&
-			localBindings(value, rootExpression.text)[0]?.imported
-		if (imported && imported.from.includes('/i18n/en'))
-			return node.arguments.map((item) => ref(item, module, env))
-	}
-	if (
-		ts.isIdentifier(expression) &&
-		['$state', '$derived', 'String'].includes(expression.text)
-	)
-		return node.arguments.length ? [ref(node.arguments[0], module, env)] : []
-	const direct = unwrap(ref(expression, module, env), modules)
-	let functions = direct?.node && ts.isFunctionLike(direct.node) ? [direct] : []
-	if (ts.isIdentifier(expression)) {
-		const found = unwrap(binding(value, expression.text, modules), modules)
-		if (found?.node) functions = [found]
-	}
-	if (ts.isPropertyAccessExpression(expression)) {
-		if (
-			ts.isIdentifier(expression.expression) &&
-			['$derived', '$state'].includes(expression.expression.text) &&
-			expression.name.text === 'by'
-		) {
-			const callback = node.arguments[0]
-			if (callback && ts.isFunctionLike(callback))
-				return returnValues(ref(callback, module, env), modules)
-		}
-		if (
-			['find', 'filter', 'sort', 'slice', 'reverse', 'at'].includes(
-				expression.name.text,
-			)
-		)
-			return [ref(expression.expression, module, env)]
-		if (
-			[
-				'trim',
-				'trimStart',
-				'trimEnd',
-				'toUpperCase',
-				'toLowerCase',
-				'normalize',
-				'substring',
-				'substr',
-				'split',
-			].includes(expression.name.text)
-		)
-			return [ref(expression.expression, module, env)]
-		if (['concat', 'join'].includes(expression.name.text))
-			return [
-				ref(expression.expression, module, env),
-				...node.arguments.map((item) => ref(item, module, env)),
-			]
-		if (['replace', 'replaceAll'].includes(expression.name.text))
-			return [
-				ref(expression.expression, module, env),
-				...node.arguments.slice(1).map((item) => ref(item, module, env)),
-			]
-		if (expression.name.text === 'map') {
-			const callback = node.arguments[0]
-			if (callback && ts.isArrowFunction(callback)) {
-				const mapped = new Map(env)
+function traceWeb(ast, program) {
+	each(ast, (node) => {
+		if (ts.isCallExpression(node)) {
+			const name = nameOf(node.expression)
+			if (
+				['setAttribute', 'setAttributeNS'].includes(name) &&
+				ts.isPropertyAccessExpression(node.expression)
+			) {
+				const [attribute, value] = node.arguments.slice(-2)
 				if (
-					callback.parameters[0] &&
-					ts.isIdentifier(callback.parameters[0].name)
+					value &&
+					(!ts.isStringLiteralLike(attribute) || copyAttribute(attribute.text))
 				)
-					mapped.set(
-						callback.parameters[0].name.text,
-						ref(expression.expression, module, env),
-					)
-				return returnValues(ref(callback, module, mapped), modules)
+					program.trace(value, [])
 			}
-		}
-		functions = properties(
-			ref(expression.expression, module, env),
-			expression.name.text,
-			modules,
-		)
-	}
-	return functions.flatMap((fn) => {
-		if (!ts.isFunctionLike(fn.node)) return []
-		const parameters = new Map(fn.env)
-		fn.node.parameters.forEach((parameter, index) => {
-			if (!ts.isIdentifier(parameter.name)) return
-			const argument = node.arguments[index]
-			if (argument)
-				parameters.set(parameter.name.text, ref(argument, module, env))
-			else if (parameter.initializer)
-				parameters.set(
-					parameter.name.text,
-					ref(parameter.initializer, fn.module, fn.env),
-				)
-		})
-		return returnValues(ref(fn.node, fn.module, parameters), modules)
-	})
-}
-
-function literals(value, modules, seen = new Set()) {
-	value = unwrap(value, modules)
-	if (value?.alternatives)
-		return value.alternatives.flatMap((item) => literals(item, modules, seen))
-	if (!value?.node || seen.has(value.node)) return []
-	const { node, module, env } = value
-	seen = new Set([...seen, node])
-	const next = (child) => literals(ref(child, module, env), modules, seen)
-	if (ts.isStringLiteralLike(node))
-		return textual(node.text)
-			? [{ module, offset: node.getStart(), value: node.text }]
-			: []
-	if (ts.isTemplateExpression(node)) {
-		const text = [
-			node.head.text,
-			...node.templateSpans.map((span) => span.literal.text),
-		].join('')
-		return [
-			...(textual(text)
-				? [{ module, offset: node.getStart(), value: node.getText() }]
-				: []),
-			...node.templateSpans.flatMap((span) => next(span.expression)),
-		]
-	}
-	if (ts.isConditionalExpression(node))
-		return [...next(node.whenTrue), ...next(node.whenFalse)]
-	if (ts.isBinaryExpression(node)) {
-		if (
-			[
-				ts.SyntaxKind.PlusToken,
-				ts.SyntaxKind.BarBarToken,
-				ts.SyntaxKind.QuestionQuestionToken,
-			].includes(node.operatorToken.kind)
-		)
-			return [...next(node.left), ...next(node.right)]
-		if (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
-			return next(node.right)
-		return []
-	}
-	if (ts.isCallExpression(node))
-		return callValues(value, modules).flatMap((item) =>
-			literals(item, modules, seen),
-		)
-	if (ts.isPropertyAccessExpression(node))
-		return properties(
-			ref(node.expression, module, env),
-			node.name.text,
-			modules,
-		).flatMap((item) => literals(item, modules, seen))
-	if (ts.isElementAccessExpression(node) && node.argumentExpression) {
-		const property = keyName(node.argumentExpression)
-		return property === undefined
-			? []
-			: properties(
-					ref(node.expression, module, env),
-					property,
-					modules,
-				).flatMap((item) => literals(item, modules, seen))
-	}
-	if (ts.isArrayLiteralExpression(node)) return node.elements.flatMap(next)
-	return []
-}
-
-function expressionRef(node, module, env = new Map()) {
-	const raw = module.source.slice(node.start, node.end)
-	const ast = ts.createSourceFile(
-		'expression.ts',
-		'(' + raw + ')',
-		ts.ScriptTarget.Latest,
-		true,
-		ts.ScriptKind.TS,
-	)
-	if (ast.parseDiagnostics.length)
-		throw new Error('Cannot parse display expression: ' + raw)
-	const expression = ast.statements[0]?.expression
-	if (!expression) throw new Error('Missing display expression: ' + raw)
-	// Keep original source offsets for diagnostic locations even for synthetic expressions.
-	const synthetic = {
-		...module,
-		bindings: [...module.bindings],
-		origin: module.origin ?? module,
-		expressionOffset: node.start - 1,
-	}
-	eachTs(ast, (child) => {
-		if (
-			!(ts.isVariableDeclaration(child) || ts.isFunctionDeclaration(child)) ||
-			!child.name ||
-			!ts.isIdentifier(child.name)
-		)
-			return
-		let scope = child.parent
-		while (
-			scope &&
-			!ts.isBlock(scope) &&
-			!ts.isFunctionLike(scope) &&
-			!ts.isSourceFile(scope)
-		)
-			scope = scope.parent
-		const value = ts.isFunctionDeclaration(child) ? child : child.initializer
-		if (value)
-			synthetic.bindings.push({
-				name: child.name.text,
-				value,
-				scope: scope ?? ast,
-			})
-	})
-	return ref(expression, synthetic, env)
-}
-
-function bindMarkup(pattern, value, module, env) {
-	if (!pattern) return
-	if (pattern.type === 'Identifier') env.set(pattern.name, value)
-	if (pattern.type === 'ObjectPattern')
-		for (const property of pattern.properties) {
-			if (property.type === 'Property')
-				bindMarkup(
-					property.value,
-					{
-						propertyOf: value,
-						property: property.key.name ?? property.key.value,
-					},
-					module,
-					env,
-				)
-		}
-	if (pattern.type === 'ArrayPattern')
-		pattern.elements.forEach((element, index) =>
-			bindMarkup(
-				element,
-				{ propertyOf: value, property: String(index) },
-				module,
-				env,
-			),
-		)
-	if (pattern.type === 'AssignmentPattern')
-		bindMarkup(
-			pattern.left,
-			{ alternatives: [value, expressionRef(pattern.right, module, env)] },
-			module,
-			env,
-		)
-}
-
-function findingsFor(module, modules) {
-	const findings = []
-	const add = (value, offset, owner = module) => {
-		if (!textual(value)) return
-		if (owner.expressionOffset !== undefined) offset += owner.expressionOffset
-		const preceding = owner.source.slice(0, offset)
-		findings.push({
-			file: owner.file,
-			line: preceding.split('\n').length,
-			column: offset - preceding.lastIndexOf('\n'),
-			rule: 'inline-text',
-			value,
-		})
-	}
-	const inspect = (value) =>
-		literals(value, modules).forEach((item) =>
-			add(item.value, item.offset, item.module),
-		)
-	const markup = (node, env = new Map()) => {
-		if (!node || typeof node !== 'object') return
-		if (Array.isArray(node)) {
-			node.forEach((item) => markup(item, env))
-			return
-		}
-		if (node.type === 'Text') {
-			add(node.data, node.start)
-			return
-		}
-		if (node.type === 'ExpressionTag' || node.type === 'HtmlTag') {
-			inspect(expressionRef(node.expression, module, env))
-			return
+			if (Object.hasOwn(shownBy, name))
+				for (const index of shownBy[name])
+					if (node.arguments[index]) program.trace(node.arguments[index], [])
 		}
 		if (
-			node.type === 'Script' ||
-			node.type === 'StyleSheet' ||
-			node.type === 'Comment'
+			(ts.isPropertyAssignment(node) ||
+				ts.isShorthandPropertyAssignment(node)) &&
+			copyName(keyName(node.name) ?? '')
 		)
-			return
-		if (
-			node.type === 'RegularElement' &&
-			['script', 'style'].includes(node.name)
-		)
-			return
-		if (node.type === 'ConstTag') {
-			for (const declaration of node.declaration.declarations)
-				if (declaration.init)
-					bindMarkup(
-						declaration.id,
-						expressionRef(declaration.init, module, env),
-						module,
-						env,
-					)
-			return
-		}
-		if (node.type === 'Attribute') {
-			if (copyAttribute(node.name))
-				markup(node.value === true ? [] : node.value, env)
-			return
-		}
-		if (node.type === 'SpreadAttribute') {
-			const spread = expressionRef(node.expression, module, env)
-			const resolved = unwrap(spread, modules)
-			if (resolved?.node && ts.isObjectLiteralExpression(resolved.node))
-				for (const property of resolved.node.properties) {
-					if (
-						ts.isPropertyAssignment(property) &&
-						copyAttribute(keyName(property.name) ?? '')
-					)
-						inspect(ref(property.initializer, resolved.module, resolved.env))
-				}
-			return
-		}
-		if (node.type === 'EachBlock') {
-			const nested = new Map(env)
-			bindMarkup(
-				node.context,
-				expressionRef(node.expression, module, env),
-				module,
-				nested,
+			program.trace(
+				ts.isPropertyAssignment(node) ? node.initializer : node.name,
+				[],
 			)
-			markup(node.body, nested)
-			markup(node.fallback, env)
-			return
-		}
-		if (node.type === 'RenderTag') {
-			const call = node.expression
-			const snippet = module.snippets.get(call.callee?.name)
-			if (snippet) {
-				const nested = new Map(env)
-				snippet.parameters.forEach((parameter, index) => {
-					if (parameter.type === 'Identifier' && call.arguments[index])
-						nested.set(
-							parameter.name,
-							expressionRef(call.arguments[index], module, env),
-						)
-				})
-				markup(snippet.body, nested)
-			}
-			return
-		}
-		if (node.type === 'RegularElement') {
-			const attributes = node.attributes ?? []
-			const attributeText = (name) => {
-				const attribute = attributes.find(
-					(item) => item.type === 'Attribute' && item.name === name,
-				)
-				return Array.isArray(attribute?.value) &&
-					attribute.value[0]?.type === 'Text'
-					? attribute.value[0].data
-					: undefined
-			}
-			if (
-				node.name === 'input' &&
-				['button', 'reset', 'submit'].includes(attributeText('type'))
-			) {
-				const value = attributes.find(
-					(item) => item.type === 'Attribute' && item.name === 'value',
-				)
-				if (value) markup(value.value, env)
-			}
-			if (
-				node.name === 'meta' &&
-				/^(?:description|(?:og:|twitter:)?(?:title|description))$/.test(
-					attributeText('name') ?? attributeText('property') ?? '',
-				)
-			) {
-				const content = attributes.find(
-					(item) => item.type === 'Attribute' && item.name === 'content',
-				)
-				if (content) markup(content.value, env)
-			}
-		}
-		for (const [key, child] of Object.entries(node))
-			if (
-				![
-					'parent',
-					'expression',
-					'context',
-					'index',
-					'parameters',
-					'test',
-					'key',
-					'name_loc',
-					'loc',
-					'metadata',
-				].includes(key)
-			)
-				markup(child, node.type === 'Fragment' ? new Map(env) : env)
-	}
-	if (module.markup) markup(module.markup.fragment)
-	if (module.styles)
-		eachObject(module.styles, (node) => {
-			if (
-				node.type === 'Declaration' &&
-				['content', '--tw-content'].includes(node.property)
-			)
-				for (const match of node.value
-					.replace(
-						/\burl\(\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^)]*)\s*\)/gi,
-						'',
-					)
-					.matchAll(/(['"])(.*?)\1/g))
-					add(match[2], node.start + (module.cssOffset ?? 0))
-		})
-	eachTs(module.ast, (node) => {
-		if (
-			ts.isCallExpression(node) &&
-			ts.isPropertyAccessExpression(node.expression) &&
-			node.expression.name.text === 'setAttribute' &&
-			node.arguments.length >= 2 &&
-			ts.isStringLiteralLike(node.arguments[0]) &&
-			copyAttribute(node.arguments[0].text)
-		)
-			inspect(ref(node.arguments[1], module))
-		if (ts.isPropertyAssignment(node) && copyName(keyName(node.name) ?? ''))
-			inspect(ref(node.initializer, module))
 		if (
 			ts.isBinaryExpression(node) &&
-			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-			((ts.isPropertyAccessExpression(node.left) &&
-				copyName(node.left.name.text)) ||
-				(ts.isElementAccessExpression(node.left) &&
-					copyName(keyName(node.left.argumentExpression) ?? '')))
+			node.operatorToken.kind >= K.FirstAssignment &&
+			node.operatorToken.kind <= K.LastAssignment &&
+			(ts.isPropertyAccessExpression(node.left) ||
+				ts.isElementAccessExpression(node.left)) &&
+			copyName(nameOf(node.left) ?? '')
 		)
-			inspect(ref(node.right, module))
+			program.trace(node.right, [])
 		if (
-			ts.isNewExpression(node) &&
-			ts.isIdentifier(node.expression) &&
-			['ApiError', 'UserFacingError'].includes(node.expression.text) &&
-			node.arguments?.[0]
+			ts.isCallExpression(node) &&
+			node.expression.kind === K.SuperKeyword &&
+			node.arguments.length &&
+			/Error$/.test(classOf(node)?.name?.text ?? '')
 		)
-			inspect(ref(node.arguments[0], module))
+			program.trace(node.arguments[0], [])
+		if (ts.isNewExpression(node) && node.arguments?.length) {
+			const name = nameOf(node.expression) ?? ''
+			// Built-in errors are for developers; the app's own carry copy.
+			if (
+				/Error$/.test(name) &&
+				!builtInErrors.has(name) &&
+				!program.ownError(name)
+			)
+				program.trace(node.arguments[0], [])
+			if (name === 'Notification') program.trace(node.arguments[0], [])
+		}
 	})
+}
+
+const builtInErrors = new Set([
+	'Error',
+	'TypeError',
+	'RangeError',
+	'SyntaxError',
+	'ReferenceError',
+	'EvalError',
+	'URIError',
+	'AggregateError',
+])
+
+/** Email fields and markup are what the API shows a reader. */
+function traceApi(ast, program) {
+	const mail = isMail(ast.module.file)
+	each(ast, (node) => {
+		if (ts.isTaggedTemplateExpression(node) && nameOf(node.tag) === 'markup')
+			program.trace(node, [])
+		if (
+			(ts.isTemplateExpression(node) || ts.isStringLiteralLike(node)) &&
+			!ts.isTaggedTemplateExpression(node.parent) &&
+			/<\/?[a-z][^<>]*>/i.test(node.getText()) &&
+			!technicalUse(node, true, program)
+		)
+			program.show(node)
+		if (
+			mail &&
+			(ts.isPropertyAssignment(node) ||
+				ts.isShorthandPropertyAssignment(node)) &&
+			['subject', 'preheader', 'text', 'html'].includes(keyName(node.name))
+		)
+			program.trace(
+				ts.isPropertyAssignment(node) ? node.initializer : node.name,
+				[],
+			)
+	})
+}
+
+function classOf(node) {
+	while (node && !ts.isClassLike(node)) node = node.parent
+	return node
+}
+
+function nameOf(node) {
+	node = unwrap(node)
+	if (ts.isIdentifier(node)) return node.text
+	if (ts.isPropertyAccessExpression(node)) return node.name.text
+	if (ts.isElementAccessExpression(node))
+		return keyName(node.argumentExpression)
+	return undefined
+}
+
+/** Values of `KeyboardEvent.key`: code that looks like capitalized words. */
+const keyNames = new Set(
+	'Shift Control Alt Meta Dead Unidentified Process Escape Space Enter Tab Backspace Delete Home End Insert'.split(
+		' ',
+	),
+)
+
+/** Whether a string reads like something written for people. */
+export function readsLikeCopy(value) {
+	const text = (/<[a-z!?/]/i.test(value) ? htmlText(value) : value).trim()
+	if (!textual(text) || keyNames.has(text)) return false
+	// Addresses, paths, selectors and metric descriptions.
+	if (/^(?:[a-z][\w+.-]*:|\/|\.{1,2}\/|#|@|\[|--)\S*$/i.test(text)) return false
+	if (/^# (?:HELP|TYPE) /.test(text)) return false
+	// CSS: `translate(…)`, `(hover: hover)`, `opacity: 1;`.
+	if (/^[a-z-]+\(.*\)$|^\([\w-]+:|^[a-z-]+:.*;$/s.test(text)) return false
+	if (/^[^\s\p{L}]*\p{Lu}\p{Ll}+(?:[’'-]\p{L}+)*[.!?…:]*$/u.test(text))
+		return true
+	if (/\p{L}(?:…|\.\.\.)$/u.test(text)) return true
+	if (/[^\p{ASCII}]/u.test(text.replace(/[^\p{L}]/gu, ''))) return true
+	const words = text.split(/\s+/)
+	if (words.length < 2) return false
+	const plain = words.filter((word) =>
+		/^[("“‘']*\p{L}+(?:[’'-]\p{L}+)*[)"”’',.;:!?…]*$/u.test(word),
+	)
+	const code = words.some((word) =>
+		/[[\]{}=<>]|^[\w-]+:[\w-]|^-?[a-z]+(?:-[a-z0-9./]+)+$/.test(word),
+	)
+	// Code or a class list, unless it is written as a sentence.
+	if (code)
+		return (
+			plain.length > words.length / 2 &&
+			(/^\p{Lu}\p{Ll}/u.test(text) || /\p{L}[.!?…]$/u.test(text))
+		)
+	return plain.length >= 2 && plain.some((word) => /\p{L}{3}/u.test(word))
+}
+
+/** The nearest reason a literal is not for readers, or undefined. */
+function technicalUse(node, api, program) {
+	let child = node
+	let parent = node.parent
+	let top = true
+	while (parent) {
+		if (
+			ts.isTypeNode(parent) ||
+			ts.isImportDeclaration(parent) ||
+			ts.isExportDeclaration(parent)
+		)
+			return 'type or import'
+		if (ts.isBinaryExpression(parent)) {
+			const kind = parent.operatorToken.kind
+			if (
+				[
+					K.EqualsEqualsToken,
+					K.EqualsEqualsEqualsToken,
+					K.ExclamationEqualsToken,
+					K.ExclamationEqualsEqualsToken,
+					K.InKeyword,
+					K.LessThanToken,
+					K.GreaterThanToken,
+				].includes(kind)
+			)
+				return 'comparison'
+		}
+		if (ts.isCaseClause(parent) && parent.expression === child)
+			return 'comparison'
+		if (
+			top &&
+			(ts.isElementAccessExpression(parent) ||
+				ts.isComputedPropertyName(parent))
+		)
+			return 'key'
+		if (
+			(ts.isPropertyAssignment(parent) ||
+				ts.isPropertySignature(parent) ||
+				ts.isMethodDeclaration(parent)) &&
+			parent.name === child
+		)
+			return 'key'
+		if (ts.isNewExpression(parent) || ts.isCallExpression(parent)) {
+			if (parent.expression !== child) {
+				const name =
+					parent.expression.kind === K.SuperKeyword
+						? 'super'
+						: (nameOf(parent.expression) ?? '')
+				const callee = parent.expression.getText()
+				if (
+					name === 'setAttribute' &&
+					ts.isStringLiteralLike(parent.arguments[0]) &&
+					!copyAttribute(parent.arguments[0].text)
+				)
+					return 'attribute'
+				// Exceptions and logs are for developers. In the web app only the
+				// built-in errors are; its own errors are traced as copy.
+				if (
+					ts.isNewExpression(parent) &&
+					/(?:Error|Exception)$/.test(name) &&
+					(api || builtInErrors.has(name))
+				)
+					return 'exception'
+				if (program.isDeveloperError(parent.expression)) return 'exception'
+				if (
+					/^console\.|(?:^|\.)log\??[.([]|^print$/.test(
+						callee + (/log$/.test(callee) ? '(' : ''),
+					)
+				)
+					return 'log'
+				if (api) {
+					if (name === 'super') return 'exception'
+					if (ts.isNewExpression(parent) && ts.isThrowStatement(parent.parent))
+						return 'exception'
+					if (
+						parent.arguments?.some((item) =>
+							/(?:^|\.)log$/.test(item.getText()),
+						)
+					)
+						return 'log'
+				}
+				if (
+					[
+						'querySelector',
+						'querySelectorAll',
+						'closest',
+						'matches',
+						'includes',
+						'startsWith',
+						'endsWith',
+						'indexOf',
+						'test',
+						'match',
+						'has',
+						'getItem',
+						'getAttribute',
+						'removeAttribute',
+						'hasAttribute',
+						'DateTimeFormat',
+						'NumberFormat',
+						'addEventListener',
+						'removeEventListener',
+						'matchMedia',
+						'query',
+						'execute',
+						'for',
+					].includes(name)
+				)
+					return 'lookup'
+			}
+		}
+		if (
+			ts.isPropertyAssignment(parent) &&
+			/-|^(?:colorScheme|CacheControl)$/.test(keyName(parent.name) ?? '')
+		)
+			return 'header or style'
+		if (
+			ts.isTaggedTemplateExpression(parent) &&
+			/^sql\b/.test(parent.tag.getText())
+		)
+			return 'sql'
+		if (
+			parent.attribute === 'class' ||
+			parent.attribute === 'style' ||
+			parent.attribute === 'ClassDirective' ||
+			child.attribute === 'class' ||
+			child.attribute === 'style'
+		)
+			return 'style'
+		if (!ts.isParenthesizedExpression(parent) && !ts.isAsExpression(parent))
+			top = false
+		if (ts.isStatement(parent) || isFunctionBoundary(parent)) return undefined
+		child = parent
+		parent = parent.parent
+	}
+	return undefined
+}
+const isFunctionBoundary = (node) => ts.isFunctionLike(node)
+
+/** The constants and properties a literal is written in, nearest first. */
+function holders(node) {
+	const names = []
+	for (let at = node.parent; at && !isFunctionBoundary(at); at = at.parent)
+		if (
+			(ts.isPropertyAssignment(at) || ts.isVariableDeclaration(at)) &&
+			keyName(at.name) !== undefined
+		)
+			names.push(keyName(at.name))
+	return names
+}
+
+/** Every literal that reads like copy, was not traced, and has no technical use. */
+function unexplained(module, program) {
+	const found = []
+	for (const ast of module.asts)
+		each(ast, (node) => {
+			let value
+			if (ts.isStringLiteralLike(node)) value = node.text
+			else if (ts.isTemplateExpression(node))
+				value = [
+					node.head.text,
+					...node.templateSpans.map((span) => span.literal.text),
+				].join(' 0 ')
+			else return
+			const offset = node.getStart(ast) + ast.base
+			if (program.reached.has(module.file + ':' + offset)) return
+			if (
+				!readsLikeCopy(value) ||
+				technicalUse(node, isApi(module.file), program)
+			)
+				return
+			found.push({
+				module,
+				offset,
+				value: ts.isStringLiteralLike(node) ? node.text : node.getText(),
+				rule: 'unlisted-text',
+				within: holders(node),
+			})
+		})
+	return found
+}
+
+/** `send({ message: error.message })`: an exception's English on its way to a reader. */
+function rawErrors(module) {
+	if (!module.file.startsWith('packages/api/src/api/')) return []
+	const found = []
+	for (const ast of module.asts)
+		each(ast, (node) => {
+			const caught = (item) =>
+				/(?:^|\.)(?:e|err|error|cause|reason|failure)$/i.test(item.getText())
+			if (
+				(ts.isPropertyAccessExpression(node) &&
+					node.name.text === 'message' &&
+					caught(node.expression)) ||
+				(ts.isCallExpression(node) &&
+					node.expression.getText() === 'String' &&
+					node.arguments.some(caught)) ||
+				(ts.isTemplateSpan(node) && caught(node.expression))
+			)
+				found.push({
+					module,
+					offset: node.getStart(ast) + ast.base,
+					value: node.getText(),
+					rule: 'raw-error',
+				})
+		})
+	return found
+}
+
+function position({
+	module,
+	offset,
+	value,
+	rule = 'inline-text',
+	why,
+	within,
+}) {
+	const preceding = module.source.slice(0, offset)
+	return {
+		file: module.file,
+		line: preceding.split('\n').length,
+		column: offset - preceding.lastIndexOf('\n'),
+		rule,
+		value,
+		...(why ? { why } : {}),
+		...(within?.length ? { within } : {}),
+	}
+}
+
+/** The web app and the API are separate programs. */
+function analyze(sources, explain) {
+	const groups = [new Map(), new Map()]
+	for (const [file, source] of sources)
+		if (relevant(file)) groups[isApi(file) ? 1 : 0].set(file, source)
+	return groups.flatMap((group, index) =>
+		analyzeProgram(group, index === 1, explain),
+	)
+}
+
+function analyzeProgram(sources, api, explain) {
+	const modules = new Map()
+	const findings = []
+	const failed = (file, rule, error) =>
+		findings.push({ file, line: 1, rule, value: error.message })
+	for (const [file, source] of sources) {
+		try {
+			modules.set(file, readModule(file, source))
+		} catch (error) {
+			failed(file, 'parse-error', error)
+		}
+	}
+	showStyledAttributes([...modules.values()])
+	const program = new Program(modules, {
+		trusted,
+		// Between guesses, several words must read like copy; one word is kept. The
+		// API holds far more code words than text, so there every guess must.
+		unlikely: (value) => (api || /\s/.test(value)) && !readsLikeCopy(value),
+	})
+	for (const module of modules.values())
+		try {
+			traceSinks(module, program)
+		} catch (error) {
+			failed(module.file, 'analysis-error', error)
+		}
+	for (const item of program.reached.values())
+		findings.push(
+			position({
+				...item,
+				// In the API a guess is a lead, not proof that readers see it.
+				rule: api && item.guess ? 'unlisted-text' : 'inline-text',
+				within: item.node && holders(item.node),
+				why: explain ? program.why(item) : undefined,
+			}),
+		)
+	for (const module of modules.values())
+		findings.push(
+			...[...unexplained(module, program), ...rawErrors(module)].map(position),
+		)
 	return findings
 }
 
-export function checkSources(sources, policy = { exceptions: [] }) {
+/** `within` names the constant or property that holds operator-only text. */
+const covers = (exception, item) =>
+	item.file === exception.file &&
+	item.rule === exception.rule &&
+	(exception.within === undefined
+		? item.value === exception.value
+		: item.within?.includes(exception.within))
+
+export function checkSources(
+	sources,
+	policy = { exceptions: [] },
+	{ explain = false } = {},
+) {
 	if (
 		!policy ||
 		typeof policy !== 'object' ||
@@ -878,33 +588,7 @@ export function checkSources(sources, policy = { exceptions: [] }) {
 		throw new Error(
 			'Localization policy must be an object with an exceptions array.',
 		)
-	const modules = new Map()
-	const findings = []
-	for (const [file, source] of sources) {
-		if (!relevant(file)) continue
-		try {
-			modules.set(file, makeModule(file, source))
-		} catch (error) {
-			findings.push({
-				file,
-				line: 1,
-				rule: 'parse-error',
-				value: error.message,
-			})
-		}
-	}
-	for (const module of modules.values()) {
-		try {
-			findings.push(...findingsFor(module, modules))
-		} catch (error) {
-			findings.push({
-				file: module.file,
-				line: 1,
-				rule: 'analysis-error',
-				value: error.message,
-			})
-		}
-	}
+	const findings = analyze(sources, explain)
 	const unique = [
 		...new Map(findings.map((item) => [JSON.stringify(item), item])).values(),
 	]
@@ -912,51 +596,41 @@ export function checkSources(sources, policy = { exceptions: [] }) {
 	for (const exception of exceptions) {
 		if (
 			typeof exception.file !== 'string' ||
-			exception.rule !== 'inline-text' ||
-			typeof exception.value !== 'string' ||
+			!['inline-text', 'unlisted-text'].includes(exception.rule) ||
+			(typeof exception.value === 'string') ===
+				(typeof exception.within === 'string') ||
 			typeof exception.reason !== 'string' ||
 			exception.reason.trim().length < 20
 		)
 			throw new Error(
-				'Localization exceptions require exact file, inline-text rule, value and a reason of at least 20 characters.',
+				'Localization exceptions require an exact file, an inline-text or unlisted-text rule, either a value or the name it is kept within, and a reason of at least 20 characters.',
 			)
-		const matches = unique.filter(
-			(item) =>
-				item.file === exception.file &&
-				item.rule === exception.rule &&
-				item.value === exception.value,
-		)
+		const matches = unique.filter((item) => covers(exception, item))
 		if (!matches.length)
 			throw new Error(
 				'Unused localization exception: ' +
 					exception.file +
 					': ' +
-					exception.value,
+					(exception.value ?? exception.within),
 			)
-		if (matches.length !== 1)
+		if (exception.within === undefined && matches.length !== 1)
 			throw new Error(
 				'Localization exception must match exactly one occurrence: ' +
 					exception.file +
 					': ' +
-					exception.value,
+					(exception.value ?? exception.within),
 			)
 	}
 	if (
 		new Set(
 			exceptions.map((item) =>
-				JSON.stringify([item.file, item.rule, item.value]),
+				JSON.stringify([item.file, item.rule, item.value, item.within]),
 			),
 		).size !== exceptions.length
 	)
 		throw new Error('Duplicate localization exception.')
 	return unique.filter(
-		(item) =>
-			!exceptions.some(
-				(exception) =>
-					item.file === exception.file &&
-					item.rule === exception.rule &&
-					item.value === exception.value,
-			),
+		(item) => !exceptions.some((exception) => covers(exception, item)),
 	)
 }
 
@@ -964,8 +638,14 @@ export function checkSource(file, source, policy) {
 	return checkSources(new Map([[file, source]]), policy)
 }
 
-export function scan({ cwd = process.cwd(), staged = false } = {}) {
-	const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+/** The checked files of a checkout, or of its index with `staged`. */
+export function readSources({ cwd = process.cwd(), staged = false } = {}) {
+	const git = (...args) =>
+		execFileSync('git', args, {
+			cwd,
+			encoding: 'utf8',
+			maxBuffer: 64 * 1024 * 1024,
+		})
 	const files = git('ls-files', '-z').split('\0').filter(Boolean)
 	if (!staged)
 		files.push(
@@ -973,21 +653,44 @@ export function scan({ cwd = process.cwd(), staged = false } = {}) {
 				.split('\0')
 				.filter(Boolean),
 		)
-	const read = (file) =>
-		staged
-			? git('show', ':' + file)
-			: fs.readFileSync(path.join(cwd, file), 'utf8')
-	const sources = new Map(
-		[...new Set(files)]
-			.filter(relevant)
-			.filter((file) => staged || fs.existsSync(path.join(cwd, file)))
-			.map((file) => [file, read(file)]),
+	const wanted = [...new Set(files)].filter(
+		(file) => relevant(file) || file === policyPath,
 	)
-	const policyPath = 'localization-policy.json'
-	const policy = files.includes(policyPath)
-		? JSON.parse(read(policyPath))
+	if (!staged)
+		return new Map(
+			wanted
+				.filter((file) => fs.existsSync(path.join(cwd, file)))
+				.map((file) => [file, fs.readFileSync(path.join(cwd, file), 'utf8')]),
+		)
+	// One process for the whole index: one per file made every commit wait.
+	const output = execFileSync('git', ['cat-file', '--batch'], {
+		cwd,
+		input: wanted.map((file) => `:${file}\n`).join(''),
+		maxBuffer: 256 * 1024 * 1024,
+	})
+	const sources = new Map()
+	let at = 0
+	for (const file of wanted) {
+		const headerEnd = output.indexOf(10, at)
+		const header = output.toString('utf8', at, headerEnd)
+		const size = Number(header.match(/ blob (\d+)$/)?.[1] ?? NaN)
+		if (Number.isNaN(size)) throw new Error(`Cannot read ${file}: ${header}`)
+		sources.set(
+			file,
+			output.toString('utf8', headerEnd + 1, headerEnd + 1 + size),
+		)
+		at = headerEnd + size + 2
+	}
+	return sources
+}
+
+export function scan({ explain = false, ...options } = {}) {
+	const sources = readSources(options)
+	const policy = sources.has(policyPath)
+		? JSON.parse(sources.get(policyPath))
 		: { exceptions: [] }
-	return checkSources(sources, policy)
+	sources.delete(policyPath)
+	return checkSources(sources, policy, { explain })
 }
 
 if (
@@ -996,13 +699,18 @@ if (
 ) {
 	try {
 		const args = process.argv.slice(2)
-		if (args.some((arg) => arg !== '--staged'))
-			throw new Error('Usage: localization-check.mjs [--staged]')
-		const findings = scan({ staged: args.includes('--staged') })
-		for (const item of findings)
+		if (args.some((arg) => !['--staged', '--why'].includes(arg)))
+			throw new Error('Usage: localization-check.mjs [--staged] [--why]')
+		const findings = scan({
+			staged: args.includes('--staged'),
+			explain: args.includes('--why'),
+		})
+		for (const item of findings) {
 			console.error(
 				`${item.file}:${item.line} [${item.rule}] ${JSON.stringify(item.value)}`,
 			)
+			for (const step of item.why ?? []) console.error('    ' + step)
+		}
 		console.log(`Localization: ${findings.length} violation(s)`)
 		if (findings.length) process.exitCode = 1
 	} catch (error) {

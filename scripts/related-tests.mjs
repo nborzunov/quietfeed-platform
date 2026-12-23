@@ -266,10 +266,11 @@ export function otherChecks(changed) {
 				`${file} is an end-to-end test; it needs TEST_DATABASE_URL and Docker`,
 			)
 		if (tsLike) add('pnpm check', `${file} is TypeScript or Svelte`)
-		if (web && /\.svelte$/.test(file))
-			add('pnpm localization:check', `${file} may carry interface copy`)
-		if (file === 'packages/web/src/lib/i18n/en.ts')
-			add('pnpm localization:check', 'the English catalog changed')
+		if (
+			/^packages\/(?:web|api)\/src\/.*\.(?:svelte|ts|css|html)$/.test(file) &&
+			!/\.test\.ts$/.test(file)
+		)
+			add('pnpm localization:check', `${file} may carry text for readers`)
 		if (web && (/\.(svelte|css)$/.test(file) || file === 'design-policy.json'))
 			add('pnpm design:check', `${file} is a style or component`)
 		if (

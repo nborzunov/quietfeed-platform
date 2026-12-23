@@ -7,6 +7,7 @@ import type {
     OutgoingEmail,
 } from "../../application/delivery/deliveryDeps.js"
 import { MAX_SEND_TIMEOUT_MS } from "../../domain/notifications/emailDelivery.js"
+import { messages as m } from "../i18n/en.js"
 
 export type AppMailer = Mailer & AccountMailer & EmailSender
 
@@ -83,18 +84,10 @@ export function resendMailer(
     }
     return {
         sendSignInCode(email, code) {
-            return send(
-                email,
-                "Your sign-in code",
-                `Your sign-in code is ${code}. It expires in ten minutes.`,
-            )
+            return send(email, m.signInCode.subject, m.signInCode.text(code))
         },
         sendAccountDeleted(email) {
-            return send(
-                email,
-                "Your Media Crawler account was deleted",
-                "Your Media Crawler account and the data stored for it have been deleted. If you did not request this, sign in again to create a new account and secure your email.",
-            )
+            return send(email, m.accountDeleted.subject, m.accountDeleted.text)
         },
         sendEmail(email: OutgoingEmail) {
             return post(

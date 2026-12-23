@@ -31,7 +31,7 @@ Run the narrowest check that covers what you changed. `pnpm verify` is slow and 
 | Migration (`packages/api/drizzle/`) or schema                     | the PostgreSQL tests with a disposable `TEST_DATABASE_URL`: `src/infrastructure/db/digestsNotificationsSchema.test.ts` and the feature's `*.postgres.test.ts` |
 | Web state or module (`lib/<feature>/*.ts`)                        | its unit test, plus `pnpm check`                                                                                                                              |
 | Svelte or UI                                                      | `pnpm check` and the feature's Playwright spec on `desktop-light` and `mobile-dark`                                                                           |
-| Interface copy or `en.ts`                                         | `pnpm localization:check`                                                                                                                                     |
+| Interface or email text, `en.ts`                                  | `pnpm localization:check`                                                                                                                                     |
 | Styles or components                                              | `pnpm design:check` (add the rendered check from design-guardrails.md)                                                                                        |
 | Build config, routes (`+page`, `+layout`), adapters, dependencies | `DATABASE_URL=postgres://fixture:fixture@127.0.0.1:1/unused pnpm build`                                                                                       |
 | Tooling scripts (`scripts/*.mjs`, hooks)                          | the matching `node --test scripts/<name>.test.mjs`                                                                                                            |
@@ -124,7 +124,7 @@ Review capture indexes remain available after later interaction runs. Read the i
 
 ## Localization guard
 
-Run `pnpm localization:check` before handoff. It checks authored interface copy against the English catalog in `packages/web/src/lib/i18n/en.ts`. Add a whole message or interpolation function to the catalog instead of composing translated fragments or interpolating internal identifiers into copy. Preserve external Source content and technical identifiers.
+Run `pnpm localization:check` before handoff. It finds text for readers written outside the catalogs: `packages/web/src/lib/i18n/en.ts` for the web app and `packages/api/src/infrastructure/i18n/en.ts` for emails and exports. `--why` prints how each text reaches a reader. Add a whole message or interpolation function to the catalog instead of composing translated fragments or interpolating internal identifiers into copy. Preserve external Source content and technical identifiers.
 
 The shared pre-commit hook runs `node scripts/localization-check.mjs --staged` after the feature-branch guard. It reads indexed source, so unstaged edits cannot hide staged inline copy. Run `pnpm hooks:install` after updating hook tooling. The installer repairs missing configured hook directories, updates its owned shared hook, and preserves existing custom hooks; follow its chaining instruction for a custom hook. Older branches without the checker retain the branch guard.
 

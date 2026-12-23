@@ -135,15 +135,14 @@ test('installed precommit runs the real checker against staged frontend contents
 			join(cwd, 'packages/web/node_modules'),
 			'dir',
 		)
-		copyFileSync(
-			resolve('scripts/localization-check.mjs'),
-			join(cwd, 'scripts/localization-check.mjs'),
-		)
+		for (const file of ['localization-check.mjs', 'localization-trace.mjs'])
+			copyFileSync(resolve('scripts', file), join(cwd, 'scripts', file))
 		const view = join(cwd, 'packages/web/src/routes/+page.svelte')
 		writeFileSync(view, '<p>Inline text</p>')
 		git(
 			'add',
 			'scripts/localization-check.mjs',
+			'scripts/localization-trace.mjs',
 			'packages/web/package.json',
 			'packages/web/src/routes/+page.svelte',
 		)

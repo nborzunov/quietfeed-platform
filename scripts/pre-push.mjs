@@ -93,10 +93,21 @@ export function plan(files, env = {}) {
 			file.startsWith('tsconfig'),
 	)
 	commands.push('check:changed')
-	if (web) commands.push('localization:check', 'design:check', 'design:detect')
+	const text = code.some(
+		(file) =>
+			/^packages\/(?:web|api)\/src\//.test(file) ||
+			file === 'localization-policy.json' ||
+			file.startsWith('scripts/localization-'),
+	)
+	if (text) commands.push('localization:check')
 	else
 		skipped.push(
-			'localization:check, design:check, design:detect: no web files in the pushed range.',
+			'localization:check: no web or API source in the pushed range.',
+		)
+	if (web) commands.push('design:check', 'design:detect')
+	else
+		skipped.push(
+			'design:check, design:detect: no web files in the pushed range.',
 		)
 	if (packages) commands.push('check')
 	else skipped.push('check: no package or test files in the pushed range.')
