@@ -2,6 +2,7 @@ import { writable } from 'svelte/store'
 import * as api from '../api.ts'
 import { messages as m } from '../i18n/en.ts'
 import { readerHref, SUBSCRIPTIONS_VIEW, type KindFilter } from './href.ts'
+import { cleanLink, linkCandidates, looksLikeLink } from './link.ts'
 import { postThumbnail } from './media.ts'
 import { sourceKind, sourceTitle } from './text.ts'
 import { toasts } from '../toasts/toasts.ts'
@@ -12,6 +13,10 @@ export type AddSourceState = {
 	preview: api.PreviewFeed | null
 	action: 'preview' | 'add' | null
 	message: string
+	/** The latest check started by itself after a paste, so its failure is shown quietly. */
+	automatic: boolean
+	/** The link came from a suggested Source; closing drops it without asking. */
+	suggested: boolean
 	/** Closing with a link typed asks first (DESIGN.md → Forms). */
 	discarding: boolean
 }
@@ -38,6 +43,8 @@ type ReaderEffects = {
 	) => void
 	/** A Subscription ended (its Posts leave New posts). */
 	onUnsubscribed: (rssLink: string) => void
+	/** A Subscription was saved, before its Post list opens. */
+	onSubscribed: (rssLink: string) => void
 	/** A manual refresh succeeded and the page data is fresh: look for new Posts. */
 	onRefreshed: () => void
 	updateNotify: typeof api.updateSubscriptionNotify
@@ -57,6 +64,17 @@ async function fetchArtwork(source: string): Promise<string | undefined> {
 	if (typeof body.thumbnail_url === 'string') return body.thumbnail_url
 }
 
+/** How long saving a Subscription may take before the reader gets an error. */
+const SAVE_TIMEOUT_MS = 30_000
+
+/** The answer is about the link, not a Source that is down or a limit. */
+const wrongLink = (error: unknown) =>
+	error instanceof api.ApiError &&
+	error.status >= 400 &&
+	error.status < 500 &&
+	error.status !== 429 &&
+	error.code !== 'source-unavailable'
+
 function emptyAdd(open = false): AddSourceState {
 	return {
 		open,
@@ -64,6 +82,8 @@ function emptyAdd(open = false): AddSourceState {
 		preview: null,
 		action: null,
 		message: '',
+		automatic: false,
+		suggested: false,
 		discarding: false,
 	}
 }
@@ -82,6 +102,7 @@ export function createReaderState(
 		refreshFeed: api.refreshFeed,
 		onUserPost: () => {},
 		onUnsubscribed: () => {},
+		onSubscribed: () => {},
 		onRefreshed: () => {},
 		updateNotify: api.updateSubscriptionNotify,
 		signOut: api.signOut,
@@ -109,6 +130,8 @@ export function createReaderState(
 					1000,
 				)
 	let addRevision = 0
+	/** A Subscription is on its way to the API. */
+	let saving = false
 	let artworkRevision = 0
 	let disposed = false
 	const patchAdd = (patch: Partial<AddSourceState>) =>
@@ -125,12 +148,81 @@ export function createReaderState(
 	function setAddLink(link: string) {
 		if (disposed) return
 		addRevision += 1
-		patchAdd({ link, preview: null, message: '', action: null })
+		patchAdd({
+			link,
+			preview: null,
+			message: '',
+			action: null,
+			automatic: false,
+			suggested: false,
+		})
 	}
 
-	async function addSource(action: 'preview' | 'add') {
+	/** A pasted link is checked at once; typing and editing never start a check. */
+	async function pasteAddLink(text: string) {
+		const link = cleanLink(text)
+		setAddLink(link)
+		if (!looksLikeLink(link)) return
+		patchAdd({ automatic: true })
+		await addSource('preview', text)
+	}
+
+	/** Opens Add a subscription on a Source the reader picked from the suggestions. */
+	async function addSuggested(link: string) {
+		setAddOpen(true)
+		setAddLink(link)
+		patchAdd({ suggested: true })
+		await addSource('preview')
+	}
+
+	/** The reader asked for the check: from here its failure is a real error. */
+	async function previewSource() {
+		if (disposed) return
+		patchAdd({ automatic: false })
+		await addSource('preview')
+	}
+
+	/**
+	 * Finds the Source the text means, trying each link it can be read as. When
+	 * none leads anywhere, the first answer is about the likeliest link.
+	 */
+	async function findSource(userId: string, text: string, revision: number) {
+		let first: unknown
+		for (const link of linkCandidates(text)) {
+			try {
+				return { link, preview: await deps.preview(userId, link) }
+			} catch (error) {
+				first ??= error
+				if (!wrongLink(error) || !active(revision)) break
+			}
+		}
+		throw first
+	}
+
+	/** Saves the Subscription; a connection that stalls ends in an error. */
+	async function save(userId: string, rssLink: string) {
+		let timer: ReturnType<typeof setTimeout> | undefined
+		saving = true
+		try {
+			return await Promise.race([
+				deps.subscribe(userId, rssLink),
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(
+						() => reject(new api.ApiError(0, 'unreachable')),
+						SAVE_TIMEOUT_MS,
+					)
+				}),
+			])
+		} finally {
+			clearTimeout(timer)
+			saving = false
+		}
+	}
+
+	async function addSource(action: 'preview' | 'add', text = current.add.link) {
 		const account = context().account
-		const link = current.add.link.trim()
+		// A Source already found keeps the link it was found by.
+		const link = action === 'add' ? text.trim() : cleanLink(text)
 		if (
 			disposed ||
 			!account ||
@@ -147,19 +239,22 @@ export function createReaderState(
 		const revision = ++addRevision
 		const cached = current.add.preview
 		patchAdd({
+			link,
 			action,
 			message: '',
-			...(action === 'preview' ? { preview: null } : {}),
+			...(action === 'preview' ? { preview: null } : { automatic: false }),
 		})
 		try {
-			const preview =
+			const found =
 				action === 'add' && cached
-					? cached
-					: await deps.preview(account.id, link)
+					? { link, preview: cached }
+					: await findSource(account.id, text, revision)
 			if (!active(revision)) return
-			patchAdd({ preview })
+			patchAdd(found)
+			const { preview } = found
 			if (action === 'preview') return
-			const subscribed = await deps.subscribe(account.id, preview.rssLink)
+			const subscribed = await save(account.id, preview.rssLink)
+			if (!disposed) deps.onSubscribed(subscribed.rssLink)
 			if (!active(revision)) return
 			await deps.navigate(
 				readerHref({
@@ -200,10 +295,16 @@ export function createReaderState(
 		subscribe: state.subscribe,
 		setAddOpen,
 		setAddLink,
+		pasteAddLink,
+		addSuggested,
 		/** Escape, the overlay or ×: with a link typed it asks before dropping it. */
 		requestCloseAdd() {
 			if (disposed || !current.add.open) return
-			if (current.add.link.trim()) patchAdd({ discarding: true })
+			// A Subscription being saved finishes first: its list opens, or its error shows.
+			if (saving) return
+			if (current.add.action === 'add') return setAddOpen(false)
+			if (current.add.link.trim() && !current.add.suggested)
+				patchAdd({ discarding: true })
 			else setAddOpen(false)
 		},
 		keepAdding() {
@@ -212,11 +313,7 @@ export function createReaderState(
 		discardAdd() {
 			setAddOpen(false)
 		},
-		editSourceLink() {
-			if (disposed || current.add.action) return
-			patchAdd({ preview: null, message: '' })
-		},
-		previewSource: () => addSource('preview'),
+		previewSource,
 		subscribeToSource: () => addSource('add'),
 		async selectKind(next: string) {
 			if (disposed || !['all', 'posts', 'video', 'podcast'].includes(next))

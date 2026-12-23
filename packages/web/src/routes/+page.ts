@@ -74,6 +74,8 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		source,
 		post,
 		feeds: [] as TimelineFeed[],
+		/** When `feeds` was asked for, on this browser's clock. */
+		feedsAskedAt: 0,
 		/** The reader's Topics and where each Subscription sits. */
 		topics: EMPTY_TREE as TopicTree,
 		/** Why the Topics couldn't be loaded; the column then lists Subscriptions flat and can't organize. */
@@ -94,6 +96,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		() => true,
 	)
 
+	const feedsAskedAt = Date.now()
 	let feeds: TimelineFeed[] = []
 	let error: string | null = null
 	// Without Topics the column still lists every Subscription; organizing waits.
@@ -117,6 +120,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 			...empty,
 			emailEnabled,
 			feeds,
+			feedsAskedAt,
 			topics,
 			topicsError,
 			error,
@@ -128,6 +132,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		emailEnabled,
 		source,
 		feeds,
+		feedsAskedAt,
 		topics,
 		topicsError,
 		error,

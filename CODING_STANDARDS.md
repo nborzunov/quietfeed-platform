@@ -8,6 +8,7 @@ For each changed area, review against these sources:
 - `packages/api/README.md`: application/infrastructure boundaries, supported test seams, and PostgreSQL verification requirements.
 - `CONTEXT.md` and the relevant `docs/adr/`: domain vocabulary and settled decisions.
 - `DESIGN.md` and `docs/agents/design-guardrails.md`: UI consistency, shared components/tokens, variant justification, static policy exceptions, and rendered review evidence. Assess changed screens as well as code.
+- `docs/agents/workflow.md` → Docs and onboarding review: a reader-facing change updates the Help guides and first-run steps it affects and records the review in the PR.
 - `docs/agents/issue-tracker.md`: originating spec, confirmation, and handoff evidence.
 
 Judge boundaries across files: business decisions should remain discoverable in their owning domain, and equivalent UI actions should share the surrounding interaction and visual treatment. Passing typechecks does not establish either property. Report automated failures separately from these judgement calls.

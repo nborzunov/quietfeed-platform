@@ -51,6 +51,7 @@ import { imagesPlugin } from "./infrastructure/images/imagesPlugin.js"
 import { redisRateLimit } from "./infrastructure/redis/rateLimitStore.js"
 import { redisPlugin } from "./infrastructure/redis/redisPlugin.js"
 import {
+    assertProductionSettings,
     configPlugin,
     loadConfig,
     trustedFeedHosts,
@@ -69,6 +70,7 @@ import {
 } from "./infrastructure/history/historyJobs.js"
 
 const config = loadConfig()
+assertProductionSettings(config)
 const tracking = await startErrorTracking(config)
 
 const app = Fastify({

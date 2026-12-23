@@ -8,6 +8,7 @@
 	import {
 		GearIcon,
 		KeyboardIcon,
+		QuestionIcon,
 		HeartIcon,
 		ClockIcon,
 		BooksIcon,
@@ -15,6 +16,7 @@
 		PlusIcon,
 		SignOutIcon,
 	} from 'phosphor-svelte'
+	import { HELP_HREF } from '#lib/help/href.ts'
 	import { initials } from '#lib/reader/text.ts'
 	import { menuClass, menuItemClass } from '#lib/reader/styles.ts'
 	let {
@@ -67,6 +69,14 @@
 			</span><KeyHint action="help.shortcuts" variant="surface" />
 		</DropdownMenu.Item>
 	{/if}
+{/snippet}
+
+{#snippet helpItem()}
+	<DropdownMenu.Item class={menuItemClass}>
+		{#snippet child({ props })}<a {...props} href={HELP_HREF}>
+				<QuestionIcon size={20} aria-hidden="true" />{m.help.title}
+			</a>{/snippet}
+	</DropdownMenu.Item>
 {/snippet}
 
 <nav
@@ -220,6 +230,7 @@
 									</a>{/snippet}
 							</DropdownMenu.Item>
 							{@render shortcutsItem()}
+							{@render helpItem()}
 							<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 							<DropdownMenu.Item
 								class={menuItemClass}
@@ -268,6 +279,7 @@
 								</a>{/snippet}
 						</DropdownMenu.Item>
 						{@render shortcutsItem()}
+						{@render helpItem()}
 						<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 						<DropdownMenu.Item
 							class={menuItemClass}

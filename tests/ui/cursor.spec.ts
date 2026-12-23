@@ -209,6 +209,7 @@ test('empty library controls show a pointer', async ({ page }) => {
 		emptyFeeds: true,
 		emptyPosts: true,
 		noContent: false,
+		returning: true,
 	})
 	await page.goto('/')
 	await expect(
@@ -220,6 +221,15 @@ test('empty library controls show a pointer', async ({ page }) => {
 		page.getByRole('heading', { name: 'Nothing saved for Later', exact: true }),
 	).toBeVisible()
 	await expectCursors(page, 'empty Later')
+})
+
+test('the first-run welcome shows a pointer', async ({ page }) => {
+	await readerFixture(page, { startEmpty: true })
+	await page.goto('/')
+	await expect(
+		page.getByRole('button', { name: /Quanta Magazine/ }),
+	).toBeVisible()
+	await expectCursors(page, 'first-run welcome')
 })
 
 test('notifications panel and digest pages show a pointer', async ({

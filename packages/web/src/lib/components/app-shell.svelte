@@ -47,7 +47,7 @@
 		onShortcuts={() => void shell.shortcuts()}
 		onSignOut={() => void shell.signOut()}
 	/>
-	<div class="order-1 min-h-0 overflow-y-auto md:order-2">
+	<div class="order-1 min-h-0 overflow-y-auto md:order-2" data-shell-viewport>
 		{@render children()}
 	</div>
 </div>

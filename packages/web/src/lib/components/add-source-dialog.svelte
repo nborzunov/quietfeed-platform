@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import ButtonIcon from '#lib/components/button-icon.svelte'
+	import { untrack } from 'svelte'
 	import { Dialog, Label } from 'bits-ui'
 	import { PlusIcon, XIcon } from 'phosphor-svelte'
 	import type { AddSourceState } from '#lib/reader/state.ts'
@@ -12,7 +13,6 @@
 		fieldClass,
 		primaryButtonClass,
 		quietButtonClass,
-		textButtonClass,
 		dialogBodyClass,
 		dialogPanelClass,
 	} from '#lib/reader/styles.ts'
@@ -22,9 +22,9 @@
 		state,
 		onOpenChange,
 		onLinkInput,
+		onLinkPaste,
 		onPreview,
 		onAdd,
-		onEdit,
 		onKeepEditing,
 		onDiscard,
 	}: {
@@ -34,22 +34,33 @@
 		onKeepEditing: () => void
 		onDiscard: () => void
 		onLinkInput: (link: string) => void
+		onLinkPaste: (text: string) => void
 		onPreview: () => void
-		onEdit: () => void
 		onAdd: () => void
 	} = $props()
 	let busy = $derived(state.action !== null)
+	/** A check nobody asked for fails quietly: no alert, no error colour. */
+	let failed = $derived(state.message.length > 0 && !state.automatic)
 </script>
 
 {#if state.open}
-	<Dialog.Root open={state.open} {onOpenChange}>
+	<!-- Bound, so a close request the owner turns down never starts closing. -->
+	<Dialog.Root bind:open={() => state.open, onOpenChange}>
 		<Dialog.Portal>
 			<Dialog.Overlay
 				class="modal-backdrop fixed inset-0 z-50 bg-ink/35 backdrop-blur-sm"
 			/>
 			<Dialog.Content
-				onOpenAutoFocus={(event) => event.preventDefault()}
-				class="{dialogPanelClass} w-[min(34rem,calc(100vw-1.5rem))] overflow-y-auto"
+				id="add-source-dialog"
+				tabindex={-1}
+				onOpenAutoFocus={(event) => {
+					event.preventDefault()
+					// A suggested Source needs no typing: the dialog takes focus, not the
+					// field, which would open a phone's keyboard over the Source.
+					if (state.suggested)
+						document.getElementById('add-source-dialog')?.focus()
+				}}
+				class="{dialogPanelClass} w-[min(34rem,calc(100vw-1.5rem))] overflow-y-auto max-sm:top-3 max-sm:translate-y-0"
 			>
 				<div class="{dialogBodyClass} p-5 sm:p-8">
 					<div class="flex items-start justify-between gap-4">
@@ -58,14 +69,12 @@
 								level={2}
 								class="text-2xl font-bold leading-tight text-ink"
 							>
-								{state.preview ? m.reviewSubscription : m.addASubscription}
+								{m.addASubscription}
 							</Dialog.Title>
 							<Dialog.Description
 								class="mt-2 max-w-[36ch] text-base leading-relaxed text-muted"
 							>
-								{state.preview
-									? m.subscriptionReviewStep
-									: m.subscriptionLinkStep}
+								{m.subscriptionLinkHelp}
 							</Dialog.Description>
 						</div>
 						<Dialog.Close
@@ -76,80 +85,131 @@
 						</Dialog.Close>
 					</div>
 
-					{#if !state.preview}
-						<form
-							class="mt-7 grid gap-2"
-							aria-busy={busy}
-							novalidate
-							onsubmit={(event) => {
-								event.preventDefault()
-								onPreview()
+					<form
+						class="mt-6 grid gap-2"
+						aria-busy={busy}
+						novalidate
+						onsubmit={(event) => {
+							event.preventDefault()
+							// Enter leads to Subscribe; only choosing it subscribes.
+							if (state.preview)
+								document.getElementById('subscribe-source')?.focus()
+							else onPreview()
+						}}
+					>
+						<Label.Root class="text-base font-bold text-ink" for="source-link">
+							{m.linkToSubscribe}
+						</Label.Root>
+						<input
+							id="source-link"
+							{@attach (element) => {
+								if (!untrack(() => state.suggested)) element.focus()
 							}}
-						>
-							<Label.Root
-								class="text-base font-bold text-ink"
-								for="source-link"
-							>
-								{m.linkToSubscribe}
-							</Label.Root>
-							<input
-								id="source-link"
-								{@attach (element) => element.focus()}
-								class={fieldClass}
-								value={state.link}
-								oninput={(event) => onLinkInput(event.currentTarget.value)}
-								type="url"
-								required
-								placeholder={m.https}
-								autocomplete="url"
-								aria-describedby={state.message.length > 0
-									? 'source-link-help source-link-error'
-									: 'source-link-help'}
-								aria-invalid={state.message.length > 0}
-								disabled={busy}
-							/>
-							<p id="source-link-help" class="text-sm text-muted">
-								{m.subscriptionPreviewHelp}
-							</p>
-							{#if state.message}
+							class={fieldClass}
+							value={state.link}
+							oninput={(event) => {
+								const field = event.currentTarget
+								if (
+									!(event instanceof InputEvent) ||
+									event.inputType !== 'insertFromPaste'
+								)
+									return onLinkInput(field.value)
+								onLinkPaste(field.value)
+								// The same link pasted again with a stray dot changes no state.
+								if (field.value !== state.link) field.value = state.link
+							}}
+							type="url"
+							required
+							placeholder={m.https}
+							autocomplete="url"
+							aria-describedby={state.message && !state.preview
+								? 'source-link-note'
+								: undefined}
+							aria-invalid={failed && !state.preview}
+							readonly={state.action === 'add'}
+						/>
+						<!-- Always there, so screen readers read what changes in it. -->
+						<div aria-live="polite" data-link-status>
+							{#if state.message && !state.preview}
 								<p
-									id="source-link-error"
-									class="text-base text-accent"
-									role="alert"
+									id="source-link-note"
+									class={failed
+										? 'text-base text-accent'
+										: 'text-sm text-muted'}
+									role={failed ? 'alert' : 'status'}
 								>
 									{state.message}
 								</p>
 							{/if}
+							{#if state.preview}
+								<span class="sr-only">
+									{m.foundSource(
+										sourceTitle(state.preview.feedTitle, state.preview.rssLink),
+									)}
+								</span>
+							{/if}
+						</div>
+						{#if !state.preview}
 							<button
-								class="{primaryButtonClass} mt-3"
+								class="{primaryButtonClass} mt-3 w-full sm:w-auto sm:justify-self-start"
 								type="submit"
-								disabled={busy}
+								disabled={busy && !state.automatic}
 							>
 								{busy ? m.checkingLink : m.continue}
 							</button>
-						</form>
-					{:else}
-						<section class="mt-6" aria-live="polite">
-							<h3
-								tabindex="-1"
-								class="flex items-center gap-2 text-lg font-bold text-ink outline-none"
-								{@attach (element) => element.focus()}
+						{/if}
+					</form>
+					{#if state.preview}
+						<section class="mt-6" data-source-preview>
+							<div
+								class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
 							>
-								<span class="text-muted">
-									<KindIcon kind={state.preview.kind} />
-								</span>
-								<span class="sr-only">{kindLabel(state.preview.kind)}</span>
-								<span class="min-w-0 truncate">
-									{sourceTitle(state.preview.feedTitle, state.preview.rssLink)}
-								</span>
-							</h3>
+								<h3
+									tabindex="-1"
+									class="flex min-w-0 items-center gap-2 text-lg font-bold text-ink outline-none"
+									{@attach (element) => {
+										// Someone still in the field keeps their place there.
+										if (document.activeElement?.id !== 'source-link')
+											element.focus()
+									}}
+								>
+									<span class="text-muted">
+										<KindIcon kind={state.preview.kind} />
+									</span>
+									<span class="sr-only">{kindLabel(state.preview.kind)}</span>
+									<span class="min-w-0 truncate">
+										{sourceTitle(
+											state.preview.feedTitle,
+											state.preview.rssLink,
+										)}
+									</span>
+								</h3>
+								<button
+									id="subscribe-source"
+									type="button"
+									class="{primaryButtonClass} w-full shrink-0 sm:w-auto"
+									disabled={busy}
+									onclick={onAdd}
+								>
+									{state.action === 'add'
+										? m.subscribing
+										: m.subscribe}<ButtonIcon>
+										<PlusIcon size={17} aria-hidden="true" />
+									</ButtonIcon>
+								</button>
+							</div>
+							{#if state.message}
+								<p class="mt-3 text-base text-accent" role="alert">
+									{state.message}
+								</p>
+							{/if}
 							{#if state.preview.posts.length === 0}
 								<EmptyState
 									title={m.noPostsYet}
 									description={m.subscriptionPreviewEmptyDescription}
 								/>
 							{:else}
-								<ul class="mt-3 grid gap-3">
+								<ul class="mt-5 grid gap-3">
 									{#each state.preview.posts.slice(0, 3) as post (post.postId)}
 										<li class="flex min-w-0 items-center gap-3">
 											<PostThumbnail
@@ -173,42 +233,9 @@
 								</ul>
 							{/if}
 						</section>
-						<p class="mt-4 break-words text-sm text-muted">
-							{state.preview.rssLink}
-						</p>
-						<p class="mt-3 text-sm leading-relaxed text-muted">
+						<p class="mt-5 text-sm leading-relaxed text-muted">
 							{m.subscriptionReadHistory}
 						</p>
-						{#if state.message}<p
-								class="mt-3 text-base text-accent"
-								role="alert"
-							>
-								{state.message}
-							</p>{/if}
-						<form
-							class="mt-5 flex items-center justify-between gap-3"
-							aria-busy={busy}
-							onsubmit={(event) => {
-								event.preventDefault()
-								onAdd()
-							}}
-						>
-							<button
-								type="button"
-								class={textButtonClass}
-								disabled={busy}
-								onclick={onEdit}
-							>
-								{m.backToLink}
-							</button>
-							<button type="submit" class={primaryButtonClass} disabled={busy}>
-								{state.action === 'add'
-									? m.subscribing
-									: m.subscribe}<ButtonIcon>
-									<PlusIcon size={17} aria-hidden="true" />
-								</ButtonIcon>
-							</button>
-						</form>
 					{/if}
 				</div>
 			</Dialog.Content>

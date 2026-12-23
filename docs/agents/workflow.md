@@ -93,6 +93,15 @@ The installed `pre-push` hook (`pnpm hooks:install`, also run by `pnpm install`)
 
 CI runs the same stages as parallel jobs: the static stage in `Design guardrails` and `Localization guardrails`, `verify:checks` with a PostgreSQL service, and `verify:ui` in the Playwright container that matches `@playwright/test`. A final `verify` job passes only when both of the last two pass. A newer push cancels a running verification. Inspect the actual run before claiming CI passed. `pnpm check` and browser contracts do not establish visual quality.
 
+## Docs and onboarding review
+
+Every pull request with a reader-facing change (anything a reader sees, does or is told) reviews two things and records the result in the "Docs and onboarding review" section of the PR template:
+
+- **Help guides** (`help.guides` in `packages/web/src/lib/i18n/en.ts`, shown at `/help`): when behaviour or a control's name changes, update the guides that describe it in the same PR. A new feature a reader has to learn gets a guide or a section.
+- **First run** (`packages/web/src/lib/onboarding/state.ts` and `onboarding` in the catalog): update it only when an essential step changes, which is adding the first Subscription, landing on its Post list, or opening the first Post. Other features belong in the guides, not in the first run.
+
+Write what was updated, or that both were reviewed and are still correct. `tests/ui/onboarding.spec.ts` covers the first run and Help; it cannot tell whether a guide's words are still true.
+
 ## Changed-file tools
 
 `pnpm format:changed` formats changed tracked files and untracked files, respecting `.prettierignore`. `pnpm format:check` checks that same set. Both accept `--staged` or `--base <ref>`; base mode compares the merge-base to the working tree. Staged mode selects staged paths but formats the working files; review and restage intentional changes afterwards.

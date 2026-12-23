@@ -46,6 +46,8 @@ export function apiRoutePath(url: URL): string {
 }
 
 export const source = 'https://increment.com/feed'
+/** A Source without Posts yet; only a reader who starts empty can add it. */
+export const quietSource = 'https://quiet.example/feed'
 export const now = new Date('2026-11-19T09:00:00Z')
 
 export async function readerFixture(
@@ -87,6 +89,13 @@ export async function readerFixture(
 		loadingOlderPosts?: string[]
 		/** Source links whose older Posts failed or loaded the whole history. */
 		olderPostsStates?: Record<string, 'failed' | 'complete' | 'unreachable'>
+		/**
+		 * A new reader: no Subscriptions until they add one of the fixture Sources
+		 * (or `quietSource`). Its existing Posts then start read, in no collection.
+		 */
+		startEmpty?: boolean
+		/** Has opened a Post before, so an empty library isn't a first run. */
+		returning?: boolean
 	} = {},
 ) {
 	/** The saved shortcuts, changed in place like the API would. */
@@ -99,6 +108,13 @@ export async function readerFixture(
 	/** Saved positions, as `postId position/duration`. */
 	const playbackRequests: string[] = []
 	await page.clock.setFixedTime(now)
+	if (options.returning)
+		await page.addInitScript(() =>
+			localStorage.setItem(
+				'onboarding:visual-review',
+				JSON.stringify({ step: 'done', sources: [] }),
+			),
+		)
 	const feeds: TimelineFeed[] = (
 		[
 			{
@@ -129,6 +145,17 @@ export async function readerFixture(
 				postCount: 1,
 				unreadCount: 0,
 			},
+			...(options.startEmpty
+				? [
+						{
+							rssLink: quietSource,
+							feedTitle: 'Quiet Notes',
+							kind: 'posts' as const,
+							postCount: 0,
+							unreadCount: 0,
+						},
+					]
+				: []),
 		] satisfies Omit<TimelineFeed, 'notify' | 'notifyEmail'>[]
 	).map((feed) => ({
 		...feed,
@@ -228,6 +255,18 @@ export async function readerFixture(
 			? { ...options.shortPost, short: true }
 			: {}),
 	}))
+	/** The Sources the reader follows. */
+	const followed = new Set(
+		options.startEmpty ? [] : feeds.map((feed) => feed.rssLink),
+	)
+	if (options.startEmpty)
+		for (const post of posts)
+			Object.assign(post, {
+				read: true,
+				favoriteAt: undefined,
+				laterAt: undefined,
+				subscribed: false,
+			})
 	for (const feed of feeds)
 		if (options.notifying?.includes(feed.rssLink)) {
 			feed.notify = true
@@ -248,11 +287,13 @@ export async function readerFixture(
 	let topicTree = new TopicTree({
 		userId: 'visual-review',
 		topics: options.topics?.topics ?? [],
-		subscriptions: (options.emptyFeeds ? [] : feeds).map((feed, index) => ({
-			rssLink: feed.rssLink,
-			topicId: options.topics?.places?.[feed.rssLink] ?? null,
-			position: index,
-		})),
+		subscriptions: (options.emptyFeeds || options.startEmpty ? [] : feeds).map(
+			(feed, index) => ({
+				rssLink: feed.rssLink,
+				topicId: options.topics?.places?.[feed.rssLink] ?? null,
+				position: index,
+			}),
+		),
 	})
 	let topicIds = 0
 	let topicVersion = 0
@@ -523,7 +564,10 @@ export async function readerFixture(
 				})
 			}
 			const listed = () =>
-				(options.emptyPosts ? [] : posts).map((post) =>
+				(options.emptyPosts
+					? []
+					: posts.filter((post) => followed.has(post.rssLink))
+				).map((post) =>
 					options.noContent
 						? { ...post, content: '', contentSnippet: '' }
 						: post,
@@ -634,18 +678,51 @@ export async function readerFixture(
 							(options.emptyPosts ? 0 : posts.filter((p) => !p.read).length),
 					},
 				})
+			if (
+				options.startEmpty &&
+				route.request().method() === 'POST' &&
+				(url.pathname === '/feed/preview' || url.pathname === '/feed')
+			) {
+				const link = route.request().postDataJSON().rawRssLink
+				const feed = feeds.find((feed) => feed.rssLink === link)!
+				if (url.pathname === '/feed/preview')
+					return route.fulfill({
+						json: {
+							rssLink: feed.rssLink,
+							feedTitle: feed.feedTitle,
+							kind: feed.kind,
+							posts: posts.filter((post) => post.rssLink === link).slice(0, 3),
+						},
+					})
+				followed.add(link)
+				feed.subscribedAt = now.toISOString()
+				for (const post of posts)
+					if (post.rssLink === link) post.subscribed = true
+				return route.fulfill({ json: { rssLink: link } })
+			}
+			if (
+				options.startEmpty &&
+				route.request().method() === 'DELETE' &&
+				url.pathname === '/feed'
+			) {
+				const link = url.searchParams.get('rawRssLink')!
+				followed.delete(link)
+				return route.fulfill({ json: { rssLink: link } })
+			}
 			if (url.pathname === '/feed')
 				return route.fulfill({
 					json: {
 						feeds: options.emptyFeeds
 							? []
-							: feeds.map((feed) => ({
-									...feed,
-									// Counts follow read state, as the API's do.
-									unreadCount: posts.filter(
-										(post) => post.rssLink === feed.rssLink && !post.read,
-									).length,
-								})),
+							: feeds
+									.filter((feed) => followed.has(feed.rssLink))
+									.map((feed) => ({
+										...feed,
+										// Counts follow read state, as the API's do.
+										unreadCount: posts.filter(
+											(post) => post.rssLink === feed.rssLink && !post.read,
+										).length,
+									})),
 					},
 				})
 			return route.fulfill({
@@ -679,6 +756,25 @@ export async function readerFixture(
 					laterAt: undefined,
 				})
 			feed.postCount += count
+		},
+		/** The Source publishes a Post: it arrives unread. */
+		publish(rssLink: string, title: string) {
+			const feed = feeds.find((entry) => entry.rssLink === rssLink)!
+			posts.push({
+				...posts[0],
+				postId: `published-${posts.length}`,
+				rssLink,
+				title,
+				kind: feed.kind,
+				sourceTitle: feed.feedTitle,
+				pubDate: new Date(+now + 60_000).toISOString(),
+				read: false,
+				favoriteAt: undefined,
+				laterAt: undefined,
+				subscribed: true,
+			})
+			feed.postCount += 1
+			feed.latestPostAt = new Date(+now + 60_000).toISOString()
 		},
 		/** The Source's older Posts finished loading. */
 		finishOlderPosts(rssLink: string) {
