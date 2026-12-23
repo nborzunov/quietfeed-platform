@@ -107,18 +107,6 @@
 			"rule": "unlisted-text",
 			"value": "`No email template for ${prepared.emailKind}`",
 			"reason": "Failure reason stored for operators; readers get a code."
-		},
-		{
-			"file": "packages/api/src/domain/sources/sourceLink.ts",
-			"rule": "inline-text",
-			"value": "`${link}/rss`",
-			"reason": "A feed address in the exported OPML file, not text."
-		},
-		{
-			"file": "packages/api/src/domain/sources/sourceLink.ts",
-			"rule": "inline-text",
-			"value": "`${origin}/ap/users/${id}.rss`",
-			"reason": "A feed address in the exported OPML file, not text."
 		}
 	]
 }

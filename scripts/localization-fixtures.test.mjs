@@ -18,6 +18,14 @@ const rejected = [
 		[A + 'infrastructure/a.ts']:
 			'const name=(photo:boolean)=>photo?"zq":"";export const post=(text:string)=>shortPostText(text||name(true))',
 	}),
+	c('unit after a value and a slash', {
+		[A + 'infrastructure/mail/a.ts']:
+			'export const mail=(price:string)=>({text:`${price}/zq`})',
+	}),
+	c('sentence that starts with a link', {
+		[A + 'infrastructure/mail/a.ts']:
+			'export const mail=(link:string)=>({text:`${link}/ zq`})',
+	}),
 	c('prop of local component', {
 		[f]: '<script>import C from "#lib/C.svelte"</script><C kind="zq"/>',
 		[W + 'C.svelte']: '<script>let {kind}=$props()</script><p>{kind}</p>',
@@ -288,6 +296,14 @@ for (const [name, files] of rejected)
 	})
 
 const accepted = [
+	c('feed address built from a link', {
+		[A + 'infrastructure/mail/a.ts']:
+			'export const mail=(link:string)=>({text:`${link}/rss`})',
+	}),
+	c('feed address built from an origin', {
+		[A + 'infrastructure/mail/a.ts']:
+			'export const mail=(url:URL,id:string)=>({text:`${url.origin}/ap/users/${id}.rss`})',
+	}),
 	c('an enum prop', {
 		[f]: '<script>import C from "#lib/C.svelte"</script><C kind="posts"/>',
 		[W + 'C.svelte']:
