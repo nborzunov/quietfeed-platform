@@ -1,5 +1,5 @@
 {
-  "id": "0941ea3c-91c3-4b8a-b7cc-bbc5c44e7755",
+  "id": "db19584f-e8e1-48e2-ba44-ebc258813f26",
   "prevId": "b96875dd-649b-4d77-81fa-0cb1198f32ee",
   "version": "7",
   "dialect": "postgresql",
@@ -407,6 +407,32 @@
           "value": "\"image_assets\".\"attempts\" >= 0"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.image_object_deletions": {
+      "name": "image_object_deletions",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.notifications": {
@@ -931,13 +957,6 @@
           "notNull": true,
           "default": 0
         },
-        "failures": {
-          "name": "failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "started_at": {
           "name": "started_at",
           "type": "timestamp with time zone",
@@ -992,11 +1011,11 @@
       "checkConstraints": {
         "source_histories_state_check": {
           "name": "source_histories_state_check",
-          "value": "\"source_histories\".\"state\" in ('loading', 'complete', 'failed', 'unreachable')"
+          "value": "\"source_histories\".\"state\" in ('loading', 'complete', 'failed')"
         },
         "source_histories_counts_check": {
           "name": "source_histories_counts_check",
-          "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0 and \"source_histories\".\"failures\" >= 0"
+          "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0"
         }
       },
       "isRLSEnabled": false

@@ -128,11 +128,15 @@ class FeedServer {
 	/** Adds Posts to the top of a feed; returns their titles. */
 	add(name: string, count: number): string[] {
 		const posts = this.feeds.get(name)!
+		// The feed's dates carry whole seconds. Round up, so a Post added right
+		// after subscribing is not dated before the Subscription: the older-Posts
+		// load would store it as an older Post, read and without a Notification.
+		const at = new Date(Math.ceil(Date.now() / 1000) * 1000)
 		const titles: string[] = []
 		for (let index = 0; index < count; index++) {
 			const n = posts.length + 1
 			const title = `${name} story ${n}`
-			posts.unshift({ id: `${name}-${n}`, title, at: new Date() })
+			posts.unshift({ id: `${name}-${n}`, title, at })
 			titles.push(title)
 		}
 		return titles

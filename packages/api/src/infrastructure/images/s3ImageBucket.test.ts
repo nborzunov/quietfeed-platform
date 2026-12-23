@@ -96,4 +96,14 @@ describe("S3 image bucket on MinIO", { skip: skipWithoutDocker() }, () => {
             `https://images.example/${asset.variants["480"]}`,
         )
     })
+
+    test("objects are read back and deleted, and a missing one is no error (#80)", async () => {
+        const key = "images/test/prune/original.jpg"
+        await bucket.put(key, Buffer.from("legacy original"), "image/jpeg")
+
+        assert.deepEqual(await bucket.get(key), Buffer.from("legacy original"))
+        await bucket.delete([key, "images/test/prune/missing.webp"])
+        assert.equal(await bucket.get(key), null)
+        await bucket.delete([])
+    })
 })

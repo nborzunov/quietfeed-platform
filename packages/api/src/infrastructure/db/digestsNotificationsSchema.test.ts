@@ -792,7 +792,7 @@ test(
                     contentHash: "abc",
                     variants: {
                         "160": "abc/160.webp",
-                        original: "abc/original",
+                        "480": "abc/480.webp",
                     },
                 })
             await images.save(ready)

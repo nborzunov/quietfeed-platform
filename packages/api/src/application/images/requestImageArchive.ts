@@ -11,7 +11,8 @@ export interface RequestImageArchiveDeps {
 
 /**
  * Registers a pending asset for each new image URL and queues the ones not yet
- * archived. Ready and failed assets are left alone, so asking again is cheap.
+ * archived. Ready and failed assets are left alone whatever use asks (#80: an
+ * image keeps the sizes of its first archive), so asking again is cheap.
  * Registering first lets the backfill re-queue images whose job was lost
  * (for example while Redis was down). Returns the URLs it queued.
  */

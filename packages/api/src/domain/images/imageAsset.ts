@@ -3,7 +3,12 @@ export const IMAGE_SIZES = [160, 480, 1200] as const
 
 export type ImageSize = (typeof IMAGE_SIZES)[number]
 
-export type ImageVariant = "160" | "480" | "1200" | "original"
+/**
+ * A stored WebP copy by the width it is for. Sizes the image is no wider than
+ * share one file, so several variants may name the same key (#80). The original
+ * bytes are not kept.
+ */
+export type ImageVariant = `${ImageSize}`
 
 export type ImageAssetStatus = "pending" | "ready" | "failed"
 
@@ -91,6 +96,59 @@ export class ImageAsset {
             lastError: undefined,
             updatedAt: at,
         })
+    }
+
+    /**
+     * Drops an `original` entry an instance from before #80 may still have
+     * written (it is no size), returning its key for deletion. Originals were
+     * never served: every asset that had one also had a 1200 copy, which
+     * readers always preferred.
+     */
+    withoutOriginal(at: Date): { asset: ImageAsset; original?: string } {
+        const { original, ...sizes } = this.variants as Record<
+            string,
+            string | undefined
+        >
+        if (original === undefined && !("original" in this.variants))
+            return { asset: this }
+        return {
+            asset: new ImageAsset({
+                ...this,
+                variants: sizes as ImageAsset["variants"],
+                updatedAt: at,
+            }),
+            ...(original ? { original } : {}),
+        }
+    }
+
+    /**
+     * Points every size whose stored copy is identical to a smaller size's
+     * (same `digests` value) at the smaller copy's key, and returns the keys
+     * no size lists any more (#80). Keys without a digest are left alone.
+     */
+    foldDuplicates(
+        digests: ReadonlyMap<string, string>,
+        at: Date,
+    ): { asset: ImageAsset; released: string[] } {
+        const variants = { ...this.variants }
+        const keyByDigest = new Map<string, string>()
+        for (const size of IMAGE_SIZES) {
+            const key = variants[`${size}`]
+            const digest = key ? digests.get(key) : undefined
+            if (!key || digest === undefined) continue
+            const first = keyByDigest.get(digest)
+            if (first === undefined) keyByDigest.set(digest, key)
+            else variants[`${size}`] = first
+        }
+        const kept = new Set(Object.values(variants))
+        const released = [...new Set(Object.values(this.variants))].filter(
+            (key) => key && !kept.has(key),
+        ) as string[]
+        if (released.length === 0) return { asset: this, released }
+        return {
+            asset: new ImageAsset({ ...this, variants, updatedAt: at }),
+            released,
+        }
     }
 
     markFailed(at: Date, error: string): ImageAsset {

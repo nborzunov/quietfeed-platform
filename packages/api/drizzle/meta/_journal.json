@@ -110,8 +110,22 @@
     {
       "idx": 15,
       "version": "7",
-      "when": 1798020697376,
-      "tag": "0015_unreachable_sources",
+      "when": 1796933171184,
+      "tag": "0015_image_sizes",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796935982755,
+      "tag": "0016_image_deletion_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798020970491,
+      "tag": "0017_unreachable_sources",
       "breakpoints": true
     }
   ]
