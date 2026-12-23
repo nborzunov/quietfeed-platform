@@ -6,6 +6,7 @@ import {
     digests,
     emailDeliveries,
     imageAssets,
+    imageObjectDeletions,
     notifications,
     posts,
     sessions,
@@ -228,6 +229,17 @@ export const userDataInventory: InventoryEntry[] = [
         erase: {
             retained:
                 "Archived provider images are shared by every reader of a Source and hold no account data",
+        },
+    },
+    {
+        table: imageObjectDeletions,
+        export: {
+            excluded:
+                "Bucket objects of the shared image archive waiting for deletion hold no account data",
+        },
+        erase: {
+            retained:
+                "Bucket objects of the shared image archive waiting for deletion hold no account data",
         },
     },
 ]

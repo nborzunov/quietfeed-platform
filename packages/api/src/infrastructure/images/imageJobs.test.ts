@@ -7,6 +7,7 @@ import type {
     ImageFetcher,
     ImageProcessor,
 } from "../../application/images/imageArchive.js"
+import { ImageAsset } from "../../domain/images/imageAsset.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import { memoryImageBucket } from "../../test/support/memoryImageArchive.js"
@@ -51,16 +52,19 @@ async function eventually(
     }
 }
 
+/** Sizes each processed image was asked for, in order. */
+const asked: (readonly number[] | undefined)[] = []
+
 const processor: ImageProcessor = {
-    async process(bytes) {
-        return [
-            {
-                variant: "original",
-                bytes,
-                contentType: "image/png",
-                extension: "png",
-            },
-        ]
+    async process(bytes, sizes) {
+        asked.push(sizes)
+        // Stores every size asked for, as the real processor does.
+        return (sizes ?? [160, 480, 1200]).map((size) => ({
+            variant: `${size}` as const,
+            bytes,
+            contentType: "image/webp",
+            extension: "webp",
+        }))
     },
 }
 
@@ -176,6 +180,75 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
             new Set(fetched).size,
             fetched.length,
             `refetched: ${fetched}`,
+        )
+    })
+
+    test("an image asked for again under another use keeps its one archive job (#80 option C: no re-archive)", async () => {
+        const jobs = runtime(`t-${randomUUID()}`)
+        const queue = bullmqImageArchiveQueue(jobs)
+        const url = "https://e.com/cover.png"
+
+        await queue.enqueue([url], { uses: new Map([[url, ["artwork"]]]) })
+        await queue.enqueue([url], { uses: new Map([[url, ["inline"]]]) })
+
+        const waiting = await jobs.queue("images").getJobs(["waiting"])
+        assert.deepEqual(
+            waiting.map((job) => [job.id, job.data]),
+            [[archiveJobId(url), { originUrl: url, uses: ["artwork"] }]],
+        )
+    })
+
+    test("an empty list of uses is queued like an unknown use (#80)", async () => {
+        const jobs = runtime(`t-${randomUUID()}`)
+        const url = "https://e.com/any.png"
+        await bullmqImageArchiveQueue(jobs).enqueue([url], {
+            uses: new Map([[url, []]]),
+        })
+        const job = await jobs.queue("images").getJob(archiveJobId(url))
+        assert.deepEqual(job?.data, { originUrl: url })
+    })
+
+    test("an archive job keeps the uses it was asked for; a job without uses keeps every size (#80)", async () => {
+        const repositories = memoryRepositories()
+        const fetcher: ImageFetcher = {
+            async fetch(url) {
+                return { bytes: Buffer.from(url), contentType: "image/png" }
+            },
+        }
+        const jobs = runtime(`t-${randomUUID()}`)
+        const queue = bullmqImageArchiveQueue(jobs)
+        const deps = {
+            ...repositories,
+            fetcher,
+            processor,
+            bucket: memoryImageBucket(),
+            queue,
+            now: () => new Date(),
+        }
+        registerImageJobs(jobs, deps, { log: silent })
+        jobs.start()
+        asked.length = 0
+
+        await imageArchiveRequests(deps, silent).request(
+            ["https://e.com/figure.png"],
+            { uses: new Map([["https://e.com/figure.png", ["inline"]]]) },
+        )
+        // A job queued before #80 has no uses.
+        await jobs.enqueue(
+            "image.archive",
+            { originUrl: "https://e.com/old.png" },
+            { jobId: archiveJobId("https://e.com/old.png") },
+        )
+        await repositories.imageAssets.register(
+            new ImageAsset({
+                originUrl: "https://e.com/old.png",
+                createdAt: new Date(),
+            }),
+        )
+        await eventually(() => assert.equal(asked.length, 2))
+        assert.deepEqual(
+            [...asked].sort((left, right) => left!.length - right!.length),
+            [[1200], [160, 480, 1200]],
         )
     })
 })

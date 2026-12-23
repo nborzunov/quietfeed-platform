@@ -4,6 +4,7 @@ import {
     type ImageVariant,
 } from "../../domain/images/imageAsset.js"
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
+import { imageSizesFor, type ImageUse } from "../../domain/images/imageSizes.js"
 import {
     imageObjectKey,
     ImageRejected,
@@ -26,9 +27,15 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Fetches one provider image once, stores its variants under content-hash keys
- * and marks the asset ready. Idempotent: a ready asset is returned untouched,
- * and re-running after a crash rewrites the same objects.
+ * Fetches one provider image once, stores its variants under content-hash
+ * keys and marks the asset ready. Idempotent: a ready asset is returned
+ * untouched whatever its `uses`, and re-running after a crash rewrites the
+ * same objects.
+ *
+ * Only the sizes its `uses` need are stored (every size when no use is known),
+ * and sizes the image is no wider than share one file (#80). An image is never
+ * archived again to add sizes: one later shown another way serves the nearest
+ * size it has (`archivedUrlFor`).
  *
  * A permanent refusal (`ImageRejected`) marks the asset failed and resolves, so
  * the job is not retried. Any other error also records the failure, then
@@ -38,18 +45,19 @@ function errorMessage(error: unknown): string {
 export async function archiveImage(
     originUrl: string,
     deps: ArchiveImageDeps,
-    options: { signal?: AbortSignal } = {},
+    options: { signal?: AbortSignal; uses?: readonly ImageUse[] } = {},
 ): Promise<ImageAsset> {
     const { asset } = await deps.imageAssets.register(
         new ImageAsset({ originUrl, createdAt: deps.now() }),
     )
     if (asset.status === "ready") return asset
+    const sizes = imageSizesFor(options.uses ?? [])
 
     const attempt = asset.recordAttempt(deps.now())
     await deps.imageAssets.save(attempt)
     try {
         const fetched = await deps.fetcher.fetch(attempt.originUrl, options)
-        const files = await deps.processor.process(fetched.bytes)
+        const files = await deps.processor.process(fetched.bytes, sizes)
         const contentHash = createHash("sha256")
             .update(fetched.bytes)
             .digest("hex")
@@ -61,7 +69,10 @@ export async function archiveImage(
                 file.extension,
             )
             await deps.bucket.put(key, file.bytes, file.contentType)
-            variants[file.variant] = key
+            const served: ImageVariant[] = file.sizes?.map(
+                (size) => `${size}` as const,
+            ) ?? [file.variant]
+            for (const variant of served) variants[variant] = key
         }
         const ready = attempt.markReady(deps.now(), { contentHash, variants })
         await deps.imageAssets.save(ready)

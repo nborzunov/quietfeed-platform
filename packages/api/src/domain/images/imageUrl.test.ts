@@ -33,12 +33,11 @@ test("the fallback chain is Post image, then Source image, then Kind icon", () =
     })
 })
 
-test("archived variants win, using the smallest that is wide enough", () => {
+test("archived variants win, using the smallest that is wide enough, else the largest stored (#80)", () => {
     const archivedImage = {
         urls: {
             "160": "https://cdn/160.webp",
             "480": "https://cdn/480.webp",
-            original: "https://cdn/original",
         },
     }
     const post = { imageUrl: "https://e.com/post.png", archivedImage, source }
@@ -53,6 +52,28 @@ test("archived variants win, using the smallest that is wide enough", () => {
     })
     assert.deepEqual(imageUrlFor(post, 1200), {
         type: "image",
-        url: "https://cdn/original",
+        url: "https://cdn/480.webp",
+    })
+})
+
+test("an image stored only large serves the smaller sizes too (#80)", () => {
+    const archivedImage = { urls: { "1200": "https://cdn/1200.webp" } }
+    assert.deepEqual(imageUrlFor({ archivedImage, source }, 160), {
+        type: "image",
+        url: "https://cdn/1200.webp",
+    })
+})
+
+test("sizes collapsed into one file read the same URL (#80)", () => {
+    const archivedImage = {
+        urls: {
+            "160": "https://cdn/160.webp",
+            "480": "https://cdn/480.webp",
+            "1200": "https://cdn/480.webp",
+        },
+    }
+    assert.deepEqual(imageUrlFor({ archivedImage, source }, 1200), {
+        type: "image",
+        url: "https://cdn/480.webp",
     })
 })
