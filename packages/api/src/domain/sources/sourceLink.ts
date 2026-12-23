@@ -138,6 +138,74 @@ export function isPrivateTelegramLink(link: URL): boolean {
     return /^\/(?:\+|joinchat\/|c\/\d)/.test(link.pathname)
 }
 
+const plainHost = (hostname: string) =>
+    hostname.toLowerCase().replace(/^(?:www|m)\.|\.$/g, "")
+
+/** SoundCloud's site, its short links included; not its RSS feeds. */
+export function isSoundCloudHost(hostname: string): boolean {
+    const host = plainHost(hostname)
+    return host === "soundcloud.com" || host === "on.soundcloud.com"
+}
+
+/** A SoundCloud artist's Source link, by their permanent number. */
+export function soundCloudArtistLink(id: string): string {
+    return `https://api.soundcloud.com/users/${id}`
+}
+
+export function soundCloudArtistFromLink(link: string): string | undefined {
+    return link.match(/^https:\/\/api\.soundcloud\.com\/users\/(\d+)$/)?.[1]
+}
+
+/** Parts of bandcamp.com that are not an artist's or a label's site. */
+const BANDCAMP_OWN = new Set(["www", "daily", "blog", "get", "help", "api"])
+
+export function isBandcampHost(hostname: string): boolean {
+    const host = plainHost(hostname)
+    const name = host.match(/^([\w-]+)\.bandcamp\.com$/)?.[1]
+    return (
+        host === "bandcamp.com" ||
+        (name !== undefined && !BANDCAMP_OWN.has(name))
+    )
+}
+
+/** A Bandcamp artist's or label's Source link: the page of its releases. */
+export function bandcampSiteLink(name: string): string {
+    return `https://${name.toLowerCase()}.bandcamp.com/music`
+}
+
+export function bandcampSiteFromLink(link: string): string | undefined {
+    const name = link.match(/^https:\/\/([\w-]+)\.bandcamp\.com\/music$/)?.[1]
+    return name && !BANDCAMP_OWN.has(name) ? name : undefined
+}
+
+/** The artist or label whose site, not one of its releases, a link opens. */
+export function bandcampNameFromLink(link: URL): string | undefined {
+    if (!/^\/(?:music|merch|community)?\/?$/.test(link.pathname))
+        return undefined
+    return bandcampSiteFromLink(
+        `https://${link.hostname.toLowerCase().replace(/\.$/, "")}/music`,
+    )
+}
+
+export function isVimeoHost(hostname: string): boolean {
+    return plainHost(hostname) === "vimeo.com"
+}
+
+/** A Vimeo creator's Source link, by their permanent number. */
+export function vimeoCreatorLink(id: string): string {
+    return `https://vimeo.com/user${id}`
+}
+
+export function vimeoCreatorFromLink(link: string): string | undefined {
+    return link.match(/^https:\/\/vimeo\.com\/user(\d+)$/)?.[1]
+}
+
+/** The name a link to a creator's page gives; a video's is only a number. */
+export function vimeoNameFromLink(link: URL): string | undefined {
+    const name = link.pathname.match(/^\/(\w+)(?:\/videos)?\/?$/)?.[1]
+    return name && !/^\d+$/.test(name) ? name : undefined
+}
+
 /** What the rest of the app needs to know about one platform's Sources. */
 type PlatformSources = {
     /** Whether a Source link is this platform's; the link always parses. */
@@ -166,6 +234,17 @@ const PLATFORM_SOURCES: readonly PlatformSources[] = [
     {
         owns: (link) => telegramChannelFromLink(link) !== undefined,
         shortPosts: true,
+    },
+    {
+        owns: (link) => soundCloudArtistFromLink(link) !== undefined,
+        shortPosts: false,
+        ownFeed: (link) =>
+            `https://feeds.soundcloud.com/users/soundcloud:users:${soundCloudArtistFromLink(link)}/sounds.rss`,
+    },
+    {
+        owns: (link) => vimeoCreatorFromLink(link) !== undefined,
+        shortPosts: false,
+        ownFeed: (link) => `${link}/videos/rss`,
     },
 ]
 

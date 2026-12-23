@@ -123,3 +123,49 @@ test('Caddy protects the built reader and public pages without CSP violations', 
 		expect(violations, path).toEqual([])
 	}
 })
+
+test('Caddy lets every embedded player and its script load', async ({
+	page,
+}) => {
+	const violations: string[] = []
+	page.on('console', (message) => {
+		if (/Content Security Policy/.test(message.text()))
+			violations.push(message.text())
+	})
+	await readerFixture(page, {
+		media: {},
+		mediaLinks: {
+			bridges: 'https://vimeo.com/76979871',
+			material: 'https://soundcloud.com/flume/all-of-the-worlds',
+		},
+	})
+	const scripts: string[] = []
+	for (const host of ['https://player.vimeo.com/', 'https://w.soundcloud.com/'])
+		await page.route(`${host}**`, (route) => {
+			if (route.request().resourceType() === 'script') {
+				scripts.push(host)
+				return route.fulfill({ contentType: 'text/javascript', body: '' })
+			}
+			return route.fulfill({
+				contentType: 'text/html',
+				body: '<p>Provider player fixture</p>',
+			})
+		})
+	for (const post of ['bridges', 'material']) {
+		const response = await page.goto(`/?source=later&post=${post}`)
+		// Bandcamp's player has no script of its own.
+		expect(response?.headers()['content-security-policy']).toMatch(
+			/frame-src [^;]*https:\/\/bandcamp\.com/,
+		)
+		await expect(
+			page
+				.locator('article iframe')
+				.contentFrame()
+				.getByText('Provider player fixture'),
+		).toBeVisible()
+	}
+	await expect
+		.poll(() => scripts)
+		.toEqual(['https://player.vimeo.com/', 'https://w.soundcloud.com/'])
+	expect(violations).toEqual([])
+})

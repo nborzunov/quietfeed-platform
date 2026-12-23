@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { listHasArtwork, sourceArtworkUrl } from './media.ts'
+import { listHasArtwork, postMedia, sourceArtworkUrl } from './media.ts'
 
 const post = (
 	over: Partial<{ imageUrl: string; link: string; content: string }> = {},
@@ -54,4 +54,34 @@ test('Source artwork ignores insecure links and YouTube stand-ins', () => {
 		sourceArtworkUrl('https://example.com/a.png', 'posts'),
 		'https://example.com/a.png',
 	)
+})
+
+test('a Post opens with the player of its provider', () => {
+	const cases = [
+		['https://vimeo.com/76979871', 'vimeo', '76979871'],
+		['https://vimeo.com/channels/staffpicks', null, ''],
+		['https://vimeo.com/beeple', null, ''],
+		[
+			'https://m.soundcloud.com/flume/all-of-the-worlds?utm_source=x',
+			'soundcloud',
+			'https://soundcloud.com/flume/all-of-the-worlds',
+		],
+		['https://soundcloud.com/flume', null, ''],
+		['https://soundcloud.com/flume/sets', null, ''],
+		['https://soundcloud.com/flume/sets/skin', null, ''],
+		['https://notvimeo.com/76979871', null, ''],
+	] as const
+	for (const [link, provider, id] of cases)
+		assert.deepEqual(postMedia(link, 'p'), provider && { provider, id }, link)
+})
+
+test('a Bandcamp Post plays wherever its page is', () => {
+	const link = 'https://shop.example.com/album/new-moon-remixes'
+	assert.deepEqual(postMedia(link, 'bandcamp:album/3345549482'), {
+		provider: 'bandcamp',
+		id: 'album=3345549482',
+	})
+	assert.deepEqual(postMedia(link, 'bandcamp:track/7')?.id, 'track=7')
+	for (const id of ['bandcamp:album/x', 'bandcamp:album/1/size=huge', 'a'])
+		assert.equal(postMedia(link, id), null)
 })

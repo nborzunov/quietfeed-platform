@@ -76,9 +76,13 @@ const loads = new Map<string, Promise<unknown>>()
  * Loads a provider's script once and resolves with what its ready callback
  * gives. A failed or slow load is forgotten, so a later Post tries again.
  */
-function loadApi<T>(
+export function loadApi<T>(
 	src: string,
-	ready: (win: ProviderWindow, resolve: (api: T) => void) => void,
+	/** Calls `resolve` from the provider's own callback; `loaded` runs once the script did. */
+	ready: (
+		win: ProviderWindow,
+		resolve: (api: T) => void,
+	) => (() => void) | void,
 ): Promise<T> {
 	const loaded = loads.get(src)
 	if (loaded) return loaded as Promise<T>
@@ -88,13 +92,14 @@ function loadApi<T>(
 			() => reject(new Error('Player script timed out')),
 			SCRIPT_TIMEOUT_MS,
 		)
-		ready(win, (api) => {
+		const loaded = ready(win, (api) => {
 			clearTimeout(timer)
 			resolve(api)
 		})
 		const script = document.createElement('script')
 		script.src = src
 		script.async = true
+		if (loaded) script.onload = loaded
 		script.onerror = () => {
 			clearTimeout(timer)
 			script.remove()
@@ -133,11 +138,33 @@ function spotifyApi(): Promise<SpotifyApi> {
 }
 
 /** Runs a provider call; a provider that throws changes nothing. */
-function guard<T>(run: () => T): T | undefined {
+export function guard<T>(run: () => T): T | undefined {
 	try {
 		return run()
 	} catch {
 		return undefined
+	}
+}
+
+/** How long a player may keep naming its old place after it was sent elsewhere. */
+const SEEK_LANDS_MS = 5000
+
+/** Tells a player's old place, which it still reports while it jumps, from its new one. */
+export function seekWatch() {
+	let target: number | undefined
+	let deadline = 0
+	return {
+		sentTo(seconds: number) {
+			target = seconds
+			deadline = Date.now() + SEEK_LANDS_MS
+		},
+		/** Whether the reported `position` is from before the jump. */
+		isOld(position: number): boolean {
+			if (target === undefined) return false
+			if (Math.abs(position - target) > 2 && Date.now() < deadline) return true
+			target = undefined
+			return false
+		},
 	}
 }
 

@@ -46,6 +46,66 @@ export function spotifyEpisodeId(link: string): string | null {
 	return id
 }
 
+/** The number of a Vimeo video. */
+export function vimeoId(link: string): string | null {
+	const url = httpUrl(link)
+	if (!url || !/^(?:www\.)?vimeo\.com$/.test(hostname(url))) return null
+	return url.pathname.match(/^\/(\d{1,12})\/?$/)?.[1] ?? null
+}
+
+/** The parts of an artist's page: `/artist/sets` is no track. */
+const soundcloudTabs = new Set([
+	'albums',
+	'comments',
+	'followers',
+	'following',
+	'likes',
+	'popular-tracks',
+	'reposts',
+	'sets',
+	'tracks',
+])
+
+/** A SoundCloud track's address, without tracking parameters. */
+export function soundcloudTrack(link: string): string | null {
+	const url = httpUrl(link)
+	if (!url || !/^(?:www\.|m\.)?soundcloud\.com$/.test(hostname(url)))
+		return null
+	const [, artist, track] =
+		url.pathname.match(/^\/([\w-]+)\/([\w-]+)\/?$/) ?? []
+	if (!artist || !track || soundcloudTabs.has(track)) return null
+	return `https://soundcloud.com/${artist}/${track}`
+}
+
+/**
+ * The release of a Bandcamp Post, as its player names it (`album=1`). It is in
+ * the Post's id: the page may be on an artist's own domain.
+ */
+export function bandcampRelease(postId: string): string | null {
+	const [, type, id] =
+		postId.match(/^bandcamp:(album|track)\/(\d{1,12})$/) ?? []
+	return id ? `${type}=${id}` : null
+}
+
+/** The player a Post opens with, and what it plays there. */
+export type PostMedia = {
+	provider: 'youtube' | 'vimeo' | 'spotify' | 'soundcloud' | 'bandcamp'
+	id: string
+}
+
+export function postMedia(link: string, postId: string): PostMedia | null {
+	const ids: Record<PostMedia['provider'], string | null> = {
+		youtube: youtubeId(link),
+		vimeo: vimeoId(link),
+		spotify: spotifyEpisodeId(link),
+		soundcloud: soundcloudTrack(link),
+		bandcamp: bandcampRelease(postId),
+	}
+	for (const [provider, id] of Object.entries(ids))
+		if (id) return { provider: provider as PostMedia['provider'], id }
+	return null
+}
+
 export function postThumbnail(
 	imageUrl: string | undefined,
 	link: string,

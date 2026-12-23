@@ -1,0 +1,44 @@
+{
+  "collection": [
+    {
+      "id": 50887098,
+      "kind": "track",
+      "title": "Anna Lunoe & Flume - I Met You (Radio Edit)",
+      "permalink_url": "https://soundcloud.com/flume/anna-lunoe-flume-i-met-you",
+      "display_date": "2012-06-26T03:12:49Z",
+      "created_at": "2012-06-26T03:12:49Z",
+      "description": "",
+      "artwork_url": "https://i1.sndcdn.com/artworks-000025656095-kxb31b-large.jpg",
+      "duration": 215095,
+      "sharing": "public",
+      "policy": "ALLOW"
+    },
+    {
+      "id": 48985147,
+      "kind": "track",
+      "title": "Hermitude - HyperParadise (Flume Remix)",
+      "permalink_url": "https://soundcloud.com/flume/hyperparadise-flume-remix",
+      "display_date": "2012-06-07T23:25:54Z",
+      "created_at": "2012-06-07T23:25:54Z",
+      "description": "From the debut album. Download the Deluxe Version on iTunes here:\r\nhttp://smarturl.it/flume_deluxe\r\n",
+      "artwork_url": "https://i1.sndcdn.com/artworks-000024685089-qb8n2m-large.jpg",
+      "duration": 268349,
+      "sharing": "public",
+      "policy": "ALLOW"
+    },
+    {
+      "id": 47641795,
+      "kind": "track",
+      "title": "Junior Boys - Every Little Step (Flume Remix) [FREE DOWNLOAD]",
+      "permalink_url": "https://soundcloud.com/flume/junior-boys-every-little-step",
+      "display_date": "2012-05-26T14:10:02Z",
+      "created_at": "2012-05-26T14:10:02Z",
+      "description": "",
+      "artwork_url": "https://i1.sndcdn.com/artworks-000024015993-9ueasv-large.jpg",
+      "duration": 132046,
+      "sharing": "public",
+      "policy": "ALLOW"
+    }
+  ],
+  "next_href": "https://api-v2.soundcloud.com/users/2976616/tracks?offset=2011-02-08T02%3A51%3A43.000Z%2Ctracks%2C00000000000010234037&limit=200"
+}

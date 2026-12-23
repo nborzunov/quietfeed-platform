@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><body><ol>
+<li id="clip_98134057" data-start-page="/beeple/videos/page:6/sort:date" data-position="1">
+                                            <a href="/98134057" title="pewpy dollar sign">
+                                                            <img src="https://i.vimeocdn.com/video/478752266-2d115400e794733c2494736c1f9dad950d34113ebde2f68a8663b871508b7f10-d_295x166?region=us" srcset="https://i.vimeocdn.com/video/478752266-2d115400e794733c2494736c1f9dad950d34113ebde2f68a8663b871508b7f10-d_590x332?region=us 2x" alt="" class="thumbnail thumbnail_lg_wide">
+                            <div class="data">
+                                <div class="iris_video-vital__title">
+                                    <div class="l-ellipsis">
+                                        pewpy dollar sign                                    </div>
+                                    <div class="iris_video-vital__title-attributes">
+                                                                            </div>
+                                </div>
+                                <p class="meta">
+                                                                                                                <time datetime="2014-06-13T09:10:07-04:00" title="Friday, June 13, 2014 at 9:10:07 AM Eastern Daylight Time">12 years ago</time>                                                                    </p>
+                            </div>
+                        </a>
+                                                            </li>
+<li id="clip_95513505" data-position="3">
+                                            <a href="/95513505" title="exhaust (loop)">
+                                                            <img src="https://i.vimeocdn.com/video/475451255-33fac550f580329a37b4ccdb90e186ed7c07299891f033cb6ba7a9726dbef83a-d_295x166?region=us" srcset="https://i.vimeocdn.com/video/475451255-33fac550f580329a37b4ccdb90e186ed7c07299891f033cb6ba7a9726dbef83a-d_590x332?region=us 2x" alt="" class="thumbnail thumbnail_lg_wide">
+                            <div class="data">
+                                <div class="iris_video-vital__title">
+                                    <div class="l-ellipsis">
+                                        exhaust (loop)                                    </div>
+                                    <div class="iris_video-vital__title-attributes">
+                                                                            </div>
+                                </div>
+                                <p class="meta">
+                                                                                                                <time datetime="2014-05-16T10:03:55-04:00" title="Friday, May 16, 2014 at 10:03:55 AM Eastern Daylight Time">12 years ago</time>                                                                    </p>
+                            </div>
+                        </a>
+                                                            </li>
+</ol><a href="/beeple/videos/page:6/sort:date/format:thumbnail" class="list_item sortbar_icon thumbnail selected" title="Thumbnails" data-browse-type="thumbnail" rel="nofollow"></a></body></html>

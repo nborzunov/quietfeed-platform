@@ -1,0 +1,1 @@
+<!DOCTYPE html><html><body><script>window.__sc_hydration = [{"hydratable": "apiClient", "data": {"id": "fixtureclientid", "isExpiring": false}}];</script></body></html>
