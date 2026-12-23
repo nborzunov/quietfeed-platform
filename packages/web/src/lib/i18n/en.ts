@@ -381,6 +381,11 @@ export const messages = {
 	/** The end of a Topic's list: the Sources whose older Posts kept failing. */
 	olderPostsFailedFrom: (sources: string[]) =>
 		`Couldn’t load older posts from ${listOf(sources)}. Will try again tomorrow.`,
+	olderPostsUnreachable:
+		'Couldn’t load older posts, so we stopped trying. Refresh to try again.',
+	/** The end of a Topic's list, where each Source has its own Refresh. */
+	olderPostsUnreachableFrom: (sources: string[]) =>
+		`Couldn’t load older posts from ${listOf(sources)}, so we stopped trying. Open the Subscription and refresh to try again.`,
 	morePostsFailed: 'More Posts couldn’t load.',
 	unfollowedSourceDescription:
 		'You no longer follow this source. Subscribe to follow it again.',
@@ -612,6 +617,8 @@ export const messages = {
 		codeTooSoon: (wait: string) =>
 			`A code was just sent. You can ask for another ${wait}.`,
 		emailNotSent: 'The sign-in email couldn’t be sent. Try again in a moment.',
+		sourceUnreachable:
+			'We couldn’t reach this Source for several days, so we stopped checking it. Refresh to try again.',
 		refreshFailed:
 			'The last check for new Posts didn’t work. We’ll keep trying.',
 		waitMoment: 'in a moment',

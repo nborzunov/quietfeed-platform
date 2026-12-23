@@ -3,7 +3,10 @@ import type {
     EventPayloads,
     RefreshStateView,
 } from "../../domain/events/payloads.js"
-import type { RefreshState } from "../../domain/sources/refreshPolicy.js"
+import {
+    RefreshPolicy,
+    type RefreshState,
+} from "../../domain/sources/refreshPolicy.js"
 
 export type RefreshEvents = Pick<EventBus<EventPayloads>, "publish">
 
@@ -11,12 +14,14 @@ export type RefreshEvents = Pick<EventBus<EventPayloads>, "publish">
  * What readers see of a failed refresh: a stable code, never the stored error
  * text (it can hold provider statuses or network details).
  */
-export type RefreshErrorCode = "source-removed" | "source-unavailable"
+export type RefreshErrorCode =
+    "source-removed" | "source-unavailable" | "source-unreachable"
 
 export function refreshErrorCode(
     state: RefreshState,
 ): RefreshErrorCode | undefined {
     if (state.error === undefined) return undefined
+    if (new RefreshPolicy(state).unreachable) return "source-unreachable"
     return state.removed ? "source-removed" : "source-unavailable"
 }
 
@@ -26,7 +31,10 @@ export function refreshStateView(state: RefreshState): RefreshStateView {
     return {
         ...(state.retryAt !== undefined ? { retryAt: state.retryAt } : {}),
         ...(error !== undefined ? { error } : {}),
-        ...(state.dueAt !== undefined ? { dueAt: state.dueAt } : {}),
+        // An unreachable Source has no next automatic refresh.
+        ...(state.dueAt !== undefined && error !== "source-unreachable"
+            ? { dueAt: state.dueAt }
+            : {}),
         ...(state.manualAt !== undefined ? { manualAt: state.manualAt } : {}),
     }
 }

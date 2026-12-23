@@ -7,6 +7,12 @@ import type { Post } from "../posts/post.js"
  */
 export const OLDER_POSTS_RETRY_AFTER_MS = 24 * 60 * 60 * 1000
 
+/**
+ * How often in a row a load may fail, its first failure and three daily
+ * retries, before it stops as `unreachable` (owner decision, #99).
+ */
+export const OLDER_POSTS_MAX_FAILURES = 4
+
 export class InvalidSourceHistory extends Error {
     constructor(message: string) {
         super(message)
@@ -21,8 +27,16 @@ export class InvalidSourceHistory extends Error {
  *   later the load tries again from its cursor, or from the newest page
  *   when that cursor can never be read (`retryDue`, `failFromStart`). It stays
  *   failed until a page of that retry stores.
+ * - `unreachable`: the daily retries failed too, so the app stopped trying;
+ *   what was loaded stays, and only a reader's refresh tries again
+ *   (`retryForReader`).
  */
-export const SOURCE_HISTORY_STATES = ["loading", "complete", "failed"] as const
+export const SOURCE_HISTORY_STATES = [
+    "loading",
+    "complete",
+    "failed",
+    "unreachable",
+] as const
 export type SourceHistoryState = (typeof SOURCE_HISTORY_STATES)[number]
 
 /**
@@ -40,6 +54,8 @@ export class SourceHistory {
     readonly pages: number
     /** Posts the load kept so far, for progress and logs. */
     readonly loaded: number
+    /** Failures in a row, since the last stored page. */
+    readonly failures: number
     /**
      * When the load began. Posts published later belong to polling, which
      * makes them unread and notifies; the load leaves them out.
@@ -55,6 +71,7 @@ export class SourceHistory {
         cursor?: string
         pages: number
         loaded: number
+        failures?: number
         startedAt: Date
         updatedAt: Date
         error?: string
@@ -65,11 +82,15 @@ export class SourceHistory {
             throw new InvalidSourceHistory("Pages must be a count")
         if (!Number.isInteger(input.loaded) || input.loaded < 0)
             throw new InvalidSourceHistory("Loaded must be a count")
+        const failures = input.failures ?? 0
+        if (!Number.isInteger(failures) || failures < 0)
+            throw new InvalidSourceHistory("Failures must be a count")
         this.rssLink = input.rssLink.trim()
         this.state = input.state
         if (input.cursor !== undefined) this.cursor = input.cursor
         this.pages = input.pages
         this.loaded = input.loaded
+        this.failures = failures
         this.startedAt = input.startedAt
         this.updatedAt = input.updatedAt
         if (input.error !== undefined) this.error = input.error
@@ -189,16 +210,35 @@ export class SourceHistory {
 
     /**
      * The provider kept failing: the load stops and keeps what it stored. A
-     * retry that fails again waits another day.
+     * retry that fails again waits another day, until the last one leaves the
+     * load unreachable.
      */
     fail(error: string, now: Date): SourceHistory {
         if (!this.resumable)
             throw new InvalidSourceHistory("This load has finished")
+        const failures = this.failures + 1
+        return new SourceHistory({
+            ...this,
+            state:
+                failures >= OLDER_POSTS_MAX_FAILURES ? "unreachable" : "failed",
+            failures,
+            updatedAt: now,
+            error,
+        })
+    }
+
+    /**
+     * A reader refreshed the Source: a load that stopped as unreachable gets
+     * one more try, due now, from where it stopped. Undefined for any other
+     * load, which goes on by itself.
+     */
+    retryForReader(now: Date): SourceHistory | undefined {
+        if (this.state !== "unreachable") return undefined
         return new SourceHistory({
             ...this,
             state: "failed",
+            failures: OLDER_POSTS_MAX_FAILURES - 1,
             updatedAt: now,
-            error,
         })
     }
 
@@ -216,6 +256,7 @@ export class SourceHistory {
             state: failed.state,
             pages: failed.pages,
             loaded: 0,
+            failures: failed.failures,
             startedAt: failed.startedAt,
             updatedAt: failed.updatedAt,
             error,

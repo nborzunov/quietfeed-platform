@@ -202,6 +202,7 @@ export function feedRoutes(
                     deps,
                     "manual",
                 )
+                await deps.olderPosts?.retry(rssLink)
                 return {
                     ok: true,
                     lastFetchAt: source?.lastFetchAt,

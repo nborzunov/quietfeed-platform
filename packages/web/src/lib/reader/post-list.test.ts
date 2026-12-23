@@ -878,6 +878,25 @@ test('the end of a Topic names its Sources whose older Posts failed, in its Kind
 	)
 })
 
+test('older Posts the app stopped trying have a note of their own, beside the ones it still retries', () => {
+	const notes = (view: string) =>
+		olderPostsNotes({
+			view,
+			state: state({ view }),
+			filters: filters(),
+			kind: 'all',
+			feeds: [
+				{ rssLink: 'a', feedTitle: 'Alpha', olderPosts: 'unreachable' },
+				{ rssLink: 'b', feedTitle: 'Beta', olderPosts: 'failed' },
+			],
+		})
+	assert.deepEqual(notes('a'), [{ kind: 'unreachable', sources: [] }])
+	assert.deepEqual(notes('topic:tech'), [
+		{ kind: 'failed', sources: ['Beta'] },
+		{ kind: 'unreachable', sources: ['Alpha'] },
+	])
+})
+
 /** A Post published `day` days into 2026, so rows sort by their day. */
 const dated = (postId: string, day: number, patch: Partial<PostSummary> = {}) =>
 	row(postId, {

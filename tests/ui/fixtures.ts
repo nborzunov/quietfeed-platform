@@ -84,7 +84,7 @@ export async function readerFixture(
 		/** Source links still loading their older Posts (`olderPosts: 'loading'`). */
 		loadingOlderPosts?: string[]
 		/** Source links whose older Posts failed or loaded the whole history. */
-		olderPostsStates?: Record<string, 'failed' | 'complete'>
+		olderPostsStates?: Record<string, 'failed' | 'complete' | 'unreachable'>
 	} = {},
 ) {
 	/** The saved shortcuts, changed in place like the API would. */
@@ -680,8 +680,16 @@ export async function readerFixture(
 			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = 'complete'
 		},
 		/** The Source's older-Posts load is now in this state (a retry moved it on). */
-		setOlderPosts(rssLink: string, state: 'loading' | 'complete' | 'failed') {
+		setOlderPosts(
+			rssLink: string,
+			state: 'loading' | 'complete' | 'failed' | 'unreachable',
+		) {
 			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = state
+		},
+		/** The Source's last refresh failed with this code. */
+		setRefreshError(rssLink: string, error: string) {
+			const feed = feeds.find((entry) => entry.rssLink === rssLink)!
+			feed.refresh = { ...feed.refresh, error }
 		},
 	}
 }

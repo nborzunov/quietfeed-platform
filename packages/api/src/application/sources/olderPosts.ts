@@ -95,12 +95,23 @@ export interface OlderPostsHook {
      * background pace, so a queue error is logged, never thrown.
      */
     hurry(rssLinks: readonly string[]): Promise<string[]>
+    /**
+     * A reader refreshed this Source and it answered: a load of its older
+     * Posts that stopped as unreachable tries again now. Never rejects.
+     */
+    retry(rssLink: string): Promise<void>
 }
 
 export function olderPostsHook(
     deps: Pick<
         OlderPostsDeps,
-        "histories" | "readers" | "queue" | "events" | "log" | "now"
+        | "histories"
+        | "readers"
+        | "queue"
+        | "transaction"
+        | "events"
+        | "log"
+        | "now"
     > & { subscriptions: Pick<SubscriptionRepository, "subscribedBefore"> },
 ): OlderPostsHook {
     return {
@@ -140,6 +151,25 @@ export function olderPostsHook(
                 }
             }
             return loading.map((history) => history.rssLink)
+        },
+        async retry(rssLink) {
+            try {
+                const history = await deps.transaction(async () => {
+                    const current = await deps.histories.lockForPage(rssLink)
+                    const next = current?.retryForReader(deps.now())
+                    if (next) await deps.histories.save(next)
+                    return next
+                })
+                if (!history) return
+                await publishOlderPosts(deps, history)
+                await deps.queue.enqueuePage(nextPageJob(history))
+            } catch (error) {
+                // Stored but not queued: the reconciler queues it a day later.
+                deps.log.warn(
+                    { err: error, rssLink },
+                    "could not retry a stopped load of older Posts",
+                )
+            }
         },
     }
 }
@@ -234,14 +264,19 @@ export async function failOlderPosts(
     if (!result) return
     if (result.retried) {
         // A retry that stored nothing: readers already see the failure, and
-        // no Post arrived, so nothing is announced or archived again.
+        // no Post arrived, so nothing is archived again, and only the end of
+        // the daily retries is announced.
+        const stopped = result.next.state === "unreachable"
+        if (stopped) await publishOlderPosts(deps, result.next)
         deps.log.info(
             {
                 rssLink: result.next.rssLink,
                 loaded: result.next.loaded,
                 error,
             },
-            "the retry of older Posts failed; it tries again tomorrow",
+            stopped
+                ? "the retries of older Posts failed; only a reader's refresh tries again"
+                : "the retry of older Posts failed; it tries again tomorrow",
         )
         return
     }

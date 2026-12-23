@@ -938,11 +938,15 @@ function atOlderPostsEnd(input: {
  * A line at the end of a list about its older Posts. `sources` names the
  * Sources it is about in a Topic's list, and is empty in a Subscription's.
  */
-export type OlderPostsNote = { kind: 'failed'; sources: string[] }
+export type OlderPostsNote = {
+	/** `failed` tries again the next day; `unreachable` waits for a Refresh. */
+	kind: 'failed' | 'unreachable'
+	sources: string[]
+}
 
 /**
  * What the end of the open list says about its Sources' older Posts: that
- * loading them kept failing (it tries again the next day). Only where older
+ * loading them kept failing (it tries again the next day, or stopped trying). Only where older
  * Posts would continue the list (see `awaitsOlderPosts`) and no search is
  * typed; a Source that loaded its whole history says nothing. A Topic's list
  * names its Sources; the caller passes only the Subscriptions under it.
@@ -964,10 +968,12 @@ export function olderPostsNotes(input: {
 				(feed) => input.kind === 'all' || sourceKind(feed.kind) === input.kind,
 			)
 		: input.feeds.filter((feed) => feed.rssLink === input.view)
-	const failed = shown.filter((feed) => feed.olderPosts === 'failed')
-	if (failed.length === 0) return []
-	const sources = topic
-		? failed.map((feed) => sourceTitle(feed.feedTitle, feed.rssLink))
-		: []
-	return [{ kind: 'failed', sources }]
+	return (['failed', 'unreachable'] as const).flatMap((kind) => {
+		const about = shown.filter((feed) => feed.olderPosts === kind)
+		if (about.length === 0) return []
+		const sources = topic
+			? about.map((feed) => sourceTitle(feed.feedTitle, feed.rssLink))
+			: []
+		return [{ kind, sources }]
+	})
 }

@@ -8,18 +8,30 @@ export type RefreshState = {
     manualAt?: number
     emptyCount?: number
     failures?: number
+    /** Automatic refreshes that failed in a row; reaching the limit stops them. */
+    automaticFailures?: number
     error?: string
     resetDay?: string
 }
+/**
+ * After this many automatic refreshes in a row fail, about three days with
+ * the backoff below, a Source is unreachable: only a reader's refresh tries
+ * it again (owner decision, #99).
+ */
+export const UNREACHABLE_AFTER_FAILURES = 14
 const intervals = [15, 30, 60, 120, 240, 480, 720]
 export class RefreshPolicy {
     constructor(readonly state: RefreshState = {}) {}
+    /** It kept failing, so the app no longer tries it on its own. */
+    get unreachable(): boolean {
+        return (this.state.automaticFailures ?? 0) >= UNREACHABLE_AFTER_FAILURES
+    }
     completed(at: number) {
         return new RefreshPolicy({ ...this.state, completedAt: at })
     }
     canAttempt(now: Date, mode: RefreshMode) {
         return mode === "automatic"
-            ? now.getTime() >= (this.state.dueAt ?? 0)
+            ? !this.unreachable && now.getTime() >= (this.state.dueAt ?? 0)
             : now.getTime() >=
                   Math.max(
                       (this.state.manualAt ?? -Infinity) + 300000,
@@ -48,6 +60,7 @@ export class RefreshPolicy {
                     : this.state.resetDay,
             emptyCount,
             failures: 0,
+            automaticFailures: 0,
             error: undefined,
             retryAt: undefined,
             removed: false,
@@ -57,11 +70,20 @@ export class RefreshPolicy {
                     : this.state.dueAt,
         })
     }
-    failed(now: Date, error: string, retryAt?: number, removed = false) {
+    failed(
+        now: Date,
+        error: string,
+        retryAt?: number,
+        removed = false,
+        mode: RefreshMode = "automatic",
+    ) {
         const failures = (this.state.failures ?? 0) + 1
         return new RefreshPolicy({
             ...this.state,
             failures,
+            automaticFailures:
+                (this.state.automaticFailures ?? 0) +
+                (mode === "automatic" ? 1 : 0),
             error,
             retryAt,
             removed,
