@@ -107,14 +107,7 @@ export class MastodonAccounts implements SourcePlatform {
             throw new InvalidOlderPostsCursor()
         const stored = mastodonAccountFromLink(rssLink)
         if (!stored) return { items: [] }
-        let statuses: MastodonStatus[]
-        try {
-            statuses = await this.#statuses(rssLink, cursor, options.signal)
-        } catch (error) {
-            if (error instanceof SourceUnavailable && error.removed)
-                return { items: [] }
-            throw error
-        }
+        const statuses = await this.#statuses(rssLink, cursor, options.signal)
         const next = statuses.at(-1)?.id
         return {
             items: statuses.flatMap((status) =>

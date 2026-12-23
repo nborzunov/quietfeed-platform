@@ -198,17 +198,15 @@ test("the whole history loads once, with the ids polling gives", async () => {
     assert.equal((await stored()).length, ids.length)
 })
 
-test("an unreadable cursor fails at once, and a gone account ends the history", async () => {
+test("an unreadable cursor fails at once, and a gone account is a failure", async () => {
     await assert.rejects(
         olderPosts().readPage(ACCOUNT_LINK, "a&b"),
         InvalidOlderPostsCursor,
     )
-    assert.deepEqual(
-        await olderPosts({ [STATUSES]: NOT_FOUND }).readPage(
-            ACCOUNT_LINK,
-            undefined,
-        ),
-        { items: [] },
+    // Retried, then unreachable (#99).
+    await assert.rejects(
+        olderPosts({ [STATUSES]: NOT_FOUND }).readPage(ACCOUNT_LINK, undefined),
+        SourceUnavailable,
     )
 })
 
