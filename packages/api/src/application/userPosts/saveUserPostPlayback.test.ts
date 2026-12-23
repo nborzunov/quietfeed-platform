@@ -12,6 +12,7 @@ import {
 } from "../../domain/userPosts/userPost.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testUser } from "../../test/support/testUser.js"
 import { saveUserPostPlayback } from "./saveUserPostPlayback.js"
 import { toggleUserPostRead } from "./toggleUserPostRead.js"
 
@@ -20,6 +21,7 @@ const now = new Date("2026-11-29T10:00:00Z")
 
 function world(kind: "video" | "posts" = "video") {
     const store = memoryRepositories({
+        users: [testUser("ada")],
         sources: [new Source({ rssLink, kind, lastFetchAt: now })],
         notifications: [
             new Notification({

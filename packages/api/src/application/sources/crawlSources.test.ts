@@ -3,11 +3,13 @@ import { test } from "node:test"
 import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testUser } from "../../test/support/testUser.js"
 import { crawlSources } from "./crawlSources.js"
 
 test("a crawl stops before the next Source once its signal aborts", async () => {
     const links = ["https://a.example/feed", "https://b.example/feed"]
     const store = memoryRepositories({
+        users: [testUser("ada")],
         sources: links.map(
             (rssLink) => new Source({ rssLink, lastFetchAt: new Date(0) }),
         ),

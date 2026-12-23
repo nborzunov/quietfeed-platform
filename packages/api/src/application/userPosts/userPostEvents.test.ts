@@ -3,10 +3,12 @@ import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { parseEventPayload } from "../../domain/events/payloads.js"
 import { Post } from "../../domain/posts/post.js"
+import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testUser } from "../../test/support/testUser.js"
 import { toggleCollection } from "./toggleCollection.js"
 import { toggleUserPostRead } from "./toggleUserPostRead.js"
 
@@ -26,6 +28,8 @@ function world() {
             }),
     )
     const store = memoryRepositories({
+        users: [testUser("ada")],
+        sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
         posts,
         subscriptions: [new Subscription({ userId: "ada", rssLink })],
         userPosts: posts.map(

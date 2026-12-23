@@ -17,6 +17,7 @@ import { Subscription } from "../domain/subscriptions/subscription.js"
 import { createSharpImageProcessor } from "../infrastructure/images/sharpImageProcessor.js"
 import { memoryImageBucket } from "../test/support/memoryImageArchive.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
 
 /*
@@ -50,6 +51,7 @@ test("ingested Post, inline and Source images are archived and returned by the A
         },
     }
     const repositories = memoryRepositories({
+        users: [testUser(userId)],
         sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
         subscriptions: [new Subscription({ userId, rssLink })],
     })

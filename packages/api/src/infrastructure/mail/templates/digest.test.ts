@@ -8,6 +8,7 @@ import { Digest } from "../../../domain/digests/digest.js"
 import { Post } from "../../../domain/posts/post.js"
 import { Source } from "../../../domain/sources/source.js"
 import { memoryRepositories } from "../../../test/support/memoryRepositories.js"
+import { testUser } from "../../../test/support/testUser.js"
 import { emailLinkTo } from "../../../test/support/emailLinks.js"
 import { messages as m } from "../../i18n/en.js"
 import { DIGEST_EMAIL_POST_LIMIT, digestEmailTemplate } from "./digest.js"
@@ -71,6 +72,7 @@ function world(postCount = 3) {
         })),
     })
     const repositories = memoryRepositories({
+        users: [testUser("u1")],
         sources: [
             new Source({
                 rssLink: FEED,
@@ -207,6 +209,7 @@ test(`at most ${DIGEST_EMAIL_POST_LIMIT} Posts, then "+N more — view in app"`,
 
 test("a weekly single-Post Digest reads naturally", async () => {
     const repositories = memoryRepositories({
+        users: [testUser("u1")],
         sources: [
             new Source({ rssLink: FEED, title: "Feed", lastFetchAt: now }),
         ],

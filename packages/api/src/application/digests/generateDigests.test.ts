@@ -55,24 +55,40 @@ function world(
         .changeTimezone("UTC")
         .changeChannels({ email: options.emailEnabled ?? true })
         .changeDigest({ enabled: true, time: "12:00", ...options.digest })
-    const repositories = memoryRepositories({
-        users: [
-            new User({ id: "u1", email: "u1@example.com", createdAt: clock }),
-        ],
-        notificationSettings: [settings],
-        sources: [
-            new Source({ rssLink: FEED, title: "Feed", lastFetchAt: clock }),
-            new Source({ rssLink: OTHER, title: "Other", lastFetchAt: clock }),
-        ],
-        subscriptions: options.subscriptions ?? [
-            new Subscription({
-                userId: "u1",
-                rssLink: FEED,
-                subscribedAt: at("2026-11-01T00:00:00Z"),
-            }),
-        ],
-        posts: options.posts ?? [],
-    })
+    const now = () => clock
+    const repositories = memoryRepositories(
+        {
+            users: [
+                new User({
+                    id: "u1",
+                    email: "u1@example.com",
+                    createdAt: clock,
+                }),
+            ],
+            notificationSettings: [settings],
+            sources: [
+                new Source({
+                    rssLink: FEED,
+                    title: "Feed",
+                    lastFetchAt: clock,
+                }),
+                new Source({
+                    rssLink: OTHER,
+                    title: "Other",
+                    lastFetchAt: clock,
+                }),
+            ],
+            subscriptions: options.subscriptions ?? [
+                new Subscription({
+                    userId: "u1",
+                    rssLink: FEED,
+                    subscribedAt: at("2026-11-01T00:00:00Z"),
+                }),
+            ],
+            posts: options.posts ?? [],
+        },
+        now,
+    )
     const events = new MemoryEventBus<EventPayloads>()
     const enqueued: string[] = []
     const logs: string[] = []
@@ -80,7 +96,6 @@ function world(
         info: (_details, message) => logs.push(message),
         warn: (_details, message) => logs.push(message),
     }
-    const now = () => clock
     const notificationDeps: NotificationDeps = {
         ...repositories,
         events,
@@ -363,7 +378,9 @@ test("a Post whose crawl commits after the empty check still makes that period's
     const deps: DigestGenerationDeps = { ...w.deps, emptyPeriods: new Map() }
     assert.equal((await runDigestTick(deps)).created, 0)
 
-    // A crawl that started before 12:00 commits its Post a few minutes late.
+    // A crawl that started before 12:00 commits its Post a few minutes late:
+    // storage stamps it with the start of the crawl's transaction.
+    w.setNow("2026-11-23T11:59:00Z")
     await w.repositories.posts.saveAll([
         post("late", FEED, "2026-11-23T11:59:00Z"),
     ])

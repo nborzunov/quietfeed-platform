@@ -13,6 +13,7 @@ import { TopicNotFound } from "../../domain/topics/topicTree.js"
 import { MissingUserPost, UserPost } from "../../domain/userPosts/userPost.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testUser } from "../../test/support/testUser.js"
 import {
     listPosts,
     markListRead,
@@ -58,6 +59,7 @@ function world(extraPosts = 0) {
     ]
     const events = new MemoryEventBus<EventPayloads>()
     const repositories = memoryRepositories({
+        users: [testUser("ada")],
         sources: [
             new Source({
                 rssLink: articles,

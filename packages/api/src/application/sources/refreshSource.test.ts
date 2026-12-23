@@ -6,6 +6,7 @@ import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import { User } from "../../domain/users/user.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testUser } from "../../test/support/testUser.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
 import type { ImageArchiveOptions } from "../images/imageArchive.js"
 import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
@@ -53,6 +54,7 @@ test("a failed refresh leaves the Source stale and exposes no partially distribu
                 lastFetchAt: before,
             }),
         ],
+        users: [testUser("ada"), testUser("grace")],
         subscriptions: [following("ada"), following("grace")],
     })
     const feeds = fetched([post("new")])
@@ -108,6 +110,7 @@ test("refresh distributes new Posts to every subscriber and repeated refresh pre
     const store = memoryRepositories({
         sources: [new Source({ rssLink, lastFetchAt: before })],
         posts: [post("older")],
+        users: [testUser("ada"), testUser("grace")],
         subscriptions: [following("ada"), following("grace")],
         userPosts: [
             new UserPost({
@@ -304,6 +307,7 @@ test("resubscribing retains prior unread and collections; posts discovered while
 test("a refresh says how each image is shown, so it is stored only in the sizes it needs (#80)", async () => {
     const store = memoryRepositories({
         sources: [new Source({ rssLink, lastFetchAt: before })],
+        users: [testUser("ada")],
         subscriptions: [following("ada")],
     })
     const asked: ImageArchiveOptions[] = []
@@ -349,6 +353,7 @@ test("a refresh says how each image is shown, so it is stored only in the sizes 
 test("a refresh asks to archive the Source image and images of newly stored Posts only", async () => {
     const store = memoryRepositories({
         sources: [new Source({ rssLink, lastFetchAt: before })],
+        users: [testUser("ada")],
         subscriptions: [following("ada")],
     })
     const requested: string[][] = []

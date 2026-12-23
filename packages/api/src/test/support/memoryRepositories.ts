@@ -137,6 +137,65 @@ export function memoryRepositories(
         (seed.sourceHistories ?? []).map((row) => [row.rssLink, row]),
     )
 
+    /*
+     * PostgreSQL's foreign keys: a row whose user, Source or Post does not
+     * exist is refused.
+     */
+    function requireUser(userId: string) {
+        if (!userRows.has(userId)) throw new MissingUser(userId)
+    }
+    function requireSource(rssLink: string) {
+        if (!sourceRows.has(rssLink))
+            throw new Error(`No Source ${rssLink} is stored`)
+    }
+    function requirePost({
+        postId,
+        rssLink,
+    }: {
+        postId: string
+        rssLink: string
+    }) {
+        if (postRows.get(postId)?.rssLink !== rssLink)
+            throw new Error(`No Post ${postId} of ${rssLink} is stored`)
+    }
+    function requireNotificationTarget({ target }: Notification) {
+        if (target.type === "new_post") requirePost(target)
+        else if (target.type === "new_posts_burst")
+            requireSource(target.rssLink)
+        else requireDigest(target.digestId)
+    }
+    function requireDigest(id: string) {
+        if (!digestRows.has(id)) throw new Error(`No Digest ${id} is stored`)
+    }
+    function requireDeliveryTarget({ target }: EmailDelivery) {
+        if (target.kind === "digest") requireDigest(target.digestId)
+        else if (!notificationRows.has(target.notificationId))
+            throw new Error(
+                `No Notification ${target.notificationId} is stored`,
+            )
+    }
+    // A seed holds only states PostgreSQL could.
+    for (const row of [
+        ...(seed.subscriptions ?? []),
+        ...(seed.userPosts ?? []),
+        ...(seed.notificationSettings ?? []),
+        ...(seed.notifications ?? []),
+        ...(seed.digests ?? []),
+        ...(seed.emailDeliveries ?? []),
+        ...(seed.topicTrees ?? []),
+    ])
+        requireUser(row.userId)
+    for (const row of [
+        ...(seed.posts ?? []),
+        ...(seed.subscriptions ?? []),
+        ...(seed.sourceHistories ?? []),
+    ])
+        requireSource(row.rssLink)
+    seed.userPosts?.forEach(requirePost)
+    seed.digests?.forEach((digest) => digest.posts.forEach(requirePost))
+    seed.notifications?.forEach(requireNotificationTarget)
+    seed.emailDeliveries?.forEach(requireDeliveryTarget)
+
     const sources: SourceRepository = {
         async listForCrawl() {
             const activeLinks = new Set(
@@ -254,7 +313,9 @@ export function memoryRepositories(
             return byLink
         },
         async listByLink(link) {
-            return [...postRows.values()].filter((row) => row.rssLink === link)
+            return newestFirst(
+                [...postRows.values()].filter((row) => row.rssLink === link),
+            )
         },
         async listByIds(ids) {
             return [...postRows.values()].filter((row) => ids.includes(row.id))
@@ -292,6 +353,7 @@ export function memoryRepositories(
                             left.discoveredAt!.getTime() ||
                         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
                 )
+                .map(({ id, rssLink, title }) => ({ id, rssLink, title }))
         },
         async olderImagePosts(link, { afterId, limit }) {
             return [...postRows.values()]
@@ -313,29 +375,38 @@ export function memoryRepositories(
         },
         async addOlder(input) {
             const stored: Post[] = []
+            for (const post of input) requireSource(post.rssLink)
             for (const post of input) {
                 if (postRows.has(post.id)) continue
-                const { discoveredAt: _never, ...older } = post
-                const saved = new Post(older)
-                postRows.set(post.id, saved)
-                stored.push(saved)
+                postRows.set(
+                    post.id,
+                    new Post({ ...post, discoveredAt: undefined }),
+                )
+                stored.push(post)
             }
             return stored
         },
         async saveAll(input) {
             const stored: Post[] = []
-            for (const post of input) {
+            // An id listed twice is one Post: the last one given.
+            const byId = new Map(input.map((post) => [post.id, post]))
+            for (const post of byId.values()) requireSource(post.rssLink)
+            const foundAt = clock()
+            for (const post of byId.values()) {
                 const existing = postRows.get(post.id)
                 if (existing && existing.rssLink !== post.rssLink) continue
-                const saved = new Post({
-                    ...post,
-                    imageUrl: post.imageUrl ?? existing?.imageUrl,
-                    discoveredAt: existing
-                        ? existing.discoveredAt
-                        : (post.discoveredAt ?? clock()),
-                })
-                postRows.set(post.id, saved)
-                if (!existing) stored.push(saved)
+                postRows.set(
+                    post.id,
+                    new Post({
+                        ...post,
+                        imageUrl: post.imageUrl ?? existing?.imageUrl,
+                        // The store's clock, whatever the given Post says.
+                        discoveredAt: existing
+                            ? existing.discoveredAt
+                            : foundAt,
+                    }),
+                )
+                if (!existing) stored.push(post)
             }
             return stored
         },
@@ -355,21 +426,18 @@ export function memoryRepositories(
             )
         },
         async listActiveLinks(userIds) {
-            return new Map(
-                await Promise.all(
-                    userIds.map(
-                        async (id) =>
-                            [
-                                id,
-                                new Set(
-                                    (await subscriptions.listByUser(id)).map(
-                                        (subscription) => subscription.rssLink,
-                                    ),
-                                ),
-                            ] as const,
-                    ),
-                ),
-            )
+            const links = new Map<string, Set<string>>()
+            for (const {
+                userId,
+                rssLink,
+                removedAt,
+            } of subscriptionRows.values())
+                if (!removedAt && userIds.includes(userId))
+                    links.set(
+                        userId,
+                        (links.get(userId) ?? new Set()).add(rssLink),
+                    )
+            return links
         },
         async listByLink(link) {
             return [...subscriptionRows.values()].filter(
@@ -391,21 +459,22 @@ export function memoryRepositories(
             return row?.removedAt ? null : (row ?? null)
         },
         async create(subscription) {
-            if (!userRows.has(subscription.userId))
-                throw new MissingUser(subscription.userId)
-            const key = userKey(subscription.userId, subscription.rssLink)
+            const { userId, rssLink, subscribedAt } = subscription
+            requireUser(userId)
+            requireSource(rssLink)
+            const key = userKey(userId, rssLink)
             const existing = subscriptionRows.get(key)
             if (existing && !existing.removedAt) throw new AlreadySubscribed()
-            // Resubscribing keeps the saved Notify choice, like the PostgreSQL upsert.
+            // Notify starts off; resubscribing keeps the saved choice.
             subscriptionRows.set(
                 key,
-                existing
-                    ? new Subscription({
-                          ...existing,
-                          removedAt: undefined,
-                          subscribedAt: subscription.subscribedAt,
-                      })
-                    : subscription,
+                new Subscription({
+                    userId,
+                    rssLink,
+                    subscribedAt,
+                    notify: existing?.notify,
+                    notifyEmail: existing?.notifyEmail,
+                }),
             )
         },
         async saveNotify(userId, link, preference) {
@@ -451,8 +520,9 @@ export function memoryRepositories(
             const subscription = subscriptionRows.get(key)
             if (!subscription || subscription.removedAt)
                 throw new NotSubscribed()
-            subscriptionRows.set(key, subscription.remove(clock()))
-            return subscription
+            const ended = subscription.remove(clock())
+            subscriptionRows.set(key, ended)
+            return ended
         },
     }
     const userPosts: UserPostRepository = {
@@ -631,14 +701,28 @@ export function memoryRepositories(
             return total
         },
         async addMissing(input) {
-            const inserted: UserPost[] = []
-            for (const row of input) {
-                const key = userKey(row.userId, row.postId)
-                if (userPostRows.has(key)) continue
-                userPostRows.set(key, row)
-                inserted.push(row)
+            // A state listed twice is one row: the last one given.
+            const missing = [
+                ...new Map(
+                    input.map((row) => [userKey(row.userId, row.postId), row]),
+                ),
+            ].filter(([key]) => !userPostRows.has(key))
+            for (const [, row] of missing) {
+                requireUser(row.userId)
+                requirePost(row)
             }
-            return inserted
+            return missing.map(([key, row]) => {
+                // Only the read state: new Posts are in no collection.
+                const { userId, postId, rssLink, readState } = row
+                const added = new UserPost({
+                    userId,
+                    postId,
+                    rssLink,
+                    readState,
+                })
+                userPostRows.set(key, added)
+                return added
+            })
         },
         async toggle(userId, postId, field, at) {
             const post = postRows.get(postId)

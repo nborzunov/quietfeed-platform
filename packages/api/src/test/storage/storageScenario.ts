@@ -16,7 +16,7 @@ import type { SubscriptionRepository } from "../../domain/subscriptions/subscrip
 import type { TopicRepository } from "../../domain/topics/topicRepository.js"
 import type { UserPost } from "../../domain/userPosts/userPost.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
-import { User } from "../../domain/users/user.js"
+import type { User } from "../../domain/users/user.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
 import * as schema from "../../infrastructure/db/schema.js"
 import { PostgresDigestRepository } from "../../infrastructure/digests/postgresDigestRepository.js"
@@ -183,9 +183,6 @@ export function storageScenario(
 export const PAST = new Date("2026-11-01T12:00:00.000Z")
 export const hoursAfter = (time: Date, hours: number) =>
     new Date(time.getTime() + hours * 60 * 60 * 1000)
-
-export const user = (id: string) =>
-    new User({ id, email: `${id}@example.com`, createdAt: PAST })
 
 export const source = (rssLink: string) =>
     new Source({ rssLink, title: "Source", lastFetchAt: PAST })

@@ -14,6 +14,7 @@ async function start(t: TestContext, options: { rateLimitMax?: number } = {}) {
     const erased: string[] = []
     const mailed: string[] = []
     const repositories = memoryRepositories({
+        users: [user],
         sources: [
             new Source({
                 rssLink: "https://example.com/feed.xml",

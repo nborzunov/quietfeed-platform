@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
 import { Notification } from "../../domain/notifications/notification.js"
+import { testUser } from "../support/testUser.js"
 import {
     hoursAfter,
     PAST,
     post,
     source,
     storageScenario,
-    user,
     type Scenario,
 } from "./storageScenario.js"
 
@@ -16,7 +16,7 @@ async function inbox({ open, id, link }: Scenario) {
     const rssLink = link("news")
     const names = ["a", "b", "c"]
     const storage = await open({
-        users: [user(ada), user(grace)],
+        users: [testUser(ada), testUser(grace)],
         sources: [source(rssLink)],
         posts: names.map((name) => post(id(name), rssLink)),
     })

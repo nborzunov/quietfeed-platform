@@ -8,6 +8,7 @@ import { Source } from "../domain/sources/source.js"
 import { MemoryEventBus } from "../infrastructure/events/memoryEventBus.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testUser } from "../test/support/testUser.js"
 import { listNotificationsContract } from "./contracts/index.js"
 import { notificationRoutes } from "./notifications.js"
 
@@ -23,6 +24,7 @@ function seed() {
         userId = "u1",
     ) => new Notification({ id, userId, target, createdAt: at(minute) })
     return memoryRepositories({
+        users: [testUser("u1"), testUser("u2")],
         sources: [
             new Source({
                 rssLink,

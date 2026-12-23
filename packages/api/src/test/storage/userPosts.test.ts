@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
+import { testUser } from "../support/testUser.js"
 import {
     PAST,
     post,
     source,
     storageScenario,
-    user,
     type Scenario,
 } from "./storageScenario.js"
 
@@ -32,7 +32,7 @@ async function readers({ open, id, link }: Scenario) {
             ...fields,
         })
     const storage = await open({
-        users: [user(ada), user(grace)],
+        users: [testUser(ada), testUser(grace)],
         sources: [news, videos, left].map(source),
         posts: [
             post(id("n1"), news),
@@ -123,5 +123,58 @@ storageScenario(
             [grace, id("n1"), "unread"],
             [grace, id("n3"), "read"],
         ])
+    },
+)
+
+storageScenario(
+    "states are stored once: the first write wins, and the last of one batch",
+    async (scenario) => {
+        const { storage, ada, news } = await readers(scenario)
+        const { id } = scenario
+        await storage.posts.saveAll([post(id("fresh"), news)])
+        const state = (name: string, readState: "read" | "unread") =>
+            new UserPost({
+                userId: ada,
+                postId: id(name),
+                rssLink: news,
+                readState,
+            })
+        const added = await storage.userPosts.addMissing([
+            state("n1", "read"),
+            state("fresh", "read"),
+            state("fresh", "unread"),
+        ])
+        assert.deepEqual(added, [state("fresh", "unread")])
+        assert.equal(
+            (await storage.userPosts.find(ada, id("n1")))?.readState,
+            "unread",
+        )
+    },
+)
+
+storageScenario(
+    "a state needs its reader, its Post and that Post's own Source",
+    async (scenario) => {
+        const { storage, grace, news, videos } = await readers(scenario)
+        const { id } = scenario
+        const state = (userId: string, name: string, rssLink: string) =>
+            new UserPost({
+                userId,
+                postId: id(name),
+                rssLink,
+                readState: "unread",
+            })
+        const { userPosts } = storage
+        for (const impossible of [
+            state(grace, "nowhere", news),
+            // Not that Source's Post.
+            state(grace, "n2", videos),
+            state(id("nobody"), "n1", news),
+        ])
+            await assert.rejects(
+                // One impossible state keeps the whole batch out.
+                userPosts.addMissing([state(grace, "n2", news), impossible]),
+            )
+        assert.equal(await userPosts.countUnreadTotal(grace), 1)
     },
 )

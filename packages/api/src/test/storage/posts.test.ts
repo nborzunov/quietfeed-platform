@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { Subscription } from "../../domain/subscriptions/subscription.js"
+import { testUser } from "../support/testUser.js"
 import {
     hoursAfter,
     PAST,
@@ -27,5 +29,140 @@ storageScenario(
                 [undated, { count: 1 }],
             ]),
         )
+    },
+)
+
+storageScenario(
+    "saving Posts returns those stored for the first time; an id listed twice keeps the last",
+    async ({ open, id, link }) => {
+        const [first, second] = [link("first"), link("second")]
+        const { posts } = await open({
+            sources: [source(first), source(second)],
+            posts: [
+                post(id("kept"), first, {
+                    title: "Before",
+                    imageUrl: "https://example.com/a.png",
+                    discoveredAt: PAST,
+                }),
+            ],
+        })
+        const fresh = post(id("fresh"), first, { title: "Last" })
+        assert.deepEqual(
+            await posts.saveAll([
+                post(id("fresh"), first, { title: "First" }),
+                post(id("kept"), first, { title: "After" }),
+                fresh,
+            ]),
+            [fresh],
+        )
+        const [kept] = await posts.listByIds([id("kept")])
+        assert.deepEqual(
+            [kept?.title, kept?.imageUrl, kept?.discoveredAt],
+            ["After", "https://example.com/a.png", PAST],
+        )
+        assert.equal((await posts.listByIds([id("fresh")]))[0]?.title, "Last")
+        // A Post another Source lists stays with its own.
+        assert.deepEqual(
+            await posts.saveAll([post(id("kept"), second, { title: "Moved" })]),
+            [],
+        )
+        const [stayed] = await posts.listByIds([id("kept")])
+        assert.deepEqual([stayed?.rssLink, stayed?.title], [first, "After"])
+    },
+)
+
+storageScenario(
+    "storage's own clock says when a Post was found; an older Post has no such time",
+    async ({ open, id, link }) => {
+        const rssLink = link("news")
+        const { posts, userPosts } = await open({ sources: [source(rssLink)] })
+        const before = await userPosts.currentTime()
+        const claimed = { discoveredAt: PAST }
+        await posts.saveAll([post(id("new"), rssLink, claimed)])
+        const older = post(id("older"), rssLink, claimed)
+        assert.deepEqual(await posts.addOlder([older]), [older])
+        assert.deepEqual(await posts.addOlder([older]), [])
+
+        const [found] = await posts.listByIds([id("new")])
+        assert.ok(found!.discoveredAt! >= before)
+        const [loaded] = await posts.listByIds([id("older")])
+        assert.equal(loaded?.discoveredAt, undefined)
+    },
+)
+
+storageScenario("a Post needs its Source", async ({ open, id, link }) => {
+    const { posts } = await open()
+    const orphan = post(id("orphan"), link("nowhere"))
+    await assert.rejects(posts.saveAll([orphan]))
+    await assert.rejects(posts.addOlder([orphan]))
+    assert.deepEqual(await posts.listByIds([id("orphan")]), [])
+})
+
+storageScenario(
+    "a Source's Posts read newest first, undated ones last",
+    async ({ open, id, link }) => {
+        const rssLink = link("news")
+        const { posts } = await open({
+            sources: [source(rssLink)],
+            posts: [
+                post(id("undated"), rssLink),
+                post(id("old"), rssLink, { publishedAt: PAST }),
+                post(id("new"), rssLink, { publishedAt: hoursAfter(PAST, 1) }),
+            ],
+        })
+        assert.deepEqual(
+            (await posts.listByLink(rssLink)).map((item) => item.id),
+            [id("new"), id("old"), id("undated")],
+        )
+    },
+)
+
+storageScenario(
+    "a Digest's Posts are those found while the reader was subscribed, newest find first",
+    async ({ open, id, link }) => {
+        const ada = id("ada")
+        const [followed, left] = [link("followed"), link("left")]
+        const found = (name: string, rssLink: string, hours: number) =>
+            post(id(name), rssLink, { discoveredAt: hoursAfter(PAST, hours) })
+        const { posts } = await open({
+            users: [testUser(ada)],
+            sources: [source(followed), source(left)],
+            posts: [
+                found("before", followed, 0),
+                found("first", followed, 1),
+                found("last", followed, 4),
+                found("after-period", followed, 5),
+                post(id("older"), followed),
+                found("while-left", left, 2),
+                found("once-left", left, 3),
+            ],
+            subscriptions: [
+                new Subscription({
+                    userId: ada,
+                    rssLink: followed,
+                    subscribedAt: hoursAfter(PAST, 1),
+                }),
+                new Subscription({
+                    userId: ada,
+                    rssLink: left,
+                    subscribedAt: PAST,
+                    removedAt: hoursAfter(PAST, 3),
+                }),
+            ],
+        })
+        const listed = await posts.listDiscoveredWhileSubscribed(ada, {
+            start: PAST,
+            end: hoursAfter(PAST, 5),
+        })
+        const row = (name: string, rssLink: string) => ({
+            id: id(name),
+            rssLink,
+            title: `Title ${id(name)}`,
+        })
+        assert.deepEqual(listed, [
+            row("last", followed),
+            row("while-left", left),
+            row("first", followed),
+        ])
     },
 )

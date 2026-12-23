@@ -7,6 +7,7 @@ import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testUser } from "../../test/support/testUser.js"
 import { refreshSource } from "./refreshSource.js"
 import { refreshStateView } from "./refreshEvents.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
@@ -16,6 +17,7 @@ const now = new Date("2026-11-08T12:00:00Z")
 
 function world(fetch: () => Promise<never> | Promise<unknown>) {
     const store = memoryRepositories({
+        users: [testUser("ada")],
         sources: [
             new Source({
                 rssLink,

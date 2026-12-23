@@ -7,6 +7,7 @@ import { UserPost } from "../domain/userPosts/userPost.js"
 import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testUser } from "../test/support/testUser.js"
 import { digestRoutes } from "./digests.js"
 
 const now = new Date("2026-11-23T12:00:00.000Z")
@@ -48,7 +49,7 @@ function digest(
 
 function start(t: TestContext) {
     const repositories = memoryRepositories({
-        users: [reader],
+        users: [reader, testUser("u2")],
         sources: [
             new Source({ rssLink: FEED, title: "Feed", lastFetchAt: now }),
             new Source({

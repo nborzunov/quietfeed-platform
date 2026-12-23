@@ -6,6 +6,7 @@ import { SourceHistory } from "../domain/sources/sourceHistory.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
 
 const channel = (id: string) =>
@@ -25,6 +26,7 @@ async function start(t: TestContext) {
         updatedAt: startedAt,
     })
     const repositories = memoryRepositories({
+        users: [testUser("u1")],
         sources: [failed, complete, never].map(
             (rssLink) =>
                 new Source({ rssLink, kind: "video", lastFetchAt: startedAt }),
