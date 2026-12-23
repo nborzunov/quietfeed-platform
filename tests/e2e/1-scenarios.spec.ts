@@ -10,7 +10,7 @@ import {
 	test,
 } from './support/fixtures'
 import type { Stack } from './support/stack'
-import { ANY, inOrder, m, startsWith } from '../copy'
+import { ANY, emails, inOrder, m, startsWith } from '../copy'
 
 /*
  * Browser scenarios against the real stack: two API instances behind a proxy,
@@ -214,7 +214,7 @@ test('a burst of more than three new Posts is one notification and one email; cl
 		page.getByRole('link', { name: m.unreadCount(m.subscriptions, 4) }),
 	).toBeVisible()
 	const [mail] = await emailsFor(stack, reader.email, 1)
-	expect(mail!.subject).toMatch(/4 new Posts/)
+	expect(mail!.subject).toMatch(inOrder(m.live.newPosts(4)))
 
 	await bell(page).click()
 	const panel = page.getByRole('dialog', { name: m.notifyFeed.title })
@@ -338,7 +338,7 @@ test('a Digest on a short schedule → bell and feed → Digest page → history
 	await shot(page, 'digest-page')
 
 	const [mail] = await emailsFor(stack, reader.email, 1)
-	expect(mail!.subject).toMatch(/Digest/)
+	expect(mail!.subject).toContain(emails.digest.heading('daily'))
 
 	await page.goto('/digests')
 	await expect(
@@ -492,7 +492,9 @@ test('email unsubscribe links: the page stops one Source, one-click stops Digest
 	const digestMail = await eventually(() => {
 		const found = stack
 			.emailsTo(reader.email)
-			.find((candidate) => /Digest/.test(candidate.subject ?? ''))
+			.find((candidate) =>
+				candidate.subject?.includes(emails.digest.heading('daily')),
+			)
 		if (!found) throw new Error('no Digest email yet')
 		return found
 	}, 90_000)

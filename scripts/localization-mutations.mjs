@@ -6,6 +6,7 @@
  */
 import fs from 'node:fs'
 import { catalogs, checkSources, readSources } from './localization-check.mjs'
+import { isTest } from './localization-repeats.mjs'
 
 /** Ends of `m.a.b`, extended over the call's arguments when it is called. */
 function useEnd(source, end) {
@@ -71,9 +72,11 @@ export function catalogUses(source, catalog) {
 
 /** Replaces every use and returns those the checker did not report. */
 export function missedMutations(sources, catalogs) {
-	const mutated = new Map(sources)
+	// Tests don't show text; `localization-repeats.test.mjs` covers their rule.
+	const app = [...sources].filter(([file]) => !isTest(file))
+	const mutated = new Map(app)
 	const all = []
-	for (const [file, source] of sources) {
+	for (const [file, source] of app) {
 		const catalog = catalogs[file.startsWith('packages/api/') ? 'api' : 'web']
 		const uses = catalogUses(source, catalog)
 		if (!uses.length) continue

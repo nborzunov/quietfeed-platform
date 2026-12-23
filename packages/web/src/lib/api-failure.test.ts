@@ -53,7 +53,7 @@ const kinds: Array<[string, ApiFailure, FailureKind, string]> = [
 		'rate limited',
 		{ status: 429, code: 'rate-limited', retryAfterSeconds: 120 },
 		'rate-limited',
-		m.errors.rateLimited('in about 2 minutes'),
+		m.errors.rateLimited(m.errors.waitMinutes(2)),
 	],
 	[
 		'session ended',
@@ -131,7 +131,7 @@ const kinds: Array<[string, ApiFailure, FailureKind, string]> = [
 		'code requested too soon',
 		{ status: 429, code: 'too-soon', retryAfterSeconds: 42 },
 		'rate-limited',
-		m.errors.codeTooSoon('in 42 seconds'),
+		m.errors.codeTooSoon(m.errors.waitSeconds(42)),
 	],
 	[
 		'erasure not confirmed',
@@ -171,11 +171,11 @@ test('no failure message is technical or blank', () => {
 })
 
 test('wait phrases round up and stay calm', () => {
-	assert.equal(waitPhrase(undefined), 'in a moment')
-	assert.equal(waitPhrase(3), 'in a moment')
-	assert.equal(waitPhrase(1.2 * 10), 'in 12 seconds')
-	assert.equal(waitPhrase(61), 'in about 2 minutes')
-	assert.equal(waitPhrase(3600), 'in about 1 hour')
+	assert.equal(waitPhrase(undefined), m.errors.waitMoment)
+	assert.equal(waitPhrase(3), m.errors.waitMoment)
+	assert.equal(waitPhrase(1.2 * 10), m.errors.waitSeconds(12))
+	assert.equal(waitPhrase(61), m.errors.waitMinutes(2))
+	assert.equal(waitPhrase(3600), m.errors.waitHours(1))
 })
 
 test('refresh failures never show the stored provider text', () => {
@@ -244,7 +244,7 @@ test('retry-after reaches the message, from the header or the body', async () =>
 		),
 		(error: ApiError) =>
 			error.retryAfterSeconds === 30 &&
-			error.message === m.errors.rateLimited('in 30 seconds'),
+			error.message === m.errors.rateLimited(m.errors.waitSeconds(30)),
 	)
 	const retryAt = new Date(Date.now() + 10 * 60_000).toISOString()
 	await assert.rejects(
@@ -254,7 +254,7 @@ test('retry-after reaches the message, from the header or the body', async () =>
 			json(429, { error: 'rate-limited', message: 'x', retryAt }),
 		),
 		(error: ApiError) =>
-			error.message === m.errors.rateLimited('in about 10 minutes'),
+			error.message === m.errors.rateLimited(m.errors.waitMinutes(10)),
 	)
 })
 

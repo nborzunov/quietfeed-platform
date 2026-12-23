@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
+import { messages as m } from '../i18n/en.ts'
 import { createToasts, MAX_TOASTS, TOAST_MS } from './toasts.ts'
 
 function fakeClock() {
@@ -30,7 +31,7 @@ function fakeClock() {
 test('a success toast leaves after its time; an error stays longer', () => {
 	const time = fakeClock()
 	const toasts = createToasts(time.clock)
-	toasts.success('Subscribed to Increment')
+	toasts.success(m.toast.subscribed('Increment'))
 	toasts.error('Couldn’t unsubscribe. Try again.')
 	time.advance(TOAST_MS.success)
 	assert.deepEqual(

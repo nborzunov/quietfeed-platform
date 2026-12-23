@@ -304,7 +304,10 @@ test.describe('on a keyboard-and-mouse device', () => {
 		// Row reset applies without confirmation.
 		await page
 			.getByRole('button', {
-				name: m.shortcuts.resetAction('Refresh', 'r'),
+				name: m.shortcuts.resetAction(
+					m.shortcuts.actions['subscription.refresh'],
+					'r',
+				),
 				exact: true,
 			})
 			.click()

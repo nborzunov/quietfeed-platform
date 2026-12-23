@@ -159,7 +159,7 @@ test("a burst email lists the first Posts, counts the rest and opens the Source 
     assert.ok(email.html.includes(m.newPosts.more(2)))
     const unreadUrl = `https://reader.example/?${new URLSearchParams({ source: RSS_LINK, unread: "1" })}`
     assert.ok(email.html.includes(unreadUrl.replaceAll("&", "&amp;")))
-    assert.ok(email.text.includes(`View unread Posts: ${unreadUrl}`))
+    assert.ok(email.text.includes(`${m.newPosts.viewUnread}: ${unreadUrl}`))
     assert.match(email.html, /kind-posts\.png/)
     assert.ok(email.html.includes(m.footer.stopSourceEmails))
     assert.ok(email.html.includes(m.footer.manageNotifications))

@@ -96,13 +96,14 @@ export function plan(files, env = {}) {
 	const text = code.some(
 		(file) =>
 			/^packages\/(?:web|api)\/src\//.test(file) ||
+			file.startsWith('tests/') ||
 			file === 'localization-policy.json' ||
 			file.startsWith('scripts/localization-'),
 	)
 	if (text) commands.push('localization:check')
 	else
 		skipped.push(
-			'localization:check: no web or API source in the pushed range.',
+			'localization:check: no web, API or test source in the pushed range.',
 		)
 	if (web) commands.push('design:check', 'design:detect')
 	else

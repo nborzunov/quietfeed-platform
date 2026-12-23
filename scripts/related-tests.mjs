@@ -267,10 +267,13 @@ export function otherChecks(changed) {
 			)
 		if (tsLike) add('pnpm check', `${file} is TypeScript or Svelte`)
 		if (
-			/^packages\/(?:web|api)\/src\/.*\.(?:svelte|ts|css|html)$/.test(file) &&
-			!/\.test\.ts$/.test(file)
+			/^packages\/(?:web|api)\/src\/.*\.(?:svelte|ts|css|html)$/.test(file) ||
+			/^tests\/.*\.ts$/.test(file)
 		)
-			add('pnpm localization:check', `${file} may carry text for readers`)
+			add(
+				'pnpm localization:check',
+				`${file} may carry text for readers, or repeat it in a test`,
+			)
 		if (web && (/\.(svelte|css)$/.test(file) || file === 'design-policy.json'))
 			add('pnpm design:check', `${file} is a style or component`)
 		if (

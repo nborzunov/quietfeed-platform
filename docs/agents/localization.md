@@ -30,6 +30,8 @@ API failures carry a code and no text: the `failure` contract is `{ error: Error
 
 A test never repeats interface text. Browser tests import `m` from `tests/copy.ts`, which also has matchers for part of a message (`startsWith(m.openPost(ANY))`, `whole`, `inOrder`); unit and email tests import the catalog itself. Write text inline only when the test supplies it: fixture content, the API's raw words, or text that must not appear. A wording change then needs no test change.
 
+The `repeated-text` rule of `pnpm localization:check` enforces this in pre-commit and CI. It finds a message written out in full, with its names and counts filled in, in a template, or in a regular expression, and any three words in a row of one where a test looks for text; it names the message to use. It can miss one or two lowercase words out of a longer message (`'new Post'`), and a list of parts such as a label with its keys. In unit tests a single word is checked only where it is compared, because fixtures share words such as `Later`. If a test really is about the words, add an exception with the rule `repeated-text`.
+
 ## How it is tested
 
 - `localization-check.test.mjs` and `localization-fixtures.test.mjs` hold examples that must be rejected or accepted.

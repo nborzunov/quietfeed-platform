@@ -117,7 +117,7 @@ test('"Organized list" comes first and is disabled in the flat list', () => {
 	assert.equal(organized.disabled, undefined)
 	const [flat] = sortOptions('sources', '', { showTopics: false })
 	assert.equal(flat.disabled, true)
-	assert.equal(flat.description, 'Turn on Show Topics to use it')
+	assert.equal(flat.description, m.topics.organizedNeedsTopics)
 })
 
 test('turning Show Topics off leaves "Organized list" for Newest posts; on again keeps the sort', () => {

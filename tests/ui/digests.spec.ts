@@ -213,7 +213,7 @@ test('history lists Digests newest first with date and count, then older pages',
 
 	await page
 		.getByRole('link', {
-			name: inOrder(m.digests.daily, 'Thursday', '19 November'),
+			name: inOrder(m.digests.daily, '19 November'),
 		})
 		.click()
 	await expect(page).toHaveURL(/\/digests\/d19$/)

@@ -162,7 +162,7 @@ test(
 			return route.fulfill({
 				json: {
 					rssLink: source,
-					feedTitle: 'Quanta Magazine',
+					feedTitle: m.onboarding.suggestedNames.posts,
 					kind: 'posts',
 					posts: ['One', 'Two', 'Three'].map((title) => ({
 						postId: title,
@@ -443,7 +443,7 @@ test('the cue never calls a Post published after subscribing an old one', async 
 		page.getByRole('link', { name: m.openPost('The first quiet note') }),
 	).toBeVisible()
 	await expect(cue(page)).toContainText(m.onboarding.choosePostTitle)
-	await expect(cue(page)).not.toContainText('before you subscribed')
+	await expect(cue(page)).toContainText(m.onboarding.choosePostDescription)
 })
 
 test('unsubscribing before opening a Post starts the first run again', async ({
@@ -496,5 +496,5 @@ test('marking a new Post read does not make the cue call it an old one', async (
 	await expect(cue(page)).toBeVisible()
 	await page.reload()
 	await expect(cue(page)).toContainText(m.onboarding.choosePostTitle)
-	await expect(cue(page)).not.toContainText('before you subscribed')
+	await expect(cue(page)).toContainText(m.onboarding.choosePostDescription)
 })

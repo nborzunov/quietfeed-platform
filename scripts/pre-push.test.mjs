@@ -118,6 +118,12 @@ test('API-only changes skip the web stages and name them', () => {
 	assert.match(skipped.join('\n'), /design:check.*no web files/)
 })
 
+test('test-only changes check for repeated interface text', () => {
+	assert.ok(
+		plan(['tests/ui/reader.spec.ts']).commands.includes('localization:check'),
+	)
+})
+
 test('tooling-only changes run tests but no typecheck', () => {
 	const { commands, skipped } = plan(['scripts/verify.mjs'])
 	assert.deepEqual(commands, ['check:changed', 'test'])

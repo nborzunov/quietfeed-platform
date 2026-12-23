@@ -1,13 +1,17 @@
 /*
  * Fails when authored interface or email text sits outside the message catalogs.
  *
- * Three rules, from exact to broad:
+ * Four rules. Three for the app, from exact to broad:
  * - `inline-text`: a literal that can reach a place where text is shown, found
  *   by tracing the whole program (`localization-trace.mjs`).
  * - `unlisted-text`: a literal that reads like a sentence or a label but whose
  *   use the tracer can't explain. Unknown means reported, not skipped.
  * - `raw-error`: an API response that carries an exception's English message
  *   instead of a code.
+ *
+ * And one for its tests (`localization-repeats.mjs`):
+ * - `repeated-text`: a test that writes out a catalog message instead of reading
+ *   it from the catalog, so a rewording would break it.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -25,6 +29,7 @@ import {
 	textual,
 	ts,
 } from './localization-trace.mjs'
+import { isTest, repeats } from './localization-repeats.mjs'
 
 const K = ts.SyntaxKind
 const policyPath = 'localization-policy.json'
@@ -588,7 +593,7 @@ export function checkSources(
 		throw new Error(
 			'Localization policy must be an object with an exceptions array.',
 		)
-	const findings = analyze(sources, explain)
+	const findings = [...analyze(sources, explain), ...repeats(sources)]
 	const unique = [
 		...new Map(findings.map((item) => [JSON.stringify(item), item])).values(),
 	]
@@ -596,14 +601,16 @@ export function checkSources(
 	for (const exception of exceptions) {
 		if (
 			typeof exception.file !== 'string' ||
-			!['inline-text', 'unlisted-text'].includes(exception.rule) ||
+			!['inline-text', 'unlisted-text', 'repeated-text'].includes(
+				exception.rule,
+			) ||
 			(typeof exception.value === 'string') ===
 				(typeof exception.within === 'string') ||
 			typeof exception.reason !== 'string' ||
 			exception.reason.trim().length < 20
 		)
 			throw new Error(
-				'Localization exceptions require an exact file, an inline-text or unlisted-text rule, either a value or the name it is kept within, and a reason of at least 20 characters.',
+				'Localization exceptions require an exact file, an inline-text, unlisted-text or repeated-text rule, either a value or the name it is kept within, and a reason of at least 20 characters.',
 			)
 		const matches = unique.filter((item) => covers(exception, item))
 		if (!matches.length)
@@ -654,7 +661,8 @@ export function readSources({ cwd = process.cwd(), staged = false } = {}) {
 				.filter(Boolean),
 		)
 	const wanted = [...new Set(files)].filter(
-		(file) => relevant(file) || file === policyPath,
+		(file) =>
+			relevant(file) || isTest(file) || trusted(file) || file === policyPath,
 	)
 	if (!staged)
 		return new Map(
@@ -707,7 +715,7 @@ if (
 		})
 		for (const item of findings) {
 			console.error(
-				`${item.file}:${item.line} [${item.rule}] ${JSON.stringify(item.value)}`,
+				`${item.file}:${item.line} [${item.rule}] ${JSON.stringify(item.value)}${item.use ? ` → use ${item.use}` : ''}`,
 			)
 			for (const step of item.why ?? []) console.error('    ' + step)
 		}

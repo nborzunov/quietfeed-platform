@@ -3,9 +3,11 @@
  * rewording never breaks a test. Write text inline only when the test supplies
  * it itself: fixture content, the API's raw words, or text that must not appear.
  */
+import { messages as emails } from '../packages/api/src/infrastructure/i18n/en.ts'
 import { messages as m } from '../packages/web/src/lib/i18n/en.ts'
 
-export { m }
+/** `m` is what the web app says, `emails` what the API writes. */
+export { emails, m }
 
 /** Stands for any name or count in a message: `m.openPost(ANY)`. */
 export const ANY = '\u0001' as never

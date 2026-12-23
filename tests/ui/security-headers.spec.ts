@@ -109,7 +109,8 @@ test('Caddy protects the built reader and public pages without CSP violations', 
 					.getByText('Provider player fixture'),
 			).toBeVisible()
 		} else {
-			const name = target === 'unsubscribe' ? /stop digest emails/i : target
+			const name =
+				target === 'unsubscribe' ? m.emailUnsubscribeDigestQuestion : target
 			await expect(
 				page.getByRole('heading', { name, level: 1, exact: true }),
 			).toBeVisible()
