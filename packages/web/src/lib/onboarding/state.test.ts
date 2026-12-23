@@ -93,3 +93,29 @@ test('without storage, or with a broken record, the guide works for the visit', 
 		assert.deepEqual(get(garbled), { step: 'subscribe', sources: [] })
 	}
 })
+
+test('a tab that is behind never undoes a finished first run', () => {
+	const storage = memoryStorage()
+	const behind = opened(storage)
+	behind.subscribed(first, { libraryWasEmpty: true })
+	opened(storage).openedPost(first)
+	behind.subscribed(second, { libraryWasEmpty: false })
+	assert.equal(get(behind).step, 'done')
+	assert.equal(get(opened(storage)).step, 'done')
+})
+
+test('a first Subscription that is gone no longer holds the guide open', () => {
+	const onboarding = opened()
+	onboarding.subscribed(first, { libraryWasEmpty: true })
+	onboarding.subscribed(second, { libraryWasEmpty: false })
+	onboarding.library([second])
+	assert.deepEqual(get(onboarding), { step: 'open-post', sources: [second] })
+	onboarding.library([])
+	assert.deepEqual(get(onboarding), { step: 'subscribe', sources: [] })
+	// Reading something else then means the reader already knows how.
+	onboarding.library(['https://elsewhere.example/feed'])
+	onboarding.openedPost('https://elsewhere.example/feed')
+	assert.equal(get(onboarding).step, 'done')
+	onboarding.library([])
+	assert.equal(get(onboarding).step, 'done')
+})

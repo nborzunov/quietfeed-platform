@@ -685,6 +685,15 @@ export async function readerFixture(
 					if (post.rssLink === link) post.subscribed = true
 				return route.fulfill({ json: { rssLink: link } })
 			}
+			if (
+				options.startEmpty &&
+				route.request().method() === 'DELETE' &&
+				url.pathname === '/feed'
+			) {
+				const link = url.searchParams.get('rawRssLink')!
+				followed.delete(link)
+				return route.fulfill({ json: { rssLink: link } })
+			}
 			if (url.pathname === '/feed')
 				return route.fulfill({
 					json: {
@@ -732,6 +741,24 @@ export async function readerFixture(
 					laterAt: undefined,
 				})
 			feed.postCount += count
+		},
+		/** The Source publishes a Post: it arrives unread. */
+		publish(rssLink: string, title: string) {
+			const feed = feeds.find((entry) => entry.rssLink === rssLink)!
+			posts.push({
+				...posts[0],
+				postId: `published-${posts.length}`,
+				rssLink,
+				title,
+				kind: feed.kind,
+				sourceTitle: feed.feedTitle,
+				pubDate: now.toISOString(),
+				read: false,
+				favoriteAt: undefined,
+				laterAt: undefined,
+				subscribed: true,
+			})
+			feed.postCount += 1
 		},
 		/** The Source's older Posts finished loading. */
 		finishOlderPosts(rssLink: string) {

@@ -2,6 +2,12 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 
 	/** Above a first Subscription's Posts, until the reader opens one. */
+	let {
+		startedRead,
+	}: {
+		/** Nothing in it is unread: the Posts are from before the Subscription. */
+		startedRead: boolean
+	} = $props()
 </script>
 
 <div
@@ -9,5 +15,9 @@
 	data-first-post-cue
 >
 	<p class="font-bold">{m.onboarding.choosePostTitle}</p>
-	<p class="mt-1 leading-relaxed">{m.onboarding.choosePostDescription}</p>
+	<p class="mt-1 leading-relaxed">
+		{startedRead
+			? m.onboarding.choosePostDescription
+			: m.onboarding.choosePostUnreadDescription}
+	</p>
 </div>

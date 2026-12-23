@@ -24,6 +24,7 @@ function parse(record: string | null): Onboarding | null {
 	if (typeof saved !== 'object' || saved === null || !('step' in saved))
 		return null
 	if (saved.step === 'done') return { step: 'done', sources: [] }
+	if (saved.step === 'subscribe') return start()
 	if (saved.step !== 'open-post' || !('sources' in saved)) return null
 	if (!Array.isArray(saved.sources)) return null
 	const sources = saved.sources.filter((link) => typeof link === 'string')
@@ -51,26 +52,43 @@ export function createOnboarding(
 		}
 	}
 
+	/** Takes over what this account's other tabs saved; false when nothing is saved. */
+	function sync(): boolean {
+		let saved: Onboarding | null = null
+		try {
+			saved = parse((storage ?? localStorage).getItem(key()))
+		} catch {
+			/* Storage is optional. */
+		}
+		if (saved) store.set(saved)
+		return saved !== null
+	}
+
 	return {
 		subscribe: store.subscribe,
 		/** Loads the account's progress; opening again picks up other tabs' progress. */
 		open(userId: string) {
 			const changed = userId !== user
 			user = userId
-			let saved: Onboarding | null = null
-			try {
-				saved = parse((storage ?? localStorage).getItem(key()))
-			} catch {
-				/* Storage is optional. */
-			}
-			if (saved) store.set(saved)
-			else if (changed) store.set(start())
+			if (!sync() && changed) store.set(start())
+		},
+		/**
+		 * The account's Subscriptions as just loaded. The guide lets go of the ones
+		 * that are gone (unsubscribed here or on another device) and starts over
+		 * when none is left.
+		 */
+		library(rssLinks: readonly string[]) {
+			if (current.step !== 'open-post') return
+			const sources = current.sources.filter((link) => rssLinks.includes(link))
+			if (sources.length === current.sources.length) return
+			save(sources.length > 0 ? { step: 'open-post', sources } : start())
 		},
 		/** A Subscription was saved. Only an empty library starts the guide. */
 		subscribed(
 			rssLink: string,
 			{ libraryWasEmpty }: { libraryWasEmpty: boolean },
 		) {
+			sync()
 			if (current.step === 'done') return
 			if (current.step === 'subscribe' && !libraryWasEmpty) return
 			if (current.sources.includes(rssLink)) return
@@ -78,6 +96,7 @@ export function createOnboarding(
 		},
 		/** A Post opened: the guide ends, unless it is from a Source it doesn't cover. */
 		openedPost(rssLink: string) {
+			sync()
 			if (current.step === 'done') return
 			if (current.step === 'open-post' && !current.sources.includes(rssLink))
 				return

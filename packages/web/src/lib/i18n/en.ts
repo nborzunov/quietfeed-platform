@@ -38,6 +38,9 @@ export const messages = {
 		choosePostTitle: 'Choose a Post to start',
 		choosePostDescription:
 			'These were published before you subscribed, so they start read. New Posts arrive unread, here and in New posts.',
+		/** The same once a new Post has arrived, so not every Post there started read. */
+		choosePostUnreadDescription:
+			'Open any of them. New Posts arrive unread, here and in New posts.',
 		newPostsDescription:
 			'Posts already in your Subscriptions start read. New ones show up here, unread.',
 		openSubscription: (name: string) => `Open ${name}`,

@@ -194,7 +194,10 @@
 	/** A new reader's way to their first Post. */
 	const onboarding = createOnboarding()
 	const trackOnboarding: Attachment = () => {
-		if (accountId) onboarding.open(accountId)
+		if (!accountId) return
+		onboarding.open(accountId)
+		// Subscriptions that failed to load are not gone.
+		if (!data.error) onboarding.library(data.feeds.map((feed) => feed.rssLink))
 	}
 	const reader = createReaderState(() => data, {
 		navigate: goto,
@@ -474,7 +477,9 @@
 	let selectedFeed = $derived(
 		liveFeeds.find((feed) => feed.rssLink === listView) ?? null,
 	)
-	let firstRun = $derived($onboarding.step === 'subscribe')
+	let firstRun = $derived(
+		$onboarding.step === 'subscribe' && data.feeds.length === 0 && !data.error,
+	)
 	/** The first Subscriptions, while no Post of theirs has been opened. */
 	let guidedFeeds = $derived(
 		$onboarding.step === 'open-post'
@@ -937,7 +942,9 @@
 												}}
 											/>{/if}
 										{#if guidedFeed && $postList.view === listView && liveItems.length > 0}
-											<FirstPostCue />
+											<FirstPostCue
+												startedRead={guidedFeed.unreadCount === 0}
+											/>
 										{/if}
 									{/snippet}
 								</PostList>

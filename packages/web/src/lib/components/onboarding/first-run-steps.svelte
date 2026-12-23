@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ArrowRightIcon } from 'phosphor-svelte'
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { GETTING_STARTED_HREF } from '#lib/help/href.ts'
 	import { textButtonClass } from '#lib/reader/styles.ts'
@@ -20,7 +21,8 @@
 			</li>
 		{/each}
 	</ol>
-	<a href={GETTING_STARTED_HREF} class={textButtonClass}>
+	<a href={GETTING_STARTED_HREF} class="{textButtonClass} gap-2">
 		{m.onboarding.gettingStarted}
+		<ArrowRightIcon size={16} aria-hidden="true" />
 	</a>
 </div>

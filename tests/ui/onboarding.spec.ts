@@ -288,3 +288,67 @@ test('Back returns to where a guide was scrolled', async ({ page }) => {
 	await page.goBack()
 	await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(200)
 })
+
+test('an empty Kind tab is not a first run', async ({ page }) => {
+	await readerFixture(page, { startEmpty: true })
+	await page.goto('/')
+	await addFirst(page).click()
+	await subscribe(page, source)
+	// A device without progress, like any established reader's.
+	await page.evaluate(() => localStorage.clear())
+	await page.goto('/?source=subscriptions')
+	await page.getByRole('tab', { name: /^Podcast/ }).click()
+	await expect(
+		page.getByRole('heading', { name: 'No podcast subscriptions' }),
+	).toBeVisible()
+	await expect(steps(page)).toHaveCount(0)
+})
+
+test('the cue never calls a Post published after subscribing an old one', async ({
+	page,
+}) => {
+	const fixture = await readerFixture(page, { startEmpty: true })
+	await page.goto('/')
+	await addFirst(page).click()
+	await subscribe(page, quietSource)
+	fixture.publish(quietSource, 'The first quiet note')
+	await page.reload()
+	await expect(
+		page.getByRole('link', { name: 'Open post: The first quiet note' }),
+	).toBeVisible()
+	await expect(cue(page)).toContainText('Choose a Post to start')
+	await expect(cue(page)).not.toContainText('before you subscribed')
+})
+
+test('unsubscribing before opening a Post starts the first run again', async ({
+	page,
+}) => {
+	await readerFixture(page, { startEmpty: true })
+	await page.goto('/')
+	await addFirst(page).click()
+	await subscribe(page, source)
+	await posts(page)
+		.getByRole('button', { name: 'Unsubscribe from Increment' })
+		.click()
+	await page.getByRole('menuitem', { name: 'Unsubscribe', exact: true }).click()
+	await page
+		.getByRole('dialog')
+		.getByRole('button', { name: 'Unsubscribe', exact: true })
+		.click()
+	await expect(addFirst(page)).toBeVisible()
+	await expect(steps(page)).toBeVisible()
+})
+
+test('the shortcuts guide offers Change shortcuts only where Settings has them', async ({
+	page,
+	isMobile,
+}) => {
+	await readerFixture(page)
+	await page.goto('/help/shortcuts')
+	await expect(
+		page.getByRole('heading', { name: 'Your shortcuts' }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('link', { name: 'Change shortcuts' }),
+	).toHaveCount(isMobile ? 0 : 1)
+})

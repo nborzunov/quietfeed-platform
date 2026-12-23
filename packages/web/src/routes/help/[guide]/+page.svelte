@@ -20,6 +20,10 @@
 	afterNavigate(() => scroll.resume())
 
 	let { data }: PageProps = $props()
+	/** Settings has a Shortcuts tab only for devices that can use them. */
+	let actionAvailable = $derived(
+		!!data.account && (data.guide.slug !== 'shortcuts' || $finePointer),
+	)
 </script>
 
 <svelte:head>
@@ -31,7 +35,7 @@
 	title={data.guide.title}
 	back={{ href: HELP_HREF, label: m.help.backToHelp }}
 >
-	<GuideArticle guide={data.guide} actionAvailable={!!data.account}>
+	<GuideArticle guide={data.guide} {actionAvailable}>
 		{#if data.guide.slug === 'shortcuts'}
 			<h2 class="mt-8 text-lg font-bold text-ink">{m.help.yourShortcuts}</h2>
 			{#if $finePointer}
