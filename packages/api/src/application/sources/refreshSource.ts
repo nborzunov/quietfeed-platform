@@ -65,6 +65,8 @@ async function countsAgainst(
         error instanceof SourceUnavailable ||
         error instanceof UnreadableYouTubeChannel ||
         error instanceof UnreadableSpotifyShow ||
+        error instanceof UnreadableProfile ||
+        error instanceof PrivateProfile ||
         error instanceof InvalidRssLink
     // Anything else broke while storing what the Source sent.
     if (!fromSource) return false

@@ -69,6 +69,7 @@ export class InvalidProfileLink extends Error {
 }
 
 export class UnreadableProfile extends Error {
+    readonly fault: FailureFault = "source"
     constructor() {
         super("This account could not be read")
     }
@@ -76,8 +77,9 @@ export class UnreadableProfile extends Error {
 
 /** The account does not show its Posts to people who are not signed in there. */
 export class PrivateProfile extends Error {
+    readonly fault: FailureFault = "source"
     constructor() {
-        super("This account only shows its posts to signed-in people")
+        super("This account or channel does not show its posts in public")
     }
 }
 

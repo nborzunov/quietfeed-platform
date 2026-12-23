@@ -27,7 +27,7 @@ export const messages = {
 	onboarding: {
 		title: 'Start with one Source you already follow',
 		description:
-			'A YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed.',
+			'A YouTube channel, a Spotify show, a Bluesky or Mastodon account, a Telegram channel or an RSS feed.',
 		suggestedLabel: 'Try one of these:',
 		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
 		suggestedNames: {
@@ -63,7 +63,7 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
+							'Paste a link to a YouTube channel, a Spotify show, a Bluesky or Mastodon account, a Telegram channel or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
 							'Choose Subscribe.',
 						],
 						paragraphs: [
@@ -697,7 +697,7 @@ export const messages = {
 				{
 					heading: 'Using the reader',
 					paragraphs: [
-						'Media Crawler lets you follow public RSS feeds, YouTube channels, Spotify shows, and Bluesky and Mastodon accounts. Keep your sign-in codes private and only use an email address you control.',
+						'Media Crawler lets you follow public RSS feeds, YouTube channels, Spotify shows, Bluesky and Mastodon accounts, and Telegram channels. Keep your sign-in codes private and only use an email address you control.',
 						'Use the service lawfully and respect the rights of publishers and other users. Do not misuse sign-in, interfere with the service or submit Sources you are not allowed to access.',
 					],
 				},
@@ -721,7 +721,7 @@ export const messages = {
 	readerTagline: 'Read, watch and listen in one place.',
 	supportedSubscriptions: 'Supported subscriptions',
 	whatYouCanFollow: 'What you can follow',
-	articlesAndRSSFeeds: 'Articles, RSS feeds, Bluesky and Mastodon',
+	articlesAndRSSFeeds: 'Articles, RSS feeds, Bluesky, Mastodon and Telegram',
 	youTubeChannels: 'YouTube channels',
 	spotifyShows: 'Spotify shows',
 	loadingPosts: 'Loading posts',
@@ -773,10 +773,11 @@ export const messages = {
 		notAFeed: 'This link isn’t a feed. Try the Source’s RSS link.',
 		youtubeUnreadable: 'Couldn’t read this YouTube channel. Check the link.',
 		spotifyUnreadable: 'Couldn’t read this Spotify show. Check the link.',
-		invalidProfileLink: 'This link isn’t an account. Paste its profile link.',
-		profileUnreadable: 'Couldn’t find this account. Check the link.',
+		invalidProfileLink:
+			'This link isn’t an account or a channel. Paste a link to its page.',
+		profileUnreadable: 'Couldn’t find this account or channel. Check the link.',
 		profilePrivate:
-			'This account only shows its posts to signed-in people. You can’t follow it here.',
+			'Its posts are only for signed-in people or the app, so you can’t follow it here.',
 		sourceUnavailable: 'This Source isn’t responding. Try again later.',
 		sourceRemoved: 'This Source is no longer at its link.',
 		previewRequired: 'Check the link first, then subscribe.',
@@ -942,7 +943,7 @@ export const messages = {
 	tryAnotherSearchOrClearYourFilters:
 		'Try another search or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
-		'Add a YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS link.',
+		'Add a YouTube channel, a Spotify show, a Bluesky or Mastodon account, a Telegram channel or an RSS link.',
 	all: 'All',
 	noSubscriptionsYet: 'No subscriptions yet',
 	noPostSubscriptions: 'No post subscriptions',
@@ -988,7 +989,7 @@ export const messages = {
 	subscriptionPreviewEmptyDescription:
 		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
-		'Paste a link to a YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed.',
+		'Paste a link to a YouTube channel, a Spotify show, a Bluesky or Mastodon account, a Telegram channel or an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,
