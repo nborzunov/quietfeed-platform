@@ -6,7 +6,7 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 ## Unreachable Sources (#99)
 
-- [#99](https://github.com/nborzunov/quietfeed-platform/issues/99), branch `nborzunov/feat/unreachable-sources` from `main`, migration 0016. It applies to every Source. The platform branches of #56 (#96, #97) build on it: they merge it so a missing account counts as a failure.
+- [#99](https://github.com/nborzunov/quietfeed-platform/issues/99), branch `nborzunov/feat/unreachable-sources` from `main`, migration 0017. It applies to every Source. The platform branches of #56 (#96, #97) build on it: they merge it so a missing account counts as a failure.
 
 ## Source history integration (#49)
 

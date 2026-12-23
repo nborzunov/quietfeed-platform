@@ -60,11 +60,11 @@ test(
 )
 
 test(
-    "migration 0016 gives a load that already failed its full number of tries (#99)",
+    "migration 0017 gives a load that already failed its full number of tries (#99)",
     { skip },
     async () => {
         await withDatabaseBefore(
-            "0016_unreachable_sources",
+            "0017_unreachable_sources",
             async (pool, migrateRest) => {
                 const rssLink = "https://example.com/failed.xml"
                 await pool.query(

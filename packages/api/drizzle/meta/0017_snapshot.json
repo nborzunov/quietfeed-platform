@@ -39,12 +39,8 @@
           "name": "digest_posts_digest_id_digests_id_fk",
           "tableFrom": "digest_posts",
           "tableTo": "digests",
-          "columnsFrom": [
-            "digest_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["digest_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -52,14 +48,8 @@
           "name": "digest_posts_post_fk",
           "tableFrom": "digest_posts",
           "tableTo": "posts",
-          "columnsFrom": [
-            "post_id",
-            "rss_link"
-          ],
-          "columnsTo": [
-            "id",
-            "rss_link"
-          ],
+          "columnsFrom": ["post_id", "rss_link"],
+          "columnsTo": ["id", "rss_link"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -67,20 +57,14 @@
       "compositePrimaryKeys": {
         "digest_posts_pkey": {
           "name": "digest_posts_pkey",
-          "columns": [
-            "digest_id",
-            "post_id"
-          ]
+          "columns": ["digest_id", "post_id"]
         }
       },
       "uniqueConstraints": {
         "digest_posts_digest_id_position_unique": {
           "name": "digest_posts_digest_id_position_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "digest_id",
-            "position"
-          ]
+          "columns": ["digest_id", "position"]
         }
       },
       "policies": {},
@@ -140,12 +124,8 @@
           "name": "digests_user_id_users_id_fk",
           "tableFrom": "digests",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -155,10 +135,7 @@
         "digests_user_id_period_start_unique": {
           "name": "digests_user_id_period_start_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "period_start"
-          ]
+          "columns": ["user_id", "period_start"]
         }
       },
       "policies": {},
@@ -271,12 +248,8 @@
           "name": "email_deliveries_user_id_users_id_fk",
           "tableFrom": "email_deliveries",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -284,12 +257,8 @@
           "name": "email_deliveries_notification_id_notifications_id_fk",
           "tableFrom": "email_deliveries",
           "tableTo": "notifications",
-          "columnsFrom": [
-            "notification_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["notification_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -297,12 +266,8 @@
           "name": "email_deliveries_digest_id_digests_id_fk",
           "tableFrom": "email_deliveries",
           "tableTo": "digests",
-          "columnsFrom": [
-            "digest_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["digest_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -312,16 +277,12 @@
         "email_deliveries_notification_id_unique": {
           "name": "email_deliveries_notification_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "notification_id"
-          ]
+          "columns": ["notification_id"]
         },
         "email_deliveries_digest_id_unique": {
           "name": "email_deliveries_digest_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "digest_id"
-          ]
+          "columns": ["digest_id"]
         }
       },
       "policies": {},
@@ -640,12 +601,8 @@
           "name": "notifications_user_id_users_id_fk",
           "tableFrom": "notifications",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -653,12 +610,8 @@
           "name": "notifications_rss_link_sources_rss_link_fk",
           "tableFrom": "notifications",
           "tableTo": "sources",
-          "columnsFrom": [
-            "rss_link"
-          ],
-          "columnsTo": [
-            "rss_link"
-          ],
+          "columnsFrom": ["rss_link"],
+          "columnsTo": ["rss_link"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -666,12 +619,8 @@
           "name": "notifications_digest_id_digests_id_fk",
           "tableFrom": "notifications",
           "tableTo": "digests",
-          "columnsFrom": [
-            "digest_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["digest_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -679,14 +628,8 @@
           "name": "notifications_post_fk",
           "tableFrom": "notifications",
           "tableTo": "posts",
-          "columnsFrom": [
-            "post_id",
-            "rss_link"
-          ],
-          "columnsTo": [
-            "id",
-            "rss_link"
-          ],
+          "columnsFrom": ["post_id", "rss_link"],
+          "columnsTo": ["id", "rss_link"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -696,10 +639,7 @@
         "notifications_user_id_dedupe_key_unique": {
           "name": "notifications_user_id_dedupe_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "dedupe_key"
-          ]
+          "columns": ["user_id", "dedupe_key"]
         }
       },
       "policies": {},
@@ -851,12 +791,8 @@
           "name": "posts_rss_link_sources_rss_link_fk",
           "tableFrom": "posts",
           "tableTo": "sources",
-          "columnsFrom": [
-            "rss_link"
-          ],
-          "columnsTo": [
-            "rss_link"
-          ],
+          "columnsFrom": ["rss_link"],
+          "columnsTo": ["rss_link"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -866,10 +802,7 @@
         "posts_id_rss_link_unique": {
           "name": "posts_id_rss_link_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "rss_link"
-          ]
+          "columns": ["id", "rss_link"]
         }
       },
       "policies": {},
@@ -905,12 +838,8 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1083,12 +1012,8 @@
           "name": "source_histories_rss_link_sources_rss_link_fk",
           "tableFrom": "source_histories",
           "tableTo": "sources",
-          "columnsFrom": [
-            "rss_link"
-          ],
-          "columnsTo": [
-            "rss_link"
-          ],
+          "columnsFrom": ["rss_link"],
+          "columnsTo": ["rss_link"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1278,12 +1203,8 @@
           "name": "subscriptions_user_id_users_id_fk",
           "tableFrom": "subscriptions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1291,12 +1212,8 @@
           "name": "subscriptions_rss_link_sources_rss_link_fk",
           "tableFrom": "subscriptions",
           "tableTo": "sources",
-          "columnsFrom": [
-            "rss_link"
-          ],
-          "columnsTo": [
-            "rss_link"
-          ],
+          "columnsFrom": ["rss_link"],
+          "columnsTo": ["rss_link"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1304,14 +1221,8 @@
           "name": "subscriptions_topic_fk",
           "tableFrom": "subscriptions",
           "tableTo": "topics",
-          "columnsFrom": [
-            "topic_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "id",
-            "user_id"
-          ],
+          "columnsFrom": ["topic_id", "user_id"],
+          "columnsTo": ["id", "user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1319,10 +1230,7 @@
       "compositePrimaryKeys": {
         "subscriptions_pkey": {
           "name": "subscriptions_pkey",
-          "columns": [
-            "user_id",
-            "rss_link"
-          ]
+          "columns": ["user_id", "rss_link"]
         }
       },
       "uniqueConstraints": {},
@@ -1406,12 +1314,8 @@
           "name": "topics_user_id_users_id_fk",
           "tableFrom": "topics",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1419,14 +1323,8 @@
           "name": "topics_parent_fk",
           "tableFrom": "topics",
           "tableTo": "topics",
-          "columnsFrom": [
-            "parent_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "id",
-            "user_id"
-          ],
+          "columnsFrom": ["parent_id", "user_id"],
+          "columnsTo": ["id", "user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1436,10 +1334,7 @@
         "topics_id_user_id_unique": {
           "name": "topics_id_user_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "user_id"
-          ]
+          "columns": ["id", "user_id"]
         }
       },
       "policies": {},
@@ -1618,12 +1513,8 @@
           "name": "user_posts_user_id_users_id_fk",
           "tableFrom": "user_posts",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1631,14 +1522,8 @@
           "name": "user_posts_post_fk",
           "tableFrom": "user_posts",
           "tableTo": "posts",
-          "columnsFrom": [
-            "post_id",
-            "rss_link"
-          ],
-          "columnsTo": [
-            "id",
-            "rss_link"
-          ],
+          "columnsFrom": ["post_id", "rss_link"],
+          "columnsTo": ["id", "rss_link"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1646,10 +1531,7 @@
       "compositePrimaryKeys": {
         "user_posts_pkey": {
           "name": "user_posts_pkey",
-          "columns": [
-            "user_id",
-            "post_id"
-          ]
+          "columns": ["user_id", "post_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1751,9 +1633,7 @@
         "users_email_unique": {
           "name": "users_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         }
       },
       "policies": {},
