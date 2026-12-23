@@ -1,5 +1,6 @@
 import { DomUtils, parseDocument } from "htmlparser2"
 import type {
+    FeedFetchOptions,
     FetchedFeed,
     FetchedFeedItem,
 } from "../../application/feeds/feedFetcher.js"
@@ -81,7 +82,10 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
         return rssLink
     }
 
-    async latest(rssLink: string): Promise<FetchedFeed> {
+    async latest(
+        rssLink: string,
+        options?: FeedFetchOptions,
+    ): Promise<FetchedFeed> {
         if (!this.owns(rssLink)) throw new InvalidProfileLink()
         const { details, items } = await this.#releases(rssLink)
         const title = details.name?.trim()
@@ -93,8 +97,8 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
             kind: "podcast",
             ...(imageUrl ? { imageUrl } : {}),
             fetchedAt: new Date(this.now()),
-            // All of them: a release added today may carry a date from long ago.
-            items,
+            // Followers get all: one added today may carry a date from long ago.
+            items: options?.newestOnly ? items.slice(0, PAGE_SIZE) : items,
         }
     }
 

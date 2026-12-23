@@ -30,6 +30,11 @@ export interface FetchedFeedItem {
 
 export interface FeedFetchOptions {
     existingSourceImageUrl?: string
+    /**
+     * Someone only looks at the Source: its newest Posts are enough, also
+     * where the platform answers with the whole history at once.
+     */
+    newestOnly?: boolean
 }
 
 export interface FeedFetcher {

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import type { FeedFetchOptions } from "../../application/feeds/feedFetcher.js"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
+import { refreshSource } from "../../application/sources/refreshSource.js"
+import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import {
     faultOf,
     SourceUnavailable,
@@ -201,4 +204,19 @@ test("a retired list of Bandcamp's is no failure of the Source", async () => {
             (error: SourceUnavailable) =>
                 !error.removed && faultOf(error) === "ours",
         )
+})
+
+test("a preview reads only the newest releases, not the whole catalogue", async () => {
+    const all = Array.from({ length: 120 }, (_, index) => release(index + 1))
+    const { sites } = bandcamp({ details: catalogue(...all) })
+    const store = memoryRepositories()
+    const feeds = {
+        fetch: (link: string, options?: FeedFetchOptions) =>
+            sites.latest(link, options),
+    }
+    const refreshed = async (mode: "preview" | "automatic", at: number) =>
+        (await refreshSource(SITE, { ...store, feeds }, mode, new Date(at)))
+            .length
+    assert.equal(await refreshed("preview", NOW), 50)
+    assert.equal(await refreshed("automatic", NOW + 86_400_000), 120)
 })

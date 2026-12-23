@@ -81,12 +81,14 @@ async function countsAgainst(
 async function fetchAndStoreSource(
     attemptedSource: Source,
     deps: RefreshSourceDeps,
+    mode: RefreshMode,
 ) {
     const { rssLink } = attemptedSource
     let fetched
     try {
         fetched = await deps.feeds.fetch(rssLink, {
             existingSourceImageUrl: attemptedSource.imageUrl,
+            newestOnly: mode === "preview",
         })
     } catch (error) {
         if (
@@ -235,7 +237,7 @@ export async function refreshPostsAndSource(
         )
         try {
             const { posts, newPosts, storedSource, discovery, retryAt } =
-                await fetchAndStoreSource(attemptedSource, deps)
+                await fetchAndStoreSource(attemptedSource, deps, mode)
             const policy = attempted
                 .succeeded(now, newPosts.length > 0, mode, retryAt)
                 .completed(performance.timeOrigin + performance.now())

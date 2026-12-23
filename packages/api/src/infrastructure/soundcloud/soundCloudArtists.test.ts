@@ -195,3 +195,16 @@ test("a page every artist needs, or a refused client id, is no failure of the So
         ours,
     )
 })
+
+test("an artist SoundCloud keeps from everyone is that Source's failure", async () => {
+    for (const status of [401, 403])
+        await assert.rejects(
+            soundCloud((address) => {
+                if (address.pathname === "/search/queries") return "{}"
+                return address.hostname.startsWith("api")
+                    ? { status }
+                    : undefined
+            }).artists.latest(ARTIST),
+            (error: SourceUnavailable) => faultOf(error) === "source",
+        )
+})

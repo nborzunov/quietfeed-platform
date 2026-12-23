@@ -29,6 +29,8 @@ import {
 const API = "https://api-v2.soundcloud.com"
 /** A small page of the site: any of them names the site's client id. */
 const ANY_PAGE = "https://soundcloud.com/discover"
+/** An answer that has nothing to do with any artist. */
+const NEUTRAL = `${API}/search/queries?q=a&limit=1`
 /** The most it gives; it leaves hidden tracks out, so pages hold fewer. */
 const PAGE_SIZE = 200
 /** Where the next page starts, as SoundCloud writes it: a date and a track. */
@@ -146,12 +148,17 @@ export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
             // Another read may have replaced it already.
             if (this.#clientId === asked) this.#clientId = undefined
             const fresh = this.#clientId ?? this.#findClientId()
-            const answer = this.#readWith<T>(url, await fresh, signal)
-            return await answer.catch((error: unknown) => {
-                // Refused again: SoundCloud refuses us, not this artist.
-                if (refused(error)) return sharedAnswer(answer)
+            const clientId = await fresh
+            try {
+                return await this.#readWith<T>(url, clientId, signal)
+            } catch (error) {
+                // Refused again: does SoundCloud refuse us, or this artist?
+                if (refused(error))
+                    await sharedAnswer(
+                        this.#readWith(new URL(NEUTRAL), clientId, signal),
+                    )
                 throw error
-            })
+            }
         }
     }
 
