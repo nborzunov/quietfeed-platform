@@ -108,6 +108,7 @@ export function mastodonPost(
             summary: words.contentSnippet,
             ...words,
             ...(imageUrl ? { imageUrl } : {}),
+            ...(sensitive ? { imageWithheld: true as const } : {}),
         },
     ]
 }

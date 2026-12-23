@@ -276,3 +276,12 @@ test("an account's RSS feed followed before is still read as RSS", () => {
     for (const link of [`${HOST}/@Mastodon.rss`, `${HOST}/@Mastodon`])
         assert.ok(readers.readerFor(link) instanceof RssOlderPosts)
 })
+
+test("a picture put behind a warning after it was stored goes away", async () => {
+    const media_attachments = [
+        { type: "image", url: "https://files.example/a.jpg" },
+    ]
+    assert.equal((await read({ media_attachments }))?.imageWithheld, undefined)
+    const warned = await read({ media_attachments, sensitive: true })
+    assert.equal(warned?.imageWithheld, true)
+})
