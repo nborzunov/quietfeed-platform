@@ -5,6 +5,7 @@ import { Post } from "../domain/posts/post.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
+import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { memoryRepositories } from "../test/support/memoryRepositories.js"
 import { feedRoutes } from "./feed.js"
@@ -23,6 +24,13 @@ async function start(t: TestContext) {
         feedRoutes(
             {
                 ...memoryRepositories({
+                    users: [
+                        new User({
+                            id: "ada",
+                            email: "ada@example.com",
+                            createdAt: new Date(0),
+                        }),
+                    ],
                     sources: [
                         new Source({ rssLink, lastFetchAt: new Date(0) }),
                     ],
