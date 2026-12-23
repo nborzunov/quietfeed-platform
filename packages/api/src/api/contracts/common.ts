@@ -86,6 +86,8 @@ export const postItem = z.object({
     read: z.boolean(),
     favoriteAt: z.string().optional(),
     laterAt: z.string().optional(),
+    /** A short social Post: its title is only the start of its plain text. */
+    short: z.boolean().optional(),
 })
 
 export type PostItem = z.infer<typeof postItem>

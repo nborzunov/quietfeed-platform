@@ -119,3 +119,27 @@ test("the OPML export writes Topics as nested outline groups in their organized 
         '    <outline type="rss" text="C" title="C" xmlUrl="https://example.com/c.xml"/>',
     ])
 })
+
+test("Mastodon and Bluesky accounts are exported by feeds other readers can open", () => {
+    const opml = subscriptionsOpml(
+        {
+            topics: [],
+            sources: [
+                {
+                    rssLink: "https://mastodon.social/api/v1/accounts/13179",
+                    title: "Mastodon",
+                },
+                { rssLink: "https://bsky.app/profile/did:plc:abc", title: "B" },
+            ],
+        },
+        now,
+    )
+    assert.match(
+        opml,
+        /xmlUrl="https:\/\/mastodon\.social\/ap\/users\/13179\.rss"/,
+    )
+    assert.match(
+        opml,
+        /xmlUrl="https:\/\/bsky\.app\/profile\/did:plc:abc\/rss"/,
+    )
+})

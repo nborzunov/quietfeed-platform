@@ -518,3 +518,81 @@ test("reaching the end of a list hurries the Sources it covers, and only a subsc
     )
     assert.equal(hurried.length, 2)
 })
+
+test("an opened Post says when it is a short social Post", async () => {
+    const opened = async (rssLink: string) => {
+        const store = memoryRepositories({
+            sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
+            posts: [
+                new Post({
+                    id: "p",
+                    rssLink,
+                    title: "Hello",
+                    link: "https://example.com/p",
+                    content: "<p>Hello</p>",
+                    contentSnippet: "",
+                    summary: "",
+                }),
+            ],
+            userPosts: [
+                new UserPost({
+                    userId: "ada",
+                    postId: "p",
+                    rssLink,
+                    readState: "read",
+                }),
+            ],
+        })
+        return openPost({ userId: "ada", postId: "p" }, store)
+    }
+    assert.equal(
+        (await opened("https://bsky.app/profile/did:plc:abc")).short,
+        true,
+    )
+    assert.equal((await opened("https://example.com/feed")).short, undefined)
+})
+
+test("a list row says when it is a short social Post", async () => {
+    const short = "https://bsky.app/profile/did:plc:abc"
+    const links = [short, "https://example.com/feed"]
+    const store = memoryRepositories({
+        sources: links.map(
+            (rssLink) => new Source({ rssLink, lastFetchAt: new Date(0) }),
+        ),
+        posts: links.map(
+            (rssLink) =>
+                new Post({
+                    id: rssLink,
+                    rssLink,
+                    title: "Hello",
+                    link: "https://example.com/p",
+                    content: "<p>Hello</p>",
+                    contentSnippet: "",
+                    summary: "",
+                }),
+        ),
+        userPosts: links.map(
+            (rssLink) =>
+                new UserPost({
+                    userId: "ada",
+                    postId: rssLink,
+                    rssLink,
+                    readState: "unread",
+                }),
+        ),
+        subscriptions: links.map(
+            (rssLink) => new Subscription({ userId: "ada", rssLink }),
+        ),
+    })
+    const { items } = await listPosts(
+        { userId: "ada", scope: { list: "new" }, page: { limit: 10 } },
+        store,
+    )
+    assert.deepEqual(
+        new Map(items.map((item) => [item.rssLink, item.short])),
+        new Map([
+            [short, true],
+            [links[1]!, undefined],
+        ]),
+    )
+})

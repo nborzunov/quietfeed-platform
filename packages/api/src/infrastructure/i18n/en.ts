@@ -1,5 +1,6 @@
 /**
- * English text the API writes itself: emails and exported files. The web app's
+ * English text the API writes itself: emails, exported files and what it adds
+ * to stored Posts. The web app's
  * text lives in `packages/web/src/lib/i18n/en.ts`; API errors carry a code and
  * no text. Add a language with the same message keys.
  */
@@ -50,5 +51,17 @@ export const messages = {
         viewMoreInApp: "view in app",
         viewInApp: "View in app",
         untitledPost: "Untitled Post",
+    },
+    /** What a social Post says where its author wrote nothing to show. */
+    socialPost: {
+        photo: "Photo",
+        video: "Video",
+        audio: "Audio",
+        attachment: "Attachment",
+        quotePost: "Quote post",
+        voteOnMastodon: "Vote on Mastodon",
+        openOnBluesky: "Open on Bluesky",
+        hiddenByBluesky: "Post hidden by Bluesky",
+        behindWarningOnBluesky: "Post behind a warning on Bluesky",
     },
 } as const

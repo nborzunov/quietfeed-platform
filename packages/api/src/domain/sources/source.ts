@@ -61,6 +61,26 @@ export class UnreadableSpotifyShow extends Error {
     }
 }
 
+/** A platform's link that leads to something other than an account or channel. */
+export class InvalidProfileLink extends Error {
+    constructor() {
+        super("Paste a link to a profile or channel page")
+    }
+}
+
+export class UnreadableProfile extends Error {
+    constructor() {
+        super("This account could not be read")
+    }
+}
+
+/** The account does not show its Posts to people who are not signed in there. */
+export class PrivateProfile extends Error {
+    constructor() {
+        super("This account only shows its posts to signed-in people")
+    }
+}
+
 export type SourceKind = "video" | "podcast" | "posts"
 
 export class Source {

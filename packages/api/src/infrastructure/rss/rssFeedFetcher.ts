@@ -5,6 +5,7 @@ import {
 } from "../../application/sources/resolveSourceLink.js"
 import { createSourceFetch } from "./sourceTransport.js"
 import {
+    canonicalizeRssLink,
     NO_TRUSTED_FEED_HOSTS,
     type TrustedFeedHosts,
 } from "../../domain/sources/canonicalizeRssLink.js"
@@ -21,6 +22,12 @@ import {
     channelIdFromLink,
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
+import {
+    platformOfLink,
+    platformOfSource,
+    type SourcePlatform,
+} from "../../application/feeds/sourcePlatform.js"
+import { sourcePlatforms } from "../platforms/sourcePlatforms.js"
 import { fetchSpotifyShow } from "./spotifyShow.js"
 import { SpotifyApiError, type SpotifyApi } from "../spotify/spotifyApi.js"
 import { fetchSpotifyShowFromApi } from "../spotify/spotifyEpisodes.js"
@@ -42,12 +49,16 @@ export async function complete(response: Response): Promise<Response> {
 }
 
 export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
+    readonly #platforms: SourcePlatform[]
+
     constructor(
         private readonly fetchPage: typeof fetch = createSourceFetch(),
         private readonly trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
         /** Polls Spotify shows through the Web API; without it, through the show's web page. */
         private readonly spotify?: SpotifyApi,
-    ) {}
+    ) {
+        this.#platforms = sourcePlatforms(fetchPage)
+    }
 
     /** The production reader, optionally with dev/test-only trusted feed hosts. */
     static guarded(
@@ -62,7 +73,11 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         )
     }
 
-    resolve(rawRssLink: string): Promise<string> {
+    async resolve(rawRssLink: string): Promise<string> {
+        const link = new URL(canonicalizeRssLink(rawRssLink, this.trustedHosts))
+        const platform = platformOfLink(this.#platforms, link)
+        const resolved = await platform?.resolve(link)
+        if (resolved) return resolved
         return resolveSourceLink(rawRssLink, this.fetchPage, this.trustedHosts)
     }
 
@@ -86,6 +101,8 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         rssLink: string,
         options?: FeedFetchOptions,
     ): Promise<FetchedFeed> {
+        const platform = platformOfSource(this.#platforms, rssLink)
+        if (platform) return platform.latest(rssLink)
         let failure: SourceUnavailable | undefined
         /** A request ended without an answer from the provider. */
         let unanswered = false

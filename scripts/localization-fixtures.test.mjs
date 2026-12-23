@@ -14,6 +14,10 @@ const c = (name, files) => [
 const check = (files) => checkSources(new Map(Object.entries(files)))
 
 const rejected = [
+	c('title of a social Post without words', {
+		[A + 'infrastructure/a.ts']:
+			'const name=(photo:boolean)=>photo?"zq":"";export const post=(text:string)=>shortPostText(text||name(true))',
+	}),
 	c('prop of local component', {
 		[f]: '<script>import C from "#lib/C.svelte"</script><C kind="zq"/>',
 		[W + 'C.svelte']: '<script>let {kind}=$props()</script><p>{kind}</p>',

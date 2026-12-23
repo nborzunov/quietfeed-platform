@@ -6,6 +6,8 @@ import {
     channelIdFromLink,
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
+import { platformOfSource } from "../../application/feeds/sourcePlatform.js"
+import { sourcePlatforms } from "../platforms/sourcePlatforms.js"
 import { RssOlderPosts } from "../rss/rssOlderPosts.js"
 import { createSourceFetch } from "../rss/sourceTransport.js"
 import type { SpotifyApi } from "../spotify/spotifyApi.js"
@@ -60,7 +62,7 @@ function configured(
 
 /**
  * Picks each platform's older-Posts reader: YouTube and Spotify through
- * their APIs, and every other Source through its RSS feed (WordPress blogs
+ * their APIs, the platforms with an adapter through it, and every other Source through its RSS feed (WordPress blogs
  * and Substack publications page further).
  */
 export function olderPostsReaders(
@@ -78,12 +80,14 @@ export function olderPostsReaders(
         "SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET are not set: Spotify shows do not load older Posts",
         options.log,
     )
-    const rss = new RssOlderPosts(options.fetchSource ?? createSourceFetch())
+    const fetchSource = options.fetchSource ?? createSourceFetch()
+    const rss = new RssOlderPosts(fetchSource)
+    const platforms = sourcePlatforms(fetchSource)
     return {
         readerFor(rssLink) {
             if (isYoutubeChannelFeed(rssLink)) return youtube()
             if (isSpotifyShow(rssLink)) return spotify()
-            return rss
+            return platformOfSource(platforms, rssLink) ?? rss
         },
     }
 }

@@ -218,6 +218,31 @@ test("a Digest is grouped by Source in Digest order with current read, Favorite 
     assert.equal(body.groups[1].posts[0].read, false)
 })
 
+test("a Digest row says when it is a short social Post", async (t) => {
+    const account = "https://bsky.app/profile/did:plc:abc"
+    const app = await createRouteTestApp(
+        t,
+        digestRoutes({
+            deps: memoryRepositories({
+                users: [reader],
+                posts: [post("s", account)],
+                digests: [
+                    digest("d", "2026-11-23", [
+                        { postId: "s", rssLink: account },
+                    ]),
+                ],
+            }),
+            sessionUserId: async () => reader.id,
+        }),
+    )
+    const response = await app.inject({
+        method: "GET",
+        url: "/digests/d",
+        headers: signedIn,
+    })
+    assert.equal(response.json().groups[0].posts[0].short, true)
+})
+
 test("another user's or an unknown Digest is not found", async (t) => {
     const app = await start(t)
     for (const id of ["d-other", "missing"]) {

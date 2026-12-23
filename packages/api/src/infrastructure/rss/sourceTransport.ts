@@ -12,6 +12,32 @@ import {
 } from "../../domain/sources/canonicalizeRssLink.js"
 import { InvalidRawRssLink } from "../../domain/sources/source.js"
 
+/** When a refusing host says to come back: its `retry-after`, or its limit's reset. */
+function askedRetryAt(response: Response): number | undefined {
+    const retry = response.headers.get("retry-after")
+    const reset = response.headers.get("ratelimit-reset") ?? ""
+    let at = NaN
+    if (retry)
+        at = /^\d+$/.test(retry)
+            ? Date.now() + Number(retry) * 1000
+            : Date.parse(retry)
+    else if (response.status === 429 && /^\d+$/.test(reset))
+        at = resetTime(Number(reset))
+    // A mistaken header must not stop a Source for good.
+    return Number.isNaN(at)
+        ? undefined
+        : Math.min(at, Date.now() + LONGEST_WAIT_MS)
+}
+
+const LONGEST_WAIT_MS = 24 * 60 * 60 * 1000
+
+/** The standard gives the seconds left; Bluesky a Unix time; others that in ms. */
+function resetTime(value: number): number {
+    if (value > 1e12) return value
+    if (value > 1e9) return value * 1000
+    return Date.now() + value * 1000
+}
+
 // One transport seam owns DNS and every HTTP hop, including redirects.
 // Injecting it into a Source reader also controls RSS XML requests and artwork discovery.
 export function createSourceFetch(
@@ -85,19 +111,13 @@ export function createSourceFetch(
                 !response.ok &&
                 ![301, 302, 303, 307, 308].includes(response.status)
             ) {
-                const retry = response.headers.get("retry-after")
-                const retryAt = retry
-                    ? /^\d+$/.test(retry)
-                        ? Date.now() + Number(retry) * 1000
-                        : Date.parse(retry)
-                    : undefined
                 throw new SourceUnavailable(
                     response.status === 404
                         ? "Source was not found (404)"
                         : response.status === 410
                           ? "Source was deleted (410)"
                           : `Provider unavailable (${response.status})`,
-                    Number.isFinite(retryAt) ? retryAt : undefined,
+                    askedRetryAt(response),
                     response.status === 404 || response.status === 410,
                     response.status,
                 )

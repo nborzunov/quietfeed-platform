@@ -51,7 +51,7 @@ function videos(count: number, before: Date, from = 0): Post[] {
             new Post({
                 id: `v${String(from + index).padStart(4, "0")}`,
                 rssLink: CHANNEL,
-                title: `Video ${from + index}`,
+                title: `Title ${from + index}`,
                 link: `https://www.youtube.com/watch?v=v${from + index}`,
                 publishedAt: new Date(
                     before.getTime() - (from + index + 1) * 3_600_000,

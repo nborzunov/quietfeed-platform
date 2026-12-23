@@ -7,7 +7,9 @@ import {
 import type { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
+    PrivateProfile,
     Source,
+    UnreadableProfile,
     UnreadableSpotifyShow,
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
@@ -88,13 +90,18 @@ async function fetchAndStoreSource(
         if (
             error instanceof SourceUnavailable ||
             error instanceof UnreadableYouTubeChannel ||
-            error instanceof UnreadableSpotifyShow
+            error instanceof UnreadableSpotifyShow ||
+            error instanceof UnreadableProfile ||
+            error instanceof PrivateProfile
         )
             throw error
         throw new InvalidRssLink(faultOf(error))
     }
 
     const posts = fetched.items.map((item) => fetchedPost(rssLink, item))
+    const withdrawn = (fetched.withdrawn ?? []).map((item) =>
+        fetchedPost(rssLink, item),
+    )
 
     const storedSource = attemptedSource.recordFetch({
         title: fetched.title,
@@ -105,12 +112,15 @@ async function fetchAndStoreSource(
     })
     const before = await deps.posts.storedIds(
         rssLink,
-        posts.map((post) => post.id),
+        [...posts, ...withdrawn].map((post) => post.id),
     )
     const { newPosts, discovery } = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
         // New to this Source: a Post another Source stored first stays there.
-        const newPosts = await deps.posts.saveAll(posts)
+        const newPosts = await deps.posts.saveAll([
+            ...posts,
+            ...withdrawn.filter((post) => before.has(post.id)),
+        ])
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
             postsForSubscribers(subscribers, newPosts),
@@ -128,6 +138,7 @@ async function fetchAndStoreSource(
         newPosts,
         storedSource,
         discovery,
+        retryAt: fetched.retryAt,
     }
 }
 
@@ -221,10 +232,10 @@ export async function refreshPostsAndSource(
             attemptedSource,
         )
         try {
-            const { posts, newPosts, storedSource, discovery } =
+            const { posts, newPosts, storedSource, discovery, retryAt } =
                 await fetchAndStoreSource(attemptedSource, deps)
             const policy = attempted
-                .succeeded(now, newPosts.length > 0, mode)
+                .succeeded(now, newPosts.length > 0, mode, retryAt)
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
                 ...storedSource,

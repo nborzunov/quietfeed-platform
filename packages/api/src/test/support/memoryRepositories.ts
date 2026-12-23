@@ -336,7 +336,10 @@ export function memoryRepositories(
                 if (existing && existing.rssLink !== post.rssLink) continue
                 const saved = new Post({
                     ...post,
-                    imageUrl: post.imageUrl ?? existing?.imageUrl,
+                    imageUrl:
+                        post.imageUrl ??
+                        (post.imageWithheld ? undefined : existing?.imageUrl),
+                    imageWithheld: false,
                     discoveredAt: existing
                         ? existing.discoveredAt
                         : (post.discoveredAt ?? clock()),

@@ -26,6 +26,10 @@ export class RefreshPolicy {
     get unreachable(): boolean {
         return (this.state.automaticFailures ?? 0) >= UNREACHABLE_AFTER_FAILURES
     }
+    /** The platform asked for a wait that is not over. */
+    waiting(now: Date): boolean {
+        return now.getTime() < (this.state.retryAt ?? 0)
+    }
     completed(at: number) {
         return new RefreshPolicy({ ...this.state, completedAt: at })
     }
@@ -46,7 +50,13 @@ export class RefreshPolicy {
             ...(mode !== "automatic" ? { manualAt: now.getTime() } : {}),
         })
     }
-    succeeded(now: Date, discovered: boolean, mode: RefreshMode) {
+    /** `retryAt`: the platform answered, but asked for a wait until then. */
+    succeeded(
+        now: Date,
+        discovered: boolean,
+        mode: RefreshMode,
+        retryAt?: number,
+    ) {
         const emptyCount = discovered
             ? 0
             : mode === "automatic"
@@ -62,12 +72,14 @@ export class RefreshPolicy {
             failures: 0,
             automaticFailures: 0,
             error: undefined,
-            retryAt: undefined,
+            retryAt,
             removed: false,
-            dueAt:
+            dueAt: Math.max(
+                retryAt ?? 0,
                 discovered || mode === "automatic" || !this.state.dueAt
                     ? now.getTime() + intervals[emptyCount]! * 60000
                     : this.state.dueAt,
+            ),
         })
     }
     /** `counts`: the failure is the Source's own (see `FailureFault`). */
@@ -108,6 +120,7 @@ export class RefreshPolicy {
             emptyCount: 0,
             dueAt: Math.max(
                 boundary.getTime() + staggerMs,
+                this.state.retryAt ?? 0,
                 this.state.error ? (this.state.dueAt ?? 0) : 0,
             ),
         })

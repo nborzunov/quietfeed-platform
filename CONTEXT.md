@@ -4,6 +4,14 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. See [PRODUCT.md](PRODUCT.md) for product context and [DESIGN.md](DESIGN.md) for the visual system.
 
+## New Source types (#56)
+
+- **Tickets** (2026-12-23): #85 Bluesky, #86 Mastodon, #87 Telegram, #88 SoundCloud (settles how yt-dlp runs), #89 Bandcamp, #90 Vimeo, #91 Reddit, #92 Medium, #93 Twitch. X, Instagram and Threads wait for a decision about accounts or paid access; TikTok is not planned.
+- **#85 Bluesky** is on branch `nborzunov/feat/source-types-56-bluesky`; its PR, reviewed range and checks are recorded on #85. A platform is one `SourcePlatform` adapter (`application/feeds/sourcePlatform.ts`) listed in `infrastructure/platforms/sourcePlatforms.ts`: it recognises links, polls and pages older Posts. `PLATFORM_SOURCES` (`domain/sources/sourceLink.ts`) holds what the rest of the app needs to know about a platform's Sources, such as whether they carry Short Posts.
+- **#86 Mastodon** is on branch `nborzunov/feat/source-types-86-mastodon`, stacked on #85. Any site may be an instance, so a `/@name` link is confirmed by asking its server, and the Source link is the account's id in that instance's API.
+- **State** (2026-12-23): each ticket is its own PR into the feature branch `nborzunov/feat/source-types`, starting with #100, #96 and #97 in that order. The owner tests everything there, and that branch goes to `main` in one PR (owner decision). Next is #104, which moves YouTube and Spotify, still branches inside `RssFeedFetcher`, to the adapters; then #87 Telegram.
+- **Next:** #87 reuses `shortPostText`, `postHtml.ts` and `readJson.ts`. Reddit answers anonymous reads with 403 (2026-12-23), so #91 needs an app the owner registers.
+
 ## Unreachable Sources (#99)
 
 - [#99](https://github.com/nborzunov/quietfeed-platform/issues/99), branch `nborzunov/feat/unreachable-sources` from `main`, migration 0017. It applies to every Source. The platform branches of #56 (#96, #97) build on it: they merge it so a missing account counts as a failure.
@@ -25,14 +33,13 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 - **Working branch** is `nborzunov/feat/localization-guard`. The localization check now traces text through the whole web app and the API, reports text it can't explain, and is measured on the real source: `scripts/localization-mutations.test.mjs` swaps every catalog message for an inline word and fails if one goes unreported. Rules and limits are in `docs/agents/localization.md`.
 - **API failures carry only a code** (`{ error: ErrorCode }`; `message` is gone). Email and OPML text moved to `packages/api/src/infrastructure/i18n/en.ts`.
-- **Follow-up**: PR #96 (Bluesky) and PR #97 (Mastodon) write text such as "Open on Bluesky" and "Photo" in the API; whichever merges after this moves it to the API catalog.
+- Text the API adds to stored social Posts, such as "Open on Bluesky" and "Photo", is in the API catalog under `socialPost`.
 
 ## First run and Help handoff (#29)
 
 - **Working branch** is `nborzunov/feat/first-run-onboarding`, [PR #84](https://github.com/nborzunov/quietfeed-platform/pull/84) for [issue #29](https://github.com/nborzunov/quietfeed-platform/issues/29). It guides a new reader inline from an empty library to their first opened Post, and adds the Help guides at `/help`. DESIGN.md → Empty views and navigation records the design; `docs/agents/workflow.md` → Docs and onboarding review holds the new PR rule.
 - **Limitation**: first-run progress is kept per account in the browser, like filters. On another device a reader who hasn't opened a Post yet finds their Subscription and Getting started, but not the cue.
 - **Add dialog**: pasting a link checks it at once and quietly; typing never does. The welcome screen suggests three Sources (`lib/onboarding/suggested.ts`), an owner decision of 2026-12-23 that replaces #29's "no starter Sources". Veritasium and 99% Invisible load older Posts only where the YouTube and Spotify keys are set (PR #102 requires them in production).
-- **Follow-up**: PR #96 (#56) adds Bluesky; whichever merges second adds it to `subscriptionLinkHelp`, `onboarding.description` and the Getting started guide in `en.ts`.
 - **Open**: the usability check in #29 (readers do it unprompted and can say where unread Posts will appear) needs real people.
 - **Next** is owner review of PR #84.
 
@@ -104,16 +111,20 @@ Both the [older design session](docs/history/2026-11-19-design-session.md) and t
 ## Language
 
 **Source**:
-A feed shared by every user who follows it. Its address is an RSS link, a YouTube channel, or a Spotify show.
+A feed shared by every user who follows it. Its address is an RSS link, a YouTube channel, a Spotify show, or a Bluesky or Mastodon account.
 _Avoid_: Feed address, subscription
 
 **Kind**:
-What a source carries. A YouTube channel is video. A Spotify show is podcast. An RSS source is posts.
+What a source carries. A YouTube channel is video. A Spotify show is podcast. An RSS source or a social account is posts, even when a post holds a video.
 _Avoid_: Type, category, topic
 
 **Post**:
 One piece of content from a source. A video and a podcast episode are both posts.
 _Avoid_: Item, entry
+
+**Short Post**:
+A Post from a social account, which has no title of its own. Its title is the start of its text, trimmed at a word, and its snippet is what the title left out. The opened Post shows the text without a headline. Reposts and replies to other people are not Posts of the account; its own threads and quote posts are (owner, 2026-12-23, #56).
+_Avoid_: Note, status, tweet
 
 **Older Posts**:
 A Source's Posts from before its first Subscription, loaded once in the background after it: its whole history, page by page until the provider has no older page, with no count limit (#77). They are ordinary Posts: read for everyone, never notified, and never in a Digest. While they load, the Source shows as refreshing.
