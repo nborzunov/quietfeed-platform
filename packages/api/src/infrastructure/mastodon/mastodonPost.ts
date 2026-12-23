@@ -2,6 +2,7 @@ import { decodeHTML } from "entities"
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { shortPostText } from "../../domain/posts/shortPost.js"
 import { mastodonAccountLink } from "../../domain/sources/sourceLink.js"
+import { messages as m } from "../i18n/en.js"
 import {
     cardHtml,
     escapeHtml,
@@ -143,7 +144,7 @@ function pollHtml(status: MastodonStatus, link: string): string {
         option?.title ? [`<li>${escapeHtml(option.title)}</li>`] : [],
     )
     if (options.length === 0) return ""
-    return `<ul>${options.join("")}</ul><p>${linkHtml(link, "Vote on Mastodon")}</p>`
+    return `<ul>${options.join("")}</ul><p>${linkHtml(link, m.socialPost.voteOnMastodon)}</p>`
 }
 
 /** The Post's own picture, for places that show one image. */
@@ -179,10 +180,11 @@ function attachmentHtml(
 }
 
 function attachmentName(media: Attachment): string {
-    if (media.type === "image") return "Photo"
-    if (media.type === "audio") return "Audio"
-    if (media.type === "video" || media.type === "gifv") return "Video"
-    return "Attachment"
+    if (media.type === "image") return m.socialPost.photo
+    if (media.type === "audio") return m.socialPost.audio
+    if (media.type === "video" || media.type === "gifv")
+        return m.socialPost.video
+    return m.socialPost.attachment
 }
 
 function statusQuote(quoted: MastodonStatus | null | undefined): string {
@@ -203,6 +205,6 @@ function wordlessTitle(status: MastodonStatus, sensitive: boolean): string {
         const description = sensitive ? "" : media.description?.trim()
         return description || attachmentName(media)
     }
-    if (status.quote?.quoted_status) return "Quote post"
+    if (status.quote?.quoted_status) return m.socialPost.quotePost
     return status.card?.title?.trim() ?? ""
 }

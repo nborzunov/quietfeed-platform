@@ -19,16 +19,16 @@ export const messages = {
 		topicMoved: (name: string, place: string) => `Moved ${name} to ${place}`,
 		structureSaved: 'Topics saved',
 		settingsSaved: 'Changes saved',
-		shortcutsReset: 'Every shortcut is back to its default',
-		notifyAllOff: 'Notify is off for every Subscription',
+		shortcutsReset: 'Shortcuts reset',
+		notifyAllOff: 'Subscription notifications turned off',
 		notificationsRead: 'All Notifications marked as read',
 	},
 	/** First run: from an empty library to the first opened Post (`lib/onboarding/state.ts`). */
 	onboarding: {
 		title: 'Start with one Source you already follow',
 		description:
-			'A YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed. You can add more whenever you like.',
-		suggestedLabel: 'No link at hand? Try one of these:',
+			'A YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed.',
+		suggestedLabel: 'Try one of these:',
 		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
 		suggestedNames: {
 			posts: 'Quanta Magazine',
@@ -107,7 +107,7 @@ export const messages = {
 						],
 					},
 					{
-						heading: 'Good to know',
+						heading: 'Use both',
 						paragraphs: [
 							'A Post can be in both. Your Favorites and Later stay when you unsubscribe from a Source.',
 						],
@@ -323,16 +323,15 @@ export const messages = {
 			`Reset ${action} to ${defaultKey}`,
 		conflict: (key: string, action: string) =>
 			`${key} is used by ${action}. Choose another key.`,
-		reserved: (key: string) =>
-			`${key} is kept for moving around the reader. Choose another key.`,
+		reserved: (key: string) => `${key} is reserved. Choose another key.`,
 		invalid: 'This key can’t be used. Choose another key.',
 		resetAll: 'Reset all shortcuts',
 		resetAllButton: 'Reset all',
 		resetAllTitle: 'Reset all shortcuts?',
 		resetAllDescription: (count: number) =>
 			count === 1
-				? 'Every action goes back to its default key. The key you changed is lost.'
-				: `Every action goes back to its default key. The ${count} keys you changed are lost.`,
+				? 'The key you changed goes back to its default.'
+				: `The ${count} keys you changed go back to their defaults.`,
 		keepShortcuts: 'Keep my shortcuts',
 		resetting: 'Resetting…',
 	},
@@ -341,7 +340,7 @@ export const messages = {
 		topicUnavailable: 'Topic unavailable',
 		/** The Topics didn't load: the column lists Subscriptions without them. */
 		loadFailed: (reason: string) =>
-			`Your Topics couldn’t be loaded, so organizing is paused. ${reason}`,
+			`Couldn’t load your Topics. Organizing is paused. ${reason}`,
 		organizedNeedsTopics: 'Turn on Show Topics to use it',
 		showTopics: 'Show Topics',
 		/** The Subscriptions sort menu's item that opens the structure dialog. */
@@ -407,7 +406,7 @@ export const messages = {
 		save: 'Save',
 		saving: 'Saving…',
 		discardTitle: 'Discard unsaved changes?',
-		discardDescription: 'Your changes to Topics and their order will be lost.',
+		discardDescription: 'You’ll lose your changes to Topics and their order.',
 		keepEditing: 'Keep editing',
 		discardChanges: 'Discard changes',
 		deleteOnSaveTitle: (count: number) =>
@@ -441,7 +440,7 @@ export const messages = {
 		turnOffAllTitle: (count: number) =>
 			`Turn off notifications for ${count} ${count === 1 ? 'Subscription' : 'Subscriptions'}?`,
 		turnOffAllConfirmDescription:
-			'You’ll stop hearing about their new Posts. This can’t be undone at once; turn each Subscription back on to get notifications again.',
+			'You’ll stop hearing about their new Posts. To undo this, turn each Subscription back on.',
 		keepNotifications: 'Keep notifications',
 		turningOff: 'Turning off…',
 		digest: 'Digest',
@@ -481,7 +480,7 @@ export const messages = {
 		notifyCaption: 'Notify',
 		emailCaption: 'Email',
 		loading: 'Loading notification settings…',
-		loadFailed: 'Your notification settings couldn’t load.',
+		loadFailed: 'Couldn’t load your notification settings.',
 		bellOn: (title: string) => `Notifications on for ${title}`,
 		bellOff: (title: string) => `Notifications off for ${title}`,
 		notifyMe: 'Notify me about new Posts',
@@ -496,15 +495,14 @@ export const messages = {
 		save: 'Save changes',
 		saving: 'Saving…',
 		saved: 'Changes saved',
-		unsaved: 'You have unsaved changes',
+		unsaved: 'Unsaved changes',
 		/** Every write of the Save failed. */
 		failedAll: (detail: string) => `Your changes weren’t saved. ${detail}`,
 		/** Some writes of the Save failed; the rest are saved. */
 		failedSome: (detail: string) => `Some changes weren’t saved. ${detail}`,
 		discard: 'Discard',
 		leaveTitle: 'Discard unsaved changes?',
-		leaveDescription:
-			'You changed some settings but haven’t saved them. If you leave now, those changes are lost.',
+		leaveDescription: 'You’ll lose the settings you changed.',
 		keepEditing: 'Keep editing',
 		discardChanges: 'Discard changes',
 	},
@@ -528,10 +526,10 @@ export const messages = {
 			`Notifications weren’t marked read. ${reason}`,
 		loadMore: 'Load more',
 		loadingMore: 'Loading…',
-		loadMoreFailed: 'Older notifications couldn’t load.',
+		loadMoreFailed: 'Couldn’t load older notifications.',
 		emptyTitle: 'No notifications yet',
 		emptyDescription:
-			'Turn on the bell for a Subscription to hear about its new Posts here. Your Digests appear here too.',
+			'Turn on a Subscription’s bell to hear about new Posts. Digests show up here too.',
 		newPost: (source: string) => `New Post in ${source}`,
 		burst: (source: string, count: number) => `${source}: ${count} new Posts`,
 		burstDescription: 'Open the unread Posts',
@@ -555,7 +553,7 @@ export const messages = {
 	https: 'https://…',
 	noPostsYet: 'No posts yet',
 	subscriptionReadHistory:
-		'On your first subscription, existing Posts start read; new Posts arrive unread. Resubscribing preserves your read history.',
+		'Existing Posts start read and new ones arrive unread. Resubscribing keeps your read history.',
 	openOriginal: 'Open original',
 	backToSubscriptionList: 'Back to subscriptions',
 	backToPosts: 'Back to posts',
@@ -570,7 +568,7 @@ export const messages = {
 	postsMarkedRead: (count: number) =>
 		`${count} ${count === 1 ? 'Post' : 'Posts'} marked as read`,
 	/** Closing Add a subscription with a link typed. */
-	discardLinkDescription: 'The link you entered will be lost.',
+	discardLinkDescription: 'You’ll lose the link you entered.',
 	undo: 'Undo',
 	dismiss: 'Dismiss',
 	allCaughtUp: 'You’re all caught up',
@@ -588,9 +586,8 @@ export const messages = {
 	/** The end of a Topic's list, where each Source has its own Refresh. */
 	olderPostsUnreachableFrom: (sources: string[]) =>
 		`Couldn’t load older posts from ${listOf(sources)}, so we stopped trying. Open the Subscription and refresh to try again.`,
-	morePostsFailed: 'More Posts couldn’t load.',
-	unfollowedSourceDescription:
-		'You no longer follow this source. Subscribe to follow it again.',
+	morePostsFailed: 'Couldn’t load more Posts.',
+	unfollowedSourceDescription: 'Subscribe to follow this source again.',
 	subscribe: 'Subscribe',
 	noWrittenContent: 'No written content',
 	mainNavigation: 'Main navigation',
@@ -616,8 +613,7 @@ export const messages = {
 	filterSubscriptionsByKind: 'Filter subscriptions by Kind',
 	unsubscribe: 'Unsubscribe',
 	unsubscribeConfirm: (name: string) => `Unsubscribe from ${name}?`,
-	unsubscribeDescription:
-		'This subscription will be removed from your list. You can add it again later. Favorites and Later stay available, and your read history is kept.',
+	unsubscribeDescription: 'Your Favorites, Later and read history are kept.',
 	keepSubscription: 'Keep subscription',
 	// Email unsubscribe page (/unsubscribe, opened from email links)
 	emailUnsubscribePageTitle: 'Email preferences',
@@ -626,11 +622,11 @@ export const messages = {
 		`Stop emails from ${title}?`,
 	emailUnsubscribeThisSourceQuestion: 'Stop emails from this Source?',
 	emailUnsubscribeSourceDescription:
-		'New Posts from this Source will still appear in your notifications. Your other emails stay as they are.',
+		'You’ll still see its new Posts in your notifications. Your other emails don’t change.',
 	emailUnsubscribeStopEmails: 'Stop emails',
 	emailUnsubscribeDigestQuestion: 'Stop Digest emails?',
 	emailUnsubscribeDigestDescription:
-		'Digests will still appear in the app. Your other emails stay as they are.',
+		'Digests still appear in the app. Your other emails don’t change.',
 	emailUnsubscribeStopDigestEmails: 'Stop Digest emails',
 	emailUnsubscribeStopping: 'Stopping…',
 	emailUnsubscribeSourceDone: 'Emails stopped',
@@ -644,14 +640,13 @@ export const messages = {
 	emailUnsubscribeChangeLater: 'You can turn emails back on in Settings.',
 	emailUnsubscribeInvalid: 'This link doesn’t work',
 	emailUnsubscribeInvalidDescription:
-		'It may be incomplete or no longer valid. You can choose which emails you get in Settings.',
+		'It may be incomplete or no longer valid. Choose which emails you get in Settings.',
 	emailUnsubscribeManageNotifications: 'Manage notifications',
 	skipToContent: 'Skip to content',
 	mediaCrawler: 'Media Crawler',
 	yourReadingSpace: 'Your reading space',
 	everythingYouFollowInOneReader: 'Everything you follow, in one reader.',
-	readerIntroduction:
-		'Keep posts, videos and podcasts together. Pick a subscription, open its newest post and get back to what matters.',
+	readerIntroduction: 'Posts, videos and podcasts from the Sources you choose.',
 	legal: {
 		label: 'Legal',
 		draft: 'Draft for owner review',
@@ -723,9 +718,9 @@ export const messages = {
 		},
 	},
 	signIn: 'Sign in',
-	readerTagline: 'A quiet home for the things you want to read and hear.',
+	readerTagline: 'Read, watch and listen in one place.',
 	supportedSubscriptions: 'Supported subscriptions',
-	threeWaysToFollow: 'Three ways to follow',
+	whatYouCanFollow: 'What you can follow',
 	articlesAndRSSFeeds: 'Articles, RSS feeds, Bluesky and Mastodon',
 	youTubeChannels: 'YouTube channels',
 	spotifyShows: 'Spotify shows',
@@ -744,7 +739,7 @@ export const messages = {
 		loadingDigest: 'Loading Digest…',
 		emptyTitle: 'No Digests yet',
 		emptyDescription:
-			'Turn on Digests to get a daily or weekly list of new Posts. Every Digest is kept here.',
+			'Turn on Digests to get a daily or weekly list of new Posts.',
 		digestSettings: 'Digest settings',
 		showOlder: 'Show older Digests',
 		loadingOlder: 'Loading older Digests…',
@@ -763,72 +758,58 @@ export const messages = {
 	errors: {
 		offline: 'You’re offline. Check your connection, then try again.',
 		unreachable:
-			'Media Crawler can’t be reached right now. Check your connection, then try again.',
-		unavailable:
-			'Media Crawler is unavailable for a moment. Try again shortly.',
-		server: 'Something went wrong on our side. Try again in a moment.',
+			'Can’t reach Media Crawler. Check your connection, then try again.',
+		unavailable: 'Media Crawler is briefly unavailable. Try again shortly.',
+		server: 'Something broke on our side. Try again in a moment.',
 		rateLimited: (wait: string) =>
-			`You’ve done that many times in a short while. Try again ${wait}.`,
-		sessionEnded: 'Your session has ended. Sign in again to keep reading.',
-		forbidden:
-			'This belongs to a different account. Sign in with that account to see it.',
-		notFound: 'This isn’t available anymore. It may have been removed.',
+			`You’re doing that too often. Try again ${wait}.`,
+		sessionEnded: 'Your session ended. Sign in again.',
+		forbidden: 'This belongs to another account. Sign in with that one.',
+		notFound: 'This isn’t available anymore.',
 		invalidRequest: 'That didn’t go through. Reload the page, then try again.',
 		invalidLink: 'Enter a public link that starts with https:// or http://.',
 		invalidYouTubeLink: 'Paste a link to a YouTube channel.',
 		invalidSpotifyLink: 'Paste a link to a Spotify show.',
-		notAFeed:
-			'This link doesn’t lead to a feed. Try the Source’s RSS link instead.',
-		youtubeUnreadable:
-			'This YouTube channel couldn’t be read. Check the link, then try again.',
-		spotifyUnreadable:
-			'This Spotify show couldn’t be read. Check the link, then try again.',
-		invalidProfileLink:
-			'This link doesn’t lead to an account we can follow. Paste the link to its profile page.',
-		profileUnreadable:
-			'This account couldn’t be found. Check the link, then try again.',
+		notAFeed: 'This link isn’t a feed. Try the Source’s RSS link.',
+		youtubeUnreadable: 'Couldn’t read this YouTube channel. Check the link.',
+		spotifyUnreadable: 'Couldn’t read this Spotify show. Check the link.',
+		invalidProfileLink: 'This link isn’t an account. Paste its profile link.',
+		profileUnreadable: 'Couldn’t find this account. Check the link.',
 		profilePrivate:
-			'This account only shows its posts to signed-in people, so it can’t be followed here.',
-		sourceUnavailable:
-			'This Source isn’t responding right now. Try again later.',
-		sourceRemoved:
-			'This Source is no longer at its link. It may have moved or closed.',
+			'This account only shows its posts to signed-in people. You can’t follow it here.',
+		sourceUnavailable: 'This Source isn’t responding. Try again later.',
+		sourceRemoved: 'This Source is no longer at its link.',
 		previewRequired: 'Check the link first, then subscribe.',
 		alreadySubscribed: 'You already follow this Source.',
 		notSubscribed:
 			'You no longer follow this Source. Subscribe again to see its Posts.',
-		postNotFound: 'This Post is no longer available. Reload to see the latest.',
+		postNotFound: 'This Post is gone. Reload to see the latest.',
 		notificationNotFound: 'This notification is no longer available.',
 		digestNotFound:
 			'This Digest isn’t available. It may belong to another account.',
-		listChanged: 'This list has changed. Try again to load the latest.',
+		listChanged: 'This list changed. Try again to load the latest.',
 		topicNotFound: 'This Topic no longer exists. Reload to see your Topics.',
-		invalidTopic:
-			'That change isn’t possible. A Topic needs a name and can’t go inside itself.',
+		invalidTopic: 'A Topic needs a name and can’t go inside itself.',
 		staleTopicStructure:
-			'Your Topics changed while you were editing. Close this dialog and reload the page before organizing again.',
+			'Your Topics changed while you were editing. Reload the page.',
 		invalidTimezone: 'Choose a time zone from the list.',
 		invalidDigestSettings: 'Choose a day and time for your Digest.',
-		invalidSettings:
-			'Some of these settings aren’t valid. Check them, then save again.',
+		invalidSettings: 'Some settings aren’t valid. Check them, then save again.',
 		invalidShortcut: 'This key can’t be used. Choose another key.',
-		shortcutReserved:
-			'This key is kept for moving around the reader. Choose another key.',
+		shortcutReserved: 'This key is reserved. Choose another key.',
 		shortcutConflict:
 			'Another action already uses this key. Choose another key.',
 		notConfirmed: 'Type your account email exactly as shown to confirm.',
 		invalidUnsubscribeLink:
-			'This link doesn’t work. You can choose which emails you get in Settings.',
+			'This link doesn’t work. Choose which emails you get in Settings.',
 		invalidEmail: 'Enter a valid email address, like name@example.com.',
-		invalidCode:
-			'That code didn’t work. Check the six digits, or ask for a new code.',
+		invalidCode: 'That code didn’t work. Check it or resend the code.',
 		codeTooSoon: (wait: string) =>
-			`A code was just sent. You can ask for another ${wait}.`,
-		emailNotSent: 'The sign-in email couldn’t be sent. Try again in a moment.',
+			`We just sent a code. Ask for another ${wait}.`,
+		emailNotSent: 'Couldn’t send the sign-in email. Try again in a moment.',
 		sourceUnreachable:
 			'We couldn’t reach this Source for several days, so we stopped checking it. Refresh to try again.',
-		refreshFailed:
-			'The last check for new Posts didn’t work. We’ll keep trying.',
+		refreshFailed: 'Couldn’t check for new Posts. We’ll keep trying.',
 		waitMoment: 'in a moment',
 		waitSeconds: (count: number) =>
 			`in ${count} ${count === 1 ? 'second' : 'seconds'}`,
@@ -837,31 +818,24 @@ export const messages = {
 		waitHours: (count: number) =>
 			`in about ${count} ${count === 1 ? 'hour' : 'hours'}`,
 		/** Global banner while the account can't be read; the shell retries on its own (backoff, focus, back online). */
-		connectionOffline:
-			'You’re offline. Your reader will reconnect when you’re back online.',
-		connectionUnreachable:
-			'Media Crawler can’t be reached right now. Your reading list will be back soon.',
+		connectionOffline: 'You’re offline. We’ll reconnect when you’re back.',
+		connectionUnreachable: 'Can’t reach Media Crawler. We’ll keep trying.',
 		connectionUnavailable:
-			'Media Crawler is unavailable for a moment. Your reading list will be back soon.',
+			'Media Crawler is briefly unavailable. We’ll keep trying.',
 		connectionRateLimited: (wait: string) =>
-			`Media Crawler is busy right now. Your reader tries again ${wait}.`,
-		connectionRefused:
-			'Your account couldn’t be loaded right now. Your reader keeps trying.',
+			`Media Crawler is busy. We’ll try again ${wait}.`,
+		connectionRefused: 'Couldn’t load your account. We’ll keep trying.',
 		/** The reader while the account can't be read yet: never the signed-out intro. */
-		readerWaitingTitle: 'Your reader is on its way',
-		readerWaitingDescription:
-			'We keep trying, and your Subscriptions open as soon as Media Crawler answers.',
+		readerWaitingTitle: 'Waiting for Media Crawler',
+		readerWaitingDescription: 'Your Subscriptions open as soon as it answers.',
 		/** Settings while the account can't be read yet: never the signed-out tabs. */
-		settingsWaitingTitle: 'Your settings are on their way',
-		settingsWaitingDescription:
-			'We keep trying, and your settings open as soon as Media Crawler answers.',
+		settingsWaitingTitle: 'Waiting for Media Crawler',
+		settingsWaitingDescription: 'Your settings open as soon as it answers.',
 		/** The error route (`+error.svelte`). */
 		pageNotFoundTitle: 'Page not found',
-		pageNotFoundDescription:
-			'This page doesn’t exist or has moved. Your Subscriptions are one click away.',
+		pageNotFoundDescription: 'This page doesn’t exist or has moved.',
 		pageErrorTitle: 'This page didn’t open',
-		pageErrorDescription:
-			'Something went wrong while opening it. Try again, or go back to your Subscriptions.',
+		pageErrorDescription: 'Try again, or go back to your Subscriptions.',
 	},
 	live: {
 		/** Bar above the open Source's Posts; the Posts are not inserted until shown. */
@@ -879,7 +853,7 @@ export const messages = {
 			unread === 1 ? '1 unread notification' : `${unread} unread notifications`,
 	},
 	pageTitleSuffix: '· Media Crawler',
-	signInDescription: 'We’ll email you a sign-in code. No password needed.',
+	signInDescription: 'We’ll email you a sign-in code.',
 	enterTheSixDigitCodeSentTo: 'Enter the six-digit code sent to',
 	signedInAs: 'Signed in as',
 	goToSubscriptions: 'Go to subscriptions',
@@ -889,7 +863,7 @@ export const messages = {
 	resendCode: 'Resend code',
 	sourceUnavailable: 'Source unavailable',
 	chooseASourceToStartReading: 'Choose a Source to start reading',
-	whatWouldYouLikeToCatchUpOn: 'What would you like to catch up on?',
+	nothingToReadYet: 'Nothing to read yet',
 	chooseSourceDescription:
 		'Your Subscriptions are on the left. Choose one to browse its Posts, or open Favorites or Later.',
 	addASourceToBrowseItsPostsVideosOrEpisodes:
@@ -948,8 +922,7 @@ export const messages = {
 	noMatchingPosts: 'No matching posts',
 	noFavoritesYet: 'No Favorites yet',
 	nothingSavedForLater: 'Nothing saved for Later',
-	noPostsMatchThisViewTryClearingYourSearchOrFilters:
-		'No posts match this view. Try clearing your search or filters.',
+	clearSearchOrFilters: 'Clear your search or filters.',
 	addAPostToFavoritesFromItsOptionsMenu:
 		'Add a post to Favorites from its options menu.',
 	saveAPostForLaterFromItsOptionsMenu:
@@ -1010,10 +983,10 @@ export const messages = {
 		`Updated ${relative} (${exact})`,
 	withUpdated: (first: string, updated: string) => `${first}. ${updated}`,
 	missingPostDescription:
-		'This post is not in the source. Go back to the Post list to choose another.',
+		'This post isn’t in this Source. Choose another from the list.',
 	sort: 'Sort',
 	subscriptionPreviewEmptyDescription:
-		'No posts found for this subscription yet. You can still subscribe and receive new Posts.',
+		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
 		'Paste a link to a YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
@@ -1023,7 +996,7 @@ export const messages = {
 	favorite: 'Favorite',
 	thisSubscription: 'this subscription',
 	noWrittenContentRecovery:
-		'This post has no written content. Use Open original to view it on the Source\u2019s website.',
+		'Use Open original to see it on the Source’s website.',
 	retrying: 'Retrying…',
 	data: 'Data',
 	account: 'Account',
@@ -1039,7 +1012,7 @@ export const messages = {
 	deleteAccountRowDescription: 'Permanently erase your account and data.',
 	deleteAccountQuestion: 'Delete your account?',
 	deleteAccountDescription:
-		'This permanently deletes your account, subscriptions, reading history, Favorites and Later. It cannot be undone.',
+		'This permanently deletes your account, subscriptions, reading history, Favorites and Later. You can’t undo this.',
 	typeEmailToConfirm: (email: string) => `Type ${email} to confirm`,
 	keepAccount: 'Keep account',
 	deletePermanently: 'Delete permanently',

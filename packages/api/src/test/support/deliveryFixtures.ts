@@ -12,6 +12,7 @@ import { deliveryPolicy } from "../../domain/notifications/emailDelivery.js"
 import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
 import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
+import { messages as m } from "../../infrastructure/i18n/en.js"
 import { User } from "../../domain/users/user.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { emailLinkBuilder } from "../../infrastructure/mail/emailLinks.js"
@@ -133,7 +134,7 @@ export function deliveryWorld(
         new_posts_burst: {
             async render({ subject }) {
                 return {
-                    subject: `${subject.target.postIds.length} new Posts`,
+                    subject: m.newPosts.heading(subject.target.postIds.length),
                     html: "<p>Burst</p>",
                     text: "Burst",
                 }

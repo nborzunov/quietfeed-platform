@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { messages as m } from "../infrastructure/i18n/en.js"
 import { listSubscriptionOutline } from "../application/accounts/exportAccount.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
@@ -54,7 +55,7 @@ test("the OPML export lists active Subscriptions only, escaped, with title fallb
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<opml version="2.0">',
             "  <head>",
-            "    <title>Media Crawler subscriptions</title>",
+            `    <title>${m.subscriptionsExport}</title>`,
             "    <dateCreated>Mon, 23 Nov 2026 12:00:00 GMT</dateCreated>",
             "  </head>",
             "  <body>",

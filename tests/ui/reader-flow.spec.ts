@@ -1,20 +1,21 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readerFixture, source } from './fixtures'
+import { ANY, m, startsWith } from '../copy'
 
 const sourceUrl = `/?source=${encodeURIComponent(source)}`
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
 
-const posts = (page: Page) => page.getByRole('region', { name: 'Posts' })
+const posts = (page: Page) => page.getByRole('region', { name: m.posts })
 const rows = (page: Page) =>
-	posts(page).getByRole('link', { name: /^Open post:/ })
+	posts(page).getByRole('link', { name: startsWith(m.openPost(ANY)) })
 const toast = (page: Page) => page.locator('[data-undo-toast]')
 const row = (page: Page, title: string) =>
-	posts(page).getByRole('link', { name: `Open post: ${title}`, exact: true })
+	posts(page).getByRole('link', { name: m.openPost(title), exact: true })
 const unreadDot = (page: Page, title: string) =>
 	posts(page)
 		.locator('li', {
 			has: page.getByRole('link', {
-				name: `Open post: ${title}`,
+				name: m.openPost(title),
 				exact: true,
 			}),
 		})
@@ -25,7 +26,7 @@ async function backToList(page: Page, how: 'link' | 'escape' = 'link') {
 	else
 		await page
 			.locator('article')
-			.getByRole('link', { name: 'Back to posts' })
+			.getByRole('link', { name: m.backToPosts })
 			.click()
 	await expect(page.locator('article')).toHaveCount(0)
 	await expect(rows(page).first()).toBeVisible()
@@ -48,38 +49,40 @@ test('New posts is the default list of unread Posts, filtered by Kind, search an
 	await readerFixture(page)
 	await page.goto('/')
 	await expect(
-		posts(page).getByRole('heading', { name: 'New posts', level: 1 }),
+		posts(page).getByRole('heading', { name: m.newPosts, level: 1 }),
 	).toBeVisible()
-	await expect(posts(page).getByText('4 unread Posts')).toBeVisible()
+	await expect(posts(page).getByText(m.unreadPostCount(4))).toBeVisible()
 	await expect(rows(page)).toHaveCount(4)
 	await expect(rows(page).first()).toHaveAccessibleName(
-		'Open post: The quiet craft of maintaining software',
+		m.openPost('The quiet craft of maintaining software'),
 	)
 	// Rows name their Source, as in collections.
 	await expect(
 		posts(page).getByText('Works in Progress', { exact: true }),
 	).toBeVisible()
 
-	await posts(page).getByRole('button', { name: 'Sort posts' }).click()
-	await page.getByRole('menuitemradio', { name: 'Oldest posts' }).click()
+	await posts(page).getByRole('button', { name: m.sortPosts }).click()
+	await page.getByRole('menuitemradio', { name: m.oldestPosts }).click()
 	await expect(rows(page).first()).toHaveAccessibleName(
-		'Open post: Making room for the long view',
+		m.openPost('Making room for the long view'),
 	)
 
 	await posts(page)
-		.getByRole('searchbox', { name: 'Search post titles' })
+		.getByRole('searchbox', { name: m.searchPostTitles })
 		.fill('bridge')
 	await expect(rows(page)).toHaveCount(1)
-	await expect(posts(page).getByText('1 of 4 unread Posts')).toBeVisible()
+	await expect(
+		posts(page).getByText(m.filteredCount(1, m.unreadPostCount(4))),
+	).toBeVisible()
 	await posts(page)
-		.getByRole('searchbox', { name: 'Search post titles' })
+		.getByRole('searchbox', { name: m.searchPostTitles })
 		.fill('')
 	await expect(rows(page)).toHaveCount(4)
 
 	if (isMobile(page)) await page.goto('/?source=subscriptions')
 	await page
-		.getByRole('complementary', { name: 'Subscriptions', exact: true })
-		.getByRole('tab', { name: /^Video:/ })
+		.getByRole('complementary', { name: m.subscriptions, exact: true })
+		.getByRole('tab', { name: startsWith(`${m.video}:`) })
 		.click()
 	if (isMobile(page)) await page.goto('/?kind=video')
 	await expect(rows(page)).toHaveCount(1)
@@ -92,17 +95,19 @@ test('the New posts control shows the unread total and Back returns to New posts
 	await readerFixture(page)
 	await page.goto(isMobile(page) ? '/?source=subscriptions' : '/')
 	const column = page.getByRole('complementary', {
-		name: 'Subscriptions',
+		name: m.subscriptions,
 		exact: true,
 	})
-	const control = column.getByRole('link', { name: 'New posts, 4 unread' })
+	const control = column.getByRole('link', { name: m.newPostsWithUnread(4) })
 	await expect(control).toBeVisible()
 	// Selected only while New posts is open (beside the column on desktop).
 	if (isMobile(page)) await expect(control).not.toHaveAttribute('aria-current')
 	else await expect(control).toHaveAttribute('aria-current', 'page')
 
 	await column
-		.getByRole('link', { name: /^Open Posts subscription: Increment/ })
+		.getByRole('link', {
+			name: startsWith(m.openSubscription(m.posts, 'Increment')),
+		})
 		.click()
 	await expect(
 		posts(page).getByRole('heading', { name: 'Increment', level: 1 }),
@@ -110,24 +115,24 @@ test('the New posts control shows the unread total and Back returns to New posts
 	if (isMobile(page)) {
 		// A Source opened from the list goes Back to the list.
 		await posts(page)
-			.getByRole('link', { name: 'Back to subscriptions' })
+			.getByRole('link', { name: m.backToSubscriptionList })
 			.click()
 		await expect(control).toBeVisible()
 		await control.click()
 		await expect(
-			posts(page).getByRole('heading', { name: 'New posts', level: 1 }),
+			posts(page).getByRole('heading', { name: m.newPosts, level: 1 }),
 		).toBeVisible()
 		// New posts is the first screen; its Back leads to the Subscriptions list.
 		await posts(page)
-			.getByRole('link', { name: 'Back to subscriptions' })
+			.getByRole('link', { name: m.backToSubscriptionList })
 			.click()
 		await expect(control).toBeVisible()
 	} else {
 		await expect(control).not.toHaveAttribute('aria-current', 'page')
-		await posts(page).getByRole('link', { name: 'Back to New posts' }).click()
+		await posts(page).getByRole('link', { name: m.backToNewPosts }).click()
 		await expect(page).toHaveURL(/\/$/)
 		await expect(
-			posts(page).getByRole('heading', { name: 'New posts', level: 1 }),
+			posts(page).getByRole('heading', { name: m.newPosts, level: 1 }),
 		).toBeVisible()
 		await expect(control).toHaveAttribute('aria-current', 'page')
 	}
@@ -141,10 +146,10 @@ test('mobile opens on New posts', async ({ page }) => {
 	await readerFixture(page)
 	await page.goto('/')
 	await expect(
-		posts(page).getByRole('heading', { name: 'New posts', level: 1 }),
+		posts(page).getByRole('heading', { name: m.newPosts, level: 1 }),
 	).toBeVisible()
 	await expect(
-		page.getByRole('complementary', { name: 'Subscriptions', exact: true }),
+		page.getByRole('complementary', { name: m.subscriptions, exact: true }),
 	).toBeHidden()
 })
 
@@ -160,7 +165,7 @@ test('Post lists load the next page of 50 as you scroll, without content', async
 	expect(sent.filter((request) => request === 'GET /feed/posts')).toHaveLength(
 		2,
 	)
-	await expect(posts(page).getByText('73 posts')).toBeVisible()
+	await expect(posts(page).getByText(m.postCount(73))).toBeVisible()
 	// Opening a Post loads its content.
 	await row(page, 'Making room for the long view').click()
 	await expect(
@@ -216,9 +221,9 @@ test('a Post marked unread while open is not marked read when it closes', async 
 	const article = page.locator('article')
 	await expect(article).toBeVisible()
 	// Read it explicitly, then back to unread: the reader decided.
-	const toggle = article.getByRole('button', { name: 'Mark read' }).first()
+	const toggle = article.getByRole('button', { name: m.markRead }).first()
 	await toggle.click()
-	await article.getByRole('button', { name: 'Mark unread' }).first().click()
+	await article.getByRole('button', { name: m.markUnread }).first().click()
 	await backToList(page)
 	await expect(unreadDot(page, 'Making room for the long view')).toHaveCount(1)
 })
@@ -229,16 +234,16 @@ test('Mark all as read in a Subscription marks the list, and Undo marks exactly 
 	await readerFixture(page)
 	await page.goto(sourceUrl)
 	await expect(unreadDot(page, 'Making room for the long view')).toHaveCount(1)
-	await posts(page).getByRole('button', { name: 'Mark all as read' }).click()
-	await expect(toast(page)).toContainText('2 Posts marked as read')
+	await posts(page).getByRole('button', { name: m.markAllAsRead }).click()
+	await expect(toast(page)).toContainText(m.postsMarkedRead(2))
 	// Screen readers hear it from a live region that stays mounted.
 	await expect(page.locator('[data-undo-announcement]')).toHaveText(
-		'2 Posts marked as read',
+		m.postsMarkedRead(2),
 	)
 	await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(0)
 	// Not a dangerous action: no confirmation.
 	await expect(page.getByRole('alertdialog')).toHaveCount(0)
-	await toast(page).getByRole('button', { name: 'Undo' }).click()
+	await toast(page).getByRole('button', { name: m.undo }).click()
 	await expect(toast(page)).toHaveCount(0)
 	await expect(unreadDot(page, 'Making room for the long view')).toHaveCount(1)
 	await expect(
@@ -253,17 +258,17 @@ test('Mark all as read in New posts covers only the filtered list and Undo bring
 	await readerFixture(page)
 	await page.goto('/')
 	await posts(page)
-		.getByRole('searchbox', { name: 'Search post titles' })
+		.getByRole('searchbox', { name: m.searchPostTitles })
 		.fill('the')
 	await expect(rows(page)).toHaveCount(3)
-	await posts(page).getByRole('button', { name: 'Mark all as read' }).click()
-	await expect(toast(page).getByText('3 Posts marked as read')).toBeVisible()
+	await posts(page).getByRole('button', { name: m.markAllAsRead }).click()
+	await expect(toast(page).getByText(m.postsMarkedRead(3))).toBeVisible()
 	await posts(page)
-		.getByRole('searchbox', { name: 'Search post titles' })
+		.getByRole('searchbox', { name: m.searchPostTitles })
 		.fill('')
 	await expect(rows(page)).toHaveCount(1)
 	await expect(row(page, 'What keeps a bridge standing?')).toBeVisible()
-	await page.getByRole('button', { name: 'Undo' }).click()
+	await page.getByRole('button', { name: m.undo }).click()
 	await expect(rows(page)).toHaveCount(4)
 })
 
@@ -273,15 +278,15 @@ test('the Undo toast leaves after about 8 seconds and a caught-up New posts says
 	await readerFixture(page)
 	await page.goto('/')
 	await expect(rows(page)).toHaveCount(4)
-	await posts(page).getByRole('button', { name: 'Mark all as read' }).click()
+	await posts(page).getByRole('button', { name: m.markAllAsRead }).click()
 	await expect(
-		posts(page).getByRole('heading', { name: 'You’re all caught up' }),
+		posts(page).getByRole('heading', { name: m.allCaughtUp }),
 	).toBeVisible()
-	await expect(toast(page).getByText('4 Posts marked as read')).toBeVisible()
+	await expect(toast(page).getByText(m.postsMarkedRead(4))).toBeVisible()
 	await expect(
-		posts(page).getByRole('button', { name: 'Mark all as read' }),
+		posts(page).getByRole('button', { name: m.markAllAsRead }),
 	).toBeDisabled()
-	await expect(toast(page).getByText('4 Posts marked as read')).toHaveCount(0, {
+	await expect(toast(page).getByText(m.postsMarkedRead(4))).toHaveCount(0, {
 		timeout: 12_000,
 	})
 })
@@ -294,18 +299,18 @@ test(
 		await page.goto('/')
 		await expect(rows(page)).toHaveCount(4)
 		await page.screenshot({ path: info.outputPath('new-posts.png') })
-		await posts(page).getByRole('button', { name: 'Mark all as read' }).click()
-		await expect(toast(page).getByText('4 Posts marked as read')).toBeVisible()
+		await posts(page).getByRole('button', { name: m.markAllAsRead }).click()
+		await expect(toast(page).getByText(m.postsMarkedRead(4))).toBeVisible()
 		await page.screenshot({ path: info.outputPath('undo-toast.png') })
-		await page.getByRole('button', { name: 'Undo' }).click()
+		await page.getByRole('button', { name: m.undo }).click()
 		await page.goto(sourceUrl)
 		await expect(rows(page)).toHaveCount(3)
 		await page.screenshot({ path: info.outputPath('subscription-back.png') })
 		await page.goto('/?source=subscriptions')
 		await expect(
 			page
-				.getByRole('complementary', { name: 'Subscriptions', exact: true })
-				.getByRole('link', { name: 'New posts, 4 unread' }),
+				.getByRole('complementary', { name: m.subscriptions, exact: true })
+				.getByRole('link', { name: m.newPostsWithUnread(4) }),
 		).toBeVisible()
 		await page.screenshot({ path: info.outputPath('subscriptions-list.png') })
 	},

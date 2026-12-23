@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { messages as m } from "../i18n/en.js"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
@@ -305,7 +306,7 @@ test("a quote post is titled by its author's words, not the RE: line for old app
     assert.equal(
         (await read({ content: fallback, media_attachments: [], quote }))
             ?.title,
-        "Quote post",
+        m.socialPost.quotePost,
     )
     // A quote that cannot be shown keeps the line: it is the only link to it.
     const pending = await read({
@@ -369,7 +370,7 @@ test("the description of a sensitive picture is not its Post's title", async () 
         },
     ]
     const post = await read({ content: "", sensitive: true, media_attachments })
-    assert.equal(post?.title, "Photo")
+    assert.equal(post?.title, m.socialPost.photo)
     const shown = await read({ content: "", media_attachments })
     assert.equal(shown?.title, "A graphic injury")
 })

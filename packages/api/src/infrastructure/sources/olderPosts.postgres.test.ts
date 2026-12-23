@@ -57,7 +57,7 @@ async function world(historyLength = 120) {
             new Post({
                 id: `${run}-${String(index).padStart(4, "0")}`,
                 rssLink,
-                title: `Video ${index}`,
+                title: `Title ${index}`,
                 link: `https://www.youtube.com/watch?v=${index}`,
                 publishedAt: new Date(now.getTime() - (index + 1) * 3_600_000),
                 content: "",

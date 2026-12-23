@@ -1,5 +1,6 @@
 import type { SubscriptionOutline } from "../application/accounts/exportAccount.js"
 import { exportedFeedLink } from "../domain/sources/sourceLink.js"
+import { messages as m } from "../infrastructure/i18n/en.js"
 
 /** One level's outlines: each Topic as a group around its own level, then its feeds. */
 function outlines(level: SubscriptionOutline, depth: number): string[] {
@@ -31,7 +32,7 @@ export function subscriptionsOpml(
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<opml version="2.0">',
         "  <head>",
-        "    <title>Media Crawler subscriptions</title>",
+        `    <title>${xml(m.subscriptionsExport)}</title>`,
         `    <dateCreated>${createdAt.toUTCString()}</dateCreated>`,
         "  </head>",
         "  <body>",

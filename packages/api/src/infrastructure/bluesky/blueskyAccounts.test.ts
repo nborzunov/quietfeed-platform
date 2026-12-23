@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { messages as m } from "../i18n/en.js"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
@@ -214,7 +215,7 @@ test("a Post without words is titled by its picture's description", async () => 
         (await sourceReader(wordless(alt)).reader.fetch(ACCOUNT_LINK)).items[0]
             ?.title
     assert.equal(await title("A pink sunset"), "A pink sunset")
-    assert.equal(await title(""), "Photo")
+    assert.equal(await title(""), m.socialPost.photo)
 })
 
 test("the whole history loads once: read, and with the ids polling gives", async () => {
