@@ -7,8 +7,13 @@ import type { OlderPostsReader } from "./olderPostsReader.js"
  * `latest` and `readPage` must give the same Post the same id.
  */
 export interface SourcePlatform extends OlderPostsReader {
-    /** Whether a link, pasted or stored, is this platform's to handle. */
+    /** Whether a pasted link is this platform's to resolve. */
     handles(link: URL): boolean
+    /**
+     * Whether a stored Source link is one `resolve` gives. Other links of the
+     * same site, such as its RSS feeds followed before, stay with RSS.
+     */
+    owns(rssLink: string): boolean
     /**
      * The one stored link of the Source a pasted link leads to. Throws
      * `InvalidProfileLink`, `UnreadableProfile` or `PrivateProfile`.
@@ -18,16 +23,18 @@ export interface SourcePlatform extends OlderPostsReader {
     latest(rssLink: string): Promise<FetchedFeed>
 }
 
-/** The platform that handles `link`; undefined for any other link. */
-export function platformFor(
+/** The platform that resolves a pasted link; undefined for an RSS link. */
+export function platformOfLink(
     platforms: readonly SourcePlatform[],
-    link: string,
+    link: URL,
 ): SourcePlatform | undefined {
-    let url: URL
-    try {
-        url = new URL(link)
-    } catch {
-        return undefined
-    }
-    return platforms.find((platform) => platform.handles(url))
+    return platforms.find((platform) => platform.handles(link))
+}
+
+/** The platform a stored Source is read from; undefined for any other. */
+export function platformOfSource(
+    platforms: readonly SourcePlatform[],
+    rssLink: string,
+): SourcePlatform | undefined {
+    return platforms.find((platform) => platform.owns(rssLink))
 }

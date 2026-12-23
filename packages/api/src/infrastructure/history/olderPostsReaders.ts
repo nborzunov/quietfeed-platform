@@ -6,7 +6,7 @@ import {
     channelIdFromLink,
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
-import { platformFor } from "../../application/feeds/sourcePlatform.js"
+import { platformOfSource } from "../../application/feeds/sourcePlatform.js"
 import { sourcePlatforms } from "../platforms/sourcePlatforms.js"
 import { RssOlderPosts } from "../rss/rssOlderPosts.js"
 import { createSourceFetch } from "../rss/sourceTransport.js"
@@ -87,7 +87,7 @@ export function olderPostsReaders(
         readerFor(rssLink) {
             if (isYoutubeChannelFeed(rssLink)) return youtube()
             if (isSpotifyShow(rssLink)) return spotify()
-            return platformFor(platforms, rssLink) ?? rss
+            return platformOfSource(platforms, rssLink) ?? rss
         },
     }
 }

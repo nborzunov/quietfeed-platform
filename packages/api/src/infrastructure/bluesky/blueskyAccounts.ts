@@ -44,6 +44,14 @@ export class BlueskyAccounts implements SourcePlatform {
         return isBlueskyHost(link.hostname)
     }
 
+    owns(rssLink: string): boolean {
+        try {
+            return blueskyDidFromLink(rssLink) !== undefined
+        } catch {
+            return false
+        }
+    }
+
     async resolve(link: URL): Promise<string> {
         const [first, actor = "", tab, ...more] = link.pathname
             .split("/")
@@ -99,7 +107,20 @@ export class BlueskyAccounts implements SourcePlatform {
         const did = blueskyDidFromLink(rssLink)
         if (!did) return { items: [] }
         const page = await this.#feed(did, cursor, options.signal)
-        if (!page) return { items: [] }
+        // Gone before the load began: nothing older. Gone halfway may only be
+        // deactivated for a while, so the load fails and is retried daily.
+        if (!page) {
+            if (cursor === undefined) return { items: [] }
+            throw new SourceUnavailable("Source was not found")
+        }
+        if (
+            page.feed.some(
+                ({ post }) =>
+                    post?.author?.did === did &&
+                    hiddenFromSignedOut(post.author),
+            )
+        )
+            throw new PrivateProfile()
         const next = page.cursor
         return {
             items: page.feed.flatMap((item) => blueskyPost(did, item)),
