@@ -140,7 +140,6 @@ async function limitPreview(
         .code(429)
         .send({
             error: RATE_LIMITED.error,
-            message: "You've checked many links recently. Try again later.",
             retryAt: new Date(Date.now() + retryInMs).toISOString(),
         })
 }

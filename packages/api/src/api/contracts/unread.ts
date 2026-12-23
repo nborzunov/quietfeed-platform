@@ -4,7 +4,7 @@ import { z } from "zod"
  * Unread Posts across the user's active Subscriptions (Subscriptions badge).
  * Lives with the `/feed` routes, so it follows their convention: `userId` in the
  * query must match the session user (401 without a session, 403 otherwise), and
- * errors are `{ message }`.
+ * errors are `{ error }`, a code.
  */
 export const getUnreadTotalContract = {
     method: "GET",

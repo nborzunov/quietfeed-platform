@@ -108,9 +108,20 @@ test('without a database the DB-free stages run and the skip is printed', () => 
 
 test('API-only changes skip the web stages and name them', () => {
 	const { commands, skipped } = plan(['packages/api/src/domain/a.ts'])
-	assert.deepEqual(commands, ['check:changed', 'check', 'test'])
+	assert.deepEqual(commands, [
+		'check:changed',
+		'localization:check',
+		'check',
+		'test',
+	])
 	assert.match(skipped.join('\n'), /build and test:ui: no web files/)
-	assert.match(skipped.join('\n'), /localization:check.*no web files/)
+	assert.match(skipped.join('\n'), /design:check.*no web files/)
+})
+
+test('test-only changes check for repeated interface text', () => {
+	assert.ok(
+		plan(['tests/ui/reader.spec.ts']).commands.includes('localization:check'),
+	)
 })
 
 test('tooling-only changes run tests but no typecheck', () => {

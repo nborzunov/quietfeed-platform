@@ -12,6 +12,7 @@ import type { Post } from "../../../domain/posts/post.js"
 import type { PostRepository } from "../../../domain/posts/postRepository.js"
 import type { Source } from "../../../domain/sources/source.js"
 import type { SourceRepository } from "../../../domain/sources/sourceRepository.js"
+import { messages as m } from "../../i18n/en.js"
 import { postPath } from "./appPaths.js"
 import { emailImageUrl } from "./emailImages.js"
 import { markup, safeHref, type SafeHtml } from "./html.js"
@@ -97,18 +98,18 @@ export function newPostTemplate(
             )
             const url = links.appUrl(postPath(target.rssLink, post.id))
             const summary = snippet(post)
-            const html = markup`${sourceHeader(sourceImages, name, links)}<a href="${safeHref(url) ?? "#"}" style="text-decoration:none"><img src="${thumbnail}" width="552" alt="" style="display:block;width:100%;max-width:552px;height:auto;border-radius:12px;background:${EMAIL_COLORS.line}"></a><h1 style="margin:20px 0 8px;font-family:${EMAIL_FONT};font-size:22px;line-height:1.3;font-weight:700;color:${EMAIL_COLORS.ink}">${title}</h1>${summary ? markup`<p style="margin:0;color:${EMAIL_COLORS.muted}">${summary}</p>` : ""}${emailButton("Open Post", url)}`
+            const html = markup`${sourceHeader(sourceImages, name, links)}<a href="${safeHref(url) ?? "#"}" style="text-decoration:none"><img src="${thumbnail}" width="552" alt="" style="display:block;width:100%;max-width:552px;height:auto;border-radius:12px;background:${EMAIL_COLORS.line}"></a><h1 style="margin:20px 0 8px;font-family:${EMAIL_FONT};font-size:22px;line-height:1.3;font-weight:700;color:${EMAIL_COLORS.ink}">${title}</h1>${summary ? markup`<p style="margin:0;color:${EMAIL_COLORS.muted}">${summary}</p>` : ""}${emailButton(m.newPost.open, url)}`
             return {
                 subject: `${name}: ${title}`,
-                preheader: summary || `New Post from ${name}`,
+                preheader: summary || m.newPost.from(name),
                 html: html.value,
                 text: [
-                    `New Post from ${name}`,
+                    m.newPost.from(name),
                     "",
                     title,
                     ...(summary ? ["", summary] : []),
                     "",
-                    `Open Post: ${url}`,
+                    `${m.newPost.open}: ${url}`,
                 ].join("\n"),
             }
         },

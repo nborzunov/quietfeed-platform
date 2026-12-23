@@ -1,5 +1,6 @@
 import { test, expect, type Locator } from '@playwright/test'
 import { readerFixture } from './fixtures'
+import { m, startsWith } from '../copy'
 
 /** Names of the CSS animations on `locator` and its descendants. */
 function animationNames(locator: Locator) {
@@ -25,15 +26,15 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
 			await readerFixture(page, { emptyPosts: true })
 			await page.goto('/?source=later')
 			const empty = page
-				.getByRole('region', { name: 'Posts' })
+				.getByRole('region', { name: m.posts })
 				.locator('.empty-state')
 			await expect(empty).toBeVisible()
 			const staged = await animationNames(empty)
 			const column = page.getByRole('complementary', {
-				name: 'Subscriptions',
+				name: m.subscriptions,
 				exact: true,
 			})
-			await column.getByRole('tab', { name: /^Video:/ }).click()
+			await column.getByRole('tab', { name: startsWith(`${m.video}:`) }).click()
 			const panel = column.getByRole('tabpanel')
 			await expect(panel).toContainText('Practical Engineering')
 			const kind = await panel.evaluate((element) =>

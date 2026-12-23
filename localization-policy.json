@@ -1,0 +1,112 @@
+{
+	"exceptions": [
+		{
+			"file": "packages/web/src/lib/notifications/rules.ts",
+			"rule": "inline-text",
+			"value": "UTC",
+			"reason": "The IANA time zone identifier, listed beside the ones Intl returns."
+		},
+		{
+			"file": "packages/api/src/index.ts",
+			"rule": "unlisted-text",
+			"value": "Media Crawler API",
+			"reason": "Title of the OpenAPI document for developers."
+		},
+		{
+			"file": "packages/api/src/api/events.ts",
+			"rule": "unlisted-text",
+			"value": "`${head}event: ${name}\\ndata: ${JSON.stringify(data)}\\n\\n`",
+			"reason": "Server-sent events wire format, not a sentence."
+		},
+		{
+			"file": "packages/api/src/infrastructure/accounts/userDataInventory.ts",
+			"rule": "unlisted-text",
+			"within": "excluded",
+			"reason": "Why a table is left out of account exports; read by developers and tests."
+		},
+		{
+			"file": "packages/api/src/infrastructure/accounts/userDataInventory.ts",
+			"rule": "unlisted-text",
+			"within": "retained",
+			"reason": "Why a table survives account deletion; read by developers and tests."
+		},
+		{
+			"file": "packages/api/src/infrastructure/config/configPlugin.ts",
+			"rule": "unlisted-text",
+			"within": "problems",
+			"reason": "Startup error for whoever deploys the API."
+		},
+		{
+			"file": "packages/api/src/infrastructure/db/postgresError.ts",
+			"rule": "unlisted-text",
+			"within": "UNAVAILABLE_MESSAGES",
+			"reason": "Messages of the PostgreSQL driver, matched to detect an outage."
+		},
+		{
+			"file": "packages/api/src/infrastructure/redis/redisConnection.ts",
+			"rule": "unlisted-text",
+			"within": "REDIS_UNAVAILABLE_MESSAGES",
+			"reason": "Messages of the Redis client, matched to detect an outage."
+		},
+		{
+			"file": "packages/api/src/infrastructure/images/guardedImageFetcher.ts",
+			"rule": "unlisted-text",
+			"within": "message",
+			"reason": "Message of an exception that is logged and never sent."
+		},
+		{
+			"file": "packages/api/src/infrastructure/observability/scrubEvent.ts",
+			"rule": "unlisted-text",
+			"value": "Error",
+			"reason": "Exception type name in an error-tracking event."
+		},
+		{
+			"file": "packages/api/src/domain/notifications/emailDelivery.ts",
+			"rule": "unlisted-text",
+			"value": "`Used up its ${maxAttempts} attempts`",
+			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/domain/notifications/emailDelivery.ts",
+			"rule": "unlisted-text",
+			"value": "Not re-sent: the provider's idempotency window has passed, so a re-send could deliver it twice",
+			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/application/sources/olderPosts.ts",
+			"rule": "unlisted-text",
+			"value": "The page job failed",
+			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/application/sources/olderPosts.ts",
+			"rule": "unlisted-text",
+			"value": "No reader for this Source",
+			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/application/sources/refreshSource.ts",
+			"rule": "unlisted-text",
+			"value": "Refresh failed",
+			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/application/delivery/reconcileDeliveries.ts",
+			"rule": "unlisted-text",
+			"value": "Email job dead-lettered",
+			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/infrastructure/spotify/spotifyApi.ts",
+			"rule": "unlisted-text",
+			"value": "rate limited",
+			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/application/delivery/deliverEmail.ts",
+			"rule": "unlisted-text",
+			"value": "`No email template for ${prepared.emailKind}`",
+			"reason": "Failure reason stored for operators; readers get a code."
+		}
+	]
+}

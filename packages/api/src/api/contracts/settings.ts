@@ -75,9 +75,7 @@ export const updateDigestSettingsContract = {
     schema: {
         body: digestSettings
             .partial()
-            .refine((value) => Object.keys(value).length > 0, {
-                message: "Change at least one Digest setting",
-            }),
+            .refine((value) => Object.keys(value).length > 0),
         response: { 200: settingsResponse, 400: failure, 401: failure },
     },
 } as const
@@ -126,7 +124,6 @@ export const updateSubscriptionNotifyContract = {
             .refine(
                 (value) =>
                     value.notify !== undefined || value.email !== undefined,
-                { message: "Change notify or email" },
             ),
         response: {
             200: z.object({

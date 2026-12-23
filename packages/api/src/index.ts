@@ -83,7 +83,7 @@ const app = Fastify({
 
 app.setValidatorCompiler(validatorCompiler)
 app.setSerializerCompiler(serializerCompiler)
-// One `failure {error, message}` shape for every error and unknown route; 5xx are logged with the request id.
+// One `failure {error}` shape for every error and unknown route; 5xx are logged with the request id.
 registerErrorHandling(app)
 tracking?.registerRequests(app)
 

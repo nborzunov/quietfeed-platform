@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { messages as m } from "../../infrastructure/i18n/en.js"
 import {
     IDEMPOTENCY_WINDOW_PASSED,
     IDEMPOTENCY_WINDOW_MS,
@@ -60,8 +61,8 @@ test("a delivery is sent once in the shared layout with List-Unsubscribe headers
         },
     )
     assert.match(email.html, /<p>Post p1<\/p>/)
-    assert.match(email.html, /Stop emails from this Source/)
-    assert.match(email.html, /Manage notifications/)
+    assert.ok(email.html.includes(m.footer.stopSourceEmails))
+    assert.ok(email.html.includes(m.footer.manageNotifications))
     assert.match(
         email.html,
         /https:\/\/reader\.example\/settings\?tab=notifications/,
@@ -69,7 +70,9 @@ test("a delivery is sent once in the shared layout with List-Unsubscribe headers
     assert.match(email.text, /^Post p1\n/)
     assert.match(
         email.text,
-        /Stop emails from this Source: https:\/\/reader\.example\/unsubscribe\?token=/,
+        new RegExp(
+            `${m.footer.stopSourceEmails}: https://reader\\.example/unsubscribe\\?token=`,
+        ),
     )
 
     const stored = await world.repositories.emailDeliveries.findById(id)
@@ -172,7 +175,7 @@ test("a Digest email uses the Digest template and the Stop digest emails link", 
     assert.equal(await run(world, record.delivery!.id), "sent")
     const email = world.sent[0]!
     assert.equal(email.subject, "Digest d1")
-    assert.match(email.html, /Stop digest emails/)
+    assert.ok(email.html.includes(m.footer.stopDigestEmails))
     const token = new URL(
         email.headers["List-Unsubscribe"]!.slice(1, -1),
     ).searchParams.get("token")!

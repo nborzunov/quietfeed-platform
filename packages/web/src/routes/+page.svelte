@@ -654,7 +654,7 @@
 			aria-label={m.supportedSubscriptions}
 		>
 			<p class="mb-2 text-sm font-bold uppercase tracking-[0.14em] text-muted">
-				{m.threeWaysToFollow}
+				{m.whatYouCanFollow}
 			</p>
 			<div class="grid gap-2.5">
 				<div class={introFeatureClass}>
@@ -833,7 +833,7 @@
 						<!-- An empty library offers Add in the Subscriptions column beside it. -->
 						<EmptyState
 							class="grid h-full place-items-center overflow-y-auto"
-							title={m.whatWouldYouLikeToCatchUpOn}
+							title={m.nothingToReadYet}
 							description={m.addASourceToBrowseItsPostsVideosOrEpisodes}
 						/>
 					{:else}
