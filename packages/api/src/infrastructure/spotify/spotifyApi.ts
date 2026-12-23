@@ -238,7 +238,8 @@ export class SpotifyApi {
             })
             status = response.status
             if (!response.ok) {
-                await response.body?.cancel()
+                // The refusal is known; a body that broke off changes nothing.
+                await response.body?.cancel().catch(() => {})
                 return {
                     ok: false,
                     status,
