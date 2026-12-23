@@ -519,3 +519,30 @@ test("a rate limit without a time is waited out on every request", async () => {
         )
     }
 })
+
+test("a wait is never longer than a day, whatever a host sends", async () => {
+    const DAY_MS = 86_400_000
+    const wait = async (headers: Record<string, string>) => {
+        const fetchSource = createSourceFetch({
+            fetchPage: async () => new Response("", { status: 429, headers }),
+            resolveHost: async () => ["93.184.216.34"],
+        })
+        const error = await fetchSource("https://example.com/").catch(
+            (error: unknown) => error,
+        )
+        assert.ok(error instanceof SourceUnavailable)
+        return error.retryAt! - Date.now()
+    }
+    // Some hosts give the reset in milliseconds.
+    const reset = await wait({ "ratelimit-reset": String(Date.now() + 60_000) })
+    assert.ok(reset > 50_000 && reset <= 60_000)
+    for (const headers of [
+        { "ratelimit-reset": "9".repeat(400) },
+        { "ratelimit-reset": "999999999" },
+        { "retry-after": "99999999999" },
+        { "retry-after": "Fri, 01 Jan 2100 00:00:00 GMT" },
+    ]) {
+        const capped = await wait(headers)
+        assert.ok(capped > DAY_MS - 5000 && capped <= DAY_MS)
+    }
+})

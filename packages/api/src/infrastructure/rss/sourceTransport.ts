@@ -15,17 +15,27 @@ import { InvalidRawRssLink } from "../../domain/sources/source.js"
 /** When a refusing host says to come back: its `retry-after`, or its limit's reset. */
 function askedRetryAt(response: Response): number | undefined {
     const retry = response.headers.get("retry-after")
-    if (retry) {
-        const at = /^\d+$/.test(retry)
+    const reset = response.headers.get("ratelimit-reset") ?? ""
+    let at = NaN
+    if (retry)
+        at = /^\d+$/.test(retry)
             ? Date.now() + Number(retry) * 1000
             : Date.parse(retry)
-        return Number.isFinite(at) ? at : undefined
-    }
-    const reset = response.headers.get("ratelimit-reset") ?? ""
-    if (response.status !== 429 || !/^\d+$/.test(reset)) return undefined
-    // Bluesky gives a Unix time in seconds; the standard, the seconds left.
-    const seconds = Number(reset)
-    return seconds > 1e9 ? seconds * 1000 : Date.now() + seconds * 1000
+    else if (response.status === 429 && /^\d+$/.test(reset))
+        at = resetTime(Number(reset))
+    // A mistaken header must not stop a Source for good.
+    return Number.isNaN(at)
+        ? undefined
+        : Math.min(at, Date.now() + LONGEST_WAIT_MS)
+}
+
+const LONGEST_WAIT_MS = 24 * 60 * 60 * 1000
+
+/** The standard gives the seconds left; Bluesky a Unix time; others that in ms. */
+function resetTime(value: number): number {
+    if (value > 1e12) return value
+    if (value > 1e9) return value * 1000
+    return Date.now() + value * 1000
 }
 
 // One transport seam owns DNS and every HTTP hop, including redirects.
