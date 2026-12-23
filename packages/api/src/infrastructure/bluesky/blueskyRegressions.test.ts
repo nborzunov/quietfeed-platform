@@ -2,7 +2,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { PrivateProfile } from "../../domain/sources/source.js"
+import { refreshSource } from "../../application/sources/refreshSource.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import {
     ACCOUNT_LINK,
     blueskySources,
@@ -155,4 +157,32 @@ test("a picture Bluesky marks as sensitive is a link, not a picture", async () =
     assert.equal(post.imageUrl, undefined)
     assert.doesNotMatch(post.content, /<img/)
     assert.match(post.content, /<a href="[^"]+">A<\/a>/)
+})
+
+test("a picture marked as sensitive after it was stored goes away", async () => {
+    const store = memoryRepositories()
+    const poll = async (labels: object[], now: string) => {
+        const post = {
+            ...plain,
+            labels,
+            embed: { images: [{ fullsize: "https://cdn.bsky.app/a.jpg" }] },
+        }
+        await refreshSource(
+            ACCOUNT_LINK,
+            {
+                ...store,
+                feeds: new RssFeedFetcher(
+                    blueskySources({ feed: { body: { feed: [{ post }] } } }),
+                ),
+            },
+            "manual",
+            new Date(now),
+        )
+        return (await store.posts.listByLink(ACCOUNT_LINK))[0]?.imageUrl
+    }
+    assert.ok(await poll([], "2027-01-01T10:00:00Z"))
+    assert.equal(
+        await poll([{ val: "porn" }], "2027-01-01T11:00:00Z"),
+        undefined,
+    )
 })

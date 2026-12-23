@@ -9,14 +9,16 @@ export interface FetchedFeed {
 }
 
 export interface FetchedFeedItem {
-    id: string,
-    title: string,
-    link: string,
-    pubDate: string,
-    content: string,
-    contentSnippet: string,
-    summary: string,
-    imageUrl?: string,
+    id: string
+    title: string
+    link: string
+    pubDate: string
+    content: string
+    contentSnippet: string
+    summary: string
+    imageUrl?: string
+    /** The platform withholds the picture, so one stored before goes too. */
+    imageWithheld?: true
 }
 
 export interface FeedFetchOptions {
