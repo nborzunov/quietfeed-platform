@@ -5,9 +5,14 @@ import {
     UNREACHABLE_AFTER_FAILURES,
 } from "../../domain/sources/refreshPolicy.js"
 import { Source } from "../../domain/sources/source.js"
+import { RssFeedFetcher } from "../../infrastructure/rss/rssFeedFetcher.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { refreshStateView } from "./refreshEvents.js"
-import { InvalidRssLink, refreshSource } from "./refreshSource.js"
+import {
+    InvalidRssLink,
+    refreshPostsAndSource,
+    refreshSource,
+} from "./refreshSource.js"
 
 const rssLink = "https://example.com/feed"
 
@@ -144,4 +149,55 @@ test("a failure to store what a Source sent never counts against it", async () =
         )
     const source = await store.sources.findByLink(rssLink)
     assert.equal(source?.refresh.unreachable, false)
+})
+
+test("the only Source of an install still becomes unreachable when its answers are unreadable", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
+    })
+    const deps = {
+        ...store,
+        feeds: new RssFeedFetcher(async () => new Response("not a feed")),
+    }
+    const start = Date.parse("2026-11-18T12:00:00Z")
+    for (let now = start; now < start + 10 * 86_400_000; now += 900_000)
+        await refreshSource(rssLink, deps, "automatic", new Date(now)).catch(
+            () => {},
+        )
+    const source = await store.sources.findByLink(rssLink)
+    assert.equal(source?.refresh.unreachable, true)
+})
+
+test("a reader's refresh that joined another instance's run reports the Source as refreshed", async () => {
+    const run = async (error?: string) => {
+        const store = memoryRepositories({
+            sources: [
+                new Source({
+                    rssLink,
+                    lastFetchAt: new Date(),
+                    ...(error ? { refreshState: { error } } : {}),
+                }),
+            ],
+        })
+        const sources = {
+            ...store.sources,
+            // Another instance held the lock and has just finished.
+            serializeRefresh: <T>(
+                _link: string,
+                work: (overlapped?: boolean) => Promise<T>,
+            ) => work(true),
+        }
+        const feeds = {
+            async fetch(): Promise<never> {
+                throw new Error("not asked")
+            },
+        }
+        return refreshPostsAndSource(
+            rssLink,
+            { ...store, sources, feeds },
+            "manual",
+        )
+    }
+    assert.equal((await run()).refreshed, true)
+    assert.equal((await run("down")).refreshed, false)
 })

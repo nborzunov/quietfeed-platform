@@ -151,7 +151,12 @@ export function blueskyPost(
     if (labelled(labels, [HIDDEN])) return []
     if (labelled(labels, [COVERED]))
         return [
-            coveredPost(post.uri, link, pubDate, "Post behind a warning on Bluesky"),
+            coveredPost(
+                post.uri,
+                link,
+                pubDate,
+                "Post behind a warning on Bluesky",
+            ),
         ]
 
     const text = post.record.text ?? ""
@@ -322,11 +327,18 @@ function embedImages(embed: Embed | undefined): EmbedImage[] {
 
 const SHOWN_WIDTH = 1000
 
-/** A reduced ratio such as 16:9, where a small picture would say 64 by 64. */
+/** No picture worth posting is this small; 16:10 and 21:9 are ratios. */
+const SMALLEST_PICTURE = 32
+
+/** A ratio such as 16:9, where a small picture would say 64 by 64. */
 function isRatio(width: number, height: number): boolean {
     const divisor = (a: number, b: number): number =>
         b === 0 ? a : divisor(b, a % b)
-    return Math.max(width, height) < 100 && divisor(width, height) === 1
+    const longest = Math.max(width, height)
+    return (
+        longest < SMALLEST_PICTURE ||
+        (longest < 100 && divisor(width, height) === 1)
+    )
 }
 
 function picture(image: EmbedImage): string {

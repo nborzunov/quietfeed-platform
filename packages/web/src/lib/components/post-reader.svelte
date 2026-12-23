@@ -26,6 +26,7 @@
 		httpLink,
 		kindLabel,
 		plainSnippet,
+		postSnippet,
 	} from '#lib/reader/text.ts'
 
 	let {
@@ -60,7 +61,7 @@
 
 	let title = $derived(post.title?.trim() || m.untitledPost)
 	let html = $derived(articleHtml(post.content))
-	let snippet = $derived(plainSnippet(post.contentSnippet || post.content))
+	let snippet = $derived(postSnippet(post) || plainSnippet(post.content))
 	let original = $derived(httpLink(post.link))
 	let playable = $derived(
 		youtubeId(post.link) !== null || spotifyEpisodeId(post.link) !== null,

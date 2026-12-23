@@ -72,13 +72,13 @@ export type PostListItem = {
     sourceUnavailable?: string
     canSubscribe: boolean
     subscribed: boolean
+    /** A short social Post: its title is only the start of its plain text. */
+    short?: boolean
 }
 
 /** An opened Post: its row plus its content (inline images point at archives). */
 export type OpenedPost = PostListItem & {
     content: string
-    /** A short social Post: its title is only the start of its text. */
-    short?: boolean
 }
 
 export type PostListPage = Page<PostListItem> & {
@@ -145,6 +145,7 @@ function toItem({ userPost, post, source, subscribed }: ListedPost) {
             : {}),
         canSubscribe: source?.canSubscribe() ?? false,
         subscribed,
+        ...(carriesShortPosts(post.rssLink) ? { short: true } : {}),
     }
 }
 
@@ -232,9 +233,6 @@ export async function openPost(
                 {
                     ...toItem({ ...found, post: postSummary(found.post) }),
                     content: found.post.content,
-                    ...(carriesShortPosts(found.post.rssLink)
-                        ? { short: true }
-                        : {}),
                 },
             ],
         },

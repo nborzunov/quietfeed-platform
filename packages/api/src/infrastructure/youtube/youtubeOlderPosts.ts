@@ -16,6 +16,16 @@ export const YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 const PAGE_SIZE = 50
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
 
+/** Refusals about the channel's playlist, whatever key asks. */
+const SOURCE_REASONS = new Set([
+    "playlistItemsNotAccessible",
+    "playlistOperationUnsupported",
+    "watchHistoryNotAccessible",
+    "watchLaterNotAccessible",
+    "channelClosed",
+    "channelSuspended",
+])
+
 /**
  * The Data API refused or failed (quota, rate limit, bad key, 5xx, network).
  * The page job retries it with backoff. The message never holds the key.
@@ -30,7 +40,9 @@ export class YouTubeApiError extends Error {
     }
 
     get fault(): FailureFault {
-        return apiFault(this.status)
+        return SOURCE_REASONS.has(this.reason)
+            ? "source"
+            : apiFault(this.status)
     }
 }
 
@@ -163,10 +175,10 @@ export class YouTubeOlderPosts implements OlderPostsReader {
         if (response.ok) return (await response.json()) as T
         const failure = (await response.json().catch(() => ({}))) as ApiFailure
         if (response.status === 404) return undefined
-        throw new YouTubeApiError(
-            response.status,
-            failure.error?.errors?.[0]?.reason ?? "error",
-        )
+        const reason = failure.error?.errors?.[0]?.reason ?? "error"
+        // The playlist changed or the token expired: it never works again.
+        if (reason === "invalidPageToken") throw new InvalidOlderPostsCursor()
+        throw new YouTubeApiError(response.status, reason)
     }
 }
 

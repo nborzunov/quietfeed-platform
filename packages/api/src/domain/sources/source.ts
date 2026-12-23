@@ -1,4 +1,8 @@
-import { RefreshPolicy, type RefreshState } from "./refreshPolicy.js"
+import {
+    type FailureFault,
+    RefreshPolicy,
+    type RefreshState,
+} from "./refreshPolicy.js"
 export const FRESH_FOR_MS = 15 * 60 * 1000
 
 export class InvalidSource extends Error {
@@ -40,7 +44,7 @@ export class InvalidYouTubeChannel extends Error {
 }
 
 export class UnreadableYouTubeChannel extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This YouTube channel could not be read")
     }
 }
@@ -52,7 +56,7 @@ export class InvalidSpotifyShow extends Error {
 }
 
 export class UnreadableSpotifyShow extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This Spotify show could not be read")
     }
 }

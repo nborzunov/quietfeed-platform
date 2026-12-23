@@ -118,11 +118,36 @@ export class RefreshPolicy {
  * Whose fault a failure is, which decides whether it counts towards
  * unreachable (owner decision, #99):
  * - `source`: the Source answered, with an error or something unreadable;
- * - `ours`: our key, quota, configuration or storage; never counts;
+ * - `ours`: our key, quota, configuration, storage or request rate; never
+ *   counts;
  * - `unclear`: no answer. It counts only while other Sources are reached,
  *   because when nothing answers, our own network is the likely cause.
  */
 export type FailureFault = "source" | "ours" | "unclear"
+
+/**
+ * For older Posts, which few failures stop: another Source must have been
+ * reached this recently for a missing answer to count, because one reached
+ * earlier may be from before an outage of ours began.
+ */
+export const REACHED_WITHIN_MS = 60 * 60 * 1000
+
+/** A failure of our own storage or queue while handling a Source. */
+export class OwnFailure extends Error {
+    readonly fault = "ours"
+    constructor(cause: unknown) {
+        super(cause instanceof Error ? cause.message : String(cause), { cause })
+    }
+}
+
+/** Runs our own storage and queue work, whose failures are ours. */
+export async function ownWork<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work()
+    } catch (error) {
+        throw new OwnFailure(error)
+    }
+}
 
 /** The fault an error states itself; `unclear` when it states none. */
 export function faultOf(error: unknown): FailureFault {
@@ -148,6 +173,7 @@ export class SourceUnavailable extends Error {
         super(message)
     }
     get fault(): FailureFault {
+        if (this.status === 429) return "ours"
         return this.status ? "source" : "unclear"
     }
 }

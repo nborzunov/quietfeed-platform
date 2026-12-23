@@ -166,6 +166,8 @@ export type PostSummary = {
 	sourceUnavailable?: string
 	canSubscribe: boolean
 	subscribed: boolean
+	/** A short social Post: its title is only the start of its plain text. */
+	short?: boolean
 }
 
 export type Playback = { position: number; duration: number }
@@ -173,8 +175,6 @@ export type Playback = { position: number; duration: number }
 /** An opened Post: its row plus its article HTML. */
 export type OpenedPost = PostSummary & {
 	content: string
-	/** A short social Post: its title is only the start of its text. */
-	short?: boolean
 }
 
 /** A Post as a row or as the opened Post (with `content`). */
@@ -888,6 +888,7 @@ export type DigestPost = {
 	read: boolean
 	favoriteAt?: string
 	laterAt?: string
+	short?: boolean
 }
 
 export type DigestSourceGroup = {

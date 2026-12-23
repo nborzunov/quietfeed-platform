@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { plainSnippet } from './text.ts'
+import { plainSnippet, postSnippet } from './text.ts'
 
 test('a snippet loses its HTML tags but none of its words', () => {
 	assert.equal(
@@ -14,6 +14,21 @@ test('a snippet loses its HTML tags but none of its words', () => {
 	assert.equal(plainSnippet('<two>'), '<two>')
 	assert.equal(plainSnippet('a < b and c > d'), 'a < b and c > d')
 	assert.equal(plainSnippet('One<!-- hidden --> two'), 'One two')
+})
+
+test('a short social Post keeps everything its author typed', () => {
+	const contentSnippet =
+		'run login <your-name>, then cp <path> <output>  and std::vector<std::string>'
+	assert.equal(
+		postSnippet({ contentSnippet, short: true }),
+		'run login <your-name>, then cp <path> <output> and std::vector<std::string>',
+	)
+	assert.equal(postSnippet({ contentSnippet: '<p>One</p>' }), 'One')
+})
+
+test('only real declarations go, and CDATA keeps its words', () => {
+	assert.equal(plainSnippet('if a <!b then c > d'), 'if a <!b then c > d')
+	assert.equal(plainSnippet('<![CDATA[Hello <b>world</b>]]>'), 'Hello world')
 })
 
 test('rarer markup goes too', () => {

@@ -1,5 +1,6 @@
 import {
     faultOf,
+    type FailureFault,
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
@@ -29,7 +30,7 @@ import type { NewPostsHook } from "../notifications/newPostNotifications.js"
 import { publishRefreshState, type RefreshEvents } from "./refreshEvents.js"
 
 export class InvalidRssLink extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This link is not a valid RSS feed")
     }
 }
@@ -52,7 +53,8 @@ export interface RefreshSourceDeps {
 /**
  * Whether a failed refresh counts towards unreachable: it is the Source's
  * own failure, or nobody's for certain while another Source was reached
- * since this one's previous attempt.
+ * since this one's previous attempt. An outage of ours can so add one failure
+ * at most, which only tips a Source that already failed all the others.
  */
 async function countsAgainst(
     source: Source,
@@ -93,7 +95,7 @@ async function fetchAndStoreSource(
             error instanceof PrivateProfile
         )
             throw error
-        throw new InvalidRssLink()
+        throw new InvalidRssLink(faultOf(error))
     }
 
     const posts = fetched.items.map((item) => fetchedPost(rssLink, item))
@@ -142,7 +144,10 @@ async function fetchAndStoreSource(
 type RefreshResult = {
     posts: Post[]
     source?: Source
-    /** This run fetched the Source; false when it was not due or in cooldown. */
+    /**
+     * The Source was just reached, by this run or one it waited for; false when
+     * nothing was fetched (not due, in cooldown) or that other run failed.
+     */
     refreshed?: boolean
 }
 
@@ -192,9 +197,11 @@ export async function refreshPostsAndSource(
                 ...source,
                 refreshState: source.refresh.dailyReset(now, 0).state,
             })
-        if (
+        const joined =
             overlapped ||
-            (existing?.refresh.state.completedAt ?? -Infinity) >= requestedAt ||
+            (existing?.refresh.state.completedAt ?? -Infinity) >= requestedAt
+        if (
+            joined ||
             (existing?.refresh.state.attemptAt ?? -Infinity) >= now.getTime() ||
             !source.refresh.canAttempt(now, mode)
         ) {
@@ -208,6 +215,7 @@ export async function refreshPostsAndSource(
             return {
                 posts: await deps.posts.listByLink(rssLink),
                 source: existing ?? undefined,
+                joined: joined && existing?.refresh.state.error === undefined,
             }
         }
         const attempted = source.refresh.attempt(now, mode)
@@ -286,7 +294,9 @@ export async function refreshPostsAndSource(
         return {
             posts: result.posts,
             source: result.finalSource ?? result.source,
-            refreshed: result.finalSource !== undefined,
+            refreshed:
+                result.finalSource !== undefined ||
+                ("joined" in result && result.joined === true),
         }
     })()
     requests.set(rssLink, request)

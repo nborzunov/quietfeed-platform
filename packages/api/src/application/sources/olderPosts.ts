@@ -1,12 +1,17 @@
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { imageUses } from "../../domain/images/imageOrigins.js"
+import type { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     OLDER_POSTS_RETRY_AFTER_MS,
     SourceHistory,
 } from "../../domain/sources/sourceHistory.js"
-import type { FailureFault } from "../../domain/sources/refreshPolicy.js"
+import {
+    type FailureFault,
+    ownWork,
+    REACHED_WITHIN_MS,
+} from "../../domain/sources/refreshPolicy.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
@@ -35,13 +40,6 @@ export type OlderPostsPageJob = {
     retryOf?: number
     readerWaiting?: true
 }
-
-/**
- * A page without an answer is compared with Sources reached since the load's
- * last change, or up to this long before it: a reader's retry follows the
- * refresh that just reached the Source.
- */
-const REACHED_WITHIN_MS = 60 * 60 * 1000
 
 /** The job for a load's next page; for a failed or restarted load, its retry. */
 export function nextPageJob(history: SourceHistory): OlderPostsPageJob {
@@ -207,7 +205,9 @@ export type OlderPostsPageResult =
  * cursor; a second run of the same page stores nothing. Loaded Posts get no
  * per-user rows (read for everyone) and no Notifications, and a Post polling
  * already stored is left as it is. Throws when the provider fails, so the job
- * retries with backoff; `failOlderPosts` records the last failure.
+ * retries with backoff; `failOlderPosts` records the last failure. An error
+ * of our own storage or queue is an `OwnFailure`, so it never counts against
+ * the Source.
  */
 export async function loadOlderPostsPage(
     input: OlderPostsPageJob,
@@ -215,12 +215,12 @@ export async function loadOlderPostsPage(
     options: { signal?: AbortSignal } = {},
 ): Promise<OlderPostsPageResult> {
     const { rssLink } = input
-    const history = await deps.histories.find(rssLink)
+    const history = await ownWork(() => deps.histories.find(rssLink))
     if (!history?.ownsPage(input) || history.pages < input.page)
         return { status: "skipped" }
     if (history.pages > input.page) {
         // The page was stored but its successor was not queued (Redis was down).
-        await deps.queue.enqueuePage(nextPageJob(history))
+        await ownWork(() => deps.queue.enqueuePage(nextPageJob(history)))
         return { status: "skipped" }
     }
     const reader = deps.readers.readerFor(rssLink)
@@ -245,11 +245,23 @@ export async function loadOlderPostsPage(
         return { status: "skipped" }
     }
     const posts = page.items.map((item) => fetchedPost(rssLink, item))
+    return ownWork(() => storePage(input, history, posts, page.next, deps))
+}
+
+/** Stores a page with the load's progress, then queues the next one. */
+async function storePage(
+    input: OlderPostsPageJob,
+    history: SourceHistory,
+    posts: Post[],
+    next: string | undefined,
+    deps: OlderPostsDeps,
+): Promise<OlderPostsPageResult> {
+    const { rssLink } = input
     const result = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(rssLink)
         if (!current?.ownsPage(input) || current.pages !== history.pages)
             return undefined
-        const taken = current.takePage(posts, page.next, deps.now())
+        const taken = current.takePage(posts, next, deps.now())
         const stored = await deps.posts.addOlder(taken.posts)
         await deps.histories.save(taken.history)
         return { history: taken.history, stored: stored.length }
@@ -289,8 +301,7 @@ export async function failOlderPosts(
                       (fault === "unclear" &&
                           (await deps.sources.anyReachedSince(
                               new Date(
-                                  current.updatedAt.getTime() -
-                                      REACHED_WITHIN_MS,
+                                  deps.now().getTime() - REACHED_WITHIN_MS,
                               ),
                           ))),
               )
