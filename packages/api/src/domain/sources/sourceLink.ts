@@ -97,6 +97,19 @@ export function mastodonAccountFromLink(
 }
 
 /**
+ * The feed another reader can open for this Source: the account's own RSS
+ * feed when the Source link itself is not one.
+ */
+export function exportedFeedLink(rssLink: string): string {
+    if (!URL.canParse(rssLink)) return rssLink
+    const did = blueskyDidFromLink(rssLink)
+    if (did) return `${blueskyProfileLink(did)}/rss`
+    const mastodon = mastodonAccountFromLink(rssLink)
+    if (mastodon) return `${mastodon.origin}/ap/users/${mastodon.id}.rss`
+    return rssLink
+}
+
+/**
  * Whether a Source carries short social Posts: text without a title of its
  * own, whose title is the start of that text.
  */

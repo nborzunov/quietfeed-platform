@@ -1,6 +1,7 @@
 import { decodeHTML } from "entities"
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { shortPostText } from "../../domain/posts/shortPost.js"
+import { mastodonAccountLink } from "../../domain/sources/sourceLink.js"
 import {
     cardHtml,
     escapeHtml,
@@ -17,6 +18,8 @@ export type MastodonAccount = {
     display_name?: string
     url?: string
     avatar_static?: string
+    /** Its instance closed the account: it answers with no statuses. */
+    suspended?: boolean
 }
 
 type Attachment = {
@@ -46,7 +49,11 @@ export type MastodonStatus = {
     account?: MastodonAccount
     reblog?: unknown
     quote?: { quoted_status?: MastodonStatus | null } | null
+    poll?: { options?: { title?: string }[] } | null
 }
+
+/** The "RE: <link>" line Mastodon adds for apps that do not show quotes. */
+const QUOTE_FALLBACK = /<p class="quote-inline">.*?<\/p>/s
 
 /** The words of a status's HTML, with its line breaks. */
 export function plainText(html: string): string {
@@ -59,11 +66,12 @@ export function plainText(html: string): string {
 }
 
 /**
- * A status as a Post of the account `accountId`: its own posts, quote posts
- * and threads. Boosts and replies to other people are left out.
+ * A status as a Post of the account at `origin` with id `accountId`: its own
+ * posts, quote posts and threads. Boosts and replies to other people are left
+ * out.
  */
 export function mastodonPost(
-    accountId: string,
+    { origin, id: accountId }: { origin: string; id: string },
     status: MastodonStatus,
 ): FetchedFeedItem[] {
     if (!status?.id || !status.uri || status.reblog) return []
@@ -73,13 +81,18 @@ export function mastodonPost(
     if (Number.isNaN(published)) return []
 
     const link = webUrl(status.url) ?? webUrl(status.uri) ?? ""
-    const text = plainText(status.content ?? "")
+    const quoted = status.quote?.quoted_status
+    const html = quoted
+        ? (status.content ?? "").replace(QUOTE_FALLBACK, "")
+        : (status.content ?? "")
+    const text = plainText(html)
     const warning = status.spoiler_text?.trim()
     // Nothing behind a content warning shows before the Post is opened.
     const sensitive = status.sensitive === true || Boolean(warning)
     const content = [
         warning ? `<p><strong>${escapeHtml(warning)}</strong></p>` : "",
-        status.content ?? "",
+        html,
+        pollHtml(status, link),
         ...(status.media_attachments ?? []).map((media) =>
             attachmentHtml(media, link, sensitive),
         ),
@@ -93,15 +106,15 @@ export function mastodonPost(
                   // The picture of a sensitive post's link may be sensitive too.
                   image: sensitive ? undefined : status.card.image,
               }),
-        statusQuote(status.quote?.quoted_status),
+        statusQuote(quoted),
     ].join("")
     const imageUrl = sensitive ? undefined : leadPicture(status)
     const words = warning
         ? { title: shortPostText(warning).title, contentSnippet: "" }
-        : shortPostText(text || wordlessTitle(status))
+        : shortPostText(text || wordlessTitle(status, sensitive))
     return [
         {
-            id: status.uri,
+            id: postId(origin, accountId, status.id, status.uri),
             link,
             pubDate: new Date(published).toISOString(),
             content,
@@ -111,6 +124,26 @@ export function mastodonPost(
             ...(sensitive ? { imageWithheld: true as const } : {}),
         },
     ]
+}
+
+/**
+ * The status's own address, when it is on the Source's instance. Post ids are
+ * shared by all Sources, so an instance never gets to use another's.
+ */
+function postId(origin: string, accountId: string, id: string, uri: string) {
+    const own = webUrl(uri) !== undefined && new URL(uri).origin === origin
+    return own
+        ? uri
+        : `${mastodonAccountLink(origin, accountId)}/statuses/${encodeURIComponent(id)}`
+}
+
+/** A poll's options; voting happens on the instance. */
+function pollHtml(status: MastodonStatus, link: string): string {
+    const options = (status.poll?.options ?? []).flatMap((option) =>
+        option?.title ? [`<li>${escapeHtml(option.title)}</li>`] : [],
+    )
+    if (options.length === 0) return ""
+    return `<ul>${options.join("")}</ul><p>${linkHtml(link, "Vote on Mastodon")}</p>`
 }
 
 /** The Post's own picture, for places that show one image. */
@@ -163,9 +196,13 @@ function statusQuote(quoted: MastodonStatus | null | undefined): string {
     })
 }
 
-function wordlessTitle(status: MastodonStatus): string {
+function wordlessTitle(status: MastodonStatus, sensitive: boolean): string {
     const [media] = status.media_attachments ?? []
-    if (media) return media.description?.trim() || attachmentName(media)
+    if (media) {
+        // A description says what a hidden picture shows.
+        const description = sensitive ? "" : media.description?.trim()
+        return description || attachmentName(media)
+    }
     if (status.quote?.quoted_status) return "Quote post"
     return status.card?.title?.trim() ?? ""
 }

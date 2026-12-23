@@ -16,7 +16,7 @@ import {
     mastodonAccountLink,
 } from "../../domain/sources/sourceLink.js"
 import { webUrl } from "../platforms/postHtml.js"
-import { readJson } from "../platforms/readJson.js"
+import { readJson, UnreadableAnswer } from "../platforms/readJson.js"
 import {
     mastodonPost,
     type MastodonAccount,
@@ -78,7 +78,7 @@ export class MastodonAccounts implements SourcePlatform {
         if (!stored) throw new UnreadableProfile()
         try {
             const [account, statuses] = await Promise.all([
-                readJson<MastodonAccount>(this.fetchSource, new URL(rssLink)),
+                this.#account(rssLink),
                 this.#statuses(rssLink),
             ])
             const title = account.display_name?.trim() || account.username
@@ -89,7 +89,7 @@ export class MastodonAccounts implements SourcePlatform {
                 ...(imageUrl ? { imageUrl } : {}),
                 fetchedAt: new Date(),
                 items: statuses.flatMap((status) =>
-                    mastodonPost(stored.id, status),
+                    mastodonPost(stored, status),
                 ),
             }
         } catch (error) {
@@ -108,14 +108,31 @@ export class MastodonAccounts implements SourcePlatform {
         const stored = mastodonAccountFromLink(rssLink)
         if (!stored) return { items: [] }
         const statuses = await this.#statuses(rssLink, cursor, options.signal)
+        // A suspended account has no statuses either: that is no end.
+        if (statuses.length === 0) await this.#account(rssLink, options.signal)
         const next = statuses.at(-1)?.id
         return {
             items: statuses.flatMap((status) =>
-                mastodonPost(stored.id, status),
+                mastodonPost(stored, status),
             ),
             // A page that ends where it was asked to start would never end.
             ...(next && next !== cursor ? { next } : {}),
         }
+    }
+
+    /** The Source's account; fails while its instance has it suspended. */
+    async #account(
+        rssLink: string,
+        signal?: AbortSignal,
+    ): Promise<MastodonAccount> {
+        const account = await readJson<MastodonAccount>(
+            this.fetchSource,
+            new URL(rssLink),
+            signal,
+        )
+        if (account?.suspended)
+            throw new SourceUnavailable("The account is suspended")
+        return account
     }
 
     async #statuses(
@@ -154,8 +171,10 @@ export class MastodonAccounts implements SourcePlatform {
                 this.fetchSource,
                 url,
             )
-            if (typeof account?.id === "string" && STATUS_ID.test(account.id))
+            if (typeof account?.id === "string" && STATUS_ID.test(account.id)) {
+                if (account.suspended) throw new UnreadableProfile()
                 return account
+            }
         } catch (error) {
             if (!(error instanceof SourceUnavailable)) throw error
             if (!(await this.#isInstance(origin))) return undefined
@@ -166,6 +185,7 @@ export class MastodonAccounts implements SourcePlatform {
         return undefined
     }
 
+    /** Throws when the server is down or busy, which says neither. */
     async #isInstance(origin: string): Promise<boolean> {
         try {
             const instance = await readJson<{ domain?: unknown }>(
@@ -173,10 +193,20 @@ export class MastodonAccounts implements SourcePlatform {
                 new URL("/api/v2/instance", origin),
             )
             return typeof instance?.domain === "string"
-        } catch {
+        } catch (error) {
+            if (isTemporary(error)) throw error
             return false
         }
     }
+}
+
+function isTemporary(error: unknown): boolean {
+    if (!(error instanceof SourceUnavailable)) return true
+    if (error instanceof UnreadableAnswer) return false
+    const { status } = error
+    return (
+        status === undefined || status === 408 || status === 429 || status >= 500
+    )
 }
 
 /** The instance answers only people who are signed in. */

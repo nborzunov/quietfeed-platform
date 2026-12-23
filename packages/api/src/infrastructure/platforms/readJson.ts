@@ -1,5 +1,12 @@
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 
+/** The provider answered, but not with JSON. */
+export class UnreadableAnswer extends SourceUnavailable {
+    constructor() {
+        super("Provider sent an unreadable answer")
+    }
+}
+
 /**
  * Reads JSON from a platform's API through the guarded Source transport,
  * which turns an HTTP failure into `SourceUnavailable` with its status and
@@ -22,10 +29,7 @@ export async function readJson<T>(
     } catch (error) {
         signal?.throwIfAborted()
         if (error instanceof SourceUnavailable) throw error
-        throw new SourceUnavailable(
-            error instanceof SyntaxError
-                ? "Provider sent an unreadable answer"
-                : "Provider could not be reached",
-        )
+        if (error instanceof SyntaxError) throw new UnreadableAnswer()
+        throw new SourceUnavailable("Provider could not be reached")
     }
 }

@@ -283,3 +283,106 @@ test("a picture put behind a warning after it was stored goes away", async () =>
     const warned = await read({ media_attachments, sensitive: true })
     assert.equal(warned?.imageWithheld, true)
 })
+
+test("a quote post is titled by its author's words, not the RE: line for old apps", async () => {
+    const fallback =
+        '<p class="quote-inline">RE: <a href="https://other.example/@ada/1">https://other.example/@ada/1</a></p>'
+    const quote = {
+        state: "accepted",
+        quoted_status: {
+            id: "1",
+            uri: "https://other.example/@ada/1",
+            content: "<p>the quoted words</p>",
+            account: { display_name: "Ada" },
+        },
+    }
+    const post = await read({
+        content: `${fallback}<p>Great read</p>`,
+        quote,
+    })
+    assert.equal(post?.title, "Great read")
+    assert.doesNotMatch(post?.content ?? "", /RE:/)
+    assert.equal(
+        (await read({ content: fallback, media_attachments: [], quote }))
+            ?.title,
+        "Quote post",
+    )
+    // A quote that cannot be shown keeps the line: it is the only link to it.
+    const pending = await read({
+        content: `${fallback}<p>Great read</p>`,
+        quote: { state: "pending", quoted_status: null },
+    })
+    assert.match(pending?.content ?? "", /RE:/)
+})
+
+test("an instance cannot claim another instance's Post ids", async () => {
+    const theirs = "https://other.example/users/ada/statuses/9"
+    const post = await read({ id: "9", uri: theirs })
+    assert.equal(post?.id, `${ACCOUNT_LINK}/statuses/9`)
+})
+
+test("a suspended account is unavailable, never an empty Source with a finished history", async () => {
+    const suspended = {
+        body: { ...recorded<object>("account.json"), suspended: true },
+    }
+    await assert.rejects(
+        sourceReader({ [LOOKUP]: suspended }).reader.resolve(
+            `${HOST}/@Mastodon`,
+        ),
+        UnreadableProfile,
+    )
+    const empty = { [ACCOUNT_LINK]: suspended, [STATUSES]: { body: [] } }
+    await assert.rejects(
+        sourceReader(empty).reader.fetch(ACCOUNT_LINK),
+        SourceUnavailable,
+    )
+    const last = FIRST.at(-1)!.id!
+    for (const cursor of [undefined, last])
+        await assert.rejects(
+            olderPosts({
+                ...empty,
+                [`${STATUSES}#${last}`]: { body: [] },
+            }).readPage(ACCOUNT_LINK, cursor),
+            SourceUnavailable,
+        )
+})
+
+test("an instance that is down or busy is not taken for a site without Mastodon", async () => {
+    for (const status of [429, 503]) {
+        const busy: Reply = { status, body: "" }
+        await assert.rejects(
+            sourceReader({
+                [LOOKUP]: busy,
+                [`${HOST}/api/v2/instance`]: busy,
+            }).reader.resolve(`${HOST}/@Mastodon`),
+            SourceUnavailable,
+        )
+    }
+})
+
+test("the description of a sensitive picture is not its Post's title", async () => {
+    const media_attachments = [
+        {
+            type: "image",
+            url: "https://files.example/a.jpg",
+            description: "A graphic injury",
+        },
+    ]
+    const post = await read({ content: "", sensitive: true, media_attachments })
+    assert.equal(post?.title, "Photo")
+    const shown = await read({ content: "", media_attachments })
+    assert.equal(shown?.title, "A graphic injury")
+})
+
+test("a poll shows its options and where to vote", async () => {
+    const post = await read({
+        url: `${HOST}/@Mastodon/1`,
+        content: "<p>Which logo?</p>",
+        poll: { options: [{ title: "Old <one>" }, { title: "New" }] },
+    })
+    assert.match(
+        post?.content ?? "",
+        /<ul><li>Old &lt;one&gt;<\/li><li>New<\/li><\/ul>.*href="https:\/\/mastodon\.social\/@Mastodon\/1"/,
+    )
+    assert.equal(post?.title, "Which logo?")
+})
