@@ -1,4 +1,5 @@
 import {
+    faultOf,
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
@@ -46,6 +47,31 @@ export interface RefreshSourceDeps {
     newPosts?: NewPostsHook
     /** Publishes `source.refreshState` to subscribers; absent means no live status. */
     events?: RefreshEvents
+}
+
+/**
+ * Whether a failed refresh counts towards unreachable: it is the Source's
+ * own failure, or nobody's for certain while another Source was reached
+ * since this one's previous attempt.
+ */
+async function countsAgainst(
+    source: Source,
+    error: unknown,
+    deps: RefreshSourceDeps,
+): Promise<boolean> {
+    const fromSource =
+        error instanceof SourceUnavailable ||
+        error instanceof UnreadableYouTubeChannel ||
+        error instanceof UnreadableSpotifyShow ||
+        error instanceof InvalidRssLink
+    // Anything else broke while storing what the Source sent.
+    if (!fromSource) return false
+    const fault = faultOf(error)
+    if (fault !== "unclear") return fault === "source"
+    return deps.sources.anyReachedSince(
+        new Date(source.refresh.state.attemptAt ?? 0),
+        source.rssLink,
+    )
 }
 
 async function fetchAndStoreSource(
@@ -107,7 +133,12 @@ async function fetchAndStoreSource(
     }
 }
 
-type RefreshResult = { posts: Post[]; source?: Source }
+type RefreshResult = {
+    posts: Post[]
+    source?: Source
+    /** This run fetched the Source; false when it was not due or in cooldown. */
+    refreshed?: boolean
+}
 
 const running = new WeakMap<
     SourceRepository,
@@ -212,6 +243,8 @@ export async function refreshPostsAndSource(
                         : undefined,
                     error instanceof SourceUnavailable && error.removed,
                     mode,
+                    mode === "automatic" &&
+                        (await countsAgainst(source, error, deps)),
                 )
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
@@ -247,6 +280,7 @@ export async function refreshPostsAndSource(
         return {
             posts: result.posts,
             source: result.finalSource ?? result.source,
+            refreshed: result.finalSource !== undefined,
         }
     })()
     requests.set(rssLink, request)

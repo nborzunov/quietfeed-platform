@@ -115,7 +115,7 @@ A Source's Posts from before its first Subscription, loaded once in the backgrou
 _Avoid_: History items, backfill, archive
 
 **Unreachable**:
-A Source that failed so often in a row that the app stopped trying it on its own; only a reader's refresh tries it again, and one success returns it to normal (owner decision, #99). New Posts stop after 14 failed automatic refreshes in a row (about three days); Older Posts stop after their first failure and three daily retries, and continue from where they stopped.
+A Source that failed so often in a row that the app stopped trying it on its own; only a reader's refresh tries it again, and one success returns it to normal (owner decision, #99). New Posts stop after 14 failed automatic refreshes in a row (about three days); Older Posts stop after their first failure and three daily retries, and continue from where they stopped. Only the Source's own failures count: never ours (a refused key, a used-up quota, a storage error), and no answer at all counts only while other Sources are reached, so an outage of our network stops nothing (owner decision, 2026-12-23).
 _Avoid_: Dead, broken, disabled
 
 **Subscription**:
