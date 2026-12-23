@@ -47,3 +47,8 @@ test('a link with a space in it is kept whole', () => {
 	assert.equal(cleanLink(search), search)
 	assert.equal(cleanLink(` ${search}. `), search)
 })
+
+test('a quote or angle bracket after a link is taken off', () => {
+	for (const copied of [`${link}"`, `${link}”.`, `${link}»`, `${link}>`])
+		assert.equal(cleanLink(copied), link, copied)
+})

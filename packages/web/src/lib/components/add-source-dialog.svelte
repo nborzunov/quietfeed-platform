@@ -44,7 +44,8 @@
 </script>
 
 {#if state.open}
-	<Dialog.Root open={state.open} {onOpenChange}>
+	<!-- Bound, so a close request the owner turns down never starts closing. -->
+	<Dialog.Root bind:open={() => state.open, onOpenChange}>
 		<Dialog.Portal>
 			<Dialog.Overlay
 				class="modal-backdrop fixed inset-0 z-50 bg-ink/35 backdrop-blur-sm"

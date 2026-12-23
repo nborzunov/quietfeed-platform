@@ -220,6 +220,45 @@ test('picking a suggested Source moves focus into the dialog before it is found'
 	expect(checks).toBe(1)
 })
 
+test('Escape while a Subscription is being saved keeps the dialog on screen', async ({
+	page,
+}) => {
+	await readerFixture(page, { startEmpty: true })
+	let save = () => {}
+	const saved = new Promise<void>((resolve) => (save = resolve))
+	await page.route('**/api/feed', async (route) => {
+		if (route.request().method() === 'POST') await saved
+		return route.fallback()
+	})
+	await page.goto('/')
+	await addFirst(page).click()
+	const dialog = page.getByRole('dialog')
+	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill(source)
+	await page.keyboard.press('Enter')
+	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
+	// Counts every time the dialog starts to close, even if it opens again.
+	await dialog.evaluate((node) => {
+		node.ownerDocument.body.dataset.closes = '0'
+		const count = () => {
+			if (document.querySelector('[role="dialog"][data-state="open"]')) return
+			document.body.dataset.closes = '1'
+		}
+		new MutationObserver(count).observe(document.body, {
+			subtree: true,
+			childList: true,
+			attributes: true,
+			attributeFilter: ['data-state'],
+		})
+	})
+	await page.keyboard.press('Escape')
+	await page.waitForTimeout(300)
+	await expect(page.locator('body')).toHaveAttribute('data-closes', '0')
+	await expect(dialog).toBeVisible()
+	save()
+	await expect(dialog).toHaveCount(0)
+	await expect(cue(page)).toBeVisible()
+})
+
 test('a reader with a library sees no first-run guidance', async ({ page }) => {
 	const options = { emptyFeeds: false }
 	await readerFixture(page, options)

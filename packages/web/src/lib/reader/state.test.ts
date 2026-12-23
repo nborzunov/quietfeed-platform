@@ -451,3 +451,83 @@ test('closing waits for a subscribe that is being saved', async () => {
 	await work
 	assert.equal(get(reader).add.open, false)
 })
+
+/** A preview that finds only `works`; every other link answers `code`. */
+function onlyFinds(works: string, code = 'source-removed') {
+	const asked: string[] = []
+	return {
+		asked,
+		preview: async (_user: string, link: string) => {
+			asked.push(link)
+			if (link !== works) throw new ApiError(422, code)
+			return preview
+		},
+	}
+}
+
+test('a pasted link that really ends in punctuation is found too', async () => {
+	const pasted = 'https://example.com/tags/yahoo!'
+	const { asked, preview } = onlyFinds(pasted)
+	const { reader } = harness({ preview })
+	await reader.pasteAddLink(pasted)
+	assert.deepEqual(asked, ['https://example.com/tags/yahoo', pasted])
+	assert.equal(get(reader).add.link, pasted)
+	assert.ok(get(reader).add.preview)
+})
+
+test('a pasted link with words after it is found', async () => {
+	const link = 'https://example.com/feed.xml'
+	const { reader } = harness(onlyFinds(link))
+	await reader.pasteAddLink(`${link} - great blog, subscribe!`)
+	assert.equal(get(reader).add.link, link)
+	assert.ok(get(reader).add.preview)
+})
+
+test('when no reading of a link works, the first answer and the clean link stay', async () => {
+	const codes = ['not-a-feed', 'source-removed']
+	const { reader } = harness({
+		preview: async () => {
+			throw new ApiError(422, codes.shift()!)
+		},
+	})
+	reader.setAddLink('https://example.com/feed.xml.')
+	await reader.previewSource()
+	assert.equal(codes.length, 0)
+	assert.equal(get(reader).add.message, m.errors.notAFeed)
+	assert.equal(get(reader).add.link, 'https://example.com/feed.xml')
+})
+
+test('a Source that is down for a moment is not asked for another way', async () => {
+	const { asked, preview } = onlyFinds('nothing', 'source-unavailable')
+	const { reader } = harness({ preview })
+	reader.setAddLink('https://example.com/feed.xml.')
+	await reader.previewSource()
+	assert.deepEqual(asked, ['https://example.com/feed.xml'])
+	assert.equal(get(reader).add.message, m.errors.sourceUnavailable)
+})
+
+test('a save that hangs ends in an error and the dialog can be closed', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] })
+	const { reader } = harness({ subscribe: () => new Promise(() => {}) })
+	await reader.addSuggested(preview.rssLink)
+	const work = reader.subscribeToSource()
+	t.mock.timers.tick(30_000)
+	await work
+	assert.notEqual(get(reader).add.message, '')
+	assert.equal(get(reader).add.action, null)
+	reader.requestCloseAdd()
+	assert.equal(get(reader).add.open, false)
+})
+
+test('subscribing leaves the link that was found as it is', async () => {
+	const link = 'https://example.com/tags/yahoo!'
+	const { reader } = harness({
+		...onlyFinds(link),
+		subscribe: async () => {
+			throw new ApiError(500, 'internal')
+		},
+	})
+	await reader.pasteAddLink(link)
+	await reader.subscribeToSource()
+	assert.equal(get(reader).add.link, link)
+})
