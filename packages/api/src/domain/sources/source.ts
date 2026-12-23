@@ -142,14 +142,6 @@ export class Source {
         })
     }
 
-    /** Every Post up to here was polled; undefined before the first poll. */
-    get polledUntil(): Date | undefined {
-        const { polledUntil } = this.refresh.state
-        if (polledUntil !== undefined) return new Date(polledUntil)
-        // Stored before polls kept track of it.
-        return this.lastFetchAt.getTime() > 0 ? this.lastFetchAt : undefined
-    }
-
     canSubscribe(): boolean {
         return this.lastFetchAt.getTime() > 0 && !this.refresh.state.removed
     }

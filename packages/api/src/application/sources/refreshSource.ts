@@ -82,12 +82,20 @@ async function fetchAndStoreSource(
     attemptedSource: Source,
     deps: RefreshSourceDeps,
 ) {
-    const { rssLink, polledUntil } = attemptedSource
+    const { rssLink } = attemptedSource
+    // Nobody misses what came while nobody followed: that is a first poll.
+    const followed = (await deps.subscriptions.listByLink(rssLink)).length > 0
+    const polledBefore = attemptedSource.lastFetchAt.getTime() > 0
     let fetched
     try {
         fetched = await deps.feeds.fetch(rssLink, {
             existingSourceImageUrl: attemptedSource.imageUrl,
-            since: polledUntil,
+            ...(followed && polledBefore
+                ? {
+                      since: attemptedSource.lastFetchAt,
+                      unfinished: attemptedSource.refresh.state.unfinished,
+                  }
+                : {}),
         })
     } catch (error) {
         if (
@@ -126,7 +134,11 @@ async function fetchAndStoreSource(
         ])
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
-            postsForSubscribers(subscribers, newPosts),
+            postsForSubscribers(
+                subscribers,
+                newPosts,
+                attemptedSource.refresh.catchingUp,
+            ),
         )
         // In the same transaction, so a crawl's Posts and their notifications commit together.
         return {
@@ -142,7 +154,7 @@ async function fetchAndStoreSource(
         storedSource,
         discovery,
         retryAt: fetched.retryAt,
-        cutShort: fetched.cutShort,
+        unfinished: fetched.unfinished,
     }
 }
 
@@ -242,11 +254,11 @@ export async function refreshPostsAndSource(
                 storedSource,
                 discovery,
                 retryAt,
-                cutShort,
+                unfinished,
             } = await fetchAndStoreSource(attemptedSource, deps)
             const policy = attempted
                 .succeeded(now, newPosts.length > 0, mode, retryAt)
-                .polled(cutShort ? source.polledUntil : now)
+                .continuing(unfinished)
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
                 ...storedSource,

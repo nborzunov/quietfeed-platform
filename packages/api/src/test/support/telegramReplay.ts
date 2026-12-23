@@ -27,7 +27,11 @@ export type Page =
  * Like Telegram, sends a name without a preview to its profile, and shows
  * any other name as one nobody uses. Records every address asked for.
  */
-export function telegramSources(extra: Record<string, Page> = {}) {
+export function telegramSources(
+    extra: Record<string, Page> = {},
+    /** Answers any address the routes do not. */
+    otherwise: (address: string) => Page | undefined = () => undefined,
+) {
     const calls: string[] = []
     const routes: Record<string, Page> = {
         [CHANNEL_LINK]: recordedPage("channel-1"),
@@ -42,7 +46,7 @@ export function telegramSources(extra: Record<string, Page> = {}) {
         fetchPage: async (input) => {
             const address = String(input instanceof Request ? input.url : input)
             calls.push(address)
-            const page = routes[address]
+            const page = routes[address] ?? otherwise(address)
             if (page === undefined)
                 return address.includes("/s/")
                     ? new Response(null, {

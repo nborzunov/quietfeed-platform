@@ -14,10 +14,10 @@ export interface FetchedFeed {
     /** The platform answered, but asks not to be polled again before this time. */
     retryAt?: number
     /**
-     * Older pages of this poll could not be read, so Posts since the last
-     * complete poll may be missing: the next one reads back to it again.
+     * Where a later poll reads on, when this one did not get to every Post
+     * since the last. Only the platform reads it.
      */
-    cutShort?: true
+    unfinished?: string
 }
 
 export interface FetchedFeedItem {
@@ -35,8 +35,10 @@ export interface FetchedFeedItem {
 
 export interface FeedFetchOptions {
     existingSourceImageUrl?: string
-    /** Every Post up to here was polled already; undefined on the first poll. */
+    /** When the Source was last polled; undefined on the first poll. */
     since?: Date
+    /** What an earlier poll left `unfinished`. */
+    unfinished?: string
 }
 
 export interface FeedFetcher {

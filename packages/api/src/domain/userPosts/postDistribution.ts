@@ -29,32 +29,30 @@ export function followedWhenFound(
 /**
  * Posts a crawl stores for the first time are unread for everyone already
  * following the Source. Posts it had stored before keep each reader's state.
+ * While polls are `catchingUp` they also find Posts from before a reader
+ * followed; those keep the default state, as any that came before them.
  */
 export function postsForSubscribers(
     subscribers: readonly Subscription[],
     posts: readonly Post[],
-): UserPost[] {
-    return distribute(
-        subscribers.map((subscription) => subscription.userId),
-        posts,
-        "unread",
-    )
-}
-
-function distribute(
-    userIds: readonly string[],
-    posts: readonly Post[],
-    readState: "read" | "unread",
+    catchingUp = false,
 ): UserPost[] {
     return posts.flatMap((post) =>
-        userIds.map(
-            (userId) =>
-                new UserPost({
-                    userId,
-                    postId: post.id,
-                    rssLink: post.rssLink,
-                    readState,
-                }),
-        ),
+        subscribers
+            .filter(
+                ({ subscribedAt }) =>
+                    !catchingUp ||
+                    !post.publishedAt ||
+                    post.publishedAt.getTime() >= subscribedAt.getTime(),
+            )
+            .map(
+                ({ userId }) =>
+                    new UserPost({
+                        userId,
+                        postId: post.id,
+                        rssLink: post.rssLink,
+                        readState: "unread",
+                    }),
+            ),
     )
 }
