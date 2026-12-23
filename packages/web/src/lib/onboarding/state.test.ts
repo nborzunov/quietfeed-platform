@@ -139,3 +139,15 @@ test('a tab that missed an unsubscribe still guides the next Source', () => {
 	behind.subscribed(second, { libraryWasEmpty: false })
 	assert.deepEqual(get(behind), { step: 'open-post', sources: [second] })
 })
+
+test('a device clock that was ahead does not freeze the guide', () => {
+	const record = JSON.stringify({
+		step: 'open-post',
+		sources: [first],
+		addedAt: Date.now() + 86_400_000,
+	})
+	const onboarding = createOnboarding({ getItem: () => record, setItem() {} })
+	onboarding.open('reader')
+	onboarding.library([])
+	assert.equal(get(onboarding).step, 'subscribe')
+})

@@ -2,6 +2,7 @@ import { writable } from 'svelte/store'
 import * as api from '../api.ts'
 import { messages as m } from '../i18n/en.ts'
 import { readerHref, SUBSCRIPTIONS_VIEW, type KindFilter } from './href.ts'
+import { cleanLink, looksLikeLink } from './link.ts'
 import { postThumbnail } from './media.ts'
 import { sourceKind, sourceTitle } from './text.ts'
 import { toasts } from '../toasts/toasts.ts'
@@ -12,6 +13,10 @@ export type AddSourceState = {
 	preview: api.PreviewFeed | null
 	action: 'preview' | 'add' | null
 	message: string
+	/** The latest check started by itself after a paste, so its failure is shown quietly. */
+	automatic: boolean
+	/** The link came from a suggested Source; closing drops it without asking. */
+	suggested: boolean
 	/** Closing with a link typed asks first (DESIGN.md → Forms). */
 	discarding: boolean
 }
@@ -64,6 +69,8 @@ function emptyAdd(open = false): AddSourceState {
 		preview: null,
 		action: null,
 		message: '',
+		automatic: false,
+		suggested: false,
 		discarding: false,
 	}
 }
@@ -125,12 +132,43 @@ export function createReaderState(
 	function setAddLink(link: string) {
 		if (disposed) return
 		addRevision += 1
-		patchAdd({ link, preview: null, message: '', action: null })
+		patchAdd({
+			link,
+			preview: null,
+			message: '',
+			action: null,
+			automatic: false,
+			suggested: false,
+		})
+	}
+
+	/** A pasted link is checked at once; typing and editing never start a check. */
+	async function pasteAddLink(text: string) {
+		const link = cleanLink(text)
+		setAddLink(link)
+		if (!looksLikeLink(link)) return
+		patchAdd({ automatic: true })
+		await addSource('preview')
+	}
+
+	/** Opens Add a subscription on a Source the reader picked from the suggestions. */
+	async function addSuggested(link: string) {
+		setAddOpen(true)
+		setAddLink(link)
+		patchAdd({ suggested: true })
+		await addSource('preview')
+	}
+
+	/** The reader asked for the check: from here its failure is a real error. */
+	async function previewSource() {
+		if (disposed) return
+		patchAdd({ automatic: false })
+		await addSource('preview')
 	}
 
 	async function addSource(action: 'preview' | 'add') {
 		const account = context().account
-		const link = current.add.link.trim()
+		const link = cleanLink(current.add.link)
 		if (
 			disposed ||
 			!account ||
@@ -147,9 +185,10 @@ export function createReaderState(
 		const revision = ++addRevision
 		const cached = current.add.preview
 		patchAdd({
+			link,
 			action,
 			message: '',
-			...(action === 'preview' ? { preview: null } : {}),
+			...(action === 'preview' ? { preview: null } : { automatic: false }),
 		})
 		try {
 			const preview =
@@ -201,10 +240,13 @@ export function createReaderState(
 		subscribe: state.subscribe,
 		setAddOpen,
 		setAddLink,
+		pasteAddLink,
+		addSuggested,
 		/** Escape, the overlay or ×: with a link typed it asks before dropping it. */
 		requestCloseAdd() {
 			if (disposed || !current.add.open) return
-			if (current.add.link.trim()) patchAdd({ discarding: true })
+			if (current.add.link.trim() && !current.add.suggested)
+				patchAdd({ discarding: true })
 			else setAddOpen(false)
 		},
 		keepAdding() {
@@ -213,11 +255,7 @@ export function createReaderState(
 		discardAdd() {
 			setAddOpen(false)
 		},
-		editSourceLink() {
-			if (disposed || current.add.action) return
-			patchAdd({ preview: null, message: '' })
-		},
-		previewSource: () => addSource('preview'),
+		previewSource,
 		subscribeToSource: () => addSource('add'),
 		async selectKind(next: string) {
 			if (disposed || !['all', 'posts', 'video', 'podcast'].includes(next))

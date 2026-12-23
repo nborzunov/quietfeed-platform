@@ -55,8 +55,8 @@
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import FirstPostCue from '#lib/components/onboarding/first-post-cue.svelte'
-	import FirstRunSteps from '#lib/components/onboarding/first-run-steps.svelte'
-	import { createOnboarding, onlyEarlierPosts } from '#lib/onboarding/state.ts'
+	import FirstRunWelcome from '#lib/components/onboarding/first-run-welcome.svelte'
+	import { createOnboarding } from '#lib/onboarding/state.ts'
 	import UndoToast from '#lib/components/undo-toast.svelte'
 	import LoadError from '#lib/components/load-error.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
@@ -481,8 +481,12 @@
 	let selectedFeed = $derived(
 		liveFeeds.find((feed) => feed.rssLink === listView) ?? null,
 	)
-	let firstRun = $derived(
-		$onboarding.step === 'subscribe' && data.feeds.length === 0 && !data.error,
+	/** Nothing followed yet: the welcome takes the place of the column and the list. */
+	let welcoming = $derived(
+		$onboarding.step === 'subscribe' &&
+			listView === NEW_POSTS &&
+			data.feeds.length === 0 &&
+			!data.error,
 	)
 	/** The first Subscriptions, while no Post of theirs has been opened. */
 	let guidedFeeds = $derived(
@@ -746,9 +750,11 @@
 				<aside
 					class={[
 						'h-full min-h-0 overflow-hidden bg-canvas md:border-r md:border-line',
-						listIsMain && !openingSource
-							? 'flex flex-col'
-							: 'hidden md:flex md:flex-col',
+						welcoming
+							? 'hidden'
+							: listIsMain && !openingSource
+								? 'flex flex-col'
+								: 'hidden md:flex md:flex-col',
 					]}
 					aria-label={m.subscriptions}
 				>
@@ -766,7 +772,6 @@
 							unreadTotal={$unreadTotal}
 							newPostsOpen={data.source === NEW_POSTS}
 							primary={listIsMain}
-							{firstRun}
 							kind={data.kind}
 							source={listView}
 							onSelectKind={selectKind}
@@ -793,7 +798,11 @@
 				<section
 					class={[
 						'relative h-full min-h-0 overflow-hidden bg-reader',
-						listIsMain && !openingSource ? 'hidden md:block' : 'block',
+						welcoming
+							? 'col-span-full'
+							: listIsMain && !openingSource
+								? 'hidden md:block'
+								: 'block',
 					]}
 					aria-label={m.posts}
 					aria-busy={openingSource}
@@ -812,19 +821,18 @@
 								</div>
 							{/each}
 						</div>
+					{:else if welcoming}
+						<FirstRunWelcome
+							onAdd={() => reader.setAddOpen(true)}
+							onPick={reader.addSuggested}
+						/>
 					{:else if listView === NEW_POSTS && data.feeds.length === 0 && !data.error}
 						<!-- An empty library offers Add in the Subscriptions column beside it. -->
 						<EmptyState
 							class="grid h-full place-items-center overflow-y-auto"
-							title={firstRun
-								? m.onboarding.title
-								: m.whatWouldYouLikeToCatchUpOn}
-							description={firstRun
-								? m.onboarding.description
-								: m.addASourceToBrowseItsPostsVideosOrEpisodes}
-						>
-							{#if firstRun}<FirstRunSteps />{/if}
-						</EmptyState>
+							title={m.whatWouldYouLikeToCatchUpOn}
+							description={m.addASourceToBrowseItsPostsVideosOrEpisodes}
+						/>
 					{:else}
 						<!-- From 90rem (1440px) the Post list and the Post sit side by side (three panes with the Subscriptions column); below, the Post replaces the list. -->
 						{@const sideBySide = !!data.post || liveItems.length > 0}
@@ -946,9 +954,7 @@
 												}}
 											/>{/if}
 										{#if guidedFeed && $postList.view === listView && liveItems.length > 0}
-											<FirstPostCue
-												startedRead={onlyEarlierPosts(guidedFeed)}
-											/>
+											<FirstPostCue />
 										{/if}
 									{/snippet}
 								</PostList>
@@ -1048,8 +1054,8 @@
 		onKeepEditing={reader.keepAdding}
 		onDiscard={reader.discardAdd}
 		onLinkInput={reader.setAddLink}
+		onLinkPaste={reader.pasteAddLink}
 		onPreview={reader.previewSource}
-		onEdit={reader.editSourceLink}
 		onAdd={reader.subscribeToSource}
 	/>
 {/if}

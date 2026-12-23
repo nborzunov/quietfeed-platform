@@ -92,6 +92,8 @@ export async function readerFixture(
 		 * (or `quietSource`). Its existing Posts then start read, in no collection.
 		 */
 		startEmpty?: boolean
+		/** Has opened a Post before, so an empty library isn't a first run. */
+		returning?: boolean
 	} = {},
 ) {
 	/** The saved shortcuts, changed in place like the API would. */
@@ -104,6 +106,13 @@ export async function readerFixture(
 	/** Saved positions, as `postId position/duration`. */
 	const playbackRequests: string[] = []
 	await page.clock.setFixedTime(now)
+	if (options.returning)
+		await page.addInitScript(() =>
+			localStorage.setItem(
+				'onboarding:visual-review',
+				JSON.stringify({ step: 'done', sources: [] }),
+			),
+		)
 	const feeds: TimelineFeed[] = (
 		[
 			{

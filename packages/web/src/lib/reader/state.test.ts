@@ -220,7 +220,7 @@ test('subscription wizard requires a preview and editing clears it before anothe
 	assert.equal(calls, 0)
 	await reader.previewSource()
 	assert.ok(get(reader).add.preview)
-	reader.editSourceLink()
+	reader.setAddLink(preview.rssLink)
 	assert.equal(get(reader).add.preview, null)
 	assert.equal(get(reader).add.link, preview.rssLink)
 	await reader.subscribeToSource()
@@ -289,4 +289,112 @@ test('closing Add a subscription with a link typed asks first; without one it ju
 	reader.setAddLink('   ')
 	reader.requestCloseAdd()
 	assert.equal(get(reader).add.open, false)
+})
+
+test('a pasted link is cleaned and checked at once, without taking the field away', async () => {
+	const asked: string[] = []
+	const { reader } = harness({
+		preview: async (_user, link) => {
+			asked.push(link)
+			return preview
+		},
+	})
+	await reader.pasteAddLink(`(${preview.rssLink}).`)
+	assert.deepEqual(asked, [preview.rssLink])
+	assert.equal(get(reader).add.link, preview.rssLink)
+	assert.deepEqual(get(reader).add.preview, preview)
+	assert.equal(get(reader).add.automatic, true)
+})
+
+test('a failed check of a pasted link stays quiet until the reader asks', async () => {
+	let calls = 0
+	const { reader } = harness({
+		preview: async () => {
+			calls++
+			throw new ApiError(422, 'not-a-feed')
+		},
+	})
+	await reader.pasteAddLink('https://example.com/wrong')
+	assert.equal(get(reader).add.link, 'https://example.com/wrong')
+	assert.equal(get(reader).add.automatic, true)
+	assert.notEqual(get(reader).add.message, '')
+	reader.setAddLink('https://example.com/wron')
+	assert.equal(get(reader).add.message, '')
+	assert.equal(calls, 1, 'editing checks nothing')
+	await reader.previewSource()
+	assert.equal(get(reader).add.automatic, false)
+	assert.notEqual(get(reader).add.message, '')
+})
+
+test('editing during a check of a pasted link drops its answer', async () => {
+	const pending = deferred<PreviewFeed>()
+	const { reader } = harness({ preview: () => pending.promise })
+	const work = reader.pasteAddLink(preview.rssLink)
+	reader.setAddLink('https://example.com/other')
+	pending.resolve(preview)
+	await work
+	assert.equal(get(reader).add.preview, null)
+	assert.equal(get(reader).add.action, null)
+	assert.equal(get(reader).add.link, 'https://example.com/other')
+})
+
+test('pasting something that is no link asks nothing and says nothing', async () => {
+	let calls = 0
+	const { reader } = harness({
+		preview: async () => {
+			calls++
+			return preview
+		},
+	})
+	await reader.pasteAddLink('example')
+	assert.equal(calls, 0)
+	assert.equal(get(reader).add.link, 'example')
+	assert.equal(get(reader).add.message, '')
+})
+
+test('a typed link is cleaned when the reader asks for it', async () => {
+	const { reader } = harness()
+	reader.setAddLink(`${preview.rssLink}.`)
+	assert.equal(get(reader).add.link, `${preview.rssLink}.`)
+	await reader.previewSource()
+	assert.equal(get(reader).add.link, preview.rssLink)
+})
+
+test('a suggested Source opens already checked and closes without asking', async () => {
+	const { reader } = harness()
+	reader.setAddOpen(false)
+	await reader.addSuggested(preview.rssLink)
+	assert.equal(get(reader).add.open, true)
+	assert.deepEqual(get(reader).add.preview, preview)
+	reader.requestCloseAdd()
+	assert.equal(get(reader).add.open, false)
+	assert.equal(get(reader).add.discarding, false)
+})
+
+test('a failed subscribe after a pasted link is a real error', async () => {
+	const { reader } = harness({
+		subscribe: async () => {
+			throw new ApiError(500, 'internal')
+		},
+	})
+	await reader.pasteAddLink(preview.rssLink)
+	await reader.subscribeToSource()
+	assert.equal(get(reader).add.message, m.errors.server)
+	assert.equal(get(reader).add.automatic, false)
+})
+
+test('asking during an automatic check makes its failure a real error', async () => {
+	const pending = deferred<void>()
+	const { reader } = harness({
+		preview: async () => {
+			await pending.promise
+			throw new ApiError(500, 'internal')
+		},
+	})
+	const work = reader.pasteAddLink(preview.rssLink)
+	await reader.previewSource()
+	pending.resolve()
+	await work
+	assert.equal(get(reader).add.message, m.errors.server)
+	assert.equal(get(reader).add.automatic, false)
 })

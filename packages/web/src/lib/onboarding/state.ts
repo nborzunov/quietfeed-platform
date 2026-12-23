@@ -1,5 +1,4 @@
 import { writable } from 'svelte/store'
-import type { TimelineFeed } from '../api.ts'
 
 /**
  * First-run onboarding: from an empty library to the first opened Post.
@@ -41,18 +40,6 @@ function parseAddedAt(record: string | null): number {
 		typeof saved.addedAt === 'number'
 		? saved.addedAt
 		: 0
-}
-
-/**
- * Every Post of a Subscription is from before it, so all of them started read.
- * Marking a later Post read doesn't make it one of those.
- */
-export function onlyEarlierPosts(
-	feed: Pick<TimelineFeed, 'unreadCount' | 'latestPostAt' | 'subscribedAt'>,
-): boolean {
-	if (feed.unreadCount > 0) return false
-	if (!feed.latestPostAt || !feed.subscribedAt) return true
-	return Date.parse(feed.latestPostAt) <= Date.parse(feed.subscribedAt)
 }
 
 /** Progress is kept per account in this browser, like the reader's filters. */
@@ -108,10 +95,12 @@ export function createOnboarding(
 		 * The account's Subscriptions, asked for at `askedAt`. The guide lets go of the ones
 		 * that are gone (unsubscribed here or on another device) and starts over
 		 * when none is left. A list asked for before the newest one was added (in
-		 * another tab) can't tell.
+		 * another tab) can't tell. An `addedAt` ahead of the clock says nothing: the
+		 * device's clock was corrected since.
 		 */
 		library(rssLinks: readonly string[], askedAt = Date.now()) {
-			if (current.step !== 'open-post' || askedAt < addedAt) return
+			if (current.step !== 'open-post') return
+			if (addedAt <= Date.now() && askedAt < addedAt) return
 			const sources = current.sources.filter((link) => rssLinks.includes(link))
 			if (sources.length === current.sources.length) return
 			save(sources.length > 0 ? { step: 'open-post', sources } : start())

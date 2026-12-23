@@ -3,17 +3,14 @@ import { quietSource, readerFixture, source } from './fixtures.ts'
 
 const posts = (page: Page) => page.getByRole('region', { name: 'Posts' })
 const cue = (page: Page) => page.locator('[data-first-post-cue]')
-/** Desktop shows the steps beside the Subscriptions column, mobile inside it. */
-const steps = (page: Page) =>
-	page.getByRole('list', { name: 'How to get started' })
+/** The first run's own part of the empty library. */
+const suggestions = (page: Page) =>
+	page.getByRole('list', { name: /Try one of these/ })
 
 async function subscribe(page: Page, link: string) {
 	const dialog = page.getByRole('dialog')
 	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill(link)
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
-	await expect(
-		dialog.getByRole('heading', { name: 'Review subscription' }),
-	).toBeVisible()
 	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
 	await expect(dialog).toHaveCount(0)
 }
@@ -21,8 +18,7 @@ async function subscribe(page: Page, link: string) {
 /** The empty library's own Add action, not the rail's or the menu's. */
 const addFirst = (page: Page) =>
 	page
-		.getByRole('complementary', { name: 'Subscriptions', exact: true })
-		.locator('.empty-state')
+		.locator('.empty-state:visible')
 		.getByRole('button', { name: 'Add a subscription' })
 
 /** The mobile bar and the desktop rail both lead to New posts. */
@@ -52,8 +48,8 @@ test(
 		await page.getByRole('textbox', { name: 'Six-digit code' }).fill('482913')
 		await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 
-		await expect(steps(page)).toBeVisible()
-		await expect(steps(page).getByRole('listitem')).toHaveCount(3)
+		await expect(page.locator('.empty-state:visible')).toHaveCount(1)
+		await expect(suggestions(page).getByRole('button')).toHaveCount(3)
 		await expect(addFirst(page)).toBeInViewport({ ratio: 1 })
 		await expect(page.getByRole('dialog')).toHaveCount(0)
 		await page.screenshot({ path: info.outputPath('first-run-welcome.png') })
@@ -65,7 +61,6 @@ test(
 		).toBeVisible()
 		await expect(posts(page).locator('[data-post-id]')).toHaveCount(3)
 		await expect(cue(page)).toContainText('Choose a Post to start')
-		await expect(cue(page)).toContainText('start read')
 		await expect(cue(page)).toContainText('New posts')
 		await page.screenshot({ path: info.outputPath('first-run-choose.png') })
 
@@ -151,6 +146,53 @@ test(
 	},
 )
 
+test(
+	'a reader without a link starts from a suggested Source',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		await readerFixture(page, { startEmpty: true })
+		let asked = ''
+		await page.route('**/api/feed/preview', (route) => {
+			asked = route.request().postDataJSON().rawRssLink
+			return route.fulfill({
+				json: {
+					rssLink: source,
+					feedTitle: 'Quanta Magazine',
+					kind: 'posts',
+					posts: ['One', 'Two', 'Three'].map((title) => ({
+						postId: title,
+						title,
+						link: 'https://example.com',
+						pubDate: '2026-11-18',
+						contentSnippet: title,
+					})),
+				},
+			})
+		})
+		await page.goto('/')
+		const pick = suggestions(page).getByRole('button', {
+			name: /Quanta Magazine/,
+		})
+		await pick.click()
+		const dialog = page.getByRole('dialog')
+		const found = dialog.getByRole('heading', { name: /Quanta Magazine/ })
+		// No field focus: on a phone it would open the keyboard over the Source.
+		await expect(found).toBeFocused()
+		expect(asked).toBe('https://www.quantamagazine.org/feed')
+		await expect(
+			dialog.getByRole('button', { name: 'Subscribe', exact: true }),
+		).toBeInViewport({ ratio: 1 })
+		await page.screenshot({ path: info.outputPath('first-run-suggested.png') })
+		// Nothing was typed, so closing doesn't ask.
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('dialog')).toHaveCount(0)
+		await pick.click()
+		await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
+		await expect(dialog).toHaveCount(0)
+		await expect(cue(page)).toBeVisible()
+	},
+)
+
 test('a reader with a library sees no first-run guidance', async ({ page }) => {
 	const options = { emptyFeeds: false }
 	await readerFixture(page, options)
@@ -165,7 +207,7 @@ test('a reader with a library sees no first-run guidance', async ({ page }) => {
 	options.emptyFeeds = true
 	await page.goto('/')
 	await expect(addFirst(page)).toBeVisible()
-	await expect(steps(page)).toHaveCount(0)
+	await expect(suggestions(page)).toHaveCount(0)
 })
 
 async function openHelp(page: Page, isMobile: boolean) {
@@ -301,7 +343,7 @@ test('an empty Kind tab is not a first run', async ({ page }) => {
 	await expect(
 		page.getByRole('heading', { name: 'No podcast subscriptions' }),
 	).toBeVisible()
-	await expect(steps(page)).toHaveCount(0)
+	await expect(suggestions(page)).toHaveCount(0)
 })
 
 test('the cue never calls a Post published after subscribing an old one', async ({
@@ -336,7 +378,7 @@ test('unsubscribing before opening a Post starts the first run again', async ({
 		.getByRole('button', { name: 'Unsubscribe', exact: true })
 		.click()
 	await expect(addFirst(page)).toBeVisible()
-	await expect(steps(page)).toBeVisible()
+	await expect(suggestions(page)).toBeVisible()
 })
 
 test('the shortcuts guide offers Change shortcuts only where Settings has them', async ({

@@ -631,20 +631,16 @@ test('subscription wizard previews before saving and supports editing and retrie
 	)
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
 	await expect(
-		dialog.getByRole('heading', { name: 'Review subscription' }),
-	).toBeVisible()
-	await expect(
 		dialog.getByRole('heading', { name: /Posts Increment/ }),
 	).toBeFocused()
 	expect(saves).toBe(0)
 	await page.screenshot({ path: info.outputPath('subscribe-review.png') })
-	await dialog.getByRole('button', { name: 'Back to link' }).click()
+	// The link stays editable; a change drops the Source that was found.
+	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill('')
 	await expect(
-		dialog.getByRole('textbox', { name: 'Link to subscribe' }),
-	).toBeFocused()
-	await expect(
-		dialog.getByRole('textbox', { name: 'Link to subscribe' }),
-	).toHaveValue(source)
+		dialog.getByRole('button', { name: 'Subscribe', exact: true }),
+	).toHaveCount(0)
+	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill(source)
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
 	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
 	await expect(dialog.getByRole('alert')).toHaveText(
@@ -665,7 +661,12 @@ test(
 	'review illustrated empty reader states',
 	{ tag: '@visual' },
 	async ({ page }, info) => {
-		const options = { emptyPosts: true, emptyFeeds: false, noContent: false }
+		const options = {
+			emptyPosts: true,
+			emptyFeeds: false,
+			noContent: false,
+			returning: true,
+		}
 		await readerFixture(page, options)
 		for (const [name, url, title] of [
 			['favorites', '/?source=favorite', 'No Favorites yet'],
@@ -1068,7 +1069,7 @@ for (const emptyFeeds of [false, true])
 		emptyFeeds ? ' of an empty library' : ''
 	}`, async ({ page, isMobile }, info) => {
 		test.skip(isMobile, 'Mobile shows one view at a time.')
-		await readerFixture(page, { emptyFeeds })
+		await readerFixture(page, { emptyFeeds, returning: true })
 		const column = page.getByRole('complementary', {
 			name: 'Subscriptions',
 			exact: true,

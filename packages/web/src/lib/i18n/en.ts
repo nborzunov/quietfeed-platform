@@ -28,19 +28,16 @@ export const messages = {
 		title: 'Start with one Source you already follow',
 		description:
 			'A YouTube channel, a Spotify show or an RSS feed. You can add more whenever you like.',
-		stepsLabel: 'How to get started',
-		steps: [
-			'Add a subscription by pasting its link',
-			'Check it’s the right Source, then subscribe',
-			'Open a Post from it',
-		],
+		suggestedLabel: 'No link at hand? Try one of these:',
+		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
+		suggestedNames: {
+			posts: 'Quanta Magazine',
+			video: 'Veritasium',
+			podcast: '99% Invisible',
+		},
 		gettingStarted: 'Getting started',
 		choosePostTitle: 'Choose a Post to start',
-		choosePostDescription:
-			'These were published before you subscribed, so they start read. New Posts arrive unread, here and in New posts.',
-		/** The same once a new Post has arrived, so not every Post there started read. */
-		choosePostUnreadDescription:
-			'Open any of them. New Posts arrive unread, here and in New posts.',
+		choosePostDescription: 'New ones arrive unread, here and in New posts.',
 		newPostsDescription:
 			'Posts already in your Subscriptions start read. New ones show up here, unread.',
 		openSubscription: (name: string) => `Open ${name}`,
@@ -66,8 +63,8 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a YouTube channel, a Spotify show or an RSS feed, then choose Continue.',
-							'Check that it’s the Source you meant, then choose Subscribe.',
+							'Paste a link to a YouTube channel, a Spotify show or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
+							'Choose Subscribe.',
 						],
 						paragraphs: [
 							'A Source is what you follow. Following it gives you a Subscription, and each article, video or episode in it is a Post.',
@@ -556,11 +553,9 @@ export const messages = {
 	close: 'Close',
 	linkToSubscribe: 'Link to subscribe',
 	https: 'https://…',
-	subscriptionPreviewHelp: 'You’ll review the Source before subscribing.',
 	noPostsYet: 'No posts yet',
 	subscriptionReadHistory:
 		'On your first subscription, existing Posts start read; new Posts arrive unread. Resubscribing preserves your read history.',
-	backToLink: 'Back to link',
 	openOriginal: 'Open original',
 	backToSubscriptionList: 'Back to subscriptions',
 	backToPosts: 'Back to posts',
@@ -969,7 +964,6 @@ export const messages = {
 	noPodcastSubscriptions: 'No podcast subscriptions',
 	subscriptionActions: 'Subscription actions',
 	signingOut: 'Signing out\u2026',
-	reviewSubscription: 'Review subscription',
 	checkingLink: 'Checking link\u2026',
 	subscribing: 'Subscribing\u2026',
 	checkYourEmail: 'Check your email',
@@ -1005,10 +999,8 @@ export const messages = {
 	sort: 'Sort',
 	subscriptionPreviewEmptyDescription:
 		'No posts found for this subscription yet. You can still subscribe and receive new Posts.',
-	subscriptionReviewStep:
-		'Step 2 of 2 \u00b7 Check the Source, then save your subscription.',
-	subscriptionLinkStep:
-		'Step 1 of 2 \u00b7 Enter a YouTube channel, Spotify show or RSS link.',
+	subscriptionLinkHelp:
+		'Paste a link to a YouTube channel, a Spotify show or an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,
