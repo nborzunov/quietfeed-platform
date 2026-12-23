@@ -167,3 +167,124 @@ test('a reader with a library sees no first-run guidance', async ({ page }) => {
 	await expect(addFirst(page)).toBeVisible()
 	await expect(steps(page)).toHaveCount(0)
 })
+
+async function openHelp(page: Page, isMobile: boolean) {
+	await page
+		.getByRole('navigation', { name: 'Main navigation' })
+		.getByRole('button', { name: isMobile ? /^More/ : 'Account menu' })
+		.click()
+	await page.getByRole('menuitem', { name: 'Help', exact: true }).click()
+	await expect(
+		page.getByRole('heading', { name: 'Help', level: 1 }),
+	).toBeVisible()
+}
+
+test(
+	'Help opens the docs, and Getting started leads back into the Add flow',
+	{ tag: '@visual' },
+	async ({ page, isMobile }, info) => {
+		await readerFixture(page, { startEmpty: true })
+		await page.goto('/')
+		await addFirst(page).click()
+		await subscribe(page, quietSource)
+		await openHelp(page, isMobile)
+		const main = page.getByRole('main')
+		await expect(main.getByRole('listitem')).toHaveCount(6)
+		await page.screenshot({ path: info.outputPath('help.png') })
+
+		await main.getByRole('link', { name: /^Getting started/ }).click()
+		await expect(page).toHaveURL(/\/help\/getting-started$/)
+		await expect(page).toHaveTitle(/Getting started/)
+		await expect(
+			main.getByRole('heading', { name: 'Getting started', level: 1 }),
+		).toBeVisible()
+		await expect(main).toContainText('New posts')
+		await page.screenshot({
+			path: info.outputPath('help-getting-started.png'),
+		})
+		await main.getByRole('link', { name: 'Add a subscription' }).click()
+		await subscribe(page, source)
+		await expect(cue(page)).toBeVisible()
+	},
+)
+
+for (const [guide, text] of [
+	['Favorites and Later', 'heart'],
+	['Topics', 'Organize Subscriptions'],
+	['Notify', 'bell'],
+	['Digests', 'Send me a Digest'],
+])
+	test(`Help explains ${guide}`, async ({ page, isMobile }) => {
+		await readerFixture(page)
+		await page.goto('/')
+		await openHelp(page, isMobile)
+		const main = page.getByRole('main')
+		await main.getByRole('link', { name: new RegExp(`^${guide}`) }).click()
+		await expect(
+			main.getByRole('heading', { name: guide, level: 1 }),
+		).toBeVisible()
+		await expect(main).toContainText(text)
+		await main.getByRole('link', { name: 'Back to Help' }).click()
+		await expect(
+			main.getByRole('heading', { name: 'Help', level: 1 }),
+		).toBeVisible()
+	})
+
+test(
+	'the shortcuts guide lists the keys the reader has now',
+	{ tag: '@visual' },
+	async ({ page, isMobile }, info) => {
+		await readerFixture(page, { shortcuts: { 'post.next': 'x' } })
+		await page.goto('/help/shortcuts')
+		const main = page.getByRole('main')
+		await expect(
+			main.getByRole('heading', { name: 'Keyboard shortcuts', level: 1 }),
+		).toBeVisible()
+		if (isMobile) {
+			await expect(main).toContainText('with a keyboard and a mouse')
+			await expect(main.locator('[data-shortcut-row]')).toHaveCount(0)
+		} else
+			await expect(
+				main.locator('[data-shortcut-row="post.next"]'),
+			).toContainText('x')
+		await page.screenshot({ path: info.outputPath('help-shortcuts.png') })
+	},
+)
+
+test('the docs open signed out, and an unknown guide is a missing page', async ({
+	page,
+}) => {
+	await readerFixture(page, { signedOut: true })
+	await page.goto('/help/getting-started')
+	const main = page.getByRole('main')
+	await expect(
+		main.getByRole('heading', { name: 'Getting started', level: 1 }),
+	).toBeVisible()
+	await expect(
+		main.getByRole('link', { name: 'Add a subscription' }),
+	).toHaveCount(0)
+	await expect(
+		page.getByRole('navigation', { name: 'Main navigation' }),
+	).toHaveCount(0)
+	await page.goto('/help/nothing-here')
+	await expect(
+		page.getByRole('heading', { name: 'Page not found' }),
+	).toBeVisible()
+})
+
+test('Back returns to where a guide was scrolled', async ({ page }) => {
+	await page.setViewportSize({ width: 800, height: 420 })
+	await readerFixture(page)
+	await page.goto('/help/getting-started')
+	const viewport = page.locator('[data-shell-viewport]')
+	await expect(page.getByRole('main')).toBeVisible()
+	await viewport.evaluate((node) => node.scrollTo(0, 200))
+	await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(200)
+	await page
+		.getByRole('navigation', { name: 'Main navigation' })
+		.getByRole('link', { name: 'Favorites' })
+		.click()
+	await expect(page).toHaveURL(/source=favorite/)
+	await page.goBack()
+	await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(200)
+})

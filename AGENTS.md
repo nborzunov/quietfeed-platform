@@ -34,6 +34,10 @@ Important rules:
 - Dialogs keep their content while closing: a modal stays on screen for its close animation, so clear its state on open, never on close, and read a body whose `open` comes from data that closing clears through `keepWhileClosing`. Test with `watchDialogClosing` (`tests/ui/closing.ts`). See "Dialogs keep their content while closing" in `DESIGN.md`.
 - Forms, writes and feedback, five rules to check whenever you add a field, write, form, list or page: (1) pasting works like typing: normalise in the state setter, never with `maxlength`, and test with `paste()` from `tests/ui/clipboard.ts`; (2) deleting, removing and bulk changes that can't be undone open `ConfirmDialog` first (a reversible bulk change may offer Undo instead); (3) closing a form with something typed (Escape, overlay, ×, leaving) asks "Discard unsaved changes?"; (4) Back restores scroll: pages with scrolling panes export `snapshot` from `scrollMemory` (`lib/navigation/scroll-memory.ts`); (5) every write answers: failures are `toasts.error` unless shown inline in the open form, successes are `toasts.success` when the result isn't visible where the person acted (`lib/toasts/toasts.ts`). See `.cursor/rules/forms-and-feedback.mdc` and "Forms, writes and feedback" in `DESIGN.md`.
 
+## Docs and onboarding
+
+A reader-facing change reviews the Help guides (`help.guides` in `en.ts`) and the first run, updates what it affects, and records the review in the PR. See "Docs and onboarding review" in `docs/agents/workflow.md`.
+
 ## Project continuity
 
 Before implementation, follow `docs/agents/workflow.md` for branch/worktree checks and verification. While working, run the narrowest check for what you changed (decision table and `pnpm test:related` in that file); `pnpm verify` runs only on push (the pre-push hook) and in CI. For UI changes, read `DESIGN.md`; for review, read `CODING_STANDARDS.md` and `docs/agents/issue-tracker.md`.
