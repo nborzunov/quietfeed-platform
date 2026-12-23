@@ -140,7 +140,7 @@ test('a failed unsubscribe keeps the question and Try again applies it', async (
 	await page.goto('/unsubscribe?token=signed.token')
 	await page.getByRole('button', { name: 'Stop emails' }).click()
 	await expect(page.getByRole('status')).toHaveText(
-		'Media Crawler is unavailable for a moment. Try again shortly.',
+		'Media Crawler is briefly unavailable. Try again shortly.',
 	)
 	await expect(
 		page.getByRole('heading', {

@@ -22,7 +22,7 @@ export const messages = {
     },
     accountDeleted: {
         subject: "Your Media Crawler account was deleted",
-        text: "Your Media Crawler account and the data stored for it have been deleted. If you did not request this, sign in again to create a new account and secure your email.",
+        text: "We deleted your Media Crawler account and its data. If you didn’t ask for this, secure your email. You can sign in again to create a new account.",
     },
     footer: {
         stopSourceEmails: "Stop emails from this Source",

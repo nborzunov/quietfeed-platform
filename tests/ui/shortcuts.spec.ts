@@ -314,7 +314,9 @@ test.describe('on a keyboard-and-mouse device', () => {
 			.getByRole('button', { name: 'Reset all', exact: true })
 		await resetAll.click()
 		const confirm = page.getByRole('dialog', { name: 'Reset all shortcuts?' })
-		await expect(confirm).toContainText('The key you changed is lost.')
+		await expect(confirm).toContainText(
+			'The key you changed goes back to its default.',
+		)
 		await confirm.getByRole('button', { name: 'Keep my shortcuts' }).click()
 		await expect(confirm).toBeHidden()
 		expect(fixture.shortcuts.custom).toEqual({ 'post.next': 'q j' })

@@ -138,7 +138,7 @@ test('collection filters, sorting and empty results stay inside the Posts region
 		.getByRole('searchbox', { name: 'Search post titles' })
 		.fill('No matching title')
 	await expect(
-		region.getByText('No posts match this view.', { exact: false }),
+		region.getByText('Clear your search or filters.', { exact: false }),
 	).toBeVisible()
 	await expect(region.getByRole('link', { name: /^Open post:/ })).toHaveCount(0)
 })
@@ -264,7 +264,7 @@ test(
 		await page.goto(sourceUrl)
 		const posts = page.getByRole('region', { name: 'Posts' })
 		await expect(posts.getByRole('status')).toHaveText(
-			'Media Crawler is unavailable for a moment. Try again shortly.',
+			'Media Crawler is briefly unavailable. Try again shortly.',
 		)
 		await expect(posts).not.toContainText('Raw server text')
 		await page.screenshot({ path: info.outputPath('posts-error.png') })
@@ -539,11 +539,11 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 	await code.press('Enter')
 	// The failure sits under the field it is about, which is marked invalid.
 	await expect(page.getByRole('alert')).toHaveText(
-		'That code didn’t work. Check the six digits, or ask for a new code.',
+		'That code didn’t work. Check it or resend the code.',
 	)
 	await expect(code).toHaveAttribute('aria-invalid', 'true')
 	await expect(code).toHaveAccessibleDescription(
-		'That code didn’t work. Check the six digits, or ask for a new code.',
+		'That code didn’t work. Check it or resend the code.',
 	)
 	await expect(page.getByRole('status')).toHaveCount(0)
 	await expect(code).toBeEnabled()
@@ -669,7 +669,7 @@ test('subscription wizard previews before saving and supports editing and retrie
 	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill(source)
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
 	await expect(dialog.getByRole('alert')).toHaveText(
-		'This Source isn’t responding right now. Try again later.',
+		'This Source isn’t responding. Try again later.',
 	)
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
 	await expect(
@@ -686,7 +686,7 @@ test('subscription wizard previews before saving and supports editing and retrie
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
 	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
 	await expect(dialog.getByRole('alert')).toHaveText(
-		'Media Crawler is unavailable for a moment. Try again shortly.',
+		'Media Crawler is briefly unavailable. Try again shortly.',
 	)
 	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
 	await expect(dialog).toHaveCount(0)

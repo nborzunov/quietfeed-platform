@@ -27,7 +27,7 @@ test(
 		await page.goto('/')
 		const banner = page.locator('[data-connection="unreachable"]')
 		await expect(banner.getByRole('status')).toHaveText(
-			'Media Crawler can’t be reached right now. Your reading list will be back soon.',
+			'Can’t reach Media Crawler. We’ll keep trying.',
 		)
 		await expect(page.getByText('Bad Gateway')).toHaveCount(0)
 		await capture(page, info.outputPath('connection-unreachable.png'))
@@ -60,7 +60,7 @@ test(
 		await page.goto('/')
 		const banner = page.locator('[data-connection="offline"]')
 		await expect(banner.getByRole('status')).toHaveText(
-			'You’re offline. Your reader will reconnect when you’re back online.',
+			'You’re offline. We’ll reconnect when you’re back.',
 		)
 		await capture(page, info.outputPath('connection-offline.png'))
 
@@ -100,7 +100,7 @@ test(
 
 		await expect(page).toHaveURL(/\/sign-in\?session=ended$/)
 		await expect(page.getByRole('status')).toHaveText(
-			'Your session has ended. Sign in again to keep reading.',
+			'Your session ended. Sign in again.',
 		)
 		await expect(
 			page.getByRole('textbox', { name: 'Email address' }),
@@ -147,7 +147,7 @@ test(
 			.fill('https://example.com/feed')
 		await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
 		await expect(dialog.getByRole('alert')).toHaveText(
-			'You’ve done that many times in a short while. Try again in about 2 minutes.',
+			'You’re doing that too often. Try again in about 2 minutes.',
 		)
 		await capture(page, info.outputPath('rate-limited.png'))
 	},
@@ -214,7 +214,7 @@ test('a server fault while loading Subscriptions never shows its text', async ({
 	)
 	await page.goto('/')
 	await expect(
-		page.getByText('Something went wrong on our side. Try again in a moment.'),
+		page.getByText('Something broke on our side. Try again in a moment.'),
 	).toBeVisible()
 	await expect(page.getByText('relation')).toHaveCount(0)
 })
@@ -279,12 +279,12 @@ test(
 		await page.goto('/')
 		const banner = page.locator('[data-connection="unavailable"]')
 		await expect(banner.getByRole('status')).toHaveText(
-			'Media Crawler is unavailable for a moment. Your reading list will be back soon.',
+			'Media Crawler is briefly unavailable. We’ll keep trying.',
 		)
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
-				name: 'Your reader is on its way',
+				name: 'Waiting for Media Crawler',
 			}),
 		).toBeVisible()
 		await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
@@ -315,13 +315,11 @@ test(
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
-				name: 'Your reader is on its way',
+				name: 'Waiting for Media Crawler',
 			}),
 		).toBeVisible()
 		await expect(
-			page.getByText(
-				'We keep trying, and your Subscriptions open as soon as Media Crawler answers.',
-			),
+			page.getByText('Your Subscriptions open as soon as it answers.'),
 		).toBeVisible()
 		await capture(page, info.outputPath('reader-on-its-way.png'))
 		// Two reads (one retry) per account load; the first automatic retry comes after 2s.
@@ -344,7 +342,7 @@ test(
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
-				name: 'Your settings are on their way',
+				name: 'Waiting for Media Crawler',
 			}),
 		).toBeVisible()
 		await expect(page.locator('[data-connection="unavailable"]')).toBeVisible()
@@ -375,9 +373,7 @@ test('an account read answered 403 is signed out; 429 and 404 wait without the s
 	await page.goto('/')
 	await expect(
 		page.locator('[data-connection="rate-limited"]').getByRole('status'),
-	).toHaveText(
-		'Media Crawler is busy right now. Your reader tries again in about 1 minute.',
-	)
+	).toHaveText('Media Crawler is busy. We’ll try again in about 1 minute.')
 	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
 
 	answer = {
@@ -388,6 +384,6 @@ test('an account read answered 403 is signed out; 429 and 404 wait without the s
 	await page.goto('/')
 	await expect(page.locator('[data-connection="refused"]')).toBeVisible()
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'Your reader is on its way' }),
+		page.getByRole('heading', { level: 1, name: 'Waiting for Media Crawler' }),
 	).toBeVisible()
 })

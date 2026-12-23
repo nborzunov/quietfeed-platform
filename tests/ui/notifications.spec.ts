@@ -17,7 +17,7 @@ test('General tab saves the time zone only on Save', async ({
 	await expect(zone).toHaveValue('Europe/Berlin')
 	await expect(save(page)).toBeDisabled()
 	await zone.selectOption('Asia/Tokyo')
-	await expect(saveBar(page)).toContainText('You have unsaved changes')
+	await expect(saveBar(page)).toContainText('Unsaved changes')
 	await page.screenshot({
 		path: testInfo.outputPath('settings-general-dirty.png'),
 		fullPage: true,
@@ -130,7 +130,7 @@ test('Save sends every change, Discard puts them back, and a failed write stays 
 	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
 	await save(page).click()
 	await expect(saveBar(page).getByRole('alert')).toHaveText(
-		'Some changes weren’t saved. Something went wrong on our side. Try again in a moment.',
+		'Some changes weren’t saved. Something broke on our side. Try again in a moment.',
 	)
 	await page.screenshot({
 		path: testInfo.outputPath('settings-save-failed.png'),
@@ -167,7 +167,7 @@ test('when every write of a Save fails, the bar says so, with each reason once',
 	await page.getByRole('switch', { name: 'Email me', exact: true }).click()
 	await save(page).click()
 	await expect(saveBar(page).getByRole('alert')).toHaveText(
-		'Your changes weren’t saved. Choose a day and time for your Digest. Media Crawler is unavailable for a moment. Try again shortly.',
+		'Your changes weren’t saved. Choose a day and time for your Digest. Media Crawler is briefly unavailable. Try again shortly.',
 	)
 	await saveBar(page).scrollIntoViewIfNeeded()
 	await page.screenshot({
@@ -192,7 +192,7 @@ test('switching tabs keeps drafts without asking; leaving the page asks first', 
 	await expect(
 		page.getByRole('switch', { name: 'Send me a Digest' }),
 	).toHaveAttribute('aria-checked', 'true')
-	await expect(saveBar(page)).toContainText('You have unsaved changes')
+	await expect(saveBar(page)).toContainText('Unsaved changes')
 
 	await page.getByRole('link', { name: 'Back to subscriptions' }).click()
 	await expect(dialog.getByRole('heading')).toHaveText(
@@ -229,7 +229,7 @@ test('Back with unsaved changes asks first, then goes back without breaking Forw
 	await expect(page).toHaveURL(/\/settings$/)
 	await page.getByRole('tab', { name: 'Notifications' }).click()
 	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
-	await expect(saveBar(page)).toContainText('You have unsaved changes')
+	await expect(saveBar(page)).toContainText('Unsaved changes')
 
 	await page.goBack()
 	const dialog = page.getByRole('dialog')
@@ -383,7 +383,7 @@ test('Settings recovers after an outage with the account’s own settings and em
 	)
 	await page.goto('/settings?tab=notifications')
 	await expect(
-		page.getByRole('heading', { name: 'Your settings are on their way' }),
+		page.getByRole('heading', { name: 'Waiting for Media Crawler' }),
 	).toBeVisible()
 	options.down = false
 	await page
@@ -414,7 +414,7 @@ test('when another tab signs in as someone else, Settings drops the old drafts a
 	})
 	await page.goto('/settings?tab=notifications')
 	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
-	await expect(saveBar(page)).toContainText('You have unsaved changes')
+	await expect(saveBar(page)).toContainText('Unsaved changes')
 
 	options.other = true
 	await page.evaluate(() => {
@@ -428,7 +428,7 @@ test('when another tab signs in as someone else, Settings drops the old drafts a
 	await expect(
 		page.getByRole('switch', { name: 'Send me a Digest' }),
 	).toHaveAttribute('aria-checked', 'false')
-	await expect(saveBar(page)).not.toContainText('You have unsaved changes')
+	await expect(saveBar(page)).not.toContainText('Unsaved changes')
 	expect(writes).toEqual([])
 })
 
