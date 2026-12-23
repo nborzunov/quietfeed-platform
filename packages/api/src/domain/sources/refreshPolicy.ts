@@ -12,8 +12,6 @@ export type RefreshState = {
     automaticFailures?: number
     error?: string
     resetDay?: string
-    /** Where polls read on to catch up; only the Source's platform reads it. */
-    unfinished?: string
 }
 /**
  * After this many automatic refreshes in a row fail, about three days with
@@ -34,13 +32,6 @@ export class RefreshPolicy {
     }
     completed(at: number) {
         return new RefreshPolicy({ ...this.state, completedAt: at })
-    }
-    /** Whether polls still have Posts to catch up on. */
-    get catchingUp(): boolean {
-        return this.state.unfinished !== undefined
-    }
-    continuing(unfinished: string | undefined) {
-        return new RefreshPolicy({ ...this.state, unfinished })
     }
     canAttempt(now: Date, mode: RefreshMode) {
         return mode === "automatic"

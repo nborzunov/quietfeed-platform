@@ -13,11 +13,6 @@ export interface FetchedFeed {
     withdrawn?: FetchedFeedItem[]
     /** The platform answered, but asks not to be polled again before this time. */
     retryAt?: number
-    /**
-     * Where a later poll reads on, when this one did not get to every Post
-     * since the last. Only the platform reads it.
-     */
-    unfinished?: string
 }
 
 export interface FetchedFeedItem {
@@ -35,10 +30,6 @@ export interface FetchedFeedItem {
 
 export interface FeedFetchOptions {
     existingSourceImageUrl?: string
-    /** When the Source was last polled; undefined on the first poll. */
-    since?: Date
-    /** What an earlier poll left `unfinished`. */
-    unfinished?: string
 }
 
 export interface FeedFetcher {
