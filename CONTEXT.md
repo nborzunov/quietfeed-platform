@@ -51,6 +51,12 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Open verification** includes real YouTube and Spotify playback, which was stubbed in browser contracts, and production migration timing. The shared migration `0011_reader_flow` rewrites `posts` under an exclusive lock. Topic touch drag was checked with Chromium touch emulation.
 - **Next** is owner review of the combined pull request linked in #37. #37 and #41 have no assigned GitHub milestone. The GitHub credential lacks `read:project`, so the board's Ready status could not be verified or updated. The phase and management milestone below still apply.
 
+## Reader session handoff
+
+- **Working branch** is `nborzunov/reader-coordination`, [PR #111](https://github.com/nborzunov/quietfeed-platform/pull/111). The rules between the reader's state modules ("when this changes, that loads again") live in the reader session, `createReaderSession` in `packages/web/src/lib/reader/session.ts`: the open reader's state modules and the rules between them. `+page.svelte` renders its stores, passes actions on and reports its lifecycle. Add a new rule there, with a test in `session.test.ts` that runs the real modules against a fake API and event stream.
+- **Open bug, unchanged by the PR**: `arrived` empties the live read state before the Post being left is looked up in it, so a video read in another tab while it is open here stays in New posts after the reader leaves it. The `todo` test in `session.test.ts` passes once `live.loaded()` runs after `followOpenedPost()`.
+- **Next** is owner review of PR #111 and a decision on that bug.
+
 ## Digests and notifications handoff
 
 - **Working branch** is `nborzunov/feat/digests-and-notifications`. [Epic #16](https://github.com/nborzunov/media-crawler-app/issues/16) holds the feature decisions and [#28](https://github.com/nborzunov/media-crawler-app/issues/28) holds integration evidence. Review the local database and session changes with #28 before publication. [Handoff #2](https://github.com/nborzunov/media-crawler-app/issues/2) was verified Ready on 2026-11-24. Web push is in [backlog #17](https://github.com/nborzunov/media-crawler-app/issues/17).
