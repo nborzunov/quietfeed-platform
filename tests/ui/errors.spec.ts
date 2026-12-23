@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, offContract, rawServerText } from './test'
 import { readerFixture, source } from './fixtures'
 import { ANY, m, startsWith } from '../copy'
 
@@ -22,7 +22,12 @@ test(
 		await readerFixture(page)
 		await page.route('**/api/auth/me', (route) =>
 			options.down
-				? route.fulfill({ status: 502, body: 'Bad Gateway' })
+				? route.fulfill(
+						offContract('a proxy answers while the API is down', {
+							status: 502,
+							body: 'Bad Gateway',
+						}),
+					)
 				: route.fallback(),
 		)
 		await page.goto('/')
@@ -85,10 +90,12 @@ test(
 		await readerFixture(page, options)
 		await page.route('**/api/feed/items/read', (route) => {
 			options.signedOut = true
-			return route.fulfill({
-				status: 401,
-				json: { error: 'signed-out', message: 'Sign in required' },
-			})
+			return route.fulfill(
+				rawServerText({
+					status: 401,
+					json: { error: 'signed-out', message: 'Sign in required' },
+				}),
+			)
 		})
 		await page.goto(sourceUrl)
 		await page
@@ -115,15 +122,17 @@ test(
 	async ({ page }, info) => {
 		await readerFixture(page)
 		await page.route('**/api/feed/preview', (route) =>
-			route.fulfill({
-				status: 429,
-				headers: { 'retry-after': '120' },
-				json: {
-					error: 'rate-limited',
-					message: 'Too many',
-					retryAt: '2026-11-19T09:02:00.000Z',
-				},
-			}),
+			route.fulfill(
+				rawServerText({
+					status: 429,
+					headers: { 'retry-after': '120' },
+					json: {
+						error: 'rate-limited',
+						message: 'Too many',
+						retryAt: '2026-11-19T09:02:00.000Z',
+					},
+				}),
+			),
 		)
 		await page.goto('/?kind=all')
 		const navigation = page.getByRole('navigation', {
@@ -175,13 +184,15 @@ test('a missing Source shows the reason and a way to retry', async ({
 	await page.route(
 		(url) => url.pathname === '/api/feed/posts',
 		(route) =>
-			route.fulfill({
-				status: 400,
-				json: {
-					error: 'not-subscribed',
-					message: 'You are not subscribed to this feed',
-				},
-			}),
+			route.fulfill(
+				rawServerText({
+					status: 400,
+					json: {
+						error: 'not-subscribed',
+						message: 'You are not subscribed to this feed',
+					},
+				}),
+			),
 	)
 	await page.goto(sourceUrl)
 	const posts = page.getByRole('region', { name: m.posts })
@@ -198,13 +209,15 @@ test('a server fault while loading Subscriptions never shows its text', async ({
 		(url) => url.pathname === '/api/feed',
 		(route) =>
 			route.request().method() === 'GET'
-				? route.fulfill({
-						status: 500,
-						json: {
-							error: 'internal',
-							message: 'relation "subscriptions" does not exist',
-						},
-					})
+				? route.fulfill(
+						rawServerText({
+							status: 500,
+							json: {
+								error: 'internal',
+								message: 'relation "subscriptions" does not exist',
+							},
+						}),
+					)
 				: route.fallback(),
 	)
 	await page.goto('/')
@@ -212,14 +225,14 @@ test('a server fault while loading Subscriptions never shows its text', async ({
 	await expect(page.getByText('relation')).toHaveCount(0)
 })
 
-/** A database pool timeout on `/auth/me`, as the API answers it. */
-const poolTimeout = {
+/** A database pool timeout on `/auth/me`, with the text the API keeps to its log. */
+const poolTimeout = rawServerText({
 	status: 500,
 	json: {
 		error: 'internal',
 		message: 'timeout exceeded when trying to connect',
 	},
-}
+})
 
 test('a brief server fault while loading the account is retried, never signing out', async ({
 	page,
@@ -352,7 +365,7 @@ test('an account read answered 403 is signed out; 429 and 404 wait without the s
 	await readerFixture(page)
 	let answer = {
 		status: 403,
-		json: { error: 'forbidden', message: 'x' },
+		json: { error: 'forbidden' },
 		headers: {} as Record<string, string>,
 	}
 	await page.route('**/api/auth/me', (route) => route.fulfill(answer))
@@ -362,7 +375,7 @@ test('an account read answered 403 is signed out; 429 and 404 wait without the s
 
 	answer = {
 		status: 429,
-		json: { error: 'rate-limited', message: 'x' },
+		json: { error: 'rate-limited' },
 		headers: { 'retry-after': '60' },
 	}
 	await page.goto('/')
@@ -373,7 +386,7 @@ test('an account read answered 403 is signed out; 429 and 404 wait without the s
 
 	answer = {
 		status: 404,
-		json: { error: 'not-found', message: 'x' },
+		json: { error: 'not-found' },
 		headers: {},
 	}
 	await page.goto('/')

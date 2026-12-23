@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, rawServerText } from './test'
 import { fixtureOrigin, readerFixture } from './fixtures.ts'
 import { m } from '../copy'
 
@@ -40,17 +40,16 @@ async function unsubscribeApi(
 			if (options.invalid)
 				return route.fulfill({
 					status: 400,
-					json: {
-						error: 'invalid-token',
-						message: 'This unsubscribe link is not valid',
-					},
+					json: { error: 'invalid-token' },
 				})
 			if (request.method() === 'POST' && failApply) {
 				failApply = false
-				return route.fulfill({
-					status: 503,
-					json: { error: 'unavailable', message: 'The API failed.' },
-				})
+				return route.fulfill(
+					rawServerText({
+						status: 503,
+						json: { error: 'unavailable', message: 'The API failed.' },
+					}),
+				)
 			}
 			return route.fulfill({ json: options.result ?? sourceResult })
 		},

@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test'
+import { test, expect, type Locator } from './test'
 import { readerFixture } from './fixtures'
 import { m, startsWith } from '../copy'
 
