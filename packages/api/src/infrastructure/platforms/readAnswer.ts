@@ -1,0 +1,67 @@
+import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+
+/** The provider answered, but not with what its platform sends. */
+export class UnreadableAnswer extends SourceUnavailable {
+    constructor() {
+        super("Provider sent an unreadable answer")
+    }
+}
+
+/**
+ * Reads one answer of a platform through the guarded Source transport, which
+ * turns an HTTP failure into `SourceUnavailable` with its status and retry
+ * time. A network failure becomes one too; an abort from `signal` is
+ * rethrown as it is.
+ */
+async function readAnswer<T>(
+    fetchSource: typeof fetch,
+    url: URL,
+    accept: string,
+    read: (response: Response) => Promise<T>,
+    signal?: AbortSignal,
+): Promise<T> {
+    signal?.throwIfAborted()
+    try {
+        const timeout = AbortSignal.timeout(15_000)
+        const response = await fetchSource(url, {
+            headers: { accept },
+            signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        })
+        return await read(response)
+    } catch (error) {
+        signal?.throwIfAborted()
+        if (error instanceof SourceUnavailable) throw error
+        if (error instanceof SyntaxError) throw new UnreadableAnswer()
+        throw new SourceUnavailable("Provider could not be reached")
+    }
+}
+
+/** An answer of a platform's API. */
+export function readJson<T>(
+    fetchSource: typeof fetch,
+    url: URL,
+    signal?: AbortSignal,
+): Promise<T> {
+    return readAnswer(
+        fetchSource,
+        url,
+        "application/json",
+        async (response) => (await response.json()) as T,
+        signal,
+    )
+}
+
+/** A platform's web page. */
+export function readPageHtml(
+    fetchSource: typeof fetch,
+    url: URL,
+    signal?: AbortSignal,
+): Promise<string> {
+    return readAnswer(
+        fetchSource,
+        url,
+        "text/html",
+        (response) => response.text(),
+        signal,
+    )
+}

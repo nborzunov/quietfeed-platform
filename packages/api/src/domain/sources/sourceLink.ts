@@ -96,6 +96,48 @@ export function mastodonAccountFromLink(
     return { origin: url.origin, id }
 }
 
+/** A public Telegram name: a channel's, but also a person's, bot's or group's. */
+const TELEGRAM_NAME = /^[a-z]\w{3,31}$/i
+
+const telegramHost = (hostname: string) =>
+    hostname.toLowerCase().replace(/^www\.|\.$/g, "")
+
+/** Telegram's link site, its other names, and `<name>.t.me`. */
+export function isTelegramHost(hostname: string): boolean {
+    const host = telegramHost(hostname)
+    return (
+        ["t.me", "telegram.me", "telegram.dog"].includes(host) ||
+        /^\w+\.t\.me$/.test(host)
+    )
+}
+
+/** A Telegram channel's Source link: its public web preview. */
+export function telegramChannelLink(name: string): string {
+    return `https://t.me/s/${name.toLowerCase()}`
+}
+
+/** The channel of a stored Source link, in the one spelling it is stored in. */
+export function telegramChannelFromLink(link: string): string | undefined {
+    const name = link.match(/^https:\/\/t\.me\/s\/(\w+)$/)?.[1]
+    return name && TELEGRAM_NAME.test(name) && name === name.toLowerCase()
+        ? name
+        : undefined
+}
+
+/** The name a link to a Telegram profile or preview gives. */
+export function telegramNameFromLink(link: URL): string | undefined {
+    const host = telegramHost(link.hostname)
+    const parts = link.pathname.split("/").filter(Boolean)
+    if (host.endsWith(".t.me")) parts.unshift(host.slice(0, -".t.me".length))
+    const [name = "", ...more] = parts[0] === "s" ? parts.slice(1) : parts
+    return TELEGRAM_NAME.test(name) && more.length === 0 ? name : undefined
+}
+
+/** An invitation or a message link of a private channel or group. */
+export function isPrivateTelegramLink(link: URL): boolean {
+    return /^\/(?:\+|joinchat\/|c\/\d)/.test(link.pathname)
+}
+
 /** What the rest of the app needs to know about one platform's Sources. */
 type PlatformSources = {
     /** Whether a Source link is this platform's; the link always parses. */
@@ -120,6 +162,10 @@ const PLATFORM_SOURCES: readonly PlatformSources[] = [
             const { origin, id } = mastodonAccountFromLink(link)!
             return `${origin}/ap/users/${id}.rss`
         },
+    },
+    {
+        owns: (link) => telegramChannelFromLink(link) !== undefined,
+        shortPosts: true,
     },
 ]
 

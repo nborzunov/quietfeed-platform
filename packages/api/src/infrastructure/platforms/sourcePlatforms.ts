@@ -5,6 +5,7 @@ import {
     SpotifyShows,
     type SpotifyShowsOptions,
 } from "../spotify/spotifyShows.js"
+import { TelegramChannels } from "../telegram/telegramChannels.js"
 import {
     YouTubeChannels,
     type YouTubeChannelsOptions,
@@ -25,6 +26,7 @@ export function sourcePlatforms(
         new YouTubeChannels(options),
         new SpotifyShows(options),
         new BlueskyAccounts(options.fetchSource),
+        new TelegramChannels(options.fetchSource),
         // Last: any site may be an instance, so it asks the site itself.
         new MastodonAccounts(options.fetchSource),
     ]

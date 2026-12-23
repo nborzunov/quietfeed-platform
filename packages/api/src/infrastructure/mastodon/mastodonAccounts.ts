@@ -16,7 +16,7 @@ import {
 } from "../../domain/sources/sourceLink.js"
 import { webUrl } from "../platforms/postHtml.js"
 import { FEED_ACCEPT } from "../rss/rssFeed.js"
-import { readJson, UnreadableAnswer } from "../platforms/readJson.js"
+import { readJson, UnreadableAnswer } from "../platforms/readAnswer.js"
 import {
     mastodonPost,
     type MastodonAccount,

@@ -16,7 +16,7 @@ import {
     blueskyProfileLink,
     isBlueskyHost,
 } from "../../domain/sources/sourceLink.js"
-import { readJson } from "../platforms/readJson.js"
+import { readJson } from "../platforms/readAnswer.js"
 import {
     blueskyPost,
     hiddenByModerators,
