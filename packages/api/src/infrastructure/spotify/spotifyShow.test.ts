@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { UnreadableSpotifyShow } from "../../domain/sources/source.js"
-import { RssFeedFetcher } from "./rssFeedFetcher.js"
+import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
 
 const showId = "5R4tKNUYdD3OfF1bU40aVR"
 

@@ -2,6 +2,7 @@ import type { FetchedFeed } from "../../application/feeds/feedFetcher.js"
 import {
     InvalidOlderPostsCursor,
     type OlderPostsPage,
+    type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
 import type { SourcePlatform } from "../../application/feeds/sourcePlatform.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
@@ -10,8 +11,6 @@ import {
     UnreadableProfile,
 } from "../../domain/sources/source.js"
 import {
-    isSpotifyHost,
-    isYoutubeHost,
     mastodonAccountFromLink,
     mastodonAccountLink,
 } from "../../domain/sources/sourceLink.js"
@@ -36,7 +35,9 @@ const STATUS_ID = /^\w+$/
  * stored under the account's id on its own instance, so a poll needs no
  * lookup and no RSS link can be mistaken for one.
  */
-export class MastodonAccounts implements SourcePlatform {
+export class MastodonAccounts implements SourcePlatform, OlderPostsReader {
+    readonly olderPosts = this
+
     constructor(private readonly fetchSource: typeof fetch) {}
 
     handles(link: URL): boolean {
@@ -44,9 +45,7 @@ export class MastodonAccounts implements SourcePlatform {
             this.owns(link.toString()) ||
             (PROFILE_PATH.test(link.pathname) &&
                 // `/@name.rss` is the account's feed: an RSS link.
-                !/\.(?:rss|atom|json)$/i.test(link.pathname) &&
-                !isYoutubeHost(link.hostname) &&
-                !isSpotifyHost(link.hostname))
+                !/\.(?:rss|atom|json)$/i.test(link.pathname))
         )
     }
 

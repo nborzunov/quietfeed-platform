@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { faultOf, SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import { InvalidOlderPostsCursor } from "../application/feeds/olderPostsReader.js"
-import { complete, RssFeedFetcher } from "./rss/rssFeedFetcher.js"
+import { complete } from "./platforms/readSource.js"
+import { RssFeedFetcher } from "./rss/rssFeedFetcher.js"
 import { SpotifyApi, SpotifyApiError } from "./spotify/spotifyApi.js"
 import {
     YouTubeApiError,

@@ -2,6 +2,7 @@ import type { FetchedFeed } from "../../application/feeds/feedFetcher.js"
 import {
     InvalidOlderPostsCursor,
     type OlderPostsPage,
+    type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
 import type { SourcePlatform } from "../../application/feeds/sourcePlatform.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
@@ -43,7 +44,9 @@ type Replies = { feed: BlueskyFeedItem[]; retryAt?: number }
  * is stored under the account's permanent id (its DID), so a renamed handle
  * keeps it. Polling and older Posts read the same author feed.
  */
-export class BlueskyAccounts implements SourcePlatform {
+export class BlueskyAccounts implements SourcePlatform, OlderPostsReader {
+    readonly olderPosts = this
+
     constructor(private readonly fetchSource: typeof fetch) {}
 
     handles(link: URL): boolean {

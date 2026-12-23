@@ -1,13 +1,18 @@
-import type { FetchedFeed } from "./feedFetcher.js"
+import type { FeedFetchOptions, FetchedFeed } from "./feedFetcher.js"
 import type { OlderPostsReader } from "./olderPostsReader.js"
 
+/** Why a platform loads no Older Posts: what to configure, for the log. */
+export type MissingKey = { missingKey: string }
+
 /**
- * One platform a Source can live on, beyond RSS, YouTube and Spotify. Adding
- * a platform means writing one of these, listing it in `sourcePlatforms`, and
- * describing its Source links in `PLATFORM_SOURCES` (`domain/sources`).
- * `latest` and `readPage` must give the same Post the same id.
+ * One platform a Source can live on, beyond RSS. Adding a platform means
+ * writing one of these, listing it in `sourcePlatforms`, and describing its
+ * Sources in `PLATFORM_SOURCES` (`domain/sources`) where they differ from an
+ * RSS feed's. `latest` and `olderPosts` must give the same Post the same id.
  */
-export interface SourcePlatform extends OlderPostsReader {
+export interface SourcePlatform {
+    /** Pages the Source's Older Posts. */
+    readonly olderPosts: OlderPostsReader | MissingKey
     /** Whether a pasted link is, or may be, this platform's to resolve. */
     handles(link: URL): boolean
     /**
@@ -17,12 +22,12 @@ export interface SourcePlatform extends OlderPostsReader {
     owns(rssLink: string): boolean
     /**
      * The one stored link of the Source a pasted link leads to; undefined
-     * when the link turns out not to be this platform's. Throws
-     * `InvalidProfileLink`, `UnreadableProfile` or `PrivateProfile`.
+     * when the link turns out not to be this platform's. Throws the domain
+     * error that says why the link cannot be followed.
      */
     resolve(link: URL): Promise<string | undefined>
     /** Polls the Source's newest Posts. Throws `SourceUnavailable`. */
-    latest(rssLink: string): Promise<FetchedFeed>
+    latest(rssLink: string, options?: FeedFetchOptions): Promise<FetchedFeed>
 }
 
 /** The platform that resolves a pasted link; undefined for an RSS link. */
