@@ -495,7 +495,7 @@ export const messages = {
 				{
 					heading: 'Using the reader',
 					paragraphs: [
-						'Media Crawler lets you follow public RSS feeds, YouTube channels, Spotify shows and Bluesky accounts. Keep your sign-in codes private and only use an email address you control.',
+						'Media Crawler lets you follow public RSS feeds, YouTube channels, Spotify shows, and Bluesky and Mastodon accounts. Keep your sign-in codes private and only use an email address you control.',
 						'Use the service lawfully and respect the rights of publishers and other users. Do not misuse sign-in, interfere with the service or submit Sources you are not allowed to access.',
 					],
 				},
@@ -519,7 +519,7 @@ export const messages = {
 	readerTagline: 'A quiet home for the things you want to read and hear.',
 	supportedSubscriptions: 'Supported subscriptions',
 	threeWaysToFollow: 'Three ways to follow',
-	articlesAndRSSFeeds: 'Articles, RSS feeds and Bluesky',
+	articlesAndRSSFeeds: 'Articles, RSS feeds, Bluesky and Mastodon',
 	youTubeChannels: 'YouTube channels',
 	spotifyShows: 'Spotify shows',
 	loadingPosts: 'Loading posts',
@@ -759,7 +759,7 @@ export const messages = {
 	tryAnotherSearchOrClearYourFilters:
 		'Try another search or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
-		'Add a YouTube channel, a Spotify show, a Bluesky account, or an RSS link.',
+		'Add a YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS link.',
 	all: 'All',
 	noSubscriptionsYet: 'No subscriptions yet',
 	noPostSubscriptions: 'No post subscriptions',
@@ -806,7 +806,7 @@ export const messages = {
 	subscriptionReviewStep:
 		'Step 2 of 2 \u00b7 Check the Source, then save your subscription.',
 	subscriptionLinkStep:
-		'Step 1 of 2 \u00b7 Enter a YouTube channel, Spotify show, Bluesky account or RSS link.',
+		'Step 1 of 2 \u00b7 Enter a YouTube channel, Spotify show, Bluesky or Mastodon account, or RSS link.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,

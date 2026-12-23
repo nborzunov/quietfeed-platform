@@ -21,6 +21,7 @@ import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { loadRecorded } from "../../test/support/olderPostsLoad.js"
 import { olderPostsReaders } from "../history/olderPostsReaders.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
+import { RssOlderPosts } from "../rss/rssOlderPosts.js"
 
 const LOOKUP = `${HOST}/api/v1/accounts/lookup`
 const STATUSES = `${ACCOUNT_LINK}/statuses`
@@ -241,4 +242,37 @@ test("a gone account, a rate limit and unreadable data are that Source's refresh
         (await failure({ [STATUSES]: { body: "<html>" } })).removed,
         false,
     )
+})
+
+test("the summary is plain text that never repeats the title", async () => {
+    assert.equal((await read({ content: "<p>hello</p>" }))?.summary, "")
+    assert.equal(
+        (await read({ content: "<p>One</p><p>two &lt;3</p>" }))?.summary,
+        "two <3",
+    )
+})
+
+test("a Post's own picture is its image, unless it is behind a warning", async () => {
+    const image = "https://files.example/a.jpg"
+    const media_attachments = [{ type: "image", url: image }]
+    assert.equal((await read({ media_attachments }))?.imageUrl, image)
+    assert.equal(
+        (await read({ card: { url: "https://a.example/", image } }))?.imageUrl,
+        image,
+    )
+    for (const warned of [{ sensitive: true }, { spoiler_text: "Spider" }]) {
+        const post = await read({ media_attachments, ...warned })
+        assert.equal(post?.imageUrl, undefined)
+        // A list row falls back to the first picture in the content.
+        assert.doesNotMatch(post?.content ?? "", /<img/)
+    }
+})
+
+test("an account's RSS feed followed before is still read as RSS", () => {
+    const readers = olderPostsReaders({
+        fetchSource: mastodonSources(),
+        log: { warn() {} },
+    })
+    for (const link of [`${HOST}/@Mastodon.rss`, `${HOST}/@Mastodon`])
+        assert.ok(readers.readerFor(link) instanceof RssOlderPosts)
 })

@@ -19,7 +19,8 @@ import {
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
 import {
-    platformFor,
+    platformOfLink,
+    platformOfSource,
     type SourcePlatform,
 } from "../../application/feeds/sourcePlatform.js"
 import { sourcePlatforms } from "../platforms/sourcePlatforms.js"
@@ -55,9 +56,9 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     }
 
     async resolve(rawRssLink: string): Promise<string> {
-        const link = canonicalizeRssLink(rawRssLink, this.trustedHosts)
-        const platform = platformFor(this.#platforms, link)
-        const resolved = await platform?.resolve(new URL(link))
+        const link = new URL(canonicalizeRssLink(rawRssLink, this.trustedHosts))
+        const platform = platformOfLink(this.#platforms, link)
+        const resolved = await platform?.resolve(link)
         if (resolved) return resolved
         return resolveSourceLink(rawRssLink, this.fetchPage, this.trustedHosts)
     }
@@ -82,7 +83,7 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         rssLink: string,
         options?: FeedFetchOptions,
     ): Promise<FetchedFeed> {
-        const platform = platformFor(this.#platforms, rssLink)
+        const platform = platformOfSource(this.#platforms, rssLink)
         if (platform) return platform.latest(rssLink)
         let failure: SourceUnavailable | undefined
         const fetchProvider: typeof fetch = async (...args) => {

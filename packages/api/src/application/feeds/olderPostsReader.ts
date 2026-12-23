@@ -27,7 +27,8 @@ export interface OlderPostsPage {
  * Reads one platform's history of a Source, one page per call. `cursor` is
  * undefined for the first (newest) page, then the previous page's `next`.
  * A Source the platform no longer has (a deleted channel) reads as a last,
- * empty page. Throws on provider failures (quota, network, 5xx); the job
+ * empty page; where the platform cannot tell deleted from paused, only its
+ * first page does. Throws on provider failures (quota, network, 5xx); the job
  * retries them with backoff. Throws `InvalidOlderPostsCursor` for a cursor
  * it cannot read, and rethrows an abort from `signal` as it is.
  */

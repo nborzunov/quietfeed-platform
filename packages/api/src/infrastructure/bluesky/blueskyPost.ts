@@ -50,6 +50,7 @@ type Embed = {
         thumb?: string
     }
     thumbnail?: string
+    playlist?: string
     alt?: string
     aspectRatio?: { width?: number; height?: number }
     media?: Embed
@@ -67,6 +68,7 @@ export type BlueskyFeedItem = {
             reply?: { root?: { uri?: string }; parent?: { uri?: string } }
         }
         embed?: Embed
+        labels?: BlueskyLabel[]
         indexedAt?: string
     }
     reason?: { $type?: string }
@@ -81,6 +83,9 @@ export function hiddenFromSignedOut(author: BlueskyAuthor | undefined) {
         (label) => label?.val === "!no-unauthenticated",
     )
 }
+
+/** What Bluesky itself hides until the viewer agrees to see it. */
+const SENSITIVE = new Set(["porn", "sexual", "nudity", "graphic-media"])
 
 function postLink(uri: string | undefined): string | undefined {
     const match = uri?.match(POST_URI)
@@ -115,9 +120,13 @@ export function blueskyPost(
     if (!pubDate) return []
 
     const text = post.record.text ?? ""
+    const sensitive = (post.labels ?? []).some((label) =>
+        SENSITIVE.has(label?.val ?? ""),
+    )
+    const imageUrl = sensitive ? undefined : leadPicture(post.embed)
     const content =
         paragraphsHtml(richText(text, post.record.facets ?? [])) +
-        embedHtml(post.embed, link)
+        embedHtml(post.embed, link, sensitive)
     const words = shortPostText(text.trim() || wordlessTitle(post.embed))
     return [
         {
@@ -125,8 +134,9 @@ export function blueskyPost(
             link,
             pubDate,
             content,
-            summary: content,
+            summary: words.contentSnippet,
             ...words,
+            ...(imageUrl ? { imageUrl } : {}),
         },
     ]
 }
@@ -183,23 +193,54 @@ function featureUrl(
     return undefined
 }
 
-function embedHtml(embed: Embed | undefined, link: string): string {
+function isVideo(embed: Embed): boolean {
+    return Boolean(embed.thumbnail || embed.playlist)
+}
+
+/** The Post's own picture, for places that show one image. */
+function leadPicture(embed: Embed | undefined): string | undefined {
+    if (!embed) return undefined
+    if (embed.media) return leadPicture(embed.media)
+    return webUrl(
+        embed.thumbnail ??
+            embed.external?.thumb ??
+            embedImages(embed)[0]?.fullsize,
+    )
+}
+
+function embedHtml(
+    embed: Embed | undefined,
+    link: string,
+    sensitive: boolean,
+): string {
     if (!embed) return ""
     if (embed.media)
-        return embedHtml(embed.media, link) + quotedRecord(embed.record?.record)
+        return (
+            embedHtml(embed.media, link, sensitive) +
+            quotedRecord(embed.record?.record)
+        )
     if (embed.record) return quotedRecord(embed.record)
-    if (embed.thumbnail)
-        // A video plays on Bluesky: its picture leads there.
-        return `<p>${linkHtml(link, picture({ ...embed, fullsize: embed.thumbnail }))}</p>`
+    if (isVideo(embed)) {
+        // A video plays on Bluesky: its picture or name leads there.
+        const image = sensitive
+            ? ""
+            : picture({ ...embed, fullsize: embed.thumbnail })
+        const name = escapeHtml(embed.alt?.trim() || "Video")
+        return `<p>${linkHtml(link, image || name)}</p>`
+    }
     if (embed.external)
         return cardHtml({
             url: embed.external.uri,
             title: embed.external.title,
             description: embed.external.description,
-            image: embed.external.thumb,
+            image: sensitive ? undefined : embed.external.thumb,
         })
     return embedImages(embed)
-        .map((image) => `<p>${picture(image)}</p>`)
+        .map((image) =>
+            sensitive
+                ? `<p>${linkHtml(image.fullsize, escapeHtml(image.alt?.trim() || "Photo"))}</p>`
+                : `<p>${picture(image)}</p>`,
+        )
         .join("")
 }
 
@@ -238,7 +279,7 @@ function wordlessTitle(embed: Embed | undefined): string {
     if (embed.media) return wordlessTitle(embed.media)
     if (embed.external)
         return embed.external.title?.trim() || embed.external.uri || ""
-    if (embed.thumbnail) return embed.alt?.trim() || "Video"
+    if (isVideo(embed)) return embed.alt?.trim() || "Video"
     const [image] = embedImages(embed)
     if (image) return image.alt?.trim() || "Photo"
     if (embed.record) return "Quote post"

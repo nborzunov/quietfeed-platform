@@ -39,14 +39,22 @@ export class MastodonAccounts implements SourcePlatform {
     constructor(private readonly fetchSource: typeof fetch) {}
 
     handles(link: URL): boolean {
-        if (mastodonAccountFromLink(link.toString())) return true
         return (
-            PROFILE_PATH.test(link.pathname) &&
-            // `/@name.rss` is the account's feed: an RSS link.
-            !/\.(?:rss|atom|json)$/i.test(link.pathname) &&
-            !isYoutubeHost(link.hostname) &&
-            !isSpotifyHost(link.hostname)
+            this.owns(link.toString()) ||
+            (PROFILE_PATH.test(link.pathname) &&
+                // `/@name.rss` is the account's feed: an RSS link.
+                !/\.(?:rss|atom|json)$/i.test(link.pathname) &&
+                !isYoutubeHost(link.hostname) &&
+                !isSpotifyHost(link.hostname))
         )
+    }
+
+    owns(rssLink: string): boolean {
+        try {
+            return mastodonAccountFromLink(rssLink) !== undefined
+        } catch {
+            return false
+        }
     }
 
     async resolve(link: URL): Promise<string | undefined> {

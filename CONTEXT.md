@@ -8,7 +8,8 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 - **Tickets** (2026-12-23): #85 Bluesky, #86 Mastodon, #87 Telegram, #88 SoundCloud (settles how yt-dlp runs), #89 Bandcamp, #90 Vimeo, #91 Reddit, #92 Medium, #93 Twitch. X, Instagram and Threads wait for a decision about accounts or paid access; TikTok is not planned.
 - **#85 Bluesky** is on branch `nborzunov/feat/source-types-56-bluesky`; its PR, reviewed range and checks are recorded on #85. A platform is one `SourcePlatform` adapter (`application/feeds/sourcePlatform.ts`) listed in `infrastructure/platforms/sourcePlatforms.ts`: it recognises links, polls and pages older Posts. `carriesShortPosts` (domain) says which Sources carry Short Posts.
-- **Next:** #86 and #87 reuse `shortPostText`, `postHtml.ts` and `readJson.ts`. Reddit answers anonymous reads with 403 (2026-12-23), so #91 needs an app the owner registers.
+- **#86 Mastodon** is on branch `nborzunov/feat/source-types-86-mastodon`, stacked on #85. Any site may be an instance, so a `/@name` link is confirmed by asking its server, and the Source link is the account's id in that instance's API.
+- **Next:** #87 reuses `shortPostText`, `postHtml.ts` and `readJson.ts`. Reddit answers anonymous reads with 403 (2026-12-23), so #91 needs an app the owner registers.
 
 ## Source history integration (#49)
 
@@ -90,7 +91,7 @@ Both the [older design session](docs/history/2026-11-19-design-session.md) and t
 ## Language
 
 **Source**:
-A feed shared by every user who follows it. Its address is an RSS link, a YouTube channel, a Spotify show, or a Bluesky account.
+A feed shared by every user who follows it. Its address is an RSS link, a YouTube channel, a Spotify show, or a Bluesky or Mastodon account.
 _Avoid_: Feed address, subscription
 
 **Kind**:

@@ -75,11 +75,13 @@ export function mastodonPost(
     const link = webUrl(status.url) ?? webUrl(status.uri) ?? ""
     const text = plainText(status.content ?? "")
     const warning = status.spoiler_text?.trim()
+    // Nothing behind a content warning shows before the Post is opened.
+    const sensitive = status.sensitive === true || Boolean(warning)
     const content = [
         warning ? `<p><strong>${escapeHtml(warning)}</strong></p>` : "",
         status.content ?? "",
         ...(status.media_attachments ?? []).map((media) =>
-            attachmentHtml(media, link, status.sensitive === true),
+            attachmentHtml(media, link, sensitive),
         ),
         // A card repeats a link in the text, so pictures take its place.
         status.media_attachments?.length || !status.card
@@ -89,10 +91,11 @@ export function mastodonPost(
                   title: status.card.title,
                   description: status.card.description,
                   // The picture of a sensitive post's link may be sensitive too.
-                  image: status.sensitive ? undefined : status.card.image,
+                  image: sensitive ? undefined : status.card.image,
               }),
         statusQuote(status.quote?.quoted_status),
     ].join("")
+    const imageUrl = sensitive ? undefined : leadPicture(status)
     const words = warning
         ? { title: shortPostText(warning).title, contentSnippet: "" }
         : shortPostText(text || wordlessTitle(status))
@@ -102,10 +105,23 @@ export function mastodonPost(
             link,
             pubDate: new Date(published).toISOString(),
             content,
-            summary: content,
+            summary: words.contentSnippet,
             ...words,
+            ...(imageUrl ? { imageUrl } : {}),
         },
     ]
+}
+
+/** The Post's own picture, for places that show one image. */
+function leadPicture(status: MastodonStatus): string | undefined {
+    const shown = (status.media_attachments ?? []).find(
+        (media) => media.type !== "audio" && webUrl(pictureUrl(media)),
+    )
+    return webUrl(shown ? pictureUrl(shown) : status.card?.image)
+}
+
+function pictureUrl(media: Attachment): string | undefined {
+    return media.type === "image" ? media.url : media.preview_url
 }
 
 function attachmentHtml(
@@ -114,7 +130,7 @@ function attachmentHtml(
     sensitive: boolean,
 ): string {
     const alt = media.description?.trim() ?? ""
-    const picture = media.type === "image" ? media.url : media.preview_url
+    const picture = pictureUrl(media)
     // Anything but a picture plays on the instance, so it leads there.
     const target = media.type === "image" ? media.url : link
     if (sensitive || media.type === "audio" || !webUrl(picture))
