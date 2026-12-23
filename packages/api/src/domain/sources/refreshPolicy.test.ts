@@ -95,3 +95,16 @@ test("failed manual refreshes and previews never make a Source unreachable", () 
     // A Source stored before this was counted starts from nothing too.
     assert.equal(new RefreshPolicy({ failures: 500 }).unreachable, false)
 })
+test("a wait the platform asked for with a successful refresh outlasts the daily reset", () => {
+    const now = new Date(2026, 11, 23, 7, 30)
+    const retryAt = +now + 4 * 3_600_000
+    const waiting = new RefreshPolicy()
+        .attempt(now, "automatic")
+        .succeeded(now, true, "automatic", retryAt)
+        .dailyReset(new Date(2026, 11, 23, 8, 30), 0)
+    assert.equal(waiting.canAttempt(new Date(retryAt - 1), "automatic"), false)
+    // The next success without one ends it.
+    const later = new Date(retryAt)
+    const done = waiting.succeeded(later, true, "automatic")
+    assert.equal(done.state.retryAt, undefined)
+})

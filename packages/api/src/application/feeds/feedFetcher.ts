@@ -11,6 +11,8 @@ export interface FetchedFeed {
      * replaces those already stored, and the others never arrive.
      */
     withdrawn?: FetchedFeedItem[]
+    /** The platform answered, but asks not to be polled again before this time. */
+    retryAt?: number
 }
 
 export interface FetchedFeedItem {

@@ -82,18 +82,15 @@ export class BlueskyAccounts implements SourcePlatform {
         const [profile, page, replies] = await Promise.all([
             this.#profile(did),
             this.#feed(did, "posts_and_author_threads"),
-            // Only an addition: a poll goes on without it, unless Bluesky asks
-            // us to wait, which the next poll must do.
+            // Only an addition: a poll keeps its Posts without it, and the next
+            // one comes no sooner than Bluesky asks.
             this.#feed(did, "posts_with_replies").catch((error: unknown) => {
-                if (
-                    error instanceof SourceUnavailable &&
-                    error.status !== 429 &&
-                    error.retryAt === undefined
-                )
-                    return undefined
-                throw error
+                if (!(error instanceof SourceUnavailable)) throw error
+                return { feed: [], retryAt: error.retryAt }
             }),
         ])
+        const retryAt =
+            replies && "retryAt" in replies ? replies.retryAt : undefined
         if (!profile || !page)
             throw new SourceUnavailable(
                 "Source was not found",
@@ -120,6 +117,7 @@ export class BlueskyAccounts implements SourcePlatform {
             fetchedAt: new Date(),
             items: feed.flatMap((item) => blueskyPost(did, item)),
             withdrawn: feed.flatMap((item) => withdrawnPost(did, item)),
+            ...(retryAt === undefined ? {} : { retryAt }),
         }
     }
 

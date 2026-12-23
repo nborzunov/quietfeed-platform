@@ -4,6 +4,7 @@ import { test } from "node:test"
 import { PrivateProfile } from "../../domain/sources/source.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import { Source } from "../../domain/sources/source.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import {
     ACCOUNT_LINK,
@@ -406,19 +407,34 @@ test("a ratio that is not fully reduced is still a ratio", async () => {
     }
 })
 
-test("a rate limit on the list of replies is respected", async () => {
+test("a rate limit on the list of replies keeps the Posts and is waited out", async () => {
     const sources = blueskySources()
-    const retryAt = Date.parse("2026-12-23T13:00:00Z")
+    const now = new Date("2026-12-23T12:00:00Z")
+    const retryAt = +now + 3 * 3_600_000
     const fetchSource: typeof fetch = async (input, init) => {
         if (String(input).includes("posts_with_replies"))
             throw new SourceUnavailable("busy", retryAt, false, 429)
         return sources(input, init)
     }
-    await assert.rejects(
-        new RssFeedFetcher(fetchSource).fetch(ACCOUNT_LINK),
-        (error) =>
-            error instanceof SourceUnavailable && error.retryAt === retryAt,
+    const store = memoryRepositories({
+        sources: [
+            new Source({ rssLink: ACCOUNT_LINK, lastFetchAt: new Date(0) }),
+        ],
+    })
+    const feeds = new RssFeedFetcher(fetchSource)
+    const posts = await refreshSource(
+        ACCOUNT_LINK,
+        { ...store, feeds },
+        "automatic",
+        now,
     )
+    assert.ok(posts.length > 0)
+    const refresh = (await store.sources.findByLink(ACCOUNT_LINK))!.refresh
+    assert.equal(refresh.state.error, undefined)
+    for (const mode of ["automatic", "manual"] as const) {
+        assert.equal(refresh.canAttempt(new Date(retryAt - 1), mode), false)
+        assert.equal(refresh.canAttempt(new Date(retryAt), mode), true)
+    }
 })
 
 test("an opened post behind a warning says why it has no text", async () => {
