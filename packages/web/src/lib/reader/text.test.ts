@@ -31,6 +31,12 @@ test('only real declarations go, and CDATA keeps its words', () => {
 	assert.equal(plainSnippet('<![CDATA[Hello <b>world</b>]]>'), 'Hello world')
 })
 
+test('brackets that close no CDATA stay', () => {
+	assert.equal(plainSnippet('if (a[b[0]]>5) return'), 'if (a[b[0]]>5) return')
+	// A snippet cut short may have lost the closing part.
+	assert.equal(plainSnippet('<![CDATA[Hello…'), 'Hello…')
+})
+
 test('rarer markup goes too', () => {
 	assert.equal(
 		plainSnippet(

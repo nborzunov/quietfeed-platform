@@ -91,10 +91,14 @@ export function initials(email: string): string {
 
 /** Real HTML only: people also write "<3", "a < b" and "<two>". */
 const HTML_TAG =
-	/<!--.*?-->|<!doctype[^>]*>|<!\[CDATA\[|\]\]>|<\/?(?:[a-z]\w*[:-][\w:-]*|a|abbr|acronym|address|area|base|big|body|canvas|caption|center|circle|col|colgroup|data|datalist|dfn|dialog|dir|fieldset|frame|frameset|g|head|hgroup|html|input|ins|label|legend|line|link|map|math|menu|meta|meter|noframes|noscript|optgroup|option|output|param|path|polygon|polyline|progress|rect|rp|rt|ruby|samp|search|select|slot|template|text|textarea|title|track|tt|var|wbr|article|aside|audio|b|blockquote|br|button|cite|code|dd|del|details|div|dl|dt|em|embed|figcaption|figure|font|footer|form|h[1-6]|header|hr|i|iframe|img|kbd|li|main|mark|nav|object|ol|p|picture|pre|q|s|script|section|small|source|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|tfoot|th|thead|time|tr|u|ul|video)(?:\s[^>]*|\/)?>/gis
+	/<!--.*?-->|<!doctype[^>]*>|<\/?(?:[a-z]\w*[:-][\w:-]*|a|abbr|acronym|address|area|base|big|body|canvas|caption|center|circle|col|colgroup|data|datalist|dfn|dialog|dir|fieldset|frame|frameset|g|head|hgroup|html|input|ins|label|legend|line|link|map|math|menu|meta|meter|noframes|noscript|optgroup|option|output|param|path|polygon|polyline|progress|rect|rp|rt|ruby|samp|search|select|slot|template|text|textarea|title|track|tt|var|wbr|article|aside|audio|b|blockquote|br|button|cite|code|dd|del|details|div|dl|dt|em|embed|figcaption|figure|font|footer|form|h[1-6]|header|hr|i|iframe|img|kbd|li|main|mark|nav|object|ol|p|picture|pre|q|s|script|section|small|source|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|tfoot|th|thead|time|tr|u|ul|video)(?:\s[^>]*|\/)?>/gis
 
 export function plainSnippet(value: string): string {
-	return value.replace(HTML_TAG, ' ').replace(/\s+/g, ' ').trim()
+	return value
+		.replace(/<!\[CDATA\[(.*?)(?:\]\]>|$)/gs, '$1')
+		.replace(HTML_TAG, ' ')
+		.replace(/\s+/g, ' ')
+		.trim()
 }
 
 /**
