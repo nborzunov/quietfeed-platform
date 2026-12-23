@@ -88,3 +88,31 @@ test('discovers the main checkout using Git even with spaces in its path', () =>
 		execFileSync('git', ['init', source], { stdio: 'ignore' })
 		assert.equal(mainCheckout(source), realpathSync(source))
 	}))
+
+test('finds the main checkout of a submodule from its linked worktree', () =>
+	fixture(({ source, target }) => {
+		const git = (cwd, ...args) =>
+			execFileSync(
+				'git',
+				[
+					'-c',
+					'protocol.file.allow=always',
+					'-c',
+					'user.name=Fixture',
+					'-c',
+					'user.email=fixture@example.test',
+					'-c',
+					'core.hooksPath=/dev/null',
+					...args,
+				],
+				{ cwd, stdio: 'ignore' },
+			)
+		const hub = join(target, 'hub')
+		git(target, 'init', hub)
+		git(source, 'init')
+		git(source, 'commit', '--allow-empty', '-m', 'start')
+		git(hub, 'submodule', 'add', source, 'repos/app')
+		const linked = join(target, 'linked')
+		git(join(hub, 'repos/app'), 'worktree', 'add', linked)
+		assert.equal(mainCheckout(linked), realpathSync(join(hub, 'repos/app')))
+	}))

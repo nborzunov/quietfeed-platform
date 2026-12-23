@@ -5,13 +5,24 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export function mainCheckout(root) {
+	const git = (...args) =>
+		execFileSync('git', args, {
+			cwd: root,
+			encoding: 'utf8',
+			stdio: ['ignore', 'pipe', 'pipe'],
+		}).trim()
 	try {
-		const common = execFileSync(
-			'git',
-			['rev-parse', '--path-format=absolute', '--git-common-dir'],
-			{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-		).trim()
-		return basename(common) === '.git' ? dirname(common) : root
+		const common = git(
+			'rev-parse',
+			'--path-format=absolute',
+			'--git-common-dir',
+		)
+		if (basename(common) === '.git') return dirname(common)
+		// A submodule's Git directory is in its parent repository and names the checkout.
+		return resolve(
+			common,
+			git('config', '--file', join(common, 'config'), '--get', 'core.worktree'),
+		)
 	} catch {
 		return root
 	}

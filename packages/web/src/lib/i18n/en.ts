@@ -23,6 +23,210 @@ export const messages = {
 		notifyAllOff: 'Notify is off for every Subscription',
 		notificationsRead: 'All Notifications marked as read',
 	},
+	/** First run: from an empty library to the first opened Post (`lib/onboarding/state.ts`). */
+	onboarding: {
+		title: 'Start with one Source you already follow',
+		description:
+			'A YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed. You can add more whenever you like.',
+		suggestedLabel: 'No link at hand? Try one of these:',
+		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
+		suggestedNames: {
+			posts: 'Quanta Magazine',
+			video: 'Veritasium',
+			podcast: '99% Invisible',
+		},
+		gettingStarted: 'Getting started',
+		choosePostTitle: 'Choose a Post to start',
+		choosePostDescription: 'New ones arrive unread, here and in New posts.',
+		newPostsDescription:
+			'Posts already in your Subscriptions start read. New ones show up here, unread.',
+		openSubscription: (name: string) => `Open ${name}`,
+		addAnotherSource: 'Add another Source',
+	},
+	/**
+	 * The docs (`/help`). Keep them true: a change to one of these features
+	 * updates its guide in the same pull request.
+	 */
+	help: {
+		title: 'Help',
+		backToReader: 'Back to the reader',
+		backToHelp: 'Back to Help',
+		yourShortcuts: 'Your shortcuts',
+		shortcutsNeedKeyboard:
+			'Open this page on a device with a keyboard and a mouse or trackpad to see your keys.',
+		guides: {
+			'getting-started': {
+				title: 'Getting started',
+				summary: 'Add your first Source and open a Post from it.',
+				sections: [
+					{
+						heading: 'Add your first Subscription',
+						steps: [
+							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
+							'Paste a link to a YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
+							'Choose Subscribe.',
+						],
+						paragraphs: [
+							'A Source is what you follow. Following it gives you a Subscription, and each article, video or episode in it is a Post.',
+						],
+					},
+					{
+						heading: 'Open your first Post',
+						paragraphs: [
+							'After you subscribe, the Subscription’s own list opens. Choose any Post to read, watch or listen to it.',
+							'If the Source has no Posts yet, they show up in that list once it publishes them. You can add another Source in the meantime.',
+						],
+					},
+					{
+						heading: 'Find new Posts later',
+						paragraphs: [
+							'Posts published before you subscribed start read. You’ll find them in the Subscription’s list, not in New posts.',
+							'New posts is the first list you see. It collects the unread Posts from all your Subscriptions, so an empty list means you’re caught up.',
+							'An article becomes read when you leave it. A video or episode becomes read when you’ve nearly finished it.',
+						],
+					},
+				],
+				action: 'Add a subscription',
+			},
+			'favorites-and-later': {
+				title: 'Favorites and Later',
+				summary: 'Keep the Posts you love, and the ones you haven’t got to.',
+				sections: [
+					{
+						heading: 'Favorites',
+						paragraphs: [
+							'Mark a Post you love with the heart. You’ll find the button on the open Post, and Add to Favorites in the Post’s options menu in any list.',
+							'Favorites in the navigation lists them all.',
+						],
+					},
+					{
+						heading: 'Later',
+						paragraphs: [
+							'Save a Post for another time with the clock, or with Save for Later in its options menu.',
+							'Later in the navigation lists them. Opening or reading a Post doesn’t take it off the list; choose Remove from Later when you’re done with it.',
+						],
+					},
+					{
+						heading: 'Good to know',
+						paragraphs: [
+							'A Post can be in both. Your Favorites and Later stay when you unsubscribe from a Source.',
+						],
+					},
+				],
+			},
+			topics: {
+				title: 'Topics',
+				summary: 'Group Subscriptions, and read a group as one list.',
+				sections: [
+					{
+						heading: 'Create a Topic',
+						steps: [
+							'Open a Subscription’s options menu in the Subscriptions list.',
+							'Choose Move to…, then New Topic…',
+							'Type a name.',
+						],
+						paragraphs: [
+							'A Subscription can be in one Topic, and Topics can hold other Topics. To move something, use Move to… again or drag it.',
+						],
+					},
+					{
+						heading: 'Read a Topic',
+						paragraphs: [
+							'Choose a Topic’s name to see the Posts of every Subscription under it, read ones included. The number beside it counts the unread ones.',
+						],
+					},
+					{
+						heading: 'Reorganize everything',
+						paragraphs: [
+							'Organize Subscriptions… in the Subscriptions sort menu shows all your Topics at once. Nothing changes until you choose Save.',
+							'Deleting a Topic moves what’s inside it up one level. You stay subscribed to every Source.',
+						],
+					},
+				],
+			},
+			notify: {
+				title: 'Notify',
+				summary: 'Hear about new Posts from the Subscriptions you pick.',
+				sections: [
+					{
+						heading: 'Turn it on for a Subscription',
+						steps: [
+							'Open the Subscription.',
+							'Choose the bell above its Posts.',
+							'Turn on Notify me about new Posts, and choose if you want an email too.',
+						],
+						paragraphs: [
+							'Notify is off until you turn it on. Posts published before you subscribed never notify you.',
+						],
+					},
+					{
+						heading: 'Read your Notifications',
+						paragraphs: [
+							'They’re behind the bell in the navigation, or at the top of the Subscriptions list on a phone. When a Source publishes more than three Posts at once, you get one Notification for all of them.',
+						],
+					},
+					{
+						heading: 'Change it for every Subscription',
+						paragraphs: [
+							'Settings → Notifications lists all your Subscriptions. Turning off Email me there pauses every email and keeps your choices.',
+						],
+					},
+				],
+				action: 'Notification settings',
+			},
+			digests: {
+				title: 'Digests',
+				summary: 'Get your new Posts as one daily or weekly list.',
+				sections: [
+					{
+						heading: 'Turn on your Digest',
+						steps: [
+							'Open Settings → Notifications.',
+							'Turn on Send me a Digest.',
+							'Choose how often and at what time, and if you want it by email.',
+							'Choose Save changes.',
+						],
+						paragraphs: [
+							'It arrives at that time in your time zone, which you can change in Settings → General.',
+						],
+					},
+					{
+						heading: 'What’s in it',
+						paragraphs: [
+							'Every new Post from your Subscriptions since the last Digest, whether you’ve read it or not. If there’s nothing new, there’s no Digest.',
+						],
+					},
+					{
+						heading: 'Find older Digests',
+						paragraphs: [
+							'You get a Notification when a Digest is ready. Digest history, in the same settings, keeps every one.',
+						],
+					},
+				],
+				action: 'Digest settings',
+			},
+			shortcuts: {
+				title: 'Keyboard shortcuts',
+				summary: 'Move through the reader without the mouse.',
+				sections: [
+					{
+						heading: 'Use them',
+						paragraphs: [
+							'Shortcuts work whenever you aren’t typing in a field. When two keys are joined by “then”, press them one after the other.',
+							'Tooltips show the key for each action, and Keyboard shortcuts in the account menu lists them all.',
+						],
+					},
+					{
+						heading: 'Change them',
+						paragraphs: [
+							'In Settings → Shortcuts, choose a key and press the new one. A few actions have no key until you give them one.',
+						],
+					},
+				],
+				action: 'Change shortcuts',
+			},
+		},
+	},
 	settings: 'Settings',
 	shortcuts: {
 		title: 'Keyboard shortcuts',
@@ -349,11 +553,9 @@ export const messages = {
 	close: 'Close',
 	linkToSubscribe: 'Link to subscribe',
 	https: 'https://…',
-	subscriptionPreviewHelp: 'You’ll review the Source before subscribing.',
 	noPostsYet: 'No posts yet',
 	subscriptionReadHistory:
 		'On your first subscription, existing Posts start read; new Posts arrive unread. Resubscribing preserves your read history.',
-	backToLink: 'Back to link',
 	openOriginal: 'Open original',
 	backToSubscriptionList: 'Back to subscriptions',
 	backToPosts: 'Back to posts',
@@ -752,7 +954,8 @@ export const messages = {
 		'Add a post to Favorites from its options menu.',
 	saveAPostForLaterFromItsOptionsMenu:
 		'Save a post for Later from its options menu.',
-	thisSubscriptionHasNoPostsYet: 'This subscription has no posts yet.',
+	thisSubscriptionHasNoPostsYet:
+		'New Posts show up here when this Source publishes them.',
 	read: 'Read',
 	unread: 'Unread',
 	inFavorites: 'In Favorites.',
@@ -774,8 +977,9 @@ export const messages = {
 	noPodcastSubscriptions: 'No podcast subscriptions',
 	subscriptionActions: 'Subscription actions',
 	signingOut: 'Signing out\u2026',
-	reviewSubscription: 'Review subscription',
 	checkingLink: 'Checking link\u2026',
+	foundSource: (name: string) =>
+		`Found ${name}. Choose Subscribe to follow it.`,
 	subscribing: 'Subscribing\u2026',
 	checkYourEmail: 'Check your email',
 	sendingCode: 'Sending code\u2026',
@@ -810,10 +1014,8 @@ export const messages = {
 	sort: 'Sort',
 	subscriptionPreviewEmptyDescription:
 		'No posts found for this subscription yet. You can still subscribe and receive new Posts.',
-	subscriptionReviewStep:
-		'Step 2 of 2 \u00b7 Check the Source, then save your subscription.',
-	subscriptionLinkStep:
-		'Step 1 of 2 \u00b7 Enter a YouTube channel, Spotify show, Bluesky or Mastodon account, or RSS link.',
+	subscriptionLinkHelp:
+		'Paste a link to a YouTube channel, a Spotify show, a Bluesky or Mastodon account, or an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,
