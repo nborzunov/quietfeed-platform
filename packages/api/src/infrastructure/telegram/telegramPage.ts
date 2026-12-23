@@ -2,11 +2,12 @@ import { DomUtils, parseDocument } from "htmlparser2"
 import { UnreadableAnswer } from "../platforms/readAnswer.js"
 import { webUrl } from "../platforms/postHtml.js"
 import { allByClass, byClass, type Element } from "./telegramHtml.js"
+import { messageChannel, messageTime } from "./telegramPost.js"
 
 /** One page of a channel's public preview, its messages oldest first. */
 export type TelegramPreview = {
     kind: "preview"
-    /** The channel's own name, which may differ from the one asked for. */
+    /** The channel's main name; it may have been asked for by another. */
     name?: string
     title?: string
     imageUrl?: string
@@ -31,12 +32,22 @@ export function telegramPage(html: string): TelegramPreview | TelegramProfile {
     const info = byClass(document, "tgme_channel_info")
     if (info) {
         const [picture] = DomUtils.getElementsByTagName("img", info)
+        const messages = allByClass(document, "tgme_widget_message")
+        // A changed page must not look like a channel without messages.
+        const readable =
+            messages.length > 0
+                ? messages.some((message) => messageTime(message))
+                : byClass(document, "tme_no_messages_found")
+        if (!readable) throw new UnreadableAnswer()
         return {
             kind: "preview",
-            name: text("tgme_channel_info_header_username")?.replace(/^@/, ""),
+            // The header repeats the name that was asked for.
+            name:
+                messages.map(messageChannel).find(Boolean) ??
+                text("tgme_channel_info_header_username")?.replace(/^@/, ""),
             title: text("tgme_channel_info_header_title"),
             imageUrl: webUrl(picture?.attribs.src),
-            messages: allByClass(document, "tgme_widget_message"),
+            messages,
             before: allByClass(document, "tme_messages_more")
                 .map((link) => link.attribs["data-before"])
                 .find(Boolean),

@@ -1,4 +1,7 @@
-import type { FetchedFeed } from "../../application/feeds/feedFetcher.js"
+import type {
+    FeedFetchOptions,
+    FetchedFeed,
+} from "../../application/feeds/feedFetcher.js"
 import {
     InvalidOlderPostsCursor,
     type OlderPostsPage,
@@ -18,18 +21,22 @@ import {
     telegramChannelLink,
     telegramNameFromLink,
 } from "../../domain/sources/sourceLink.js"
-import { readPageHtml, UnreadableAnswer } from "../platforms/readAnswer.js"
+import { readPageHtml } from "../platforms/readAnswer.js"
+import type { Element } from "./telegramHtml.js"
 import { telegramPage, type TelegramPreview } from "./telegramPage.js"
 import { messageNumber, messageTime, telegramPost } from "./telegramPost.js"
 
 const MESSAGE_NUMBER = /^[1-9]\d{0,9}$/
 
 /**
- * A page holds only 20 messages, so a poll reads back over the longest time
- * between two polls, but no further than this many pages.
+ * A page holds only 20 messages, so a poll reads back to the last complete
+ * one. The first poll has none: it reads back a little, and the older-Posts
+ * load does the rest.
  */
-const POLL_BACK_MS = 12 * 60 * 60 * 1000
-const MAX_POLL_PAGES = 5
+const FIRST_POLL_BACK_MS = 12 * 60 * 60 * 1000
+const MAX_FIRST_POLL_PAGES = 5
+/** Enough for days without a poll; beyond it a busy channel loses messages. */
+const MAX_POLL_PAGES = 25
 
 /**
  * Public Telegram channels through their web preview, which needs no
@@ -63,11 +70,18 @@ export class TelegramChannels implements SourcePlatform, OlderPostsReader {
         return telegramChannelLink(page.name || name)
     }
 
-    async latest(rssLink: string): Promise<FetchedFeed> {
+    async latest(
+        rssLink: string,
+        options?: FeedFetchOptions,
+    ): Promise<FetchedFeed> {
         const channel = telegramChannelFromLink(rssLink)
         if (!channel) throw new InvalidProfileLink()
         const first = await this.#preview(rssLink)
-        const { messages, retryAt } = await this.#recent(rssLink, first)
+        const { messages, ...rest } = await this.#recent(
+            rssLink,
+            first,
+            options?.since,
+        )
         return {
             ...(first.title ? { title: first.title } : {}),
             kind: "posts",
@@ -76,7 +90,7 @@ export class TelegramChannels implements SourcePlatform, OlderPostsReader {
             items: messages.flatMap((message) =>
                 telegramPost(channel, message),
             ),
-            ...(retryAt ? { retryAt } : {}),
+            ...rest,
         }
     }
 
@@ -100,23 +114,36 @@ export class TelegramChannels implements SourcePlatform, OlderPostsReader {
     }
 
     /**
-     * The messages a poll may not have seen, newest first. Older pages are
-     * an addition: when one fails, the poll keeps the Posts it has, and the
-     * next one comes no sooner than `retryAt`.
+     * The messages since the last complete poll, newest first. When an older
+     * page fails, the poll keeps the Posts it has and says it was cut short.
      */
-    async #recent(rssLink: string, first: TelegramPreview) {
+    async #recent(
+        rssLink: string,
+        first: TelegramPreview,
+        since: Date | undefined,
+    ): Promise<{
+        messages: Element[]
+        cutShort?: true
+        retryAt?: number
+    }> {
+        const from = since?.getTime() ?? this.now() - FIRST_POLL_BACK_MS
+        const maxPages = since ? MAX_POLL_PAGES : MAX_FIRST_POLL_PAGES
         const messages = newestFirst(first)
-        const since = this.now() - POLL_BACK_MS
-        let page = first
         let before = olderThan(first, undefined)
-        for (let pages = 1; pages < MAX_POLL_PAGES && before; pages++) {
-            const oldest = messageTime(newestFirst(page).at(-1)!)
-            if (oldest === undefined || oldest < since) break
+        for (let pages = 1; pages < maxPages && before; pages++) {
+            const oldest = messages.at(-1)
+            if (!oldest || (messageTime(oldest) ?? 0) < from) break
+            let page
             try {
                 page = await this.#preview(rssLink, before)
             } catch (error) {
                 if (!(error instanceof SourceUnavailable)) throw error
-                return { messages, retryAt: error.retryAt }
+                const { retryAt } = error
+                return {
+                    messages,
+                    cutShort: true,
+                    ...(retryAt ? { retryAt } : {}),
+                }
             }
             messages.push(...newestFirst(page))
             before = olderThan(page, before)
@@ -139,12 +166,6 @@ export class TelegramChannels implements SourcePlatform, OlderPostsReader {
                 true,
                 404,
             )
-        // A changed page must not look like a channel without messages.
-        if (
-            page.messages.length > 0 &&
-            !page.messages.some((message) => messageTime(message))
-        )
-            throw new UnreadableAnswer()
         return page
     }
 

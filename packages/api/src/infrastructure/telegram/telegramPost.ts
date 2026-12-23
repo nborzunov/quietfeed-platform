@@ -27,6 +27,11 @@ export function messageNumber(message: Element): number | undefined {
     return number ? Number(number) : undefined
 }
 
+/** The main name of the channel a message is shown in. */
+export function messageChannel(message: Element): string | undefined {
+    return message.attribs["data-post"]?.match(/^(\w+)\//)?.[1]?.toLowerCase()
+}
+
 export function messageTime(message: Element): number | undefined {
     const date = byClass(message, "tgme_widget_message_date")
     const [time] = date ? DomUtils.getElementsByTagName("time", date) : []
@@ -94,9 +99,10 @@ export function telegramPost(
 function isForwarded(channel: string, message: Element): boolean {
     if (!byClass(message, "tgme_widget_message_forwarded_from")) return false
     const origin = byClass(message, "tgme_widget_message_forwarded_from_name")
-    return !origin?.attribs.href
-        ?.toLowerCase()
-        .startsWith(`https://t.me/${channel}/`)
+    const from = origin?.attribs.href?.toLowerCase()
+    return ![channel, messageChannel(message)].some(
+        (own) => own && from?.startsWith(`https://t.me/${own}/`),
+    )
 }
 
 /** Takes a part out of the message, so the rest can be read without it. */

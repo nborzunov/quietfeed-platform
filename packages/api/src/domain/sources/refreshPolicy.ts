@@ -12,6 +12,8 @@ export type RefreshState = {
     automaticFailures?: number
     error?: string
     resetDay?: string
+    /** Polls found every Post up to here; a poll cut short does not move it. */
+    polledUntil?: number
 }
 /**
  * After this many automatic refreshes in a row fail, about three days with
@@ -32,6 +34,13 @@ export class RefreshPolicy {
     }
     completed(at: number) {
         return new RefreshPolicy({ ...this.state, completedAt: at })
+    }
+    /** Every Post up to `until` was polled. */
+    polled(until: Date | undefined) {
+        return new RefreshPolicy({
+            ...this.state,
+            polledUntil: until?.getTime(),
+        })
     }
     canAttempt(now: Date, mode: RefreshMode) {
         return mode === "automatic"

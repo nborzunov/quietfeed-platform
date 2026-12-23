@@ -65,6 +65,8 @@ async function countsAgainst(
         error instanceof SourceUnavailable ||
         error instanceof UnreadableYouTubeChannel ||
         error instanceof UnreadableSpotifyShow ||
+        error instanceof UnreadableProfile ||
+        error instanceof PrivateProfile ||
         error instanceof InvalidRssLink
     // Anything else broke while storing what the Source sent.
     if (!fromSource) return false
@@ -80,11 +82,12 @@ async function fetchAndStoreSource(
     attemptedSource: Source,
     deps: RefreshSourceDeps,
 ) {
-    const { rssLink } = attemptedSource
+    const { rssLink, polledUntil } = attemptedSource
     let fetched
     try {
         fetched = await deps.feeds.fetch(rssLink, {
             existingSourceImageUrl: attemptedSource.imageUrl,
+            since: polledUntil,
         })
     } catch (error) {
         if (
@@ -139,6 +142,7 @@ async function fetchAndStoreSource(
         storedSource,
         discovery,
         retryAt: fetched.retryAt,
+        cutShort: fetched.cutShort,
     }
 }
 
@@ -232,10 +236,17 @@ export async function refreshPostsAndSource(
             attemptedSource,
         )
         try {
-            const { posts, newPosts, storedSource, discovery, retryAt } =
-                await fetchAndStoreSource(attemptedSource, deps)
+            const {
+                posts,
+                newPosts,
+                storedSource,
+                discovery,
+                retryAt,
+                cutShort,
+            } = await fetchAndStoreSource(attemptedSource, deps)
             const policy = attempted
                 .succeeded(now, newPosts.length > 0, mode, retryAt)
+                .polled(cutShort ? source.polledUntil : now)
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
                 ...storedSource,

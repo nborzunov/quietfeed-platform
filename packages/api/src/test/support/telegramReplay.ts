@@ -63,6 +63,7 @@ export function previewPage(messages: string, before?: number): string {
     const more = before
         ? `<a class="tme_messages_more" data-before="${before}"></a>`
         : ""
+    if (!messages && !before) return recordedPage("channel-empty")
     return recordedPage("channel-empty").replace(
         /<section[^]*<\/section>/,
         () => `<section>${more}${messages}</section>`,

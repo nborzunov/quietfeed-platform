@@ -69,6 +69,7 @@ export class InvalidProfileLink extends Error {
 }
 
 export class UnreadableProfile extends Error {
+    readonly fault: FailureFault = "source"
     constructor() {
         super("This account could not be read")
     }
@@ -76,6 +77,7 @@ export class UnreadableProfile extends Error {
 
 /** The account does not show its Posts to people who are not signed in there. */
 export class PrivateProfile extends Error {
+    readonly fault: FailureFault = "source"
     constructor() {
         super("This account or channel does not show its posts in public")
     }
@@ -138,6 +140,14 @@ export class Source {
                     : (input.imageUrl ?? undefined),
             lastFetchAt: input.fetchedAt,
         })
+    }
+
+    /** Every Post up to here was polled; undefined before the first poll. */
+    get polledUntil(): Date | undefined {
+        const { polledUntil } = this.refresh.state
+        if (polledUntil !== undefined) return new Date(polledUntil)
+        // Stored before polls kept track of it.
+        return this.lastFetchAt.getTime() > 0 ? this.lastFetchAt : undefined
     }
 
     canSubscribe(): boolean {
