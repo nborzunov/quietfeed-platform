@@ -206,7 +206,10 @@ export function feedRoutes(
                     deps,
                     "manual",
                 )
-                await deps.olderPosts?.retry(rssLink)
+                // Within the cooldown nothing was asked: a stored error means
+                // the Source is still down.
+                if (source && source.refresh.state.error === undefined)
+                    await deps.olderPosts?.retry(rssLink)
                 return {
                     ok: true,
                     lastFetchAt: source?.lastFetchAt,

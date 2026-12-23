@@ -50,6 +50,10 @@ test('Redis and one API instance die: reading continues, live updates fall back 
 	const [title] = stack.feeds.add('outage', 1)
 	await stack.clearCooldown(rssLink)
 	await page.getByRole('button', { name: 'Refresh' }).click()
+	// No live event says what arrived, so the refresh itself offers the new Post.
+	const bar = page.locator('[data-new-posts]')
+	await expect(bar).toContainText('1 new Post')
+	await bar.click()
 	await expect(
 		page.getByRole('link', { name: `Open post: ${title}` }),
 	).toBeVisible()
@@ -87,7 +91,7 @@ test('Redis and one API instance die: reading continues, live updates fall back 
 	await expect(bell).toHaveAttribute('aria-label', 'Notifications, 2 unread', {
 		timeout: 45_000,
 	})
-	await expect(page.locator('[data-new-posts]')).toContainText('1 new Post')
+	await expect(bar).toContainText('1 new Post')
 
 	// Nothing duplicated: one notification and one email per Post.
 	await page.waitForTimeout(6_000)

@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto"
-import { and, asc, eq, inArray, lt } from "drizzle-orm"
+import { createHash, randomUUID } from "node:crypto"
+import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm"
 import {
     ImageAsset,
     type ImageAssetStatus,
@@ -8,7 +8,7 @@ import {
 import type { ImageAssetRepository } from "../../domain/images/imageAssetRepository.js"
 import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { imageAssets } from "../db/schema.js"
+import { imageAssets, imageObjectDeletions } from "../db/schema.js"
 
 /** SHA-256 hex of an origin URL: the `image_assets` primary key. */
 export function originUrlHash(originUrl: string): string {
@@ -119,20 +119,36 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
         return result
     }
 
+    /**
+     * In one transaction: takes the asset's keys off the deletion queue
+     * first (locking those rows against a concurrent claim), then saves it.
+     */
     async save(asset: ImageAsset): Promise<void> {
-        await this.database.current
-            .update(imageAssets)
-            .set({
-                status: asset.status,
-                contentHash: asset.contentHash ?? null,
-                variants: asset.variants,
-                attempts: asset.attempts,
-                lastError: asset.lastError ?? null,
-                updatedAt: asset.updatedAt,
-            })
-            .where(
-                eq(imageAssets.originUrlHash, originUrlHash(asset.originUrl)),
-            )
+        const keys = [
+            ...new Set(Object.values(asset.variants).filter(Boolean)),
+        ] as string[]
+        await this.database.current.transaction(async (tx) => {
+            if (keys.length > 0)
+                await tx
+                    .delete(imageObjectDeletions)
+                    .where(inArray(imageObjectDeletions.key, keys))
+            await tx
+                .update(imageAssets)
+                .set({
+                    status: asset.status,
+                    contentHash: asset.contentHash ?? null,
+                    variants: asset.variants,
+                    attempts: asset.attempts,
+                    lastError: asset.lastError ?? null,
+                    updatedAt: asset.updatedAt,
+                })
+                .where(
+                    eq(
+                        imageAssets.originUrlHash,
+                        originUrlHash(asset.originUrl),
+                    ),
+                )
+        })
     }
 
     async listByStatus(
@@ -151,5 +167,88 @@ export class PostgresImageAssetRepository implements ImageAssetRepository {
             .orderBy(asc(imageAssets.updatedAt))
             .limit(input.limit)
         return rows.map(toAsset)
+    }
+
+    /** Pages by primary key; the cursor is the last row's origin URL hash. */
+    async listReady(page: {
+        after?: string
+        limit: number
+    }): Promise<{ assets: ImageAsset[]; next?: string }> {
+        const rows = await this.database.current
+            .select()
+            .from(imageAssets)
+            .where(
+                and(
+                    eq(imageAssets.status, "ready"),
+                    page.after === undefined
+                        ? undefined
+                        : gt(imageAssets.originUrlHash, page.after),
+                ),
+            )
+            .orderBy(asc(imageAssets.originUrlHash))
+            .limit(page.limit + 1)
+        const assets = rows.slice(0, page.limit)
+        const last = assets.at(-1)
+        return rows.length > page.limit && last
+            ? { assets: assets.map(toAsset), next: last.originUrlHash }
+            : { assets: assets.map(toAsset) }
+    }
+
+    async queueObjectDeletions(keys: readonly string[]): Promise<void> {
+        for (const batch of batches(keys)) {
+            await this.database.current
+                .insert(imageObjectDeletions)
+                .values(batch.map((key) => ({ key })))
+                .onConflictDoNothing()
+        }
+    }
+
+    /**
+     * One statement: locks a page of queued keys not claimed by `run`
+     * (skipping rows a concurrent `save` holds), drops the ones an asset lists
+     * from the queue, marks the rest claimed by `run` and says which is which.
+     */
+    async claimObjectDeletions(
+        limit: number,
+        run: string = randomUUID(),
+    ): Promise<{ key: string; inUse: boolean }[]> {
+        const result = await this.database.current.execute<{
+            key: string
+            in_use: boolean
+        }>(
+            sql`
+            with page as (
+                select key from image_object_deletions
+                where claimed_by is distinct from ${run}
+                order by key
+                limit ${limit}
+                for update skip locked
+            ), marked as (
+                -- An uncorrelated IN: one pass over the assets per page.
+                select key, key in (
+                    select v.value from image_assets a
+                    cross join jsonb_each_text(a.variants) v
+                ) as in_use
+                from page
+            ), dropped as (
+                delete from image_object_deletions d using marked
+                where d.key = marked.key and marked.in_use
+            ), claimed as (
+                update image_object_deletions d set claimed_by = ${run}
+                from marked
+                where d.key = marked.key and not marked.in_use
+            )
+            select key, in_use from marked order by key
+        `,
+        )
+        return result.rows.map((row) => ({ key: row.key, inUse: row.in_use }))
+    }
+
+    async finishObjectDeletions(keys: readonly string[]): Promise<void> {
+        for (const batch of batches(keys)) {
+            await this.database.current
+                .delete(imageObjectDeletions)
+                .where(inArray(imageObjectDeletions.key, [...batch]))
+        }
     }
 }

@@ -9,6 +9,7 @@
     "db:migrate": "tsx src/infrastructure/db/migrate.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
+    "images:prune": "tsx src/infrastructure/images/pruneImages.ts",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "check": "tsc --noEmit"
   },

@@ -634,6 +634,44 @@ test("images of loaded Posts are archived at low priority, only after loading en
     )
 })
 
+test("loaded Posts' thumbnails are archived as artwork only (#80)", async () => {
+    const w = world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await w.drain()
+    assert.equal(w.imageQueue.low.length, 120)
+    assert.deepEqual(
+        new Set(
+            w.imageQueue.low.map((url) => String(w.imageQueue.uses.get(url))),
+        ),
+        new Set(["artwork"]),
+    )
+})
+
+test("an older Post's image that is also in its text is archived for both uses (#80)", async () => {
+    const history = videos(3, new Date("2026-11-01T00:00:00Z")).map(
+        (post, index) =>
+            index === 0
+                ? new Post({
+                      ...post,
+                      content: `<p>Intro</p><img src="${post.imageUrl}">`,
+                  })
+                : post,
+    )
+    const w = world({ history })
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await w.drain()
+    assert.deepEqual(
+        w.imageQueue.uses.get("https://i.ytimg.com/vi/v0/mqdefault.jpg"),
+        ["artwork", "inline"],
+    )
+    assert.deepEqual(
+        w.imageQueue.uses.get("https://i.ytimg.com/vi/v1/mqdefault.jpg"),
+        ["artwork"],
+    )
+})
+
 test("a page that waits on its provider does not hold up polling of other Sources", async () => {
     const w = world()
     await w.setUp()
@@ -1143,4 +1181,67 @@ test("a refresh leaves a load alone that has not stopped", async () => {
     assert.deepEqual(w.queue.pending, [])
     const history = await w.repositories.sourceHistories.find(CHANNEL)
     assert.equal(history?.failedAt, w.failed.failedAt)
+})
+
+test("while a reader's refresh retries a stopped load, it shows as loading, and a lost job is queued again", async () => {
+    const w = await unreachableWorld()
+    w.advance(60_000)
+    await w.hook.retry(CHANNEL)
+    const states = await w.repositories.sourceHistories.statesByLinks([CHANNEL])
+    assert.equal(states.get(CHANNEL), "loading")
+    assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "loading")
+
+    const [job] = w.queue.pending
+    assert.ok(job)
+    await reconcileOlderPosts(w.deps)
+    assert.deepEqual(w.queue.calls.at(-1), job)
+    assert.equal(w.queue.pending.length, 1)
+
+    w.reader.failures = 3
+    await w.drain(3)
+    assert.equal(
+        w.eventsNamed("source.olderPosts").at(-1)?.state,
+        "unreachable",
+    )
+})
+
+test("an unreadable cursor on the last retry still gets its restart from the newest page", async () => {
+    const w = await failedWorld()
+    for (let day = 0; day < 2; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        await reconcileOlderPosts(w.deps)
+        w.reader.failures = 3
+        await w.drain(3)
+    }
+    const readPage = w.reader.readPage
+    w.reader.readPage = async (rssLink, cursor) => {
+        if (cursor !== undefined) throw new InvalidOlderPostsCursor()
+        return readPage(rssLink, cursor)
+    }
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    await w.drain()
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "failed")
+    assert.equal(history?.cursor, undefined)
+
+    w.reader.readPage = readPage
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    await w.drain()
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "complete",
+    )
+})
+
+test("an unreadable cursor on a reader's retry says it tries again the next day", async () => {
+    const w = await unreachableWorld()
+    w.reader.readPage = async () => {
+        throw new InvalidOlderPostsCursor()
+    }
+    w.advance(60_000)
+    await w.hook.retry(CHANNEL)
+    await w.drain()
+    assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "failed")
 })

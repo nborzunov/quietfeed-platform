@@ -7,9 +7,11 @@ import {
     sourceImageOrigins,
 } from "../../domain/images/imageOrigins.js"
 import {
+    archivedUrlFor,
     imageUrlFor,
     type ArchivedImage,
 } from "../../domain/images/imageUrl.js"
+import { INLINE_IMAGE_SIZE } from "../../domain/images/imageSizes.js"
 
 /** Archived images by normalized origin URL. */
 export type ArchivedImages = ReadonlyMap<string, ArchivedImage>
@@ -79,7 +81,7 @@ export function archivedPost<T extends PostImages>(
         ...ownArchive(post, images),
         content: replaceInlineImages(post.content, post.link, (origin) => {
             const urls = images.get(origin)?.urls
-            return urls?.["1200"] ?? urls?.original
+            return urls ? archivedUrlFor(urls, INLINE_IMAGE_SIZE) : undefined
         }),
     }
 }

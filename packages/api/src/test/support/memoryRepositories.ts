@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { Transaction } from "../../application/transaction.js"
 import type { Digest, DigestSummary } from "../../domain/digests/digest.js"
 import type { DigestRepository } from "../../domain/digests/digestRepository.js"
@@ -130,6 +131,8 @@ export function memoryRepositories(
     let imageRows = new Map(
         (seed.imageAssets ?? []).map((row) => [row.originUrl, row]),
     )
+    /** Queued keys with the run that claimed them, if any. */
+    const objectDeletions = new Map<string, string | undefined>()
     let historyRows = new Map(
         (seed.sourceHistories ?? []).map((row) => [row.rssLink, row]),
     )
@@ -290,13 +293,23 @@ export function memoryRepositories(
                         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
                 )
         },
-        async olderImageUrls(link) {
-            const urls = new Set<string>()
-            for (const post of postRows.values()) {
-                if (post.rssLink !== link || post.discoveredAt) continue
-                if (post.imageUrl) urls.add(post.imageUrl)
-            }
-            return [...urls]
+        async olderImagePosts(link, { afterId, limit }) {
+            return [...postRows.values()]
+                .filter(
+                    (post) =>
+                        post.rssLink === link &&
+                        !post.discoveredAt &&
+                        post.imageUrl &&
+                        (afterId === undefined || post.id > afterId),
+                )
+                .sort((left, right) => (left.id < right.id ? -1 : 1))
+                .slice(0, limit)
+                .map((post) => ({
+                    id: post.id,
+                    imageUrl: post.imageUrl!,
+                    link: post.link,
+                    content: post.content,
+                }))
         },
         async addOlder(input) {
             const stored: Post[] = []
@@ -1022,6 +1035,8 @@ export function memoryRepositories(
         },
         async save(asset) {
             imageRows.set(asset.originUrl, asset)
+            for (const key of Object.values(asset.variants))
+                if (key) objectDeletions.delete(key)
         },
         async listByStatus(status, { updatedBefore, limit }) {
             return [...imageRows.values()]
@@ -1035,6 +1050,45 @@ export function memoryRepositories(
                         left.updatedAt.getTime() - right.updatedAt.getTime(),
                 )
                 .slice(0, limit)
+        },
+        async listReady({ after, limit }) {
+            const ready = [...imageRows.values()]
+                .filter(
+                    (row) =>
+                        row.status === "ready" &&
+                        (after === undefined || row.originUrl > after),
+                )
+                .sort((left, right) =>
+                    left.originUrl < right.originUrl ? -1 : 1,
+                )
+            const assets = ready.slice(0, limit)
+            return ready.length > limit
+                ? { assets, next: assets.at(-1)!.originUrl }
+                : { assets }
+        },
+        async queueObjectDeletions(keys) {
+            for (const key of keys)
+                if (!objectDeletions.has(key))
+                    objectDeletions.set(key, undefined)
+        },
+        async claimObjectDeletions(limit, run = randomUUID()) {
+            const listed = new Set(
+                [...imageRows.values()].flatMap((row) =>
+                    Object.values(row.variants),
+                ),
+            )
+            const claimed = [...objectDeletions]
+                .filter(([, claimedBy]) => claimedBy !== run)
+                .map(([key]) => key)
+                .sort()
+                .slice(0, limit)
+            for (const key of claimed)
+                if (listed.has(key)) objectDeletions.delete(key)
+                else objectDeletions.set(key, run)
+            return claimed.map((key) => ({ key, inUse: listed.has(key) }))
+        },
+        async finishObjectDeletions(keys) {
+            for (const key of keys) objectDeletions.delete(key)
         },
     }
     const sourceHistories: SourceHistoryRepository = {

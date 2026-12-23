@@ -1,5 +1,6 @@
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
+import { imageUses } from "../../domain/images/imageOrigins.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     OLDER_POSTS_RETRY_AFTER_MS,
@@ -64,9 +65,12 @@ export interface OlderPostsLog {
     warn(details: object, message: string): void
 }
 
+/** Older Posts read per query when queuing their images. */
+const OLDER_IMAGE_PAGE = 500
+
 export interface OlderPostsDeps {
     histories: SourceHistoryRepository
-    posts: Pick<PostRepository, "addOlder" | "olderImageUrls">
+    posts: Pick<PostRepository, "addOlder" | "olderImagePosts">
     readers: OlderPostsReaders
     queue: OlderPostsQueue
     transaction: Transaction
@@ -164,7 +168,7 @@ export function olderPostsHook(
                 await publishOlderPosts(deps, history)
                 await deps.queue.enqueuePage(nextPageJob(history))
             } catch (error) {
-                // Stored but not queued: the reconciler queues it a day later.
+                // Stored but not queued: the reconciler queues it.
                 deps.log.warn(
                     { err: error, rssLink },
                     "could not retry a stopped load of older Posts",
@@ -259,15 +263,18 @@ export async function failOlderPosts(
             ? current.failFromStart(error, deps.now())
             : current.fail(error, deps.now())
         await deps.histories.save(next)
-        return { next, retried: current.state === "failed" }
+        return {
+            next,
+            retried: current.failedAt !== undefined,
+            changed: next.state !== current.state,
+        }
     })
     if (!result) return
     if (result.retried) {
-        // A retry that stored nothing: readers already see the failure, and
-        // no Post arrived, so nothing is archived again, and only the end of
-        // the daily retries is announced.
+        // A retry that stored nothing: no Post arrived, so nothing is archived
+        // again, and readers hear of it only when what they see changes.
         const stopped = result.next.state === "unreachable"
-        if (stopped) await publishOlderPosts(deps, result.next)
+        if (result.changed) await publishOlderPosts(deps, result.next)
         deps.log.info(
             {
                 rssLink: result.next.rssLink,
@@ -346,9 +353,23 @@ async function finished(history: SourceHistory, deps: OlderPostsDeps) {
     if (!deps.images) return
     try {
         // Thumbnails only; the daily image backfill covers images in content.
-        const urls = await deps.posts.olderImageUrls(history.rssLink)
-        if (urls.length > 0)
-            await deps.images.request(urls, { priority: "low" })
+        // A thumbnail that also shows in its Post's text is archived for both
+        // uses, so the article column gets its large copy (#80).
+        let afterId: string | undefined
+        for (;;) {
+            const page = await deps.posts.olderImagePosts(history.rssLink, {
+                afterId,
+                limit: OLDER_IMAGE_PAGE,
+            })
+            const urls = [...new Set(page.map((post) => post.imageUrl))]
+            if (urls.length > 0)
+                await deps.images.request(urls, {
+                    priority: "low",
+                    uses: imageUses({ posts: page }),
+                })
+            if (page.length < OLDER_IMAGE_PAGE) break
+            afterId = page.at(-1)!.id
+        }
     } catch (error) {
         // The daily image backfill archives what this missed.
         deps.log.warn(
