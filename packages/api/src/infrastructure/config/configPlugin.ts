@@ -101,24 +101,49 @@ export function loadConfig(): Config {
     })
 }
 
-const PRODUCTION_KEYS = [
+/** Without these the app runs but can't do its job: email sign-in codes, or load older Posts. */
+const REQUIRED_IN_PRODUCTION = [
+    "RESEND_API_KEY",
+    "MAIL_FROM",
     "YOUTUBE_API_KEY",
     "SPOTIFY_CLIENT_ID",
     "SPOTIFY_CLIENT_SECRET",
 ] as const
 
+/** Defaults (and the `.env.example` secret) that only suit development. */
+const DEVELOPMENT_VALUES = {
+    REDIS_URL: "redis://localhost:6379",
+    WEB_ORIGIN: "http://localhost:5173",
+    COOKIE_SECURE: "false",
+    SESSION_SECRET: "local-dev-only-change-me-before-any-deploy",
+} as const
+
 /**
- * Stops a production API that lacks a provider key. Older Posts load only on a
- * Source's first Subscription, so one added without its key would stay partial
- * after the key arrives. Development and tests run without the keys.
+ * Stops a production API that would start but not work: a deploy then fails its
+ * health check instead of replacing the running version. The error names every
+ * setting at once and never a value.
  */
-export function assertProductionKeys(
-    config: Pick<Config, "NODE_ENV" | (typeof PRODUCTION_KEYS)[number]>,
+export function assertProductionSettings(
+    config: Pick<
+        Config,
+        | "NODE_ENV"
+        | (typeof REQUIRED_IN_PRODUCTION)[number]
+        | keyof typeof DEVELOPMENT_VALUES
+    >,
 ): void {
     if (config.NODE_ENV !== "production") return
-    const missing = PRODUCTION_KEYS.filter((name) => !config[name]?.trim())
-    if (missing.length > 0)
-        throw new Error(`Required in production: ${missing.join(", ")}`)
+    const missing = REQUIRED_IN_PRODUCTION.filter(
+        (name) => !config[name]?.trim(),
+    )
+    const development = (
+        Object.keys(DEVELOPMENT_VALUES) as (keyof typeof DEVELOPMENT_VALUES)[]
+    ).filter((name) => config[name] === DEVELOPMENT_VALUES[name])
+    const problems = [
+        missing.length > 0 && `Required in production: ${missing.join(", ")}`,
+        development.length > 0 &&
+            `Not set for production (development value): ${development.join(", ")}`,
+    ].filter((problem) => problem !== false)
+    if (problems.length > 0) throw new Error(problems.join("\n"))
 }
 
 export const configPlugin = fp<ConfigPluginOptions>(
