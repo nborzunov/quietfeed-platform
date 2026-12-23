@@ -426,3 +426,18 @@ test("a feed at a profile-like link stays RSS though its site fails unknown addr
         SourceUnavailable,
     )
 })
+
+test("the check for a feed asks for one, as reading it does", async () => {
+    const link = "https://blog.example/@writer"
+    const fetchSource: typeof fetch = async (input, init) => {
+        if (String(input) !== link)
+            throw new SourceUnavailable("broken", undefined, false, 500)
+        const accept = new Headers(init?.headers).get("accept") ?? ""
+        return new Response(
+            accept.includes("application/rss+xml")
+                ? '<rss version="2.0"><channel/></rss>'
+                : "<!doctype html>",
+        )
+    }
+    assert.equal(await new RssFeedFetcher(fetchSource).resolve(link), link)
+})

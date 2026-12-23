@@ -54,6 +54,10 @@ const parser = new Parser<RssChannel, RssItem>({
     },
 })
 
+/** Some sites answer a web page unless a feed is asked for. */
+export const FEED_ACCEPT =
+    "application/rss+xml, application/atom+xml, application/xml, text/xml"
+
 /**
  * Reads and parses a feed through the Source transport. Throws
  * `SourceUnavailable` from the transport when the provider refuses it.
@@ -65,7 +69,7 @@ export async function readRssFeed(
 ): Promise<ParsedRssFeed> {
     const response = await fetchPage(url, {
         headers: {
-            accept: "application/rss+xml, application/atom+xml, application/xml, text/xml",
+            accept: FEED_ACCEPT,
         },
         signal: signal ?? AbortSignal.timeout(15_000),
     })

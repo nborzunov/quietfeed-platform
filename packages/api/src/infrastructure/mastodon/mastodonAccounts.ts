@@ -16,6 +16,7 @@ import {
     mastodonAccountLink,
 } from "../../domain/sources/sourceLink.js"
 import { webUrl } from "../platforms/postHtml.js"
+import { FEED_ACCEPT } from "../rss/rssFeed.js"
 import { readJson, UnreadableAnswer } from "../platforms/readJson.js"
 import {
     mastodonPost,
@@ -195,6 +196,7 @@ export class MastodonAccounts implements SourcePlatform {
     async #isFeed(link: URL): Promise<boolean> {
         try {
             const response = await this.fetchSource(link, {
+                headers: { accept: FEED_ACCEPT },
                 signal: AbortSignal.timeout(15_000),
             })
             const start = (await response.text()).slice(0, 2_000)
