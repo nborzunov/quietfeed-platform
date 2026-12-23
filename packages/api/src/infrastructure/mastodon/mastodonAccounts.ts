@@ -112,9 +112,7 @@ export class MastodonAccounts implements SourcePlatform {
         if (statuses.length === 0) await this.#account(rssLink, options.signal)
         const next = statuses.at(-1)?.id
         return {
-            items: statuses.flatMap((status) =>
-                mastodonPost(stored, status),
-            ),
+            items: statuses.flatMap((status) => mastodonPost(stored, status)),
             // A page that ends where it was asked to start would never end.
             ...(next && next !== cursor ? { next } : {}),
         }
@@ -205,7 +203,10 @@ function isTemporary(error: unknown): boolean {
     if (error instanceof UnreadableAnswer) return false
     const { status } = error
     return (
-        status === undefined || status === 408 || status === 429 || status >= 500
+        status === undefined ||
+        status === 408 ||
+        status === 429 ||
+        status >= 500
     )
 }
 
