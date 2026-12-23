@@ -147,7 +147,8 @@ export function blueskyPost(
 
     const labels = [...(post.labels ?? []), ...accountLabels(post.author)]
     if (labelled(labels, [HIDDEN])) return []
-    if (labelled(labels, [COVERED])) return [coveredPost(post.uri, link, pubDate)]
+    if (labelled(labels, [COVERED]))
+        return [coveredPost(post.uri, link, pubDate)]
 
     const text = post.record.text ?? ""
     const sensitive = labelled(labels, SENSITIVE)

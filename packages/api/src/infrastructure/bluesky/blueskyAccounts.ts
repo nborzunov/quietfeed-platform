@@ -128,9 +128,8 @@ export class BlueskyAccounts implements SourcePlatform {
         // It may only be deactivated for a while: the load fails and is retried
         // until the Source is unreachable (#99).
         if (!page) throw new SourceUnavailable("Source was not found")
-        const author = page.feed.find(
-            ({ post }) => post?.author?.did === did,
-        )?.post.author
+        const author = page.feed.find(({ post }) => post?.author?.did === did)
+            ?.post.author
         if (hiddenFromSignedOut(author)) throw new PrivateProfile()
         if (hiddenByModerators(author)) throw hiddenAccount()
         const next = page.cursor
