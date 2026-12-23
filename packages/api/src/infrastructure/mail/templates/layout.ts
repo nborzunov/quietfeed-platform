@@ -4,6 +4,7 @@ import type {
     EmailLayout,
 } from "../../../application/delivery/deliveryDeps.js"
 import type { UnsubscribePurpose } from "../../../domain/notifications/unsubscribeToken.js"
+import { messages as m } from "../../i18n/en.js"
 import { markup, safeHref, SafeHtml } from "./html.js"
 
 /**
@@ -23,12 +24,9 @@ export const EMAIL_FONT =
     "'Source Sans 3', 'Source Sans Pro', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 
 export const UNSUBSCRIBE_LABELS: Record<UnsubscribePurpose, string> = {
-    source_email: "Stop emails from this Source",
-    digest_email: "Stop digest emails",
+    source_email: m.footer.stopSourceEmails,
+    digest_email: m.footer.stopDigestEmails,
 }
-
-export const MANAGE_NOTIFICATIONS_LABEL = "Manage notifications"
-export const PRODUCT_NAME = "Media Crawler"
 
 /** A primary action, styled like the app's primary button. */
 export function emailButton(label: string, url: string): SafeHtml {
@@ -58,10 +56,10 @@ export const renderEmailLayout: EmailLayout = (
         : ""
     const font = `font-family:${EMAIL_FONT}`
     const head = markup`<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${body.subject}</title></head>`
-    const brand = markup`<tr><td style="padding:0 4px 16px;${font};font-size:16px;font-weight:600;color:${EMAIL_COLORS.muted}">${PRODUCT_NAME}</td></tr>`
+    const brand = markup`<tr><td style="padding:0 4px 16px;${font};font-size:16px;font-weight:600;color:${EMAIL_COLORS.muted}">${m.productName}</td></tr>`
     const card = markup`<tr><td style="padding:28px 24px;background:${EMAIL_COLORS.reader};border:1px solid ${EMAIL_COLORS.line};border-radius:16px;${font};font-size:16px;line-height:1.65;color:${EMAIL_COLORS.ink}">${new SafeHtml(body.html)}</td></tr>`
-    const links = markup`<tr><td style="padding:20px 4px 0;${font};font-size:14px;line-height:1.5;color:${EMAIL_COLORS.muted}">${emailLink(unsubscribeLabel, footer.unsubscribe.url)} &middot; ${emailLink(MANAGE_NOTIFICATIONS_LABEL, footer.manageNotificationsUrl)}</td></tr>`
-    const legal = markup`<tr><td style="padding:8px 4px 0;${font};font-size:14px;line-height:1.5;color:${EMAIL_COLORS.muted}">${emailLink("Privacy policy", footer.privacyUrl)} &middot; ${emailLink("Terms of service", footer.termsUrl)}</td></tr>`
+    const links = markup`<tr><td style="padding:20px 4px 0;${font};font-size:14px;line-height:1.5;color:${EMAIL_COLORS.muted}">${emailLink(unsubscribeLabel, footer.unsubscribe.url)} &middot; ${emailLink(m.footer.manageNotifications, footer.manageNotificationsUrl)}</td></tr>`
+    const legal = markup`<tr><td style="padding:8px 4px 0;${font};font-size:14px;line-height:1.5;color:${EMAIL_COLORS.muted}">${emailLink(m.footer.privacyPolicy, footer.privacyUrl)} &middot; ${emailLink(m.footer.termsOfService, footer.termsUrl)}</td></tr>`
     const frame = markup`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${EMAIL_COLORS.canvas}"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px">${brand}${card}${links}${legal}</table></td></tr></table>`
     const document = markup`<!doctype html><html lang="en">${head}<body style="margin:0;padding:0;background:${EMAIL_COLORS.canvas}">${preheader}${frame}</body></html>`
     const text = [
@@ -69,9 +67,9 @@ export const renderEmailLayout: EmailLayout = (
         "",
         "--",
         `${unsubscribeLabel}: ${footer.unsubscribe.url}`,
-        `${MANAGE_NOTIFICATIONS_LABEL}: ${footer.manageNotificationsUrl}`,
-        `Privacy policy: ${footer.privacyUrl}`,
-        `Terms of service: ${footer.termsUrl}`,
+        `${m.footer.manageNotifications}: ${footer.manageNotificationsUrl}`,
+        `${m.footer.privacyPolicy}: ${footer.privacyUrl}`,
+        `${m.footer.termsOfService}: ${footer.termsUrl}`,
         "",
     ].join("\n")
     return { html: document.value, text }

@@ -55,7 +55,7 @@ export function unsubscribeRoutes(
                     await applyUnsubscribe(deps, request.query.token)
                 } catch (error) {
                     if (!(error instanceof InvalidUnsubscribeToken)) throw error
-                    return reply.code(400).send(invalidToken(error))
+                    return reply.code(400).send(INVALID_TOKEN)
                 }
                 return { ok: true as const }
             },
@@ -71,10 +71,8 @@ async function answer(
         return { ok: true as const, ...(await work()) }
     } catch (error) {
         if (!(error instanceof InvalidUnsubscribeToken)) throw error
-        return reply.code(400).send(invalidToken(error))
+        return reply.code(400).send(INVALID_TOKEN)
     }
 }
 
-function invalidToken(error: InvalidUnsubscribeToken) {
-    return { error: "invalid-token", message: error.message }
-}
+const INVALID_TOKEN = { error: "invalid-token" } as const

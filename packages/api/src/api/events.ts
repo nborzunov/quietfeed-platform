@@ -28,7 +28,6 @@ const MAX_BUFFERED_BYTES = 1024 * 1024
 
 const UNAVAILABLE = {
     error: "unavailable",
-    message: "Live updates are unavailable right now",
 } as const
 
 export interface EventRouteOptions {

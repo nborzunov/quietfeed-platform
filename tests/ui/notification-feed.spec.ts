@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import type { NotificationItem } from '../../packages/web/src/lib/api.ts'
 import { readerFixture, source, now } from './fixtures'
+import { ANY, m, whole } from '../copy'
 
 const other = 'https://worksinprogress.co/feed'
 const at = (minutes: number) => new Date(+now - minutes * 60000).toISOString()
@@ -85,7 +86,7 @@ async function openFeed(page: Page) {
 		return page.getByRole('main')
 	}
 	await page.locator('[data-feed-bell]').click()
-	return page.getByRole('dialog', { name: 'Notifications', exact: true })
+	return page.getByRole('dialog', { name: m.notifyFeed.title, exact: true })
 }
 
 test(
@@ -96,20 +97,22 @@ test(
 		await page.goto('/?source=subscriptions')
 		await expect(
 			page
-				.getByRole('button', { name: 'Notifications, 3 unread' })
-				.or(page.getByRole('link', { name: 'Notifications, 3 unread' })),
+				.getByRole('button', { name: m.notifyFeed.bell(3) })
+				.or(page.getByRole('link', { name: m.notifyFeed.bell(3) })),
 		).toBeVisible()
 		const feed = await openFeed(page)
 		await expect(feed.locator('[data-notification]')).toHaveCount(4)
 		await expect(feed.locator('[data-unread="true"]')).toHaveCount(3)
-		await expect(feed.getByText('Works in Progress: 6 new Posts')).toBeVisible()
-		await expect(feed.getByText('Your daily Digest')).toBeVisible()
-		await expect(feed.getByText('+4 more')).toBeVisible()
 		await expect(
-			feed.getByRole('link', { name: 'Notification settings' }),
+			feed.getByText(m.notifyFeed.burst('Works in Progress', 6)),
+		).toBeVisible()
+		await expect(feed.getByText(m.notifyFeed.digest('daily'))).toBeVisible()
+		await expect(feed.getByText(m.notifyFeed.more(4))).toBeVisible()
+		await expect(
+			feed.getByRole('link', { name: m.notifyFeed.settings }),
 		).toHaveAttribute('href', '/settings?tab=notifications')
 		await expect(
-			feed.getByRole('link', { name: 'Digest history' }),
+			feed.getByRole('link', { name: m.notifyFeed.digestHistory }),
 		).toHaveAttribute('href', '/digests')
 		expect(
 			await page.evaluate(
@@ -127,7 +130,7 @@ test(
 		await readerFixture(page)
 		const feed = await openFeed(page)
 		await expect(
-			feed.getByRole('heading', { name: 'No notifications yet' }),
+			feed.getByRole('heading', { name: m.notifyFeed.emptyTitle }),
 		).toBeVisible()
 		await page.screenshot({
 			path: info.outputPath('notification-feed-empty.png'),
@@ -144,7 +147,7 @@ test('opening a notification goes to its target and marks it read', async ({
 	})
 	const feed = await openFeed(page)
 	await feed
-		.getByRole('link', { name: /Works in Progress: 6 new Posts/ })
+		.getByRole('link', { name: m.notifyFeed.burst('Works in Progress', 6) })
 		.click()
 	await expect(page).toHaveURL(/\/\?source=r_\w+&unread=1$/)
 	await expect
@@ -156,7 +159,7 @@ test('opening a notification goes to its target and marks it read', async ({
 	).toBeVisible()
 	if (!isMobile(page))
 		await expect(
-			page.getByRole('button', { name: 'Notifications, 2 unread' }),
+			page.getByRole('button', { name: m.notifyFeed.bell(2) }),
 		).toBeVisible()
 	// The unread filter is on: only the unread Posts remain listed.
 	await expect(
@@ -204,21 +207,21 @@ test('mark all read asks first, then clears the unread styling and badge', async
 		notifications: mixedItems(),
 	})
 	const feed = await openFeed(page)
-	await feed.getByRole('button', { name: 'Mark all read' }).click()
+	await feed.getByRole('button', { name: m.notifyFeed.markAllRead }).click()
 	const confirm = page.getByRole('dialog', {
-		name: /^Mark \d+ Notifications? as read\?$/,
+		name: whole(m.notifyFeed.markAllTitle(ANY)),
 	})
-	await confirm.getByRole('button', { name: 'Keep them unread' }).click()
+	await confirm.getByRole('button', { name: m.notifyFeed.keepUnread }).click()
 	await expect(confirm).toHaveCount(0)
 	expect(requests.join()).not.toContain('read-all')
-	await feed.getByRole('button', { name: 'Mark all read' }).click()
-	await confirm.getByRole('button', { name: 'Mark all read' }).click()
+	await feed.getByRole('button', { name: m.notifyFeed.markAllRead }).click()
+	await confirm.getByRole('button', { name: m.notifyFeed.markAllRead }).click()
 	await expect(page.locator('[data-toast="success"]')).toHaveText(
-		'All Notifications marked as read',
+		m.toast.notificationsRead,
 	)
 	await expect(feed.locator('[data-unread="true"]')).toHaveCount(0)
 	await expect(
-		feed.getByRole('button', { name: 'Mark all read' }),
+		feed.getByRole('button', { name: m.notifyFeed.markAllRead }),
 	).toBeDisabled()
 })
 
@@ -226,7 +229,9 @@ test('load more appends the next page', async ({ page }) => {
 	await readerFixture(page, { notifications: mixedItems(21) })
 	const feed = await openFeed(page)
 	await expect(feed.locator('[data-notification]')).toHaveCount(20)
-	await feed.getByRole('button', { name: 'Load more' }).click()
+	await feed.getByRole('button', { name: m.notifyFeed.loadMore }).click()
 	await expect(feed.locator('[data-notification]')).toHaveCount(25)
-	await expect(feed.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+	await expect(
+		feed.getByRole('button', { name: m.notifyFeed.loadMore }),
+	).toHaveCount(0)
 })

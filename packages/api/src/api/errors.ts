@@ -42,66 +42,55 @@ import type { CodedFailure } from "./errorCodes.js"
 
 /*
  * One place decides how a failure leaves the API: an HTTP status plus the
- * `failure` body (`error` is a stable code clients branch on, `message` a short
- * English fallback). Routes throw domain errors and let the handler map them;
+ * `failure` body: `error`, a stable code. Clients own the words (the web client maps
+ * each code in `lib/api-failure.ts`), so the API never sends text. Routes throw domain errors and let the handler map them;
  * nothing internal (stack, SQL, provider responses) reaches the body.
  */
 
 /** Response body for a request without a valid session. */
 export const SIGNED_OUT = {
     error: "signed-out",
-    message: "Your session has ended. Sign in again.",
 } as const satisfies CodedFailure
 
 export const FORBIDDEN = {
     error: "forbidden",
-    message: "This belongs to another account.",
 } as const satisfies CodedFailure
 
 export const NOT_FOUND = {
     error: "not-found",
-    message: "Nothing is here.",
 } as const satisfies CodedFailure
 
 export const INVALID_REQUEST = {
     error: "invalid-request",
-    message: "This request isn't valid.",
 } as const satisfies CodedFailure
 
 export const RATE_LIMITED = {
     error: "rate-limited",
-    message: "Too many requests. Wait a moment and try again.",
 } as const satisfies CodedFailure
 
 export const UNAVAILABLE = {
     error: "unavailable",
-    message: "This is unavailable for a moment. Try again shortly.",
 } as const satisfies CodedFailure
 
 export const INTERNAL = {
     error: "internal",
-    message: "Something went wrong on our side. Try again shortly.",
 } as const satisfies CodedFailure
 
 export const INVALID_EMAIL = {
     error: "invalid-email",
-    message: "Enter a valid email.",
 } as const satisfies CodedFailure
 
 // Sign-in outcomes that are not domain errors (`requestSignInCode`, `verifySignInCode`).
 export const INVALID_CODE = {
     error: "invalid-code",
-    message: "That code didn't work.",
 } as const satisfies CodedFailure
 
 export const CODE_TOO_SOON = {
     error: "too-soon",
-    message: "A code was just sent. Wait a minute before asking for another.",
 } as const satisfies CodedFailure
 
 export const MAIL_FAILED = {
     error: "mail-failed",
-    message: "The sign-in email couldn't be sent.",
 } as const satisfies CodedFailure
 
 /** Seconds a client should wait after a 503 before trying again. */
@@ -125,7 +114,6 @@ export const domainFailures: ReadonlyArray<
         400,
         {
             error: "invalid-link",
-            message: "Enter a public link that starts with http or https.",
         },
     ],
     [
@@ -133,7 +121,6 @@ export const domainFailures: ReadonlyArray<
         400,
         {
             error: "invalid-youtube-link",
-            message: "Paste a link to a YouTube channel.",
         },
     ],
     [
@@ -141,20 +128,14 @@ export const domainFailures: ReadonlyArray<
         400,
         {
             error: "invalid-spotify-link",
-            message: "Paste a link to a Spotify show.",
         },
     ],
-    [
-        InvalidRssLink,
-        422,
-        { error: "not-a-feed", message: "This link isn't a feed we can read." },
-    ],
+    [InvalidRssLink, 422, { error: "not-a-feed" }],
     [
         UnreadableYouTubeChannel,
         422,
         {
             error: "youtube-unreadable",
-            message: "This YouTube channel couldn't be read.",
         },
     ],
     [
@@ -162,7 +143,6 @@ export const domainFailures: ReadonlyArray<
         422,
         {
             error: "spotify-unreadable",
-            message: "This Spotify show couldn't be read.",
         },
     ],
     [
@@ -170,7 +150,6 @@ export const domainFailures: ReadonlyArray<
         409,
         {
             error: "preview-required",
-            message: "Check the link before subscribing.",
         },
     ],
     [
@@ -178,7 +157,6 @@ export const domainFailures: ReadonlyArray<
         409,
         {
             error: "already-subscribed",
-            message: "You already follow this Source.",
         },
     ],
     // Reading
@@ -187,33 +165,22 @@ export const domainFailures: ReadonlyArray<
         400,
         {
             error: "not-subscribed",
-            message: "You don't follow this Source.",
         },
     ],
-    [
-        MissingUserPost,
-        404,
-        { error: "post-not-found", message: "This Post isn't available." },
-    ],
+    [MissingUserPost, 404, { error: "post-not-found" }],
     [
         MissingNotification,
         404,
         {
             error: "notification-not-found",
-            message: "This notification isn't available.",
         },
     ],
-    [
-        MissingDigest,
-        404,
-        { error: "digest-not-found", message: "This Digest isn't available." },
-    ],
+    [MissingDigest, 404, { error: "digest-not-found" }],
     [
         InvalidPageCursor,
         400,
         {
             error: "invalid-cursor",
-            message: "This list has changed. Load it again.",
         },
     ],
     [InvalidPostList, 400, INVALID_REQUEST],
@@ -225,20 +192,14 @@ export const domainFailures: ReadonlyArray<
         409,
         {
             error: "stale-topic-structure",
-            message: "Topics changed. Reload before organizing them again.",
         },
     ],
-    [
-        TopicNotFound,
-        404,
-        { error: "topic-not-found", message: "This Topic doesn't exist." },
-    ],
+    [TopicNotFound, 404, { error: "topic-not-found" }],
     [
         InvalidTopic,
         400,
         {
             error: "invalid-topic",
-            message: "This change to your Topics isn't possible.",
         },
     ],
     [
@@ -246,21 +207,15 @@ export const domainFailures: ReadonlyArray<
         400,
         {
             error: "not-subscribed",
-            message: "You don't follow this Source.",
         },
     ],
     // Settings and account
-    [
-        InvalidNotificationSettings,
-        400,
-        { error: "invalid-settings", message: "These settings aren't valid." },
-    ],
+    [InvalidNotificationSettings, 400, { error: "invalid-settings" }],
     [
         ErasureNotConfirmed,
         400,
         {
             error: "not-confirmed",
-            message: "Type your account email to confirm.",
         },
     ],
     [
@@ -268,7 +223,6 @@ export const domainFailures: ReadonlyArray<
         400,
         {
             error: "invalid-token",
-            message: "This unsubscribe link isn't valid.",
         },
     ],
     [InvalidEmail, 400, INVALID_EMAIL],
@@ -285,11 +239,9 @@ export function domainFailure(error: unknown): DomainFailure | undefined {
             body: error.removed
                 ? {
                       error: "source-removed",
-                      message: "This Source is no longer at this link.",
                   }
                 : {
                       error: "source-unavailable",
-                      message: "This Source isn't responding right now.",
                   },
         }
     for (const [type, status, body] of domainFailures)

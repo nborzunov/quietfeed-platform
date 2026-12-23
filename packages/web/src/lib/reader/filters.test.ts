@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
+import { messages as m } from '../i18n/en.ts'
 import {
 	createFilters,
 	filterSources,
@@ -65,7 +66,7 @@ test('explicit sort choices cover both directions and persist one selected order
 	assert.equal(sortOptions('sources').length, 9)
 	assert.deepEqual(
 		sortOptions('posts').map((x) => x.label),
-		['Newest posts', 'Oldest posts'],
+		[m.newestPosts, m.oldestPosts],
 	)
 })
 
@@ -116,7 +117,7 @@ test('"Organized list" comes first and is disabled in the flat list', () => {
 	assert.equal(organized.disabled, undefined)
 	const [flat] = sortOptions('sources', '', { showTopics: false })
 	assert.equal(flat.disabled, true)
-	assert.equal(flat.description, 'Turn on Show Topics to use it')
+	assert.equal(flat.description, m.topics.organizedNeedsTopics)
 })
 
 test('turning Show Topics off leaves "Organized list" for Newest posts; on again keeps the sort', () => {
