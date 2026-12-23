@@ -186,3 +186,151 @@ test("a picture marked as sensitive after it was stored goes away", async () => 
         undefined,
     )
 })
+
+const PHOTO = {
+    images: [{ fullsize: "https://cdn.bsky.app/a.jpg", alt: "A" }],
+}
+
+test("a picture's ratio is not its size in pixels", async () => {
+    const image = async (width: number, height: number) =>
+        (
+            await read({
+                embed: {
+                    images: [
+                        {
+                            fullsize: "https://cdn.bsky.app/a.jpg",
+                            aspectRatio: { width, height },
+                        },
+                    ],
+                },
+            })
+        ).content
+    assert.match(await image(16, 9), /width="1000" height="563"/)
+    assert.match(await image(1200, 800), /width="1200" height="800"/)
+})
+
+test("pictures of an account labelled adult as a whole are links", async () => {
+    const by = (uri: string) => ({
+        author: { ...plain.author, labels: [{ val: "porn", uri }] },
+        embed: PHOTO,
+    })
+    const post = await read(by(DID))
+    assert.equal(post.imageUrl, undefined)
+    assert.doesNotMatch(post.content, /<img/)
+    // A label on the profile is about its avatar, not the posts.
+    const profile = `at://${DID}/app.bsky.actor.profile/self`
+    assert.ok((await read(by(profile))).imageUrl)
+})
+
+test("what Bluesky's moderators hide or cover is not shown", async () => {
+    assert.equal(await read({ labels: [{ val: "!hide" }] }), undefined)
+    for (const covered of [
+        await read({ labels: [{ val: "!warn" }], embed: PHOTO }),
+        await read({
+            author: { ...plain.author, labels: [{ val: "!warn", uri: DID }] },
+            embed: PHOTO,
+        }),
+    ]) {
+        assert.equal(covered.title, "Post behind a warning on Bluesky")
+        assert.doesNotMatch(JSON.stringify(covered), /hello|cdn\.bsky/)
+        assert.match(covered.content, /<a href="https:\/\/bsky\.app/)
+        assert.equal(covered.imageWithheld, true)
+    }
+    const gore = await read({ labels: [{ val: "gore" }], embed: PHOTO })
+    assert.equal(gore.imageUrl, undefined)
+    for (const val of ["!hide", "!warn"]) {
+        const quoting = await read({
+            embed: {
+                record: {
+                    uri: "at://did:plc:quoted/app.bsky.feed.post/3q",
+                    author: { did: "did:plc:quoted", handle: "q.example" },
+                    value: { text: "the quoted words" },
+                    labels: [{ val }],
+                },
+            },
+        })
+        assert.doesNotMatch(quoting.content, /the quoted words/)
+        assert.match(quoting.content, /did:plc:quoted\/post\/3q/)
+    }
+})
+
+test("an avatar Bluesky covers is not the Source's picture", async () => {
+    for (const val of ["porn", "gore", "!warn"]) {
+        const profile = {
+            ...recorded<object>("profile.json"),
+            labels: [{ val }],
+        }
+        const feed = await new RssFeedFetcher(
+            blueskySources({ profile: { body: profile } }),
+        ).fetch(ACCOUNT_LINK)
+        assert.equal(feed.imageUrl, undefined)
+    }
+})
+
+test("an account Bluesky hides as a whole is unavailable, not empty", async () => {
+    const labels = [{ val: "!hide", uri: DID }]
+    const extra: Record<string, Reply> = {
+        profile: { body: { ...recorded<object>("profile.json"), labels } },
+        feed: {
+            body: {
+                feed: [
+                    { post: { ...plain, author: { ...plain.author, labels } } },
+                ],
+            },
+        },
+    }
+    await assert.rejects(
+        new RssFeedFetcher(blueskySources(extra)).fetch(ACCOUNT_LINK),
+        SourceUnavailable,
+    )
+    await assert.rejects(
+        readersOver(extra)
+            .readerFor(ACCOUNT_LINK)!
+            .readPage(ACCOUNT_LINK, undefined),
+        SourceUnavailable,
+    )
+})
+
+test("a thread reply whose start is on another page still arrives", async () => {
+    const own = `at://${DID}/app.bsky.feed.post`
+    const reply = {
+        post: {
+            ...plain,
+            uri: `${own}/3reply`,
+            record: {
+                ...plain.record,
+                reply: {
+                    root: { uri: `${own}/3root` },
+                    parent: { uri: `${own}/3root` },
+                },
+            },
+        },
+    }
+    const sources = blueskySources()
+    // Bluesky leaves such a reply out unless every reply is asked for.
+    const fetchSource: typeof fetch = async (input, init) => {
+        const url = new URL(String(input))
+        const all = url.searchParams.get("filter") === "posts_with_replies"
+        return all
+            ? Response.json({ feed: [{ post: plain }, reply] })
+            : url.pathname.endsWith("getAuthorFeed")
+              ? Response.json({ feed: [{ post: plain }] })
+              : sources(input, init)
+    }
+    const ids = [plain.uri, `${own}/3reply`]
+    const polled = await new RssFeedFetcher(fetchSource).fetch(ACCOUNT_LINK)
+    assert.deepEqual(
+        polled.items.map((item) => item.id),
+        ids,
+    )
+    const older = await olderPostsReaders({
+        fetchSource,
+        log: { warn() {} },
+    })
+        .readerFor(ACCOUNT_LINK)!
+        .readPage(ACCOUNT_LINK, undefined)
+    assert.deepEqual(
+        older.items.map((item) => item.id),
+        ids,
+    )
+})

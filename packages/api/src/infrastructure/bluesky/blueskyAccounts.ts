@@ -16,10 +16,11 @@ import {
     isBlueskyHost,
 } from "../../domain/sources/sourceLink.js"
 import { readJson } from "../platforms/readJson.js"
-import { webUrl } from "../platforms/postHtml.js"
 import {
     blueskyPost,
+    hiddenByModerators,
     hiddenFromSignedOut,
+    shownAvatar,
     type BlueskyAuthor,
     type BlueskyFeedItem,
 } from "./blueskyPost.js"
@@ -65,7 +66,8 @@ export class BlueskyAccounts implements SourcePlatform {
         )
             throw new InvalidProfileLink()
         const profile = await this.#profile(name)
-        if (!profile?.did) throw new UnreadableProfile()
+        if (!profile?.did || hiddenByModerators(profile))
+            throw new UnreadableProfile()
         if (hiddenFromSignedOut(profile)) throw new PrivateProfile()
         return blueskyProfileLink(profile.did)
     }
@@ -73,11 +75,15 @@ export class BlueskyAccounts implements SourcePlatform {
     async latest(rssLink: string): Promise<FetchedFeed> {
         const did = blueskyDidFromLink(rssLink)
         if (!did) throw new InvalidProfileLink()
-        const [profile, page] = await Promise.all([
+        // The newest posts and own threads, even of an account that mostly
+        // replies to others; and every reply, because the first list leaves
+        // out a thread's reply when the thread starts on a later page.
+        const [profile, page, replies] = await Promise.all([
             this.#profile(did),
-            this.#feed(did),
+            this.#feed(did, "posts_and_author_threads"),
+            this.#feed(did, "posts_with_replies"),
         ])
-        if (!profile || !page)
+        if (!profile || !page || !replies)
             throw new SourceUnavailable(
                 "Source was not found",
                 undefined,
@@ -85,14 +91,21 @@ export class BlueskyAccounts implements SourcePlatform {
                 400,
             )
         if (hiddenFromSignedOut(profile)) throw new PrivateProfile()
+        if (hiddenByModerators(profile)) throw hiddenAccount()
         const title = profile.displayName?.trim() || profile.handle
-        const imageUrl = webUrl(profile.avatar)
+        const imageUrl = shownAvatar(profile)
         return {
             ...(title ? { title } : {}),
             kind: "posts",
             ...(imageUrl ? { imageUrl } : {}),
             fetchedAt: new Date(),
-            items: page.feed.flatMap((item) => blueskyPost(did, item)),
+            items: [
+                ...new Map(
+                    [...page.feed, ...replies.feed]
+                        .flatMap((item) => blueskyPost(did, item))
+                        .map((item) => [item.id, item]),
+                ).values(),
+            ],
         }
     }
 
@@ -106,18 +119,20 @@ export class BlueskyAccounts implements SourcePlatform {
             throw new InvalidOlderPostsCursor()
         const did = blueskyDidFromLink(rssLink)
         if (!did) return { items: [] }
-        const page = await this.#feed(did, cursor, options.signal)
+        const page = await this.#feed(
+            did,
+            "posts_with_replies",
+            cursor,
+            options.signal,
+        )
         // It may only be deactivated for a while: the load fails and is retried
         // until the Source is unreachable (#99).
         if (!page) throw new SourceUnavailable("Source was not found")
-        if (
-            page.feed.some(
-                ({ post }) =>
-                    post?.author?.did === did &&
-                    hiddenFromSignedOut(post.author),
-            )
-        )
-            throw new PrivateProfile()
+        const author = page.feed.find(
+            ({ post }) => post?.author?.did === did,
+        )?.post.author
+        if (hiddenFromSignedOut(author)) throw new PrivateProfile()
+        if (hiddenByModerators(author)) throw hiddenAccount()
         const next = page.cursor
         return {
             items: page.feed.flatMap((item) => blueskyPost(did, item)),
@@ -133,6 +148,7 @@ export class BlueskyAccounts implements SourcePlatform {
 
     async #feed(
         actor: string,
+        filter: "posts_and_author_threads" | "posts_with_replies",
         cursor?: string,
         signal?: AbortSignal,
     ): Promise<AuthorFeed | undefined> {
@@ -141,7 +157,7 @@ export class BlueskyAccounts implements SourcePlatform {
             {
                 actor,
                 limit: String(PAGE_SIZE),
-                filter: "posts_and_author_threads",
+                filter,
                 ...(cursor ? { cursor } : {}),
             },
             signal,
@@ -168,6 +184,10 @@ export class BlueskyAccounts implements SourcePlatform {
             throw error
         }
     }
+}
+
+function hiddenAccount(): SourceUnavailable {
+    return new SourceUnavailable("Bluesky hides this account")
 }
 
 function decodeActor(part: string): string | undefined {

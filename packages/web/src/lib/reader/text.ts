@@ -89,9 +89,13 @@ export function initials(email: string): string {
 	return local.slice(0, 2).toUpperCase()
 }
 
+/** Real HTML only: people also write "<3", "a < b" and "<two>". */
+const HTML_TAG =
+	/<!--.*?-->|<\/?(?:a|abbr|article|aside|audio|b|blockquote|br|button|cite|code|dd|del|details|div|dl|dt|em|embed|figcaption|figure|font|footer|form|h[1-6]|header|hr|i|iframe|img|ins|kbd|li|main|mark|nav|object|ol|p|picture|pre|q|s|script|section|small|source|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|tfoot|th|thead|time|tr|u|ul|video)(?:\s[^>]*|\/)?>/gis
+
 export function plainSnippet(value: string): string {
 	return value
-		.replace(/<[^>]+>/g, ' ')
+		.replace(HTML_TAG, ' ')
 		.replace(/\s+/g, ' ')
 		.trim()
 }
