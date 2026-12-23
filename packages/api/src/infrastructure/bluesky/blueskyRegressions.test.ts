@@ -536,13 +536,13 @@ test("a wait is never longer than a day, whatever a host sends", async () => {
     // Some hosts give the reset in milliseconds.
     const reset = await wait({ "ratelimit-reset": String(Date.now() + 60_000) })
     assert.ok(reset > 50_000 && reset <= 60_000)
-    for (const headers of [
-        { "ratelimit-reset": "9".repeat(400) },
-        { "ratelimit-reset": "999999999" },
-        { "retry-after": "99999999999" },
-        { "retry-after": "Fri, 01 Jan 2100 00:00:00 GMT" },
-    ]) {
-        const capped = await wait(headers)
+    for (const [name, value] of [
+        ["ratelimit-reset", "9".repeat(400)],
+        ["ratelimit-reset", "999999999"],
+        ["retry-after", "99999999999"],
+        ["retry-after", "Fri, 01 Jan 2100 00:00:00 GMT"],
+    ] as const) {
+        const capped = await wait({ [name]: value })
         assert.ok(capped > DAY_MS - 5000 && capped <= DAY_MS)
     }
 })
