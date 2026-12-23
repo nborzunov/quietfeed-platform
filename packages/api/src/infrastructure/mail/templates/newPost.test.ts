@@ -35,15 +35,20 @@ async function send(
         posts: Post[]
         source?: Source
         archivedImages?: ArchivedImageReader
+        /** The Posts are gone by the time the email is written. */
+        gone?: boolean
     },
 ) {
-    const world = deliveryWorld()
+    const world = deliveryWorld({ empty: true })
     await world.repositories.posts.saveAll(options.posts)
     if (options.source) await world.repositories.sources.save(options.source)
     const deps = {
         ...world.deliverDeps,
         templates: emailTemplates({
             ...world.repositories,
+            posts: options.gone
+                ? { ...world.repositories.posts, listByIds: async () => [] }
+                : world.repositories.posts,
             archivedImages: options.archivedImages,
         }),
     }
@@ -139,7 +144,7 @@ test("archived images win over provider URLs in emails", async () => {
 test("a new Post email is skipped when the Post no longer exists", async () => {
     const { outcome, email } = await send(
         { type: "new_post", postId: "gone", rssLink: RSS_LINK },
-        { posts: [] },
+        { posts: [post("gone")], gone: true },
     )
     assert.equal(outcome, "skipped")
     assert.equal(email, undefined)

@@ -42,7 +42,7 @@ function post(id: string): Post {
  * a Source feed the test controls, and refreshSource wired to the new-Post hook.
  */
 function crawlWorld(options: { notifyEmail?: boolean } = {}) {
-    const world = deliveryWorld(options)
+    const world = deliveryWorld({ ...options, empty: true })
     let items: Post[] = []
     let refreshes = 0
     const feeds: FeedFetcher = {

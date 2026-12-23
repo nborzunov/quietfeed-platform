@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { testUser } from "../support/testUser.js"
 import {
@@ -164,5 +165,28 @@ storageScenario(
             row("while-left", left),
             row("first", followed),
         ])
+    },
+)
+
+storageScenario(
+    "a Source loads its older Posts once; saving progress never starts a load",
+    async ({ open, link }) => {
+        const [loading, idle] = [link("loading"), link("idle")]
+        const { sourceHistories } = await open({
+            sources: [source(loading), source(idle)],
+        })
+        const load = SourceHistory.start(loading, PAST)
+        assert.equal(await sourceHistories.start(load), true)
+        assert.equal(await sourceHistories.start(load), false)
+        await assert.rejects(
+            sourceHistories.start(SourceHistory.start(link("nowhere"), PAST)),
+        )
+
+        await sourceHistories.save(load.fail("quota", hoursAfter(PAST, 1)))
+        await sourceHistories.save(SourceHistory.start(idle, PAST))
+        assert.deepEqual(
+            await sourceHistories.statesByLinks([loading, idle]),
+            new Map([[loading, "failed"]]),
+        )
     },
 )

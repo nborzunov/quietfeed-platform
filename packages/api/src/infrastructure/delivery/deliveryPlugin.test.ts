@@ -172,7 +172,7 @@ describe("email delivery on BullMQ", { skip: skipWithoutDocker() }, () => {
         const record = await world.repositories.transaction(() =>
             recordNotification(world.notificationDeps, {
                 userId: USER_ID,
-                target: { type: "new_post", postId: "p2", rssLink: RSS_LINK },
+                target: { type: "new_post", postId: "p1", rssLink: RSS_LINK },
             }),
         )
         assert.equal(world.sent.length, 0)

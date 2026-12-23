@@ -22,7 +22,9 @@ import type {
 import { newestFirst, Post, postSummary } from "../../domain/posts/post.js"
 import {
     decodeNullablePageCursor,
+    decodePageCursor,
     encodePageCursor,
+    type CursorPosition,
 } from "../../infrastructure/db/pageCursor.js"
 import {
     comparePostListEntries,
@@ -71,20 +73,32 @@ type Seed = {
     sourceHistories?: SourceHistory[]
 }
 
-/** Newest-first keyset page over an in-memory list; the cursor is the last item's index key. */
+/** Newest time first, then the larger id: the order of Notifications and Digests. */
+function compareNewest(left: CursorPosition, right: CursorPosition) {
+    return (
+        right.at.getTime() - left.at.getTime() ||
+        (left.id < right.id ? 1 : left.id > right.id ? -1 : 0)
+    )
+}
+
+/** Newest-first keyset page over an in-memory list. Throws InvalidPageCursor. */
 function memoryPage<T>(
     rows: T[],
-    key: (row: T) => string,
+    position: (row: T) => CursorPosition,
     page: PageRequest,
 ): Page<T> {
-    const start = page.cursor
-        ? rows.findIndex((row) => key(row) === page.cursor) + 1
-        : 0
-    const items = rows.slice(start, start + page.limit)
+    const after = page.cursor ? decodePageCursor(page.cursor) : undefined
+    const rest = rows.filter(
+        (row) => !after || compareNewest(position(row), after) > 0,
+    )
+    const items = rest.slice(0, page.limit)
     const last = items.at(-1)
     return {
         items,
-        nextCursor: start + page.limit < rows.length && last ? key(last) : null,
+        nextCursor:
+            rest.length > page.limit && last
+                ? encodePageCursor(position(last))
+                : null,
     }
 }
 
@@ -132,7 +146,7 @@ export function memoryRepositories(
         (seed.imageAssets ?? []).map((row) => [row.originUrl, row]),
     )
     /** Queued keys with the run that claimed them, if any. */
-    const objectDeletions = new Map<string, string | undefined>()
+    let objectDeletions = new Map<string, string | undefined>()
     let historyRows = new Map(
         (seed.sourceHistories ?? []).map((row) => [row.rssLink, row]),
     )
@@ -228,7 +242,7 @@ export function memoryRepositories(
         },
     }
     /** The Mark all as read batch of each UserPost it made read (by user key). */
-    const readBatches = new Map<string, string>()
+    let readBatches = new Map<string, string>()
     /** The user's state for a Post in their feed: stored, or the default. */
     function stateOf(userId: string, post: Post): UserPost | null {
         const stored = userPostRows.get(userKey(userId, post.id))
@@ -751,8 +765,7 @@ export function memoryRepositories(
             userRows.set(user.id, user)
         },
     }
-    // Kept outside the transaction snapshot: no workflow writes shortcuts in a transaction.
-    const shortcutRows = new Map<string, ShortcutSettings>()
+    let shortcutRows = new Map<string, ShortcutSettings>()
     const shortcuts: ShortcutSettingsRepository = {
         async find(userId) {
             if (!userRows.has(userId)) return null
@@ -764,11 +777,10 @@ export function memoryRepositories(
             return true
         },
     }
-    // Outside the transaction snapshot: `save` replaces a user's structure in one step.
-    const topicRows = new Map<string, readonly TopicNode[]>(
+    let topicRows = new Map<string, readonly TopicNode[]>(
         (seed.topicTrees ?? []).map((tree) => [tree.userId, tree.topics]),
     )
-    const placeRows = new Map<string, Omit<SubscriptionPlace, "rssLink">>(
+    let placeRows = new Map<string, Omit<SubscriptionPlace, "rssLink">>(
         (seed.topicTrees ?? []).flatMap((tree) =>
             tree.subscriptions.map(
                 ({ rssLink, ...place }) =>
@@ -808,7 +820,7 @@ export function memoryRepositories(
     }
     const notificationSettings: NotificationSettingsRepository = {
         async find(userId) {
-            if (!userRows.has(userId) && !settingsRows.has(userId)) return null
+            if (!userRows.has(userId)) return null
             return (
                 settingsRows.get(userId) ??
                 NotificationSettings.defaults(userId)
@@ -816,7 +828,7 @@ export function memoryRepositories(
         },
         async listByUserIds(userIds) {
             return [...new Set(userIds)].flatMap((userId) =>
-                userRows.has(userId) || settingsRows.has(userId)
+                userRows.has(userId)
                     ? [
                           settingsRows.get(userId) ??
                               NotificationSettings.defaults(userId),
@@ -825,11 +837,7 @@ export function memoryRepositories(
             )
         },
         async patch(userId, patch) {
-            const current =
-                settingsRows.get(userId) ??
-                (userRows.has(userId)
-                    ? NotificationSettings.defaults(userId)
-                    : null)
+            const current = await notificationSettings.find(userId)
             if (!current) return null
             const next = new NotificationSettings({
                 userId,
@@ -844,7 +852,8 @@ export function memoryRepositories(
             return next
         },
         async save(settings) {
-            settingsRows.set(settings.userId, settings)
+            if (userRows.has(settings.userId))
+                settingsRows.set(settings.userId, settings)
         },
         async listDigestCandidates() {
             return [...settingsRows.values()]
@@ -859,10 +868,11 @@ export function memoryRepositories(
     const newestNotifications = (userId: string) =>
         [...notificationRows.values()]
             .filter((row) => row.userId === userId)
-            .sort(
-                (left, right) =>
-                    right.createdAt.getTime() - left.createdAt.getTime() ||
-                    (left.id < right.id ? 1 : -1),
+            .sort((left, right) =>
+                compareNewest(
+                    { at: left.createdAt, id: left.id },
+                    { at: right.createdAt, id: right.id },
+                ),
             )
     const notifications: NotificationRepository = {
         async create(notification) {
@@ -872,6 +882,8 @@ export function memoryRepositories(
                     row.dedupeKey === notification.dedupeKey,
             )
             if (existing) return { notification: existing, created: false }
+            requireUser(notification.userId)
+            requireNotificationTarget(notification)
             notificationRows.set(notification.id, notification)
             return { notification, created: true }
         },
@@ -888,7 +900,7 @@ export function memoryRepositories(
         async listByUser(userId, page) {
             return memoryPage(
                 newestNotifications(userId),
-                (row) => row.id,
+                (row) => ({ at: row.createdAt, id: row.id }),
                 page,
             )
         },
@@ -951,7 +963,9 @@ export function memoryRepositories(
                     row.userId === digest.userId &&
                     row.periodStart.getTime() === digest.periodStart.getTime(),
             )
-            if (duplicate || digestRows.has(digest.id)) return false
+            if (duplicate) return false
+            requireUser(digest.userId)
+            digest.posts.forEach(requirePost)
             digestRows.set(digest.id, digest)
             return true
         },
@@ -997,7 +1011,7 @@ export function memoryRepositories(
         async listByUser(userId, page) {
             return memoryPage(
                 newestDigests(userId).map(summary),
-                (row) => row.id,
+                (row) => ({ at: row.periodStart, id: row.id }),
                 page,
             )
         },
@@ -1030,6 +1044,8 @@ export function memoryRepositories(
                 sameTarget(row, delivery),
             )
             if (existing) return { delivery: existing, created: false }
+            requireUser(delivery.userId)
+            requireDeliveryTarget(delivery)
             deliveryRows.set(delivery.id, delivery)
             return { delivery, created: true }
         },
@@ -1188,7 +1204,8 @@ export function memoryRepositories(
             return historyRows.get(link) ?? null
         },
         async save(history) {
-            historyRows.set(history.rssLink, history)
+            if (historyRows.has(history.rssLink))
+                historyRows.set(history.rssLink, history)
         },
         async listLoading(limit) {
             return [...historyRows.values()]
@@ -1240,6 +1257,11 @@ export function memoryRepositories(
             new Map(deliveryRows),
             new Map(imageRows),
             new Map(historyRows),
+            new Map(readBatches),
+            new Map(shortcutRows),
+            new Map(topicRows),
+            new Map(placeRows),
+            new Map(objectDeletions),
         ] as const
         try {
             return await work()
@@ -1256,6 +1278,11 @@ export function memoryRepositories(
                 deliveryRows,
                 imageRows,
                 historyRows,
+                readBatches,
+                shortcutRows,
+                topicRows,
+                placeRows,
+                objectDeletions,
             ] = snapshot
             throw error
         }

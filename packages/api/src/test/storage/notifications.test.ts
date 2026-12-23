@@ -1,5 +1,9 @@
 import assert from "node:assert/strict"
+import { Digest } from "../../domain/digests/digest.js"
+import { EmailDelivery } from "../../domain/notifications/emailDelivery.js"
 import { Notification } from "../../domain/notifications/notification.js"
+import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
+import { InvalidPageCursor } from "../../domain/pagination.js"
 import { testUser } from "../support/testUser.js"
 import {
     hoursAfter,
@@ -54,5 +58,185 @@ storageScenario(
             await notifications.countUnreadByUsers([ada, grace]),
             new Map([[grace, 1]]),
         )
+    },
+)
+
+storageScenario(
+    "Notifications page newest first, and only a cursor from a page is accepted",
+    async (scenario) => {
+        const { storage, ada, grace, newPost } = await inbox(scenario)
+        const { notifications } = storage
+        const page = async (userId: string, cursor?: string) => {
+            const { items, nextCursor } = await notifications.listByUser(
+                userId,
+                { limit: 2, cursor },
+            )
+            return { ids: items.map((item) => item.id), nextCursor }
+        }
+        const first = await page(ada)
+        assert.deepEqual(first.ids, [`${ada}-c`, `${ada}-b`])
+        // One that arrives between two pages neither repeats nor hides any.
+        await storage.posts.saveAll([
+            post(scenario.id("d"), scenario.link("news")),
+        ])
+        await notifications.create(newPost(ada, "d", 9))
+        assert.deepEqual(await page(ada, first.nextCursor!), {
+            ids: [`${ada}-a`],
+            nextCursor: null,
+        })
+        assert.deepEqual(await page(grace), {
+            ids: [`${grace}-a`],
+            nextCursor: null,
+        })
+        await assert.rejects(page(ada, "garbage"), InvalidPageCursor)
+    },
+)
+
+storageScenario(
+    "a Notification is created once per reader and needs what it points at",
+    async (scenario) => {
+        const { storage, ada, grace, newPost } = await inbox(scenario)
+        const { notifications } = storage
+        const again = new Notification({
+            ...newPost(ada, "a", 5),
+            id: scenario.id("again"),
+        })
+        const record = await notifications.create(again)
+        assert.deepEqual(
+            [record.created, record.notification.id],
+            [false, `${ada}-a`],
+        )
+        await assert.rejects(notifications.create(newPost(ada, "nowhere", 1)))
+        await assert.rejects(
+            notifications.create(newPost(scenario.id("nobody"), "a", 1)),
+        )
+        assert.equal(await notifications.findById(grace, `${ada}-a`), null)
+        assert.equal(
+            await notifications.markRead(grace, `${ada}-a`, PAST),
+            null,
+        )
+        assert.equal(await notifications.countUnread(ada), 3)
+    },
+)
+
+storageScenario(
+    "a Digest exists once per period; history pages newest period first",
+    async (scenario) => {
+        const { storage, ada, grace } = await inbox(scenario)
+        const { id, link } = scenario
+        const { digests } = storage
+        const digest = (
+            name: string,
+            day: number,
+            userId = ada,
+            postId = id("a"),
+        ) =>
+            new Digest({
+                id: id(name),
+                userId,
+                frequency: "daily",
+                periodStart: hoursAfter(PAST, day * 24),
+                periodEnd: hoursAfter(PAST, (day + 1) * 24),
+                createdAt: PAST,
+                posts: [{ postId, rssLink: link("news") }],
+            })
+        for (const [name, day] of [
+            ["d1", 1],
+            ["d3", 3],
+            ["d2", 2],
+        ] as const)
+            assert.equal(await digests.create(digest(name, day)), true)
+        assert.equal(await digests.create(digest("again", 2)), false)
+        assert.equal(await digests.create(digest("hers", 2, grace)), true)
+        await assert.rejects(
+            digests.create(digest("orphan", 4, ada, id("nowhere"))),
+        )
+        await assert.rejects(digests.create(digest("lost", 4, id("nobody"))))
+
+        const page = async (cursor?: string) => {
+            const { items, nextCursor } = await digests.listByUser(ada, {
+                limit: 2,
+                cursor,
+            })
+            return { ids: items.map((item) => item.id), nextCursor }
+        }
+        const first = await page()
+        assert.deepEqual(first.ids, [id("d3"), id("d2")])
+        assert.deepEqual(await page(first.nextCursor!), {
+            ids: [id("d1")],
+            nextCursor: null,
+        })
+        await assert.rejects(page("garbage"), InvalidPageCursor)
+        assert.equal((await digests.findLatest(ada))?.id, id("d3"))
+        assert.equal(await digests.findById(ada, id("hers")), null)
+    },
+)
+
+storageScenario(
+    "settings belong to a stored user: saving another's stores nothing",
+    async (scenario) => {
+        const { storage, ada } = await inbox(scenario)
+        const { notificationSettings } = storage
+        const nobody = scenario.id("nobody")
+        const daily = (userId: string) =>
+            NotificationSettings.defaults(userId).changeDigest({
+                enabled: true,
+            })
+        await notificationSettings.save(daily(ada))
+        await notificationSettings.save(daily(nobody))
+        assert.equal(await notificationSettings.find(nobody), null)
+        assert.equal(await notificationSettings.patch(nobody, {}), null)
+        assert.deepEqual(
+            await notificationSettings.listByUserIds([ada, nobody]),
+            [daily(ada)],
+        )
+        const candidates = await notificationSettings.listDigestCandidates()
+        assert.deepEqual(
+            candidates.filter(({ settings }) =>
+                [ada, nobody].includes(settings.userId),
+            ),
+            [{ settings: daily(ada), latestPeriodEnd: null }],
+        )
+    },
+)
+
+storageScenario(
+    "an email is queued once per Notification, and one run at a time claims it",
+    async (scenario) => {
+        const { storage, ada } = await inbox(scenario)
+        const { emailDeliveries } = storage
+        const delivery = (name: string, notificationId: string) =>
+            new EmailDelivery({
+                id: scenario.id(name),
+                userId: ada,
+                target: { kind: "notification", notificationId },
+                createdAt: PAST,
+                updatedAt: PAST,
+            })
+        const first = delivery("first", `${ada}-a`)
+        assert.equal((await emailDeliveries.enqueue(first)).created, true)
+        const again = await emailDeliveries.enqueue(
+            delivery("again", `${ada}-a`),
+        )
+        assert.deepEqual(
+            [again.created, again.delivery.id],
+            [false, scenario.id("first")],
+        )
+        await assert.rejects(
+            emailDeliveries.enqueue(delivery("lost", scenario.id("nowhere"))),
+        )
+
+        const lease = 60_000
+        const claimed = await emailDeliveries.claim(first, lease)
+        assert.equal(claimed?.status, "sending")
+        // Neither a run with the old state nor one inside the lease takes over.
+        assert.equal(await emailDeliveries.claim(first, lease), null)
+        assert.equal(await emailDeliveries.claim(claimed!, lease), null)
+
+        const sent = claimed!.markSent(hoursAfter(PAST, 1))
+        assert.equal(await emailDeliveries.transition(first, sent), false)
+        assert.equal(await emailDeliveries.transition(claimed!, sent), true)
+        assert.equal((await emailDeliveries.findById(first.id))?.status, "sent")
+        assert.equal(await emailDeliveries.claim(sent, 0), null)
     },
 )

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { postList } from "../../domain/posts/postList.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import { testUser } from "../support/testUser.js"
@@ -176,5 +177,45 @@ storageScenario(
                 userPosts.addMissing([state(grace, "n2", news), impossible]),
             )
         assert.equal(await userPosts.countUnreadTotal(grace), 1)
+    },
+)
+
+storageScenario(
+    "pages list every Post once when times are equal, whatever the case of their ids",
+    async ({ open, id, link }) => {
+        const ada = id("ada")
+        const rssLink = link("news")
+        const ids = ["a", "B", "c", "D", "b", "A"].map(id)
+        const { userPosts } = await open({
+            users: [testUser(ada)],
+            sources: [source(rssLink)],
+            posts: ids.map((postId) =>
+                post(postId, rssLink, { publishedAt: PAST }),
+            ),
+            subscriptions: [new Subscription({ userId: ada, rssLink })],
+        })
+        // Which of two equal times comes first is the adapter's own order.
+        const read = async (
+            order: "newest" | "oldest",
+            limit: number,
+            cursor?: string,
+        ): Promise<string[]> => {
+            const { items, nextCursor } = await userPosts.listPage(
+                postList({
+                    userId: ada,
+                    scope: { list: "subscription", rssLink },
+                    order,
+                }),
+                { limit, cursor },
+            )
+            const listed = items.map((item) => item.post.id)
+            return nextCursor
+                ? [...listed, ...(await read(order, limit, nextCursor))]
+                : listed
+        }
+        const newest = await read("newest", 2)
+        assert.deepEqual(newest.toSorted(), ids.toSorted())
+        assert.deepEqual(newest, await read("newest", 50))
+        assert.deepEqual(await read("oldest", 2), newest.toReversed())
     },
 )
