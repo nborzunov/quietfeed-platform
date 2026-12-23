@@ -148,7 +148,9 @@ export function blueskyPost(
     const labels = [...(post.labels ?? []), ...accountLabels(post.author)]
     if (labelled(labels, [HIDDEN])) return []
     if (labelled(labels, [COVERED]))
-        return [coveredPost(post.uri, link, pubDate)]
+        return [
+            coveredPost(post.uri, link, pubDate, "Post behind a warning on Bluesky"),
+        ]
 
     const text = post.record.text ?? ""
     const sensitive = labelled(labels, SENSITIVE)
@@ -171,18 +173,36 @@ export function blueskyPost(
     ]
 }
 
-/** Only that the post exists: reading it takes agreeing on Bluesky. */
+/** What replaces a stored post of `did` that Bluesky has hidden since. */
+export function withdrawnPost(
+    did: string,
+    { post }: BlueskyFeedItem,
+): FetchedFeedItem[] {
+    const link = postLink(post?.uri)
+    const pubDate = publishedAt(post?.record?.createdAt, post?.indexedAt)
+    if (
+        !link ||
+        !pubDate ||
+        !post.uri.startsWith(`at://${did}/`) ||
+        !labelled(post.labels, [HIDDEN])
+    )
+        return []
+    return [coveredPost(post.uri, link, pubDate, "Post hidden by Bluesky")]
+}
+
+/** Only that the post exists, and why it cannot be read here. */
 function coveredPost(
     id: string,
     link: string,
     pubDate: string,
+    title: string,
 ): FetchedFeedItem {
     return {
         id,
         link,
         pubDate,
-        title: "Post behind a warning on Bluesky",
-        content: `<p>${linkHtml(link, "Open on Bluesky")}</p>`,
+        title,
+        content: `<p>${title}.</p><p>${linkHtml(link, "Open on Bluesky")}</p>`,
         contentSnippet: "",
         summary: "",
         imageWithheld: true,
@@ -304,13 +324,18 @@ function embedImages(embed: Embed | undefined): EmbedImage[] {
     )
 }
 
-/** Below this, an `aspectRatio` is a ratio such as 16:9, not pixels. */
-const SMALLEST_PIXELS = 100
 const SHOWN_WIDTH = 1000
+
+/** A reduced ratio such as 16:9, where a small picture would say 64 by 64. */
+function isRatio(width: number, height: number): boolean {
+    const divisor = (a: number, b: number): number =>
+        b === 0 ? a : divisor(b, a % b)
+    return Math.max(width, height) < 100 && divisor(width, height) === 1
+}
 
 function picture(image: EmbedImage): string {
     let { width = 0, height = 0 } = image.aspectRatio ?? {}
-    if (width > 0 && height > 0 && Math.max(width, height) < SMALLEST_PIXELS) {
+    if (width > 0 && height > 0 && isRatio(width, height)) {
         height = Math.round((SHOWN_WIDTH * height) / width)
         width = SHOWN_WIDTH
     }

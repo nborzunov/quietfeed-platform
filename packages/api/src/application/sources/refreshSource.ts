@@ -97,6 +97,9 @@ async function fetchAndStoreSource(
     }
 
     const posts = fetched.items.map((item) => fetchedPost(rssLink, item))
+    const withdrawn = (fetched.withdrawn ?? []).map((item) =>
+        fetchedPost(rssLink, item),
+    )
 
     const storedSource = attemptedSource.recordFetch({
         title: fetched.title,
@@ -107,12 +110,15 @@ async function fetchAndStoreSource(
     })
     const before = await deps.posts.storedIds(
         rssLink,
-        posts.map((post) => post.id),
+        [...posts, ...withdrawn].map((post) => post.id),
     )
     const { newPosts, discovery } = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
         // New to this Source: a Post another Source stored first stays there.
-        const newPosts = await deps.posts.saveAll(posts)
+        const newPosts = await deps.posts.saveAll([
+            ...posts,
+            ...withdrawn.filter((post) => before.has(post.id)),
+        ])
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
             postsForSubscribers(subscribers, newPosts),

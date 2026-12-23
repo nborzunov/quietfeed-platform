@@ -21,6 +21,7 @@ import {
     hiddenByModerators,
     hiddenFromSignedOut,
     shownAvatar,
+    withdrawnPost,
     type BlueskyAuthor,
     type BlueskyFeedItem,
 } from "./blueskyPost.js"
@@ -81,9 +82,13 @@ export class BlueskyAccounts implements SourcePlatform {
         const [profile, page, replies] = await Promise.all([
             this.#profile(did),
             this.#feed(did, "posts_and_author_threads"),
-            this.#feed(did, "posts_with_replies"),
+            // Only an addition: a poll goes on without it.
+            this.#feed(did, "posts_with_replies").catch((error: unknown) => {
+                if (error instanceof SourceUnavailable) return undefined
+                throw error
+            }),
         ])
-        if (!profile || !page || !replies)
+        if (!profile || !page)
             throw new SourceUnavailable(
                 "Source was not found",
                 undefined,
@@ -92,6 +97,14 @@ export class BlueskyAccounts implements SourcePlatform {
             )
         if (hiddenFromSignedOut(profile)) throw new PrivateProfile()
         if (hiddenByModerators(profile)) throw hiddenAccount()
+        // A post is in both lists; a repost of it is an entry of its own.
+        const feed = [
+            ...new Map(
+                [...page.feed, ...(replies?.feed ?? [])]
+                    .filter((item) => item?.post && !item.reason)
+                    .map((item) => [item.post.uri, item]),
+            ).values(),
+        ]
         const title = profile.displayName?.trim() || profile.handle
         const imageUrl = shownAvatar(profile)
         return {
@@ -99,13 +112,8 @@ export class BlueskyAccounts implements SourcePlatform {
             kind: "posts",
             ...(imageUrl ? { imageUrl } : {}),
             fetchedAt: new Date(),
-            items: [
-                ...new Map(
-                    [...page.feed, ...replies.feed]
-                        .flatMap((item) => blueskyPost(did, item))
-                        .map((item) => [item.id, item]),
-                ).values(),
-            ],
+            items: feed.flatMap((item) => blueskyPost(did, item)),
+            withdrawn: feed.flatMap((item) => withdrawnPost(did, item)),
         }
     }
 

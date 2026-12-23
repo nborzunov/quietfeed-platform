@@ -15,3 +15,16 @@ test('a snippet loses its HTML tags but none of its words', () => {
 	assert.equal(plainSnippet('a < b and c > d'), 'a < b and c > d')
 	assert.equal(plainSnippet('One<!-- hidden --> two'), 'One two')
 })
+
+test('rarer markup goes too', () => {
+	assert.equal(
+		plainSnippet(
+			'<!DOCTYPE html><center>Sale</center><o:p></o:p> <amp-img src="a"/>now<wbr>',
+		),
+		'Sale now',
+	)
+	assert.equal(
+		plainSnippet('see <https://a.example> for more'),
+		'see <https://a.example> for more',
+	)
+})
