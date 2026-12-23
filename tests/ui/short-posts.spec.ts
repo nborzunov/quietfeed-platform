@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readerFixture, source } from './fixtures'
+import { m } from '../copy'
 
 const title =
 	'We spent the winter repairing the old footbridge by the mill, one…'
@@ -24,12 +25,12 @@ test('a short social Post opens as its text, without a headline @visual', async 
 		},
 	})
 	await page.goto(`/?source=${encodeURIComponent(source)}`)
-	const list = page.getByRole('region', { name: 'Posts' })
+	const list = page.getByRole('region', { name: m.posts })
 	await expect(list.getByText(title)).toBeVisible()
 	await expect(list.getByText(/^…plank at a time/)).toBeVisible()
 	await page.screenshot({ path: testInfo.outputPath('short-post-list.png') })
 
-	await list.getByRole('link', { name: `Open post: ${title}` }).click()
+	await list.getByRole('link', { name: m.openPost(title) }).click()
 	const reader = page.locator('[data-reader]')
 	await expect(reader.getByText(/today it opened again/)).toBeVisible()
 	// Screen readers keep the heading; on screen the text is said once.

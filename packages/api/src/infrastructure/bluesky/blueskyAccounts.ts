@@ -127,7 +127,7 @@ export class BlueskyAccounts implements SourcePlatform {
                 400,
             )
         if (hiddenFromSignedOut(profile)) throw new PrivateProfile()
-        if (hiddenByModerators(profile)) throw hiddenAccount()
+        if (hiddenByModerators(profile)) throwHidden()
         // A post is in both lists; a repost of it is an entry of its own.
         const feed = [
             ...new Map(
@@ -171,7 +171,7 @@ export class BlueskyAccounts implements SourcePlatform {
         const author = page.feed.find(({ post }) => post?.author?.did === did)
             ?.post.author
         if (hiddenFromSignedOut(author)) throw new PrivateProfile()
-        if (hiddenByModerators(author)) throw hiddenAccount()
+        if (hiddenByModerators(author)) throwHidden()
         const next = page.cursor
         return {
             items: page.feed.flatMap((item) => blueskyPost(did, item)),
@@ -231,8 +231,8 @@ export class BlueskyAccounts implements SourcePlatform {
     }
 }
 
-function hiddenAccount(): SourceUnavailable {
-    return new SourceUnavailable("Bluesky hides this account")
+function throwHidden(): never {
+    throw new SourceUnavailable("Bluesky hides this account")
 }
 
 function decodeActor(part: string): string | undefined {

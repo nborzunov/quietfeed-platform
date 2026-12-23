@@ -1,5 +1,6 @@
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { shortPostText } from "../../domain/posts/shortPost.js"
+import { messages as m } from "../i18n/en.js"
 import {
     escapeHtml,
     imageHtml,
@@ -153,7 +154,7 @@ export function blueskyPost(
                 post.uri,
                 link,
                 pubDate,
-                "Post behind a warning on Bluesky",
+                m.socialPost.behindWarningOnBluesky,
             ),
         ]
 
@@ -192,7 +193,7 @@ export function withdrawnPost(
         !labelled(post.labels, [HIDDEN])
     )
         return []
-    return [coveredPost(post.uri, link, pubDate, "Post hidden by Bluesky")]
+    return [coveredPost(post.uri, link, pubDate, m.socialPost.hiddenByBluesky)]
 }
 
 /** Only that the post exists, and why it cannot be read here. */
@@ -207,7 +208,7 @@ function coveredPost(
         link,
         pubDate,
         title,
-        content: `<p>${title}.</p><p>${linkHtml(link, "Open on Bluesky")}</p>`,
+        content: `<p>${title}.</p><p>${linkHtml(link, m.socialPost.openOnBluesky)}</p>`,
         contentSnippet: "",
         summary: "",
         imageWithheld: true,
@@ -298,7 +299,7 @@ function embedHtml(
         const image = sensitive
             ? ""
             : picture({ ...embed, fullsize: embed.thumbnail })
-        const name = escapeHtml(embed.alt?.trim() || "Video")
+        const name = escapeHtml(embed.alt?.trim() || m.socialPost.video)
         return `<p>${linkHtml(link, image || name)}</p>`
     }
     if (embed.external) {
@@ -317,7 +318,7 @@ function embedHtml(
     return embedImages(embed)
         .map((image) =>
             sensitive
-                ? `<p>${linkHtml(image.fullsize, escapeHtml(image.alt?.trim() || "Photo"))}</p>`
+                ? `<p>${linkHtml(image.fullsize, escapeHtml(image.alt?.trim() || m.socialPost.photo))}</p>`
                 : `<p>${picture(image)}</p>`,
         )
         .join("")
@@ -383,9 +384,9 @@ function wordlessTitle(embed: Embed | undefined): string {
     if (embed.media) return wordlessTitle(embed.media)
     if (embed.external)
         return embed.external.title?.trim() || embed.external.uri || ""
-    if (isVideo(embed)) return embed.alt?.trim() || "Video"
+    if (isVideo(embed)) return embed.alt?.trim() || m.socialPost.video
     const [image] = embedImages(embed)
-    if (image) return image.alt?.trim() || "Photo"
-    if (embed.record) return "Quote post"
+    if (image) return image.alt?.trim() || m.socialPost.photo
+    if (embed.record) return m.socialPost.quotePost
     return ""
 }

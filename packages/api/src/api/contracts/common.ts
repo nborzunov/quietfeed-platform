@@ -1,7 +1,8 @@
 import { z } from "zod"
+import { ERROR_CODES } from "../errorCodes.js"
 
 /*
- * Shared pieces of the HTTP contracts. Contract modules import only zod so the web
+ * Shared pieces of the HTTP contracts. Contract modules import only zod and the code list so the web
  * package can type-check its client types against them.
  *
  * Routes spread a contract into Fastify, for example
@@ -10,10 +11,9 @@ import { z } from "zod"
  * answer 401 with `failure` when it is missing, and send `cache-control: no-store`.
  */
 
-/** Error body: `error` is a stable machine code, `message` is shown to the user. */
+/** Error body: a stable code. The client maps it to its own words; the API sends no text. */
 export const failure = z.object({
-    error: z.string(),
-    message: z.string(),
+    error: z.enum(ERROR_CODES),
 })
 
 export type Failure = z.infer<typeof failure>

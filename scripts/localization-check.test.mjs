@@ -7,6 +7,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { checkSource, checkSources } from './localization-check.mjs'
 
 const file = 'packages/web/src/Example.svelte'
+/** Text traced to a reader, without the broader `unlisted-text` rule. */
+const traced = (findings) =>
+	findings.filter((item) => item.rule === 'inline-text')
 const rejected = [
 	['plain text', '<p>Hello</p>'],
 	['lowercase single word', '<button>save</button>'],
@@ -238,11 +241,11 @@ test('resolves relative and #lib imported helper returns, aliases and defaults',
 test('instance values shadow module values without changing module helper lexical scope', () => {
 	const accepted =
 		'<script module>const notice="Technical module value";</script><script>const notice=externalValue;</script><p>{notice}</p>'
-	assert.deepEqual(checkSource(file, accepted), [])
+	assert.deepEqual(traced(checkSource(file, accepted)), [])
 	const helper =
 		'<script module>const notice="Module copy"; function moduleHelper(){return notice}</script><script>const notice=externalValue;</script><p>{moduleHelper()}</p>'
 	assert.deepEqual(
-		checkSource(file, helper).map((x) => x.value),
+		traced(checkSource(file, helper)).map((x) => x.value),
 		['Module copy'],
 	)
 })
@@ -268,7 +271,7 @@ test('module and instance imports have separate lexical bindings', () => {
 		file,
 		'<script module>import {label} from "#lib/module-label.ts"</script><script>const label=externalValue</script><p>{label}</p>',
 	)
-	assert.deepEqual(checkSources(sources), [])
+	assert.deepEqual(traced(checkSources(sources)), [])
 })
 
 test('resolves renamed exports', () => {
@@ -322,7 +325,7 @@ test('reports the original declaration line and column, not synthetic sink offse
 test('keeps shadowed function parameter separate from top-level copy aliases', () => {
 	const source =
 		'<script>const value="Hello"; function identity(value){return value}</script><p>{identity(m.save)}</p>'
-	assert.deepEqual(checkSource(file, source), [])
+	assert.deepEqual(traced(checkSource(file, source)), [])
 })
 
 test('finds TS UI fields, DOM assignments and user-facing errors; ignores technical strings', () => {

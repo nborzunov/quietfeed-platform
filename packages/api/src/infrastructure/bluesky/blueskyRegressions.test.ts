@@ -1,6 +1,7 @@
 /** Findings of the #96 review, each kept from coming back. */
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { messages as m } from "../i18n/en.js"
 import { PrivateProfile } from "../../domain/sources/source.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
@@ -128,7 +129,7 @@ test("a video without a picture is still a video", async () => {
             playlist: "https://video.bsky.app/a.m3u8",
         },
     })
-    assert.equal(post.title, "Video")
+    assert.equal(post.title, m.socialPost.video)
     assert.match(
         post.content,
         /<a href="https:\/\/bsky\.app\/profile\/did:plc:/,
@@ -233,7 +234,7 @@ test("what Bluesky's moderators hide or cover is not shown", async () => {
             embed: PHOTO,
         }),
     ]) {
-        assert.equal(covered.title, "Post behind a warning on Bluesky")
+        assert.equal(covered.title, m.socialPost.behindWarningOnBluesky)
         assert.doesNotMatch(JSON.stringify(covered), /hello|cdn\.bsky/)
         assert.match(covered.content, /<a href="https:\/\/bsky\.app/)
         assert.equal(covered.imageWithheld, true)
@@ -358,7 +359,7 @@ test("a post Bluesky hides after it was stored loses its words and picture", asy
     const [shown] = await poll([], "2026-12-23T11:00:00Z")
     assert.ok(shown?.imageUrl)
     const [hidden] = await poll(hide, "2026-12-23T12:00:00Z")
-    assert.equal(hidden?.title, "Post hidden by Bluesky")
+    assert.equal(hidden?.title, m.socialPost.hiddenByBluesky)
     assert.equal(hidden?.imageUrl, undefined)
     assert.doesNotMatch(hidden?.content ?? "", /cdn\.bsky|<img/)
     assert.ok(!hidden?.content.includes(plain.record!.text!))
@@ -470,7 +471,7 @@ test("a poll that fails as well keeps the wait Bluesky asked for", async () => {
 
 test("an opened post behind a warning says why it has no text", async () => {
     const post = await read({ labels: [{ val: "!warn" }] })
-    assert.match(post.content, /behind a warning/)
+    assert.ok(post.content.includes(m.socialPost.behindWarningOnBluesky))
 })
 
 test("a rate limit's own reset time is the wait", async () => {

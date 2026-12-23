@@ -43,17 +43,14 @@ function refused(reply: FastifyReply, error: ShortcutRefused) {
     if (error.reason === "conflict")
         return reply.code(409).send({
             error: "shortcut-conflict",
-            message: error.message,
             conflictWith: error.conflictWith ?? "",
         })
     if (error.reason === "reserved")
         return reply.code(400).send({
             error: "shortcut-reserved",
-            message: error.message,
         })
     return reply.code(400).send({
         error: "invalid-shortcut",
-        message: error.message,
     })
 }
 

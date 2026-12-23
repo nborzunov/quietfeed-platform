@@ -94,15 +94,18 @@ test('fields where people type never fire shortcuts', () => {
 })
 
 test('keycaps show chords with a capital letter and sequences step by step', () => {
-	assert.deepEqual(bindingKeycaps('shift+a'), [['Shift', 'A']])
+	assert.deepEqual(bindingKeycaps('shift+a'), [[m.shortcuts.keys.shift, 'A']])
 	assert.deepEqual(bindingKeycaps('g n'), [['g'], ['n']])
 	assert.deepEqual(bindingKeycaps('escape'), [[m.shortcuts.keys.escape]])
-	assert.deepEqual(bindingKeycaps('ctrl+k'), [['Ctrl', 'k']])
+	assert.deepEqual(bindingKeycaps('ctrl+k'), [[m.shortcuts.keys.ctrl, 'k']])
 })
 
 test('a binding reads as text: "Shift + A", "g then n"', () => {
-	assert.equal(bindingText('shift+a'), 'Shift + A')
-	assert.equal(bindingText('g n'), 'g then n')
+	assert.equal(
+		bindingText('shift+a'),
+		m.shortcuts.chord([m.shortcuts.keys.shift, 'A']),
+	)
+	assert.equal(bindingText('g n'), m.shortcuts.sequence('g', 'n'))
 	assert.equal(bindingText('?'), '?')
 	assert.equal(bindingText(null), m.shortcuts.noKey)
 })

@@ -8,6 +8,7 @@ import {
 	subscribe,
 	test,
 } from './support/fixtures'
+import { m } from '../copy'
 
 /*
  * Kills Redis and one API instance mid-run. Runs last: it restores both, but
@@ -31,7 +32,7 @@ test('Redis and one API instance die: reading continues, live updates fall back 
 		if (response.url().includes('/api/events')) streams.push(response.status())
 	})
 	await page.goto(sourceUrl(rssLink))
-	await expect(bell).toHaveAttribute('aria-label', 'Notifications')
+	await expect(bell).toHaveAttribute('aria-label', m.notifyFeed.bell(0))
 	await eventually(() => expect(streams).toContain(200))
 
 	stack.redis.stop()
@@ -39,7 +40,7 @@ test('Redis and one API instance die: reading continues, live updates fall back 
 
 	// Reading still works through the surviving instance.
 	await page.reload()
-	await expect(page.getByText('2 posts', { exact: true })).toBeVisible()
+	await expect(page.getByText(m.postCount(2), { exact: true })).toBeVisible()
 	const ready = await fetch(`${stack.apis[1]!.url}/health/ready`).then((r) =>
 		r.json(),
 	)
@@ -49,17 +50,17 @@ test('Redis and one API instance die: reading continues, live updates fall back 
 	// A refresh while Redis is down stores the notification and its pending email.
 	const [title] = stack.feeds.add('outage', 1)
 	await stack.clearCooldown(rssLink)
-	await page.getByRole('button', { name: 'Refresh' }).click()
+	await page.getByRole('button', { name: m.refresh }).click()
 	// No live event says what arrived, so the refresh itself offers the new Post.
 	const bar = page.locator('[data-new-posts]')
-	await expect(bar).toContainText('1 new Post')
+	await expect(bar).toContainText(m.live.newPosts(1))
 	await bar.click()
 	await expect(
-		page.getByRole('link', { name: `Open post: ${title}` }),
+		page.getByRole('link', { name: m.openPost(title) }),
 	).toBeVisible()
 	// No live event arrives; the fallback (focus here, or the 60 s poll) catches up.
 	await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-	await expect(bell).toHaveAttribute('aria-label', 'Notifications, 1 unread', {
+	await expect(bell).toHaveAttribute('aria-label', m.notifyFeed.bell(1), {
 		timeout: 70_000,
 	})
 	await page.screenshot({ path: test.info().outputPath('outage-polling.png') })
@@ -88,10 +89,10 @@ test('Redis and one API instance die: reading continues, live updates fall back 
 	}, 60_000)
 	const [next] = stack.feeds.add('outage', 1)
 	await stack.makeDue(rssLink)
-	await expect(bell).toHaveAttribute('aria-label', 'Notifications, 2 unread', {
+	await expect(bell).toHaveAttribute('aria-label', m.notifyFeed.bell(2), {
 		timeout: 45_000,
 	})
-	await expect(bar).toContainText('1 new Post')
+	await expect(bar).toContainText(m.live.newPosts(1))
 
 	// Nothing duplicated: one notification and one email per Post.
 	await page.waitForTimeout(6_000)

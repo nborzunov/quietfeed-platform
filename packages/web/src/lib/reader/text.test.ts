@@ -18,16 +18,16 @@ test('a snippet loses its HTML tags but none of its words', () => {
 
 test('a short social Post keeps everything its author typed', () => {
 	const contentSnippet =
-		'run login <your-name>, then cp <path> <output>  and std::vector<std::string>'
+		'run login <your-name> and cp <path> <output>  and std::vector<std::string>'
 	assert.equal(
 		postSnippet({ contentSnippet, short: true }),
-		'run login <your-name>, then cp <path> <output> and std::vector<std::string>',
+		'run login <your-name> and cp <path> <output> and std::vector<std::string>',
 	)
 	assert.equal(postSnippet({ contentSnippet: '<p>One</p>' }), 'One')
 })
 
 test('only real declarations go, and CDATA keeps its words', () => {
-	assert.equal(plainSnippet('if a <!b then c > d'), 'if a <!b then c > d')
+	assert.equal(plainSnippet('if a <!b and c > d'), 'if a <!b and c > d')
 	assert.equal(plainSnippet('<![CDATA[Hello <b>world</b>]]>'), 'Hello world')
 })
 

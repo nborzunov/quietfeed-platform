@@ -195,9 +195,8 @@ for (const [name, error, status, code] of userTriggerable) {
         const response = await app.inject({ method: "GET", url: "/boom" })
         assert.equal(response.statusCode, status)
         const body = response.json()
-        assert.deepEqual(Object.keys(body).sort(), ["error", "message"])
+        assert.deepEqual(Object.keys(body), ["error"])
         assert.equal(body.error, code)
-        assert.ok(body.message.length > 0)
         // A reader's mistake is not a server fault.
         assert.equal(
             lines.some((line) => line.level >= 50),
@@ -228,7 +227,6 @@ for (const [name, error] of [
         assert.equal(response.statusCode, 500)
         assert.deepEqual(response.json(), {
             error: "internal",
-            message: "Something went wrong on our side. Try again shortly.",
         })
         assert.doesNotMatch(response.body, /relation|stack|secret|Kind|\.ts/)
         const requestId = response.headers["x-request-id"]
@@ -302,7 +300,7 @@ test("schema validation failures answer 400 invalid-request without validator de
         payload: { email: 42 },
     })
     assert.equal(response.statusCode, 400)
-    assert.deepEqual(Object.keys(response.json()).sort(), ["error", "message"])
+    assert.deepEqual(Object.keys(response.json()), ["error"])
     assert.equal(response.json().error, "invalid-request")
     assert.doesNotMatch(response.body, /expected|body\/email/)
 

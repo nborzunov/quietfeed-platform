@@ -12,6 +12,7 @@ import type { Digest } from "../../../domain/digests/digest.js"
 import type { DigestRepository } from "../../../domain/digests/digestRepository.js"
 import type { PostRepository } from "../../../domain/posts/postRepository.js"
 import type { SourceRepository } from "../../../domain/sources/sourceRepository.js"
+import { locale, messages as m } from "../../i18n/en.js"
 import { digestPath, postPath } from "./appPaths.js"
 import { emailImageUrl, kindIconUrl } from "./emailImages.js"
 import { markup, safeHref, type SafeHtml } from "./html.js"
@@ -31,12 +32,8 @@ export interface DigestEmailDeps {
 const THUMBNAIL = 56
 const SOURCE_IMAGE = 28
 
-function count(value: number, one: string, many: string): string {
-    return `${value} ${value === 1 ? one : many}`
-}
-
 function periodLabel(digest: Digest, timeZone: string): string {
-    const format = new Intl.DateTimeFormat("en-US", {
+    const format = new Intl.DateTimeFormat(locale, {
         month: "short",
         day: "numeric",
         timeZone,
@@ -100,11 +97,11 @@ export function digestEmailTemplate(
                 groups.set(ref.rssLink, group)
             }
 
-            const kind = digest.frequency === "weekly" ? "weekly" : "daily"
-            const total = count(digest.postCount, "Post", "Posts")
+            const heading = m.digest.heading(digest.frequency)
             const sourceCount = new Set(digest.posts.map((ref) => ref.rssLink))
                 .size
-            const summary = `${periodLabel(digest, recipient.timezone)} · ${total} from ${count(sourceCount, "Source", "Sources")}`
+            const total = m.digest.postsFrom(digest.postCount, sourceCount)
+            const summary = `${periodLabel(digest, recipient.timezone)} · ${total}`
             const digestUrl = links.appUrl(digestPath(digest.id))
             const hidden = digest.postCount - shownRefs.length
             const font = `font-family:${EMAIL_FONT}`
@@ -125,7 +122,7 @@ export function digestEmailTemplate(
                         160,
                         links,
                     )
-                    const title = post.title.trim() || "Untitled Post"
+                    const title = post.title.trim() || m.digest.untitledPost
                     const snippet = post.contentSnippet.trim().slice(0, 160)
                     return markup`<tr data-post-row><td width="${THUMBNAIL}" valign="top" style="padding:8px 12px 8px 0;width:${THUMBNAIL}px">${image(thumbnail, THUMBNAIL, 12)}</td><td valign="top" style="padding:8px 0;${font}"><a href="${safeHref(links.appUrl(postPath(post.rssLink, post.id))) ?? digestUrl}" style="color:${EMAIL_COLORS.ink};font-size:16px;font-weight:700;line-height:1.375;text-decoration:none">${title}</a>${snippet ? markup`<div style="margin-top:4px;color:${EMAIL_COLORS.muted};font-size:14px;line-height:1.5">${snippet}</div>` : ""}</td></tr>`
                 })
@@ -134,34 +131,34 @@ export function digestEmailTemplate(
 
             const more =
                 hidden > 0
-                    ? markup`<p style="margin:20px 0 0;color:${EMAIL_COLORS.muted};font-size:14px">+${hidden} more — ${emailLink("view in app", digestUrl)}</p>`
+                    ? markup`<p style="margin:20px 0 0;color:${EMAIL_COLORS.muted};font-size:14px">${m.digest.more(hidden)} — ${emailLink(m.digest.viewMoreInApp, digestUrl)}</p>`
                     : ""
-            const html = markup`<h1 style="margin:0;font-size:24px;font-weight:700;line-height:1.25;color:${EMAIL_COLORS.ink}">Your ${kind} Digest</h1><p style="margin:6px 0 0;color:${EMAIL_COLORS.muted};font-size:14px">${summary}</p>${htmlGroups}${more}${emailButton("View in app", digestUrl)}`
+            const html = markup`<h1 style="margin:0;font-size:24px;font-weight:700;line-height:1.25;color:${EMAIL_COLORS.ink}">${heading}</h1><p style="margin:6px 0 0;color:${EMAIL_COLORS.muted};font-size:14px">${summary}</p>${htmlGroups}${more}${emailButton(m.digest.viewInApp, digestUrl)}`
 
             const textGroups = [...groups.values()].map((group) => {
                 const source = sourceByLink.get(group.rssLink)
                 const name = source?.title?.trim() || hostOf(group.rssLink)
                 const lines = group.posts.map(
                     (post) =>
-                        `- ${post.title.trim() || "Untitled Post"}\n  ${links.appUrl(postPath(post.rssLink, post.id))}`,
+                        `- ${post.title.trim() || m.digest.untitledPost}\n  ${links.appUrl(postPath(post.rssLink, post.id))}`,
                 )
                 return [name, ...lines].join("\n")
             })
             const text = [
-                `Your ${kind} Digest`,
+                heading,
                 summary,
                 "",
                 textGroups.join("\n\n"),
                 hidden > 0
-                    ? `\n+${hidden} more — view in app: ${digestUrl}`
+                    ? `\n${m.digest.more(hidden)} — ${m.digest.viewMoreInApp}: ${digestUrl}`
                     : "",
                 "",
-                `View in app: ${digestUrl}`,
+                `${m.digest.viewInApp}: ${digestUrl}`,
             ].join("\n")
 
             return {
-                subject: `Your ${kind} Digest: ${total}`,
-                preheader: `${total} from ${count(sourceCount, "Source", "Sources")}`,
+                subject: `${heading}: ${m.digest.posts(digest.postCount)}`,
+                preheader: total,
                 html: html.value,
                 text,
             }

@@ -87,7 +87,6 @@ export function settingsRoutes(
                         throw error
                     return reply.code(400).send({
                         error: "invalid-timezone",
-                        message: error.message,
                     })
                 }
             },
@@ -127,7 +126,6 @@ export function settingsRoutes(
                         throw error
                     return reply.code(400).send({
                         error: "invalid-digest-settings",
-                        message: error.message,
                     })
                 }
             },
@@ -157,7 +155,6 @@ export function settingsRoutes(
                     if (!(error instanceof NotSubscribed)) throw error
                     return reply.code(400).send({
                         error: "not-subscribed",
-                        message: error.message,
                     })
                 }
             },

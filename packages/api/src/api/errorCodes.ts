@@ -59,4 +59,4 @@ export const ERROR_CODES = [
 export type ErrorCode = (typeof ERROR_CODES)[number]
 
 /** A failure body whose `error` is one of the shared codes. */
-export type CodedFailure = { error: ErrorCode; message: string }
+export type CodedFailure = { error: ErrorCode }

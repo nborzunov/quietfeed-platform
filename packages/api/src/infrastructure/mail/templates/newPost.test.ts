@@ -12,6 +12,7 @@ import {
     USER_ID,
 } from "../../../test/support/deliveryFixtures.js"
 import { emailTemplates } from "./index.js"
+import { messages as m } from "../../i18n/en.js"
 
 function post(id: string, extra: Partial<Post> = {}): Post {
     return new Post({
@@ -80,14 +81,15 @@ test("a new Post email shows the Post with its thumbnail and links to it, with b
     assert.match(email.html, /src="https:\/\/cdn\.example\/p1\.jpg"/)
     const postUrl = `https://reader.example/?${new URLSearchParams({ source: RSS_LINK, post: "p1" })}`
     assert.ok(email.html.includes(postUrl.replaceAll("&", "&amp;")))
-    assert.ok(email.text.includes(`Open Post: ${postUrl}`))
+    assert.ok(email.text.includes(`${m.newPost.open}: ${postUrl}`))
     assert.match(email.html, /Snippet of p1/)
     assert.match(email.html, unsubscribeLink)
-    assert.match(email.html, /Stop emails from this Source/)
-    assert.match(email.html, /Manage notifications/)
-    assert.match(
-        email.text,
-        /Stop emails from this Source: https:\/\/reader\.example\/unsubscribe\?token=/,
+    assert.ok(email.html.includes(m.footer.stopSourceEmails))
+    assert.ok(email.html.includes(m.footer.manageNotifications))
+    assert.ok(
+        email.text.includes(
+            `${m.footer.stopSourceEmails}: https://reader.example/unsubscribe?token=`,
+        ),
     )
 })
 
@@ -150,15 +152,15 @@ test("a burst email lists the first Posts, counts the rest and opens the Source 
         { posts: ids.map((id) => post(id)) },
     )
     assert.ok(email)
-    assert.equal(email.subject, "Example Feed: 7 new Posts")
+    assert.equal(email.subject, `Example Feed: ${m.newPosts.heading(7)}`)
     for (const id of ["p1", "p2", "p3", "p4", "p5"])
         assert.match(email.html, new RegExp(`Title ${id}<`))
     assert.doesNotMatch(email.html, /Title p6/)
-    assert.match(email.html, /\+2 more/)
+    assert.ok(email.html.includes(m.newPosts.more(2)))
     const unreadUrl = `https://reader.example/?${new URLSearchParams({ source: RSS_LINK, unread: "1" })}`
     assert.ok(email.html.includes(unreadUrl.replaceAll("&", "&amp;")))
-    assert.ok(email.text.includes(`View unread Posts: ${unreadUrl}`))
+    assert.ok(email.text.includes(`${m.newPosts.viewUnread}: ${unreadUrl}`))
     assert.match(email.html, /kind-posts\.png/)
-    assert.match(email.html, /Stop emails from this Source/)
-    assert.match(email.html, /Manage notifications/)
+    assert.ok(email.html.includes(m.footer.stopSourceEmails))
+    assert.ok(email.html.includes(m.footer.manageNotifications))
 })
