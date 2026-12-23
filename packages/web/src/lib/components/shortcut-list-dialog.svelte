@@ -2,7 +2,7 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { Dialog } from 'bits-ui'
 	import { XIcon } from 'phosphor-svelte'
-	import KeyHint from '#lib/components/key-hint.svelte'
+	import ShortcutGroups from '#lib/components/shortcut-groups.svelte'
 	import type { ShortcutListGroup } from '#lib/shortcuts/list.ts'
 	import {
 		iconButtonClass,
@@ -66,43 +66,7 @@
 						<XIcon size={20} weight="regular" aria-hidden="true" />
 					</Dialog.Close>
 				</div>
-				<div class="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2">
-					{#each groups as group (group.group)}
-						<section aria-labelledby="shortcut-group-{group.group}">
-							<h3
-								id="shortcut-group-{group.group}"
-								class="text-xs font-semibold tracking-widest text-muted uppercase"
-							>
-								{group.label}
-							</h3>
-							<ul class="mt-2">
-								{#each group.rows as row (row.id)}
-									<li
-										class="flex min-h-10 items-center justify-between gap-4 border-b border-line/50 py-1.5 text-sm text-ink"
-										data-shortcut-row={row.id}
-									>
-										<span>{row.label}</span>
-										{#if 'range' in row.keys}
-											<KeyHint
-												range={row.keys.range}
-												variant="surface"
-												announce
-											/>
-										{:else if row.keys.binding}
-											<KeyHint
-												binding={row.keys.binding}
-												variant="surface"
-												announce
-											/>
-										{:else}
-											<span class="text-muted">{m.shortcuts.noKey}</span>
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						</section>
-					{/each}
-				</div>
+				<ShortcutGroups {groups} />
 			</div>
 		</Dialog.Content>
 	</Dialog.Portal>

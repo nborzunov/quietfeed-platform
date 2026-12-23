@@ -65,6 +65,8 @@
 		toolbar,
 		status,
 		refresh,
+		emptyDescription,
+		emptyAction,
 	}: {
 		/** `NEW_POSTS`, a collection (`favorite`, `later`) or a Source link. */
 		view: string
@@ -73,6 +75,10 @@
 		status: Snippet
 		/** The Refresh action of a Subscription's list, among the header actions. */
 		refresh?: Snippet
+		/** Replaces the description of a list without Posts (not of a filtered one). */
+		emptyDescription?: string
+		/** What to do about a list without Posts (not a filtered one). */
+		emptyAction?: Snippet
 		items: FeedItem[]
 		/** Posts in the list with its filters. */
 		count: number
@@ -309,16 +315,19 @@
 							: m.noPostsYet}
 			description={listCount > 0
 				? m.noPostsMatchThisViewTryClearingYourSearchOrFilters
-				: newPosts
-					? m.allCaughtUpDescription
-					: topic
-						? m.topics.topicHasNoPostsYet
-						: view === 'favorite'
-							? m.addAPostToFavoritesFromItsOptionsMenu
-							: view === 'later'
-								? m.saveAPostForLaterFromItsOptionsMenu
-								: m.thisSubscriptionHasNoPostsYet}
-		/>
+				: (emptyDescription ??
+					(newPosts
+						? m.allCaughtUpDescription
+						: topic
+							? m.topics.topicHasNoPostsYet
+							: view === 'favorite'
+								? m.addAPostToFavoritesFromItsOptionsMenu
+								: view === 'later'
+									? m.saveAPostForLaterFromItsOptionsMenu
+									: m.thisSubscriptionHasNoPostsYet))}
+		>
+			{#if listCount === 0}{@render emptyAction?.()}{/if}
+		</EmptyState>
 	{:else}
 		<ScrollArea.Root class="min-h-0 flex-1">
 			<ScrollArea.Viewport class="h-full w-full" data-scroll-viewport>
