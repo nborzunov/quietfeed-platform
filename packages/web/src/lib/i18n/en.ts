@@ -965,6 +965,8 @@ export const messages = {
 	subscriptionActions: 'Subscription actions',
 	signingOut: 'Signing out\u2026',
 	checkingLink: 'Checking link\u2026',
+	foundSource: (name: string) =>
+		`Found ${name}. Choose Subscribe to follow it.`,
 	subscribing: 'Subscribing\u2026',
 	checkYourEmail: 'Check your email',
 	sendingCode: 'Sending code\u2026',

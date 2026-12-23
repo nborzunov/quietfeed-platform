@@ -193,6 +193,33 @@ test(
 	},
 )
 
+test('picking a suggested Source moves focus into the dialog before it is found', async ({
+	page,
+}) => {
+	await readerFixture(page, { startEmpty: true })
+	let checks = 0
+	await page.route('**/api/feed/preview', (route) => {
+		checks++
+		return route.fulfill({
+			status: 503,
+			json: { error: 'unavailable', message: 'Unavailable.' },
+		})
+	})
+	await page.goto('/')
+	await suggestions(page)
+		.getByRole('button', { name: /Veritasium/ })
+		.press('Enter')
+	const dialog = page.getByRole('dialog')
+	await expect(dialog.getByRole('alert')).toBeVisible()
+	expect(
+		await dialog.evaluate((node) => node.contains(document.activeElement)),
+	).toBe(true)
+	// Enter again neither closes the dialog nor asks a second time.
+	await page.keyboard.press('Enter')
+	await expect(dialog).toBeVisible()
+	expect(checks).toBe(1)
+})
+
 test('a reader with a library sees no first-run guidance', async ({ page }) => {
 	const options = { emptyFeeds: false }
 	await readerFixture(page, options)

@@ -5,11 +5,15 @@ const count = (text: string, character: string) =>
 /**
  * The link in what the reader pasted or typed, without what a copy often brings
  * along: words around it, a dot or comma at the end, brackets, quotes. A bracket
- * that belongs to the link (`…/Mercury_(planet)`) stays.
+ * that belongs to the link (`…/Mercury_(planet)`) stays, and so does a space in
+ * text that is a link from its start (`…?q=climate change`).
  */
 export function cleanLink(text: string): string {
-	let link = /https?:\/\/[^\s<>"“”«»]+/i.exec(text)?.[0]
-	if (!link) return text.trim()
+	const trimmed = text.trim()
+	let link = /^https?:\/\//i.test(trimmed)
+		? trimmed
+		: /https?:\/\/[^\s<>"“”«»]+/i.exec(trimmed)?.[0]
+	if (!link) return trimmed
 	for (;;) {
 		const last = link.at(-1)!
 		const opening = CLOSING[last]

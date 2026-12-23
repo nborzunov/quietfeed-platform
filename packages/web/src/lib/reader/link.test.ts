@@ -41,3 +41,9 @@ test('only a whole public link is worth checking unasked', () => {
 	for (const no of ['', 'https://', 'https://exam', 'example.com', 'hello'])
 		assert.equal(looksLikeLink(no), false, no)
 })
+
+test('a link with a space in it is kept whole', () => {
+	const search = 'https://news.example/rss/search?q=climate change'
+	assert.equal(cleanLink(search), search)
+	assert.equal(cleanLink(` ${search}. `), search)
+})

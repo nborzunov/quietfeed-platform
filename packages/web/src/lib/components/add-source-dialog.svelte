@@ -50,7 +50,15 @@
 				class="modal-backdrop fixed inset-0 z-50 bg-ink/35 backdrop-blur-sm"
 			/>
 			<Dialog.Content
-				onOpenAutoFocus={(event) => event.preventDefault()}
+				id="add-source-dialog"
+				tabindex={-1}
+				onOpenAutoFocus={(event) => {
+					event.preventDefault()
+					// A suggested Source needs no typing: the dialog takes focus, not the
+					// field, which would open a phone's keyboard over the Source.
+					if (state.suggested)
+						document.getElementById('add-source-dialog')?.focus()
+				}}
 				class="{dialogPanelClass} w-[min(34rem,calc(100vw-1.5rem))] overflow-y-auto max-sm:top-3 max-sm:translate-y-0"
 			>
 				<div class="{dialogBodyClass} p-5 sm:p-8">
@@ -119,27 +127,39 @@
 							aria-invalid={failed && !state.preview}
 							readonly={state.action === 'add'}
 						/>
-						{#if state.message && !state.preview}
-							<p
-								id="source-link-note"
-								class={failed ? 'text-base text-accent' : 'text-sm text-muted'}
-								role={failed ? 'alert' : 'status'}
-							>
-								{state.message}
-							</p>
-						{/if}
+						<!-- Always there, so screen readers read what changes in it. -->
+						<div aria-live="polite" data-link-status>
+							{#if state.message && !state.preview}
+								<p
+									id="source-link-note"
+									class={failed
+										? 'text-base text-accent'
+										: 'text-sm text-muted'}
+									role={failed ? 'alert' : 'status'}
+								>
+									{state.message}
+								</p>
+							{/if}
+							{#if state.preview}
+								<span class="sr-only">
+									{m.foundSource(
+										sourceTitle(state.preview.feedTitle, state.preview.rssLink),
+									)}
+								</span>
+							{/if}
+						</div>
 						{#if !state.preview}
 							<button
 								class="{primaryButtonClass} mt-3 w-full sm:w-auto sm:justify-self-start"
 								type="submit"
-								disabled={busy}
+								disabled={busy && !state.automatic}
 							>
 								{busy ? m.checkingLink : m.continue}
 							</button>
 						{/if}
 					</form>
 					{#if state.preview}
-						<section class="mt-6" aria-live="polite" data-source-preview>
+						<section class="mt-6" data-source-preview>
 							<div
 								class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
 							>

@@ -152,6 +152,52 @@ test('a pasted link that leads nowhere stays quiet and editable until Continue',
 	).toBeFocused()
 })
 
+test('Enter during the check of a pasted link asks for its answer', async ({
+	page,
+}) => {
+	await readerFixture(page)
+	let answer = () => {}
+	const asked = new Promise<void>((resolve) => (answer = resolve))
+	await page.route('**/api/feed/preview', async (route) => {
+		await asked
+		return route.fulfill({
+			status: 422,
+			json: { error: 'not-a-feed', message: 'Not a feed.' },
+		})
+	})
+	await page.goto('/')
+	await openAddSubscription(page)
+	const dialog = page.getByRole('dialog')
+	await expect(
+		dialog.getByRole('textbox', { name: 'Link to subscribe' }),
+	).toBeFocused()
+	await paste(page, source)
+	await expect(
+		dialog.getByRole('button', { name: 'Checking link' }),
+	).toBeVisible()
+	await page.keyboard.press('Enter')
+	answer()
+	await expect(dialog.getByRole('alert')).toBeVisible()
+})
+
+test('a found Source is announced while the cursor stays in the field', async ({
+	page,
+}) => {
+	await readerFixture(page, { startEmpty: true })
+	await page.goto('/')
+	await openAddSubscription(page)
+	const dialog = page.getByRole('dialog')
+	await expect(
+		dialog.getByRole('textbox', { name: 'Link to subscribe' }),
+	).toBeFocused()
+	// The live region is there before its text, so screen readers read the change.
+	const live = dialog.locator('[data-link-status]')
+	await expect(live).toHaveAttribute('aria-live', 'polite')
+	await expect(live).toHaveText('')
+	await paste(page, source)
+	await expect(live).toContainText('Found Increment')
+})
+
 test('pasted search text filters the list like typed text', async ({
 	page,
 }) => {

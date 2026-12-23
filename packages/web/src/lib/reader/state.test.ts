@@ -421,3 +421,33 @@ test('asking during an automatic check makes its failure a real error', async ()
 	assert.equal(get(reader).add.message, m.errors.server)
 	assert.equal(get(reader).add.automatic, false)
 })
+
+test('a link that really ends in punctuation is tried as typed when the cleaned one fails', async () => {
+	const typed = 'https://example.com/tags/yahoo!'
+	const asked: string[] = []
+	const { reader } = harness({
+		preview: async (_user, link) => {
+			asked.push(link)
+			if (link !== typed) throw new ApiError(422, 'not-a-feed')
+			return preview
+		},
+	})
+	reader.setAddLink(typed)
+	await reader.previewSource()
+	assert.deepEqual(asked, ['https://example.com/tags/yahoo', typed])
+	assert.equal(get(reader).add.link, typed)
+	assert.deepEqual(get(reader).add.preview, preview)
+})
+
+test('closing waits for a subscribe that is being saved', async () => {
+	const pending = deferred<{ rssLink: string }>()
+	const { reader } = harness({ subscribe: () => pending.promise })
+	await reader.addSuggested(preview.rssLink)
+	const work = reader.subscribeToSource()
+	reader.requestCloseAdd()
+	assert.equal(get(reader).add.open, true)
+	assert.equal(get(reader).add.discarding, false)
+	pending.resolve({ rssLink: preview.rssLink })
+	await work
+	assert.equal(get(reader).add.open, false)
+})

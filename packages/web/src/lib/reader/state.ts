@@ -169,9 +169,34 @@ export function createReaderState(
 		await addSource('preview')
 	}
 
+	/**
+	 * Checks the cleaned link. Some links really end in what cleaning takes off
+	 * (`…/tags/yahoo!`), so when that leads nowhere the link is tried as typed.
+	 */
+	async function previewLink(
+		userId: string,
+		link: string,
+		typed: string,
+		revision: number,
+	) {
+		try {
+			return await deps.preview(userId, link)
+		} catch (error) {
+			const refused =
+				error instanceof api.ApiError &&
+				error.status >= 400 &&
+				error.status < 500 &&
+				error.status !== 429
+			if (link === typed || !refused || !active(revision)) throw error
+			patchAdd({ link: typed })
+			return deps.preview(userId, typed)
+		}
+	}
+
 	async function addSource(action: 'preview' | 'add') {
 		const account = context().account
-		const link = cleanLink(current.add.link)
+		const typed = current.add.link.trim()
+		const link = cleanLink(typed)
 		if (
 			disposed ||
 			!account ||
@@ -197,7 +222,7 @@ export function createReaderState(
 			const preview =
 				action === 'add' && cached
 					? cached
-					: await deps.preview(account.id, link)
+					: await previewLink(account.id, link, typed, revision)
 			if (!active(revision)) return
 			patchAdd({ preview })
 			if (action === 'preview') return
@@ -248,6 +273,8 @@ export function createReaderState(
 		/** Escape, the overlay or ×: with a link typed it asks before dropping it. */
 		requestCloseAdd() {
 			if (disposed || !current.add.open) return
+			// A Subscription being saved finishes first: its list opens, or its error shows.
+			if (current.add.action === 'add') return
 			if (current.add.link.trim() && !current.add.suggested)
 				patchAdd({ discarding: true })
 			else setAddOpen(false)
