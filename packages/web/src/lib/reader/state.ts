@@ -38,6 +38,8 @@ type ReaderEffects = {
 	) => void
 	/** A Subscription ended (its Posts leave New posts). */
 	onUnsubscribed: (rssLink: string) => void
+	/** A manual refresh succeeded and the page data is fresh: look for new Posts. */
+	onRefreshed: () => void
 	updateNotify: typeof api.updateSubscriptionNotify
 	signOut: typeof api.signOut
 	navigate: (href: string, options?: { reset: boolean }) => Promise<void>
@@ -80,6 +82,7 @@ export function createReaderState(
 		refreshFeed: api.refreshFeed,
 		onUserPost: () => {},
 		onUnsubscribed: () => {},
+		onRefreshed: () => {},
 		updateNotify: api.updateSubscriptionNotify,
 		signOut: api.signOut,
 		fetchArtwork,
@@ -274,6 +277,7 @@ export function createReaderState(
 					} finally {
 						if (!disposed) await deps.reload()
 					}
+					if (!disposed) deps.onRefreshed()
 				},
 				() => m.toast.refreshed(sourceTitle(feed?.feedTitle, source)),
 			)
