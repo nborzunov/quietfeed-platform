@@ -18,14 +18,12 @@ test(
             `https://a.example/${run}`,
             `https://b.example/${run}`,
         ]
-        await db
-            .insert(schema.sources)
-            .values(
-                [rssLink, other].map((link) => ({
-                    rssLink: link,
-                    lastFetchAt: new Date(),
-                })),
-            )
+        await db.insert(schema.sources).values(
+            [rssLink, other].map((link) => ({
+                rssLink: link,
+                lastFetchAt: new Date(),
+            })),
+        )
         const posts = new PostgresPostRepository(handle)
         const post = (id: string, image: object, link = rssLink) =>
             new Post({

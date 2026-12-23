@@ -494,6 +494,32 @@ test('without the event stream, a failed load whose retry finished between polls
 	assert.deepEqual(arrivals, [[[link], true]])
 })
 
+test('without the event stream, a load that stopped brings no Posts; one a refresh restarted does', async () => {
+	const arrivals: [string[], boolean][] = []
+	const realtime = fakeRealtime()
+	let feeds = [feed({ olderPosts: 'unreachable' })]
+	const live = createReaderLive({
+		context: () => ({
+			account: { id: 'u1' },
+			source: link,
+			items: [],
+			feeds: [feed({ olderPosts: 'failed' })],
+			kind: 'all' as const,
+			request: () => null,
+		}),
+		realtime,
+		unread: { set: () => {}, refresh: async () => {} },
+		fetchTimeline: async () => feeds,
+		onOlderPosts: (links, finished) => arrivals.push([links, finished]),
+	})
+	live.start()
+	await realtime.refetch()
+	assert.deepEqual(arrivals, [])
+	feeds = [feed({ olderPosts: 'complete' })]
+	await realtime.refetch()
+	assert.deepEqual(arrivals, [[[link], true]])
+})
+
 test('a refetch that started before a reload or stop is dropped, never laid over fresh data', async () => {
 	const realtime = fakeRealtime()
 	let answer: (feeds: TimelineFeed[]) => void = () => {}

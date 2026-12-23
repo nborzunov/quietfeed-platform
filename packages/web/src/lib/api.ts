@@ -127,7 +127,7 @@ export type TimelineFeed = {
 }
 
 /** Where loading a Source's older Posts stands, as `source.olderPosts` reports it. */
-export type OlderPostsState = 'loading' | 'complete' | 'failed'
+export type OlderPostsState = 'loading' | 'complete' | 'failed' | 'unreachable'
 
 export type PreviewPost = {
 	postId: string

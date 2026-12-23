@@ -142,6 +142,7 @@ export function failureMessage(failure: ApiFailure): string {
 
 /** Copy for a Source's last failed refresh (`refresh.error` code from `GET /feed`). */
 export function refreshFailureMessage(code: string): string {
+	if (code === 'source-unreachable') return m.errors.sourceUnreachable
 	if (code === 'source-removed') return m.errors.sourceRemoved
 	return m.errors.refreshFailed
 }

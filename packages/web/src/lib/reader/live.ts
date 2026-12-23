@@ -57,6 +57,11 @@ export const emptyLive = (): ReaderLive => ({
 	olderPosts: {},
 })
 
+/** Loading older Posts kept failing, whether or not the app still retries. */
+function stoppedLoading(state: OlderPostsState | undefined): boolean {
+	return state === 'failed' || state === 'unreachable'
+}
+
 /** The Subscription list with pushed unread counts and refresh outcomes. */
 export function applyLiveFeeds(
 	feeds: TimelineFeed[],
@@ -308,7 +313,7 @@ export function createReaderLive(options: Options) {
 						// It ended since: still loading, or a failed load whose
 						// daily retry stored its pages between two polls.
 						(was === 'loading' ||
-							(was === 'failed' && feed.olderPosts !== 'failed'))
+							(stoppedLoading(was) && !stoppedLoading(feed.olderPosts)))
 					)
 						older.ended.push(feed.rssLink)
 					if (feed.olderPosts) olderPosts[feed.rssLink] = feed.olderPosts
