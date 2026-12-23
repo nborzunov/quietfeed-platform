@@ -334,3 +334,60 @@ test("a thread reply whose start is on another page still arrives", async () => 
         ids,
     )
 })
+
+test("a post Bluesky hides after it was stored loses its words and picture", async () => {
+    const store = memoryRepositories()
+    const poll = async (labels: object[], now: string) => {
+        const post = { ...plain, labels, embed: PHOTO }
+        const feeds = new RssFeedFetcher(
+            blueskySources({ feed: { body: { feed: [{ post }] } } }),
+        )
+        await refreshSource(
+            ACCOUNT_LINK,
+            { ...store, feeds },
+            "manual",
+            new Date(now),
+        )
+        return store.posts.listByLink(ACCOUNT_LINK)
+    }
+    const hide = [{ val: "!hide" }]
+    // Never stored: it does not arrive at all.
+    assert.equal((await poll(hide, "2026-12-23T10:00:00Z")).length, 0)
+    const [shown] = await poll([], "2026-12-23T11:00:00Z")
+    assert.ok(shown?.imageUrl)
+    const [hidden] = await poll(hide, "2026-12-23T12:00:00Z")
+    assert.equal(hidden?.title, "Post hidden by Bluesky")
+    assert.equal(hidden?.imageUrl, undefined)
+    assert.doesNotMatch(hidden?.content ?? "", /cdn\.bsky|<img/)
+    assert.ok(!hidden?.content.includes(plain.record!.text!))
+})
+
+test("a picture that is small keeps its own size", async () => {
+    const post = await read({
+        embed: {
+            images: [
+                {
+                    fullsize: "https://cdn.bsky.app/a.jpg",
+                    aspectRatio: { width: 64, height: 64 },
+                },
+            ],
+        },
+    })
+    assert.match(post.content, /width="64" height="64"/)
+})
+
+test("a poll works when only the list of replies fails", async () => {
+    const sources = blueskySources()
+    const fetchSource: typeof fetch = async (input, init) => {
+        if (String(input).includes("posts_with_replies"))
+            throw new SourceUnavailable("busy", undefined, false, 503)
+        return sources(input, init)
+    }
+    const feed = await new RssFeedFetcher(fetchSource).fetch(ACCOUNT_LINK)
+    assert.ok(feed.items.length > 0)
+})
+
+test("an opened post behind a warning says why it has no text", async () => {
+    const post = await read({ labels: [{ val: "!warn" }] })
+    assert.match(post.content, /behind a warning/)
+})

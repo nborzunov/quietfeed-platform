@@ -6,6 +6,11 @@ export interface FetchedFeed {
     imageUrl?: string
     fetchedAt: Date
     items: FetchedFeedItem[]
+    /**
+     * What stands in for Posts the platform has hidden from everyone: it
+     * replaces those already stored, and the others never arrive.
+     */
+    withdrawn?: FetchedFeedItem[]
 }
 
 export interface FetchedFeedItem {
