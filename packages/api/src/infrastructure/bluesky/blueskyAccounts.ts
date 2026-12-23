@@ -32,7 +32,11 @@ const PAGE_SIZE = 100
 const HANDLE = /^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*$/i
 const ACCOUNT_ID = /^did:[a-z]+:[\w.:%-]+$/
 
+/** How long a rate limit is waited out when Bluesky names no time. */
+const RATE_LIMIT_WAIT_MS = 60 * 60 * 1000
+
 type AuthorFeed = { feed: BlueskyFeedItem[]; cursor?: string }
+type Replies = { feed: BlueskyFeedItem[]; retryAt?: number }
 
 /**
  * Bluesky accounts through the public API, which needs no sign-in. A Source
@@ -76,21 +80,49 @@ export class BlueskyAccounts implements SourcePlatform {
     async latest(rssLink: string): Promise<FetchedFeed> {
         const did = blueskyDidFromLink(rssLink)
         if (!did) throw new InvalidProfileLink()
-        // The newest posts and own threads, even of an account that mostly
-        // replies to others; and every reply, because the first list leaves
-        // out a thread's reply when the thread starts on a later page.
+        const replies = this.#newestReplies(did)
+        try {
+            return await this.#newest(did, replies)
+        } catch (error) {
+            const { retryAt } = await replies
+            if (!retryAt || !(error instanceof SourceUnavailable)) throw error
+            throw new SourceUnavailable(
+                error.message,
+                Math.max(retryAt, error.retryAt ?? 0),
+                error.removed,
+                error.status,
+            )
+        }
+    }
+
+    /**
+     * The newest posts with every reply, because the main list leaves out a
+     * thread's reply when the thread starts on a later page. Only an addition:
+     * a poll keeps its Posts without it, and the next one comes no sooner than
+     * `retryAt`.
+     */
+    async #newestReplies(did: string): Promise<Replies> {
+        try {
+            const page = await this.#feed(did, "posts_with_replies")
+            return { feed: page?.feed ?? [] }
+        } catch (error) {
+            if (!(error instanceof SourceUnavailable)) throw error
+            const wait =
+                error.status === 429
+                    ? Date.now() + RATE_LIMIT_WAIT_MS
+                    : undefined
+            return { feed: [], retryAt: error.retryAt ?? wait }
+        }
+    }
+
+    async #newest(did: string, asked: Promise<Replies>): Promise<FetchedFeed> {
+        // The main list: newest posts and own threads, even of an account that
+        // mostly replies to others.
         const [profile, page, replies] = await Promise.all([
             this.#profile(did),
             this.#feed(did, "posts_and_author_threads"),
-            // Only an addition: a poll keeps its Posts without it, and the next
-            // one comes no sooner than Bluesky asks.
-            this.#feed(did, "posts_with_replies").catch((error: unknown) => {
-                if (!(error instanceof SourceUnavailable)) throw error
-                return { feed: [], retryAt: error.retryAt }
-            }),
+            asked,
         ])
-        const retryAt =
-            replies && "retryAt" in replies ? replies.retryAt : undefined
         if (!profile || !page)
             throw new SourceUnavailable(
                 "Source was not found",
@@ -103,7 +135,7 @@ export class BlueskyAccounts implements SourcePlatform {
         // A post is in both lists; a repost of it is an entry of its own.
         const feed = [
             ...new Map(
-                [...page.feed, ...(replies?.feed ?? [])]
+                [...page.feed, ...replies.feed]
                     .filter((item) => item?.post && !item.reason)
                     .map((item) => [item.post.uri, item]),
             ).values(),
@@ -117,7 +149,7 @@ export class BlueskyAccounts implements SourcePlatform {
             fetchedAt: new Date(),
             items: feed.flatMap((item) => blueskyPost(did, item)),
             withdrawn: feed.flatMap((item) => withdrawnPost(did, item)),
-            ...(retryAt === undefined ? {} : { retryAt }),
+            ...(replies.retryAt ? { retryAt: replies.retryAt } : {}),
         }
     }
 

@@ -437,6 +437,36 @@ test("a rate limit on the list of replies keeps the Posts and is waited out", as
     }
 })
 
+/** Bluesky with the list of replies limited, and maybe the profile down. */
+function limitedReplies(retryAt?: number, profileDown = false): typeof fetch {
+    const sources = blueskySources()
+    return async (input, init) => {
+        if (String(input).includes("posts_with_replies"))
+            throw new SourceUnavailable("busy", retryAt, false, 429)
+        if (profileDown && String(input).includes("getProfile"))
+            throw new SourceUnavailable("down", undefined, false, 503)
+        return sources(input, init)
+    }
+}
+
+test("a rate limit that names no time is still waited out", async () => {
+    const before = Date.now()
+    const feed = await new RssFeedFetcher(limitedReplies()).fetch(ACCOUNT_LINK)
+    assert.ok(feed.items.length > 0)
+    assert.ok(feed.retryAt! >= before + 3_600_000)
+})
+
+test("a poll that fails as well keeps the wait Bluesky asked for", async () => {
+    const retryAt = Date.now() + 3 * 3_600_000
+    await assert.rejects(
+        new RssFeedFetcher(limitedReplies(retryAt, true)).fetch(ACCOUNT_LINK),
+        (error) =>
+            error instanceof SourceUnavailable &&
+            error.status === 503 &&
+            error.retryAt === retryAt,
+    )
+})
+
 test("an opened post behind a warning says why it has no text", async () => {
     const post = await read({ labels: [{ val: "!warn" }] })
     assert.match(post.content, /behind a warning/)

@@ -26,6 +26,10 @@ export class RefreshPolicy {
     get unreachable(): boolean {
         return (this.state.automaticFailures ?? 0) >= UNREACHABLE_AFTER_FAILURES
     }
+    /** The platform asked for a wait that is not over. */
+    waiting(now: Date): boolean {
+        return now.getTime() < (this.state.retryAt ?? 0)
+    }
     completed(at: number) {
         return new RefreshPolicy({ ...this.state, completedAt: at })
     }
