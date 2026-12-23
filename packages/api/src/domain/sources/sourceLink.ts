@@ -96,17 +96,44 @@ export function mastodonAccountFromLink(
     return { origin: url.origin, id }
 }
 
+/** What the rest of the app needs to know about one platform's Sources. */
+type PlatformSources = {
+    /** Whether a Source link is this platform's; the link always parses. */
+    owns(rssLink: string): boolean
+    /** Its Posts are Short Posts: text without a title of its own. */
+    shortPosts: boolean
+    /** The Source's own RSS feed, when the platform has one. */
+    ownFeed?(rssLink: string): string
+}
+
+/** One entry per platform whose Source links are not feeds themselves. */
+const PLATFORM_SOURCES: readonly PlatformSources[] = [
+    {
+        owns: (link) => blueskyDidFromLink(link) !== undefined,
+        shortPosts: true,
+        ownFeed: (link) => `${link}/rss`,
+    },
+    {
+        owns: (link) => mastodonAccountFromLink(link) !== undefined,
+        shortPosts: true,
+        ownFeed: (link) => {
+            const { origin, id } = mastodonAccountFromLink(link)!
+            return `${origin}/ap/users/${id}.rss`
+        },
+    },
+]
+
+function platformSources(rssLink: string): PlatformSources | undefined {
+    if (!URL.canParse(rssLink)) return undefined
+    return PLATFORM_SOURCES.find((platform) => platform.owns(rssLink))
+}
+
 /**
  * The feed another reader can open for this Source: the account's own RSS
  * feed when the Source link itself is not one.
  */
 export function exportedFeedLink(rssLink: string): string {
-    if (!URL.canParse(rssLink)) return rssLink
-    const did = blueskyDidFromLink(rssLink)
-    if (did) return `${blueskyProfileLink(did)}/rss`
-    const mastodon = mastodonAccountFromLink(rssLink)
-    if (mastodon) return `${mastodon.origin}/ap/users/${mastodon.id}.rss`
-    return rssLink
+    return platformSources(rssLink)?.ownFeed?.(rssLink) ?? rssLink
 }
 
 /**
@@ -114,12 +141,5 @@ export function exportedFeedLink(rssLink: string): string {
  * own, whose title is the start of that text.
  */
 export function carriesShortPosts(rssLink: string): boolean {
-    try {
-        return (
-            blueskyDidFromLink(rssLink) !== undefined ||
-            mastodonAccountFromLink(rssLink) !== undefined
-        )
-    } catch {
-        return false
-    }
+    return platformSources(rssLink)?.shortPosts ?? false
 }

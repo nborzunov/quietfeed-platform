@@ -3,7 +3,8 @@ import type { OlderPostsReader } from "./olderPostsReader.js"
 
 /**
  * One platform a Source can live on, beyond RSS, YouTube and Spotify. Adding
- * a platform means writing one of these and listing it in `sourcePlatforms`.
+ * a platform means writing one of these, listing it in `sourcePlatforms`, and
+ * describing its Source links in `PLATFORM_SOURCES` (`domain/sources`).
  * `latest` and `readPage` must give the same Post the same id.
  */
 export interface SourcePlatform extends OlderPostsReader {
