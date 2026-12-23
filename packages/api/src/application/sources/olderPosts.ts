@@ -23,15 +23,18 @@ import type { Transaction } from "../transaction.js"
  * subscribed again) is never mistaken for this one; `page` numbers the page
  * (pages stored before it). `retryOf` marks the daily retry of a failed load:
  * the failure it answers (ms), so each retry is a job of its own.
+ * `readerWaiting` marks the retry a reader asked for: the Source shows as
+ * refreshing until it ends, so it gives up soon.
  */
 export type OlderPostsPageJob = {
     rssLink: string
     load: number
     page: number
     retryOf?: number
+    readerWaiting?: true
 }
 
-/** The job for a load's next page; for a failed load, its retry. */
+/** The job for a load's next page; for a failed or restarted load, its retry. */
 export function nextPageJob(history: SourceHistory): OlderPostsPageJob {
     const retryOf = history.failedAt
     return {
@@ -39,6 +42,9 @@ export function nextPageJob(history: SourceHistory): OlderPostsPageJob {
         load: history.load,
         page: history.pages,
         ...(retryOf !== undefined ? { retryOf } : {}),
+        ...(retryOf !== undefined && history.isLoading
+            ? { readerWaiting: true as const }
+            : {}),
     }
 }
 

@@ -22,6 +22,8 @@ export const HISTORY_RECONCILE_EVERY_MS = 5 * 60 * 1000
  * load a day later (`OLDER_POSTS_RETRY_AFTER_MS`), with the same attempts.
  */
 export const HISTORY_PAGE_ATTEMPTS = 8
+/** A retry a reader waits for: a second try 30 s later, then it stops again. */
+const READER_RETRY_ATTEMPTS = 2
 const HISTORY_PAGE_BACKOFF = { type: "exponential", delay: 30_000 } as const
 
 /** Jobs per window for BullMQ's limiter; fractions become a longer window. */
@@ -76,10 +78,13 @@ export function bullmqOlderPostsQueue(
                 ...(page.retryOf !== undefined
                     ? { retryOf: page.retryOf }
                     : {}),
+                ...(page.readerWaiting ? { readerWaiting: true } : {}),
             },
             {
                 jobId: historyPageJobId(page),
-                attempts: retry.attempts,
+                attempts: page.readerWaiting
+                    ? Math.min(READER_RETRY_ATTEMPTS, retry.attempts)
+                    : retry.attempts,
                 backoff: {
                     ...HISTORY_PAGE_BACKOFF,
                     delay: retry.backoffMs,

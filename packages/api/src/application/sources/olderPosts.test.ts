@@ -1245,3 +1245,18 @@ test("an unreadable cursor on a reader's retry says it tries again the next day"
     await w.drain()
     assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "failed")
 })
+
+test("only a reader's retry of a stopped load is marked as one a reader waits for", async () => {
+    const failed = await failedWorld()
+    failed.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(failed.deps)
+    assert.equal(failed.queue.pending[0]?.readerWaiting, undefined)
+
+    const stopped = await unreachableWorld()
+    stopped.advance(60_000)
+    await stopped.hook.retry(CHANNEL)
+    assert.equal(stopped.queue.pending[0]?.readerWaiting, true)
+    // Once a page stores, the load goes on at the usual pace.
+    await stopped.drain(1)
+    assert.equal(stopped.queue.pending[0]?.readerWaiting, undefined)
+})

@@ -50,6 +50,25 @@ async function eventually(
     }
 }
 
+test("a page a reader waits for gives up within a minute, any other after about an hour", async () => {
+    const waits: number[] = []
+    const queue = bullmqOlderPostsQueue({
+        async enqueue(
+            _name: string,
+            _data: unknown,
+            options: { attempts: number; backoff: { delay: number } },
+        ) {
+            const retries = options.attempts - 1
+            waits.push(options.backoff.delay * (2 ** retries - 1))
+        },
+    } as unknown as JobRuntime)
+    const page = { rssLink: "https://example.com/feed", load: 1, page: 1 }
+    await queue.enqueuePage({ ...page, retryOf: 2, readerWaiting: true })
+    await queue.enqueuePage({ ...page, retryOf: 2 })
+    assert.ok(waits[0]! > 0 && waits[0]! <= 60_000, String(waits[0]))
+    assert.ok(waits[1]! > 3_600_000)
+})
+
 test("page rates become BullMQ limiter windows", () => {
     assert.deepEqual(pageRate(2), { max: 2, duration: 1_000 })
     assert.deepEqual(pageRate(0.5), { max: 1, duration: 2_000 })
