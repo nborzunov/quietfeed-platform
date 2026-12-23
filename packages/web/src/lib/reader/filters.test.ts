@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
+import { messages as m } from '../i18n/en.ts'
 import {
 	createFilters,
 	filterSources,
@@ -65,7 +66,7 @@ test('explicit sort choices cover both directions and persist one selected order
 	assert.equal(sortOptions('sources').length, 9)
 	assert.deepEqual(
 		sortOptions('posts').map((x) => x.label),
-		['Newest posts', 'Oldest posts'],
+		[m.newestPosts, m.oldestPosts],
 	)
 })
 

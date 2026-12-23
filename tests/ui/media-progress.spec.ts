@@ -1,14 +1,15 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readerFixture } from './fixtures'
+import { inOrder, m } from '../copy'
 
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
-const posts = (page: Page) => page.getByRole('region', { name: 'Posts' })
+const posts = (page: Page) => page.getByRole('region', { name: m.posts })
 const rowItem = (page: Page, title: string) =>
 	posts(page).locator('li', {
-		has: page.getByRole('link', { name: `Open post: ${title}`, exact: true }),
+		has: page.getByRole('link', { name: m.openPost(title), exact: true }),
 	})
 const row = (page: Page, title: string) =>
-	posts(page).getByRole('link', { name: `Open post: ${title}`, exact: true })
+	posts(page).getByRole('link', { name: m.openPost(title), exact: true })
 
 const video = 'What keeps a bridge standing?'
 const podcast = 'A conversation about making'
@@ -111,7 +112,7 @@ async function onPlayer(page: Page, change: string) {
 async function backToList(page: Page) {
 	await page
 		.locator('article')
-		.getByRole('link', { name: 'Back to posts' })
+		.getByRole('link', { name: m.backToPosts })
 		.click()
 	await expect(page.locator('article')).toHaveCount(0)
 }
@@ -131,8 +132,12 @@ test('video and podcast rows show their progress below about 90%; articles never
 	await page.goto('/?source=later')
 	const started = rowItem(page, video)
 	await expect(started.locator('[data-playback-bar]')).toHaveCount(1)
-	await expect(started.locator('[data-time-left]')).toHaveText('12 min left')
-	await expect(row(page, video)).toHaveAccessibleDescription(/12 min left\./)
+	await expect(started.locator('[data-time-left]')).toHaveText(
+		m.minutesLeft(12),
+	)
+	await expect(row(page, video)).toHaveAccessibleDescription(
+		inOrder(m.minutesLeftDescription(12)),
+	)
 	// Past about 90%: finished, no bar.
 	await expect(
 		rowItem(page, podcast).locator('[data-playback-bar]'),
@@ -201,7 +206,7 @@ test('a video continues from its saved position, saves on pause and on leave, an
 	await expect(row(page, video)).toBeVisible()
 	await expect(rowItem(page, video).locator('[data-unread-dot]')).toHaveCount(1)
 	await expect(rowItem(page, video).locator('[data-time-left]')).toHaveText(
-		'10 min left',
+		m.minutesLeft(10),
 	)
 })
 
@@ -251,7 +256,7 @@ test('m changes the read state whatever the progress and keeps the position', as
 	await expect(rowItem(page, video).locator('[data-unread-dot]')).toHaveCount(0)
 	// Read with `m` before the end: the position, and so the bar, stay.
 	await expect(rowItem(page, video).locator('[data-time-left]')).toHaveText(
-		'12 min left',
+		m.minutesLeft(12),
 	)
 	expect(playbackRequests).toEqual([])
 })
@@ -284,13 +289,13 @@ test('Space plays and pauses with the reader focused, and the arrows move 10 sec
 	// The fixture video is a Favorite: Space on its button removes it.
 	await page
 		.locator('article')
-		.getByRole('button', { name: 'Favorited', exact: true })
+		.getByRole('button', { name: m.favorited, exact: true })
 		.focus()
 	await page.keyboard.press('Space')
 	await expect(
 		page
 			.locator('article')
-			.getByRole('button', { name: 'Favorite', exact: true }),
+			.getByRole('button', { name: m.favorite, exact: true }),
 	).toBeVisible()
 	expect(await state()).toBe(2)
 })

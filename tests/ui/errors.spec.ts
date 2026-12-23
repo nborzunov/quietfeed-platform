@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readerFixture, source } from './fixtures'
+import { ANY, m, startsWith } from '../copy'
 
 /*
  * What a reader sees when a request fails: calm catalog copy with a way
@@ -27,16 +28,16 @@ test(
 		await page.goto('/')
 		const banner = page.locator('[data-connection="unreachable"]')
 		await expect(banner.getByRole('status')).toHaveText(
-			'Can’t reach Media Crawler. We’ll keep trying.',
+			m.errors.connectionUnreachable,
 		)
 		await expect(page.getByText('Bad Gateway')).toHaveCount(0)
 		await capture(page, info.outputPath('connection-unreachable.png'))
 
 		options.down = false
-		await banner.getByRole('button', { name: 'Try again' }).click()
+		await banner.getByRole('button', { name: m.retry }).click()
 		await expect(banner).toHaveCount(0)
 		await expect(
-			page.getByRole('navigation', { name: 'Main navigation' }),
+			page.getByRole('navigation', { name: m.mainNavigation }),
 		).toBeVisible()
 	},
 )
@@ -60,7 +61,7 @@ test(
 		await page.goto('/')
 		const banner = page.locator('[data-connection="offline"]')
 		await expect(banner.getByRole('status')).toHaveText(
-			'You’re offline. We’ll reconnect when you’re back.',
+			m.errors.connectionOffline,
 		)
 		await capture(page, info.outputPath('connection-offline.png'))
 
@@ -71,7 +72,7 @@ test(
 		})
 		await expect(banner).toHaveCount(0)
 		await expect(
-			page.getByRole('navigation', { name: 'Main navigation' }),
+			page.getByRole('navigation', { name: m.mainNavigation }),
 		).toBeVisible()
 	},
 )
@@ -91,19 +92,17 @@ test(
 		})
 		await page.goto(sourceUrl)
 		await page
-			.getByRole('region', { name: 'Posts' })
+			.getByRole('region', { name: m.posts })
 			.getByRole('button', {
-				name: 'Post options: The quiet craft of maintaining software',
+				name: m.postOptions('The quiet craft of maintaining software'),
 			})
 			.click()
-		await page.getByRole('menuitem', { name: 'Mark read', exact: true }).click()
+		await page.getByRole('menuitem', { name: m.markRead, exact: true }).click()
 
 		await expect(page).toHaveURL(/\/sign-in\?session=ended$/)
-		await expect(page.getByRole('status')).toHaveText(
-			'Your session ended. Sign in again.',
-		)
+		await expect(page.getByRole('status')).toHaveText(m.errors.sessionEnded)
 		await expect(
-			page.getByRole('textbox', { name: 'Email address' }),
+			page.getByRole('textbox', { name: m.emailAddress }),
 		).toBeVisible()
 		await expect(page.getByText('Sign in required')).toHaveCount(0)
 		await capture(page, info.outputPath('session-ended.png'))
@@ -128,26 +127,24 @@ test(
 		)
 		await page.goto('/?kind=all')
 		const navigation = page.getByRole('navigation', {
-			name: 'Main navigation',
+			name: m.mainNavigation,
 		})
 		await expect(navigation).toBeVisible()
-		const more = navigation.getByRole('button', { name: 'More', exact: true })
+		const more = navigation.getByRole('button', { name: m.more, exact: true })
 		if (await more.isVisible()) {
 			await more.click()
 			await page
-				.getByRole('menuitem', { name: 'Add a subscription', exact: true })
+				.getByRole('menuitem', { name: m.addASubscription, exact: true })
 				.click()
 		} else
-			await navigation
-				.getByRole('button', { name: 'Add a subscription' })
-				.click()
+			await navigation.getByRole('button', { name: m.addASubscription }).click()
 		const dialog = page.getByRole('dialog')
 		await dialog
-			.getByRole('textbox', { name: 'Link to subscribe' })
+			.getByRole('textbox', { name: m.linkToSubscribe })
 			.fill('https://example.com/feed')
-		await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
+		await dialog.getByRole('button', { name: m.continue, exact: true }).click()
 		await expect(dialog.getByRole('alert')).toHaveText(
-			'You’re doing that too often. Try again in about 2 minutes.',
+			m.errors.rateLimited(m.errors.waitMinutes(2)),
 		)
 		await capture(page, info.outputPath('rate-limited.png'))
 	},
@@ -160,13 +157,13 @@ test(
 		await readerFixture(page)
 		await page.goto('/no-such-page')
 		await expect(
-			page.getByRole('heading', { level: 1, name: 'Page not found' }),
+			page.getByRole('heading', { level: 1, name: m.errors.pageNotFoundTitle }),
 		).toBeVisible()
 		await expect(page.getByText('404')).toHaveCount(0)
 		await capture(page, info.outputPath('page-not-found.png'))
-		await page.getByRole('link', { name: 'Go to subscriptions' }).click()
+		await page.getByRole('link', { name: m.goToSubscriptions }).click()
 		await expect(
-			page.getByRole('navigation', { name: 'Main navigation' }),
+			page.getByRole('navigation', { name: m.mainNavigation }),
 		).toBeVisible()
 	},
 )
@@ -187,11 +184,9 @@ test('a missing Source shows the reason and a way to retry', async ({
 			}),
 	)
 	await page.goto(sourceUrl)
-	const posts = page.getByRole('region', { name: 'Posts' })
-	await expect(posts.getByRole('status')).toHaveText(
-		'You no longer follow this Source. Subscribe again to see its Posts.',
-	)
-	await expect(posts.getByRole('button', { name: 'Try again' })).toBeVisible()
+	const posts = page.getByRole('region', { name: m.posts })
+	await expect(posts.getByRole('status')).toHaveText(m.errors.notSubscribed)
+	await expect(posts.getByRole('button', { name: m.retry })).toBeVisible()
 	await expect(page.getByText('You are not subscribed')).toHaveCount(0)
 })
 
@@ -213,9 +208,7 @@ test('a server fault while loading Subscriptions never shows its text', async ({
 				: route.fallback(),
 	)
 	await page.goto('/')
-	await expect(
-		page.getByText('Something broke on our side. Try again in a moment.'),
-	).toBeVisible()
+	await expect(page.getByText(m.errors.server)).toBeVisible()
 	await expect(page.getByText('relation')).toHaveCount(0)
 })
 
@@ -238,7 +231,7 @@ test('a brief server fault while loading the account is retried, never signing o
 	)
 	await page.goto('/')
 	await expect(
-		page.getByRole('navigation', { name: 'Main navigation' }),
+		page.getByRole('navigation', { name: m.mainNavigation }),
 	).toBeVisible()
 	await expect(page.locator('[data-connection]')).toHaveCount(0)
 	await expect(page.getByText('timeout exceeded')).toHaveCount(0)
@@ -250,17 +243,19 @@ test('a signed-in reader stays in the reader while the account read keeps failin
 	const options = { failItems: true }
 	await readerFixture(page, options)
 	await page.goto(sourceUrl)
-	const posts = page.getByRole('region', { name: 'Posts' })
+	const posts = page.getByRole('region', { name: m.posts })
 	await expect(posts.getByRole('status')).toBeVisible()
 
 	// Every account read now fails, as during a database stall; Try again
 	// reloads the whole page, account included.
 	await page.route('**/api/auth/me', (route) => route.fulfill(poolTimeout))
 	options.failItems = false
-	await posts.getByRole('button', { name: 'Try again', exact: true }).click()
-	await expect(posts.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+	await posts.getByRole('button', { name: m.retry, exact: true }).click()
 	await expect(
-		page.getByRole('navigation', { name: 'Main navigation' }),
+		posts.getByRole('link', { name: startsWith(m.openPost(ANY)) }),
+	).toHaveCount(3)
+	await expect(
+		page.getByRole('navigation', { name: m.mainNavigation }),
 	).toBeVisible()
 	await expect(page.locator('[data-connection]')).toHaveCount(0)
 	await expect(page).not.toHaveURL(/sign-in/)
@@ -279,23 +274,23 @@ test(
 		await page.goto('/')
 		const banner = page.locator('[data-connection="unavailable"]')
 		await expect(banner.getByRole('status')).toHaveText(
-			'Media Crawler is briefly unavailable. We’ll keep trying.',
+			m.errors.connectionUnavailable,
 		)
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
-				name: 'Waiting for Media Crawler',
+				name: m.errors.readerWaitingTitle,
 			}),
 		).toBeVisible()
-		await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
+		await expect(page.getByRole('link', { name: m.signIn })).toHaveCount(0)
 		await expect(page.getByText('timeout exceeded')).toHaveCount(0)
 		await capture(page, info.outputPath('account-unavailable.png'))
 
 		options.down = false
-		await banner.getByRole('button', { name: 'Try again' }).click()
+		await banner.getByRole('button', { name: m.retry }).click()
 		await expect(banner).toHaveCount(0)
 		await expect(
-			page.getByRole('navigation', { name: 'Main navigation' }),
+			page.getByRole('navigation', { name: m.mainNavigation }),
 		).toBeVisible()
 	},
 )
@@ -315,18 +310,18 @@ test(
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
-				name: 'Waiting for Media Crawler',
+				name: m.errors.readerWaitingTitle,
 			}),
 		).toBeVisible()
 		await expect(
-			page.getByText('Your Subscriptions open as soon as it answers.'),
+			page.getByText(m.errors.readerWaitingDescription),
 		).toBeVisible()
 		await capture(page, info.outputPath('reader-on-its-way.png'))
 		// Two reads (one retry) per account load; the first automatic retry comes after 2s.
 		await expect.poll(() => reads, { timeout: 5000 }).toBeGreaterThan(2)
 		options.down = false
 		await expect(
-			page.getByRole('navigation', { name: 'Main navigation' }),
+			page.getByRole('navigation', { name: m.mainNavigation }),
 		).toBeVisible({ timeout: 10000 })
 		await expect(page.locator('[data-connection]')).toHaveCount(0)
 	},
@@ -342,7 +337,7 @@ test(
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
-				name: 'Waiting for Media Crawler',
+				name: m.errors.settingsWaitingTitle,
 			}),
 		).toBeVisible()
 		await expect(page.locator('[data-connection="unavailable"]')).toBeVisible()
@@ -362,7 +357,7 @@ test('an account read answered 403 is signed out; 429 and 404 wait without the s
 	}
 	await page.route('**/api/auth/me', (route) => route.fulfill(answer))
 	await page.goto('/')
-	await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+	await expect(page.getByRole('link', { name: m.signIn })).toBeVisible()
 	await expect(page.locator('[data-connection]')).toHaveCount(0)
 
 	answer = {
@@ -373,8 +368,8 @@ test('an account read answered 403 is signed out; 429 and 404 wait without the s
 	await page.goto('/')
 	await expect(
 		page.locator('[data-connection="rate-limited"]').getByRole('status'),
-	).toHaveText('Media Crawler is busy. We’ll try again in about 1 minute.')
-	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
+	).toHaveText(m.errors.connectionRateLimited(m.errors.waitMinutes(1)))
+	await expect(page.getByRole('link', { name: m.signIn })).toHaveCount(0)
 
 	answer = {
 		status: 404,
@@ -384,6 +379,6 @@ test('an account read answered 403 is signed out; 429 and 404 wait without the s
 	await page.goto('/')
 	await expect(page.locator('[data-connection="refused"]')).toBeVisible()
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'Waiting for Media Crawler' }),
+		page.getByRole('heading', { level: 1, name: m.errors.readerWaitingTitle }),
 	).toBeVisible()
 })

@@ -1,8 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readerFixture, source } from './fixtures'
+import { m, whole } from '../copy'
 
 const sourceUrl = `/?source=${encodeURIComponent(source)}`
-const posts = (page: Page) => page.getByRole('region', { name: 'Posts' })
+const posts = (page: Page) => page.getByRole('region', { name: m.posts })
 const postHeading = (page: Page, name: string) =>
 	page.locator('article').getByRole('heading', { level: 1, name })
 
@@ -17,7 +18,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await readerFixture(page)
 		await page.goto('/')
 		await expect(
-			posts(page).getByRole('heading', { level: 1, name: 'New posts' }),
+			posts(page).getByRole('heading', { level: 1, name: m.newPosts }),
 		).toBeVisible()
 
 		await page.keyboard.press('Shift+J')
@@ -46,7 +47,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 
 		// Keys wait for the last change to finish, like the buttons.
 		await expect(
-			page.locator('article').getByRole('button', { name: 'Favorited' }),
+			page.locator('article').getByRole('button', { name: m.favorited }),
 		).toBeEnabled()
 		const favorite = page.waitForRequest(
 			(request) =>
@@ -86,7 +87,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await readerFixture(page)
 		await page.goto('/')
 		await expect(
-			posts(page).getByRole('heading', { level: 1, name: 'New posts' }),
+			posts(page).getByRole('heading', { level: 1, name: m.newPosts }),
 		).toBeVisible()
 		await page.keyboard.press('g')
 		await page.keyboard.press('f')
@@ -96,16 +97,16 @@ test.describe('on a keyboard-and-mouse device', () => {
 		const hint = page.locator('[data-sequence-hint]')
 		await expect(hint).toBeVisible()
 		await expect(hint.locator('li')).toHaveText([
-			/^\s*n\s*Go to New posts$/,
-			/^\s*f\s*Go to Favorites$/,
-			/^\s*l\s*Go to Later$/,
-			/^\s*s\s*Go to Settings$/,
+			whole('n', m.shortcuts.actions['go.newPosts']),
+			whole('f', m.shortcuts.actions['go.favorites']),
+			whole('l', m.shortcuts.actions['go.later']),
+			whole('s', m.shortcuts.actions['go.settings']),
 		])
 		await page.waitForTimeout(1200)
 		await page.keyboard.press('n')
 		await expect(hint).toHaveCount(0)
 		await expect(
-			posts(page).getByRole('heading', { level: 1, name: 'New posts' }),
+			posts(page).getByRole('heading', { level: 1, name: m.newPosts }),
 		).toBeVisible()
 		// Escape closes the hint and runs nothing.
 		await page.keyboard.press('g')
@@ -117,7 +118,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await expect(page).toHaveURL(/source=later/)
 
 		await page.keyboard.press('/')
-		const search = page.getByPlaceholder('Search posts')
+		const search = page.getByPlaceholder(m.searchPosts)
 		await expect(search).toBeFocused()
 		// Typing in a field never fires shortcuts.
 		await page.keyboard.type('gn j')
@@ -127,16 +128,16 @@ test.describe('on a keyboard-and-mouse device', () => {
 
 		await page.keyboard.press('a')
 		await expect(
-			page.getByRole('dialog', { name: 'Add a subscription' }),
+			page.getByRole('dialog', { name: m.addASubscription }),
 		).toBeVisible()
 		// Keys belong to the open dialog.
 		await page.keyboard.press('Escape')
 		await expect(
-			page.getByRole('dialog', { name: 'Add a subscription' }),
+			page.getByRole('dialog', { name: m.addASubscription }),
 		).toBeHidden()
 
 		await page.keyboard.press('?')
-		const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+		const list = page.getByRole('dialog', { name: m.shortcuts.title })
 		await expect(list).toBeVisible()
 		await page.keyboard.press('Escape')
 		await expect(list).toBeHidden()
@@ -154,7 +155,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		const list = (name: string) =>
 			posts(page).getByRole('heading', { level: 1, name })
 		await expect(list('Increment')).toBeVisible()
-		const back = posts(page).getByRole('link', { name: 'Back to New posts' })
+		const back = posts(page).getByRole('link', { name: m.backToNewPosts })
 		await back.hover()
 		await expect(
 			page.locator('[data-tooltip-content]').locator('kbd'),
@@ -163,16 +164,16 @@ test.describe('on a keyboard-and-mouse device', () => {
 
 		// Shift+A marks the list read (no confirmation); Undo has no key by default.
 		const markAll = posts(page).getByRole('button', {
-			name: 'Mark all as read',
+			name: m.markAllAsRead,
 		})
 		await expect(markAll).toHaveAttribute('aria-keyshortcuts', 'Shift+A')
 		await expect(markAll).toBeEnabled()
 		await page.keyboard.press('Shift+A')
 		const toast = page.locator('[data-undo-toast]')
-		await expect(toast).toContainText('2 Posts marked as read')
+		await expect(toast).toContainText(m.postsMarkedRead(2))
 		await expect(page.getByRole('alertdialog')).toHaveCount(0)
 		await expect(posts(page).locator('[data-unread-dot]')).toHaveCount(0)
-		const undo = toast.getByRole('button', { name: 'Undo' })
+		const undo = toast.getByRole('button', { name: m.undo })
 		await expect(undo).not.toHaveAttribute('aria-keyshortcuts', /.+/)
 		await undo.click()
 		await expect(toast).toHaveCount(0)
@@ -181,7 +182,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		// g n goes back to New posts, where j opens the first unread Post.
 		await page.keyboard.press('g')
 		await page.keyboard.press('n')
-		await expect(list('New posts')).toBeVisible()
+		await expect(list(m.newPosts)).toBeVisible()
 		await page.keyboard.press('j')
 		await expect(
 			page.locator('article').getByRole('heading', { level: 1 }),
@@ -192,11 +193,11 @@ test.describe('on a keyboard-and-mouse device', () => {
 		).toBeVisible()
 		await page.keyboard.press('Escape')
 		await expect(page).not.toHaveURL(/post=/)
-		await expect(list('New posts')).toBeVisible()
+		await expect(list(m.newPosts)).toBeVisible()
 		// The read article left New posts; j goes on from where it was.
 		await expect(
 			posts(page).getByRole('link', {
-				name: 'Open post: The quiet craft of maintaining software',
+				name: m.openPost('The quiet craft of maintaining software'),
 			}),
 		).toHaveCount(0)
 		await page.keyboard.press('j')
@@ -212,17 +213,17 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await page.goto(`${sourceUrl}&post=craft`)
 		const favorite = page
 			.locator('article')
-			.getByRole('button', { name: 'Favorited' })
+			.getByRole('button', { name: m.favorited })
 		await expect(favorite).toHaveAttribute('aria-keyshortcuts', 'Shift+F')
 		await favorite.hover()
-		const tip = page.getByText('Remove from Favorites')
+		const tip = page.getByText(m.removeFromFavorites)
 		await expect(tip).toBeVisible()
-		await expect(tip.locator('kbd')).toHaveText(['Shift', 'F'])
+		await expect(tip.locator('kbd')).toHaveText([m.shortcuts.keys.shift, 'F'])
 
-		const later = page.getByRole('link', { name: 'Later', exact: true })
+		const later = page.getByRole('link', { name: m.later, exact: true })
 		await later.hover()
 		await expect(
-			page.locator('[data-key-hint]:visible', { hasText: 'then' }),
+			page.locator('[data-key-hint]:visible', { hasText: m.shortcuts.then }),
 		).toContainText('g')
 	})
 
@@ -231,11 +232,11 @@ test.describe('on a keyboard-and-mouse device', () => {
 	}, info) => {
 		await readerFixture(page, { shortcuts: { 'post.next': 'q' } })
 		await page.goto('/')
-		await page.getByRole('button', { name: 'Account menu' }).click()
-		await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click()
-		const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+		await page.getByRole('button', { name: m.accountMenu }).click()
+		await page.getByRole('menuitem', { name: m.shortcuts.title }).click()
+		const list = page.getByRole('dialog', { name: m.shortcuts.title })
 		await expect(list).toBeVisible()
-		for (const group of ['Move around', 'Posts', 'Help'])
+		for (const group of [m.shortcuts.groups.move, m.posts, m.help.title])
 			await expect(
 				list.getByRole('heading', { level: 3, name: group }),
 			).toBeVisible()
@@ -243,18 +244,17 @@ test.describe('on a keyboard-and-mouse device', () => {
 			'q',
 		)
 		await expect(list.locator('[data-shortcut-row="kind"]')).toContainText(
-			'1 to 4',
+			m.shortcuts.range('1', '4'),
 		)
-		await expect(list.getByText('Unsubscribe')).toHaveCount(0)
+		await expect(list.getByText(m.unsubscribe)).toHaveCount(0)
 		await page.evaluate(() => document.fonts.ready)
 		await page.screenshot({ path: info.outputPath('shortcut-list.png') })
 
-		await list.getByRole('link', { name: 'Change them in Settings' }).click()
+		await list.getByRole('link', { name: m.shortcuts.listDescription }).click()
 		await expect(page).toHaveURL(/tab=shortcuts/)
-		await expect(page.getByRole('tab', { name: 'Shortcuts' })).toHaveAttribute(
-			'aria-selected',
-			'true',
-		)
+		await expect(
+			page.getByRole('tab', { name: m.shortcuts.tab }),
+		).toHaveAttribute('aria-selected', 'true')
 	})
 
 	test('Settings records a key, refuses one in use, resets a row and resets all', async ({
@@ -269,23 +269,23 @@ test.describe('on a keyboard-and-mouse device', () => {
 
 		// A key another action uses is refused and named.
 		await refresh.click()
-		await expect(refresh).toContainText('Press a key…')
+		await expect(refresh).toContainText(m.shortcuts.recording)
 		await page.keyboard.press('s')
 		await expect(page.getByRole('alert')).toHaveText(
-			's is used by Later. Choose another key.',
+			m.shortcuts.conflict('s', m.shortcuts.actions['post.later']),
 		)
 		expect(fixture.shortcutRequests).toEqual([])
 
 		// Escape cancels.
 		await refresh.click()
 		await page.keyboard.press('Escape')
-		await expect(refresh).not.toContainText('Press a key…')
+		await expect(refresh).not.toContainText(m.shortcuts.recording)
 
 		// A chord saves at once.
 		await refresh.click()
 		await page.keyboard.press('Shift+R')
-		await expect(refresh).toContainText('Shift')
-		await expect(page.getByText('Changed · default r')).toBeVisible()
+		await expect(refresh).toContainText(m.shortcuts.keys.shift)
+		await expect(page.getByText(m.shortcuts.changed('r'))).toBeVisible()
 		expect(fixture.shortcutRequests).toEqual([
 			'PUT /settings/shortcuts/subscription.refresh shift+r',
 		])
@@ -295,7 +295,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await next.click()
 		await page.keyboard.press('q')
 		await page.keyboard.press('j')
-		await expect(next).toContainText('then')
+		await expect(next).toContainText(m.shortcuts.then)
 		expect(fixture.shortcuts.custom).toEqual({
 			'subscription.refresh': 'shift+r',
 			'post.next': 'q j',
@@ -303,25 +303,32 @@ test.describe('on a keyboard-and-mouse device', () => {
 
 		// Row reset applies without confirmation.
 		await page
-			.getByRole('button', { name: 'Reset Refresh to r', exact: true })
+			.getByRole('button', {
+				name: m.shortcuts.resetAction('Refresh', 'r'),
+				exact: true,
+			})
 			.click()
-		await expect(refresh).not.toContainText('Shift')
+		await expect(refresh).not.toContainText(m.shortcuts.keys.shift)
 		await expect(page.getByRole('dialog')).toHaveCount(0)
 
 		// Reset all is dangerous: it confirms first, with the danger button.
 		const resetAll = page
 			.getByRole('main')
-			.getByRole('button', { name: 'Reset all', exact: true })
+			.getByRole('button', { name: m.shortcuts.resetAllButton, exact: true })
 		await resetAll.click()
-		const confirm = page.getByRole('dialog', { name: 'Reset all shortcuts?' })
-		await expect(confirm).toContainText(
-			'The key you changed goes back to its default.',
-		)
-		await confirm.getByRole('button', { name: 'Keep my shortcuts' }).click()
+		const confirm = page.getByRole('dialog', {
+			name: m.shortcuts.resetAllTitle,
+		})
+		await expect(confirm).toContainText(m.shortcuts.resetAllDescription(1))
+		await confirm
+			.getByRole('button', { name: m.shortcuts.keepShortcuts })
+			.click()
 		await expect(confirm).toBeHidden()
 		expect(fixture.shortcuts.custom).toEqual({ 'post.next': 'q j' })
 		await resetAll.click()
-		const danger = confirm.getByRole('button', { name: 'Reset all' })
+		const danger = confirm.getByRole('button', {
+			name: m.shortcuts.resetAllButton,
+		})
 		await expect(danger).toHaveClass(/bg-danger/)
 		await danger.click()
 		await expect(confirm).toBeHidden()
@@ -354,24 +361,24 @@ test('touch devices show no key hints, no shortcut list and no Shortcuts tab', a
 	await readerFixture(page)
 	await page.goto(`${sourceUrl}&post=craft`)
 	await expect(page.locator('[data-key-hint]:visible')).toHaveCount(0)
-	await page.getByRole('button', { name: 'More', exact: true }).click()
+	await page.getByRole('button', { name: m.more, exact: true }).click()
 	await expect(
-		page.getByRole('menuitem', { name: 'Settings', exact: true }),
+		page.getByRole('menuitem', { name: m.settings, exact: true }),
 	).toBeVisible()
 	await expect(
-		page.getByRole('menuitem', { name: 'Keyboard shortcuts' }),
+		page.getByRole('menuitem', { name: m.shortcuts.title }),
 	).toHaveCount(0)
 	await page.keyboard.press('Escape')
 	await page.keyboard.press('?')
 	await expect(
-		page.getByRole('dialog', { name: 'Keyboard shortcuts' }),
+		page.getByRole('dialog', { name: m.shortcuts.title }),
 	).toHaveCount(0)
 	await page.goto('/settings?tab=shortcuts')
-	await expect(page.getByRole('tab', { name: 'General' })).toHaveAttribute(
+	await expect(page.getByRole('tab', { name: m.general })).toHaveAttribute(
 		'aria-selected',
 		'true',
 	)
-	await expect(page.getByRole('tab', { name: 'Shortcuts' })).toHaveCount(0)
+	await expect(page.getByRole('tab', { name: m.shortcuts.tab })).toHaveCount(0)
 	await page.screenshot({ path: info.outputPath('settings-touch.png') })
 })
 
@@ -387,9 +394,9 @@ test(
 		await page.evaluate(() => document.fonts.ready)
 		await page
 			.locator('article')
-			.getByRole('button', { name: 'Favorited' })
+			.getByRole('button', { name: m.favorited })
 			.hover()
-		await expect(page.getByText('Remove from Favorites')).toBeVisible()
+		await expect(page.getByText(m.removeFromFavorites)).toBeVisible()
 		await page.screenshot({
 			path: info.outputPath('tooltip-key.png'),
 			animations: 'disabled',
@@ -398,7 +405,7 @@ test(
 
 		await page.goto(sourceUrl)
 		await expect(
-			posts(page).getByRole('button', { name: 'Mark all as read' }),
+			posts(page).getByRole('button', { name: m.markAllAsRead }),
 		).toBeEnabled()
 		await page.keyboard.press('Shift+A')
 		await expect(page.locator('[data-undo-toast]')).toBeVisible()
@@ -408,13 +415,13 @@ test(
 		})
 		await page
 			.locator('[data-undo-toast]')
-			.getByRole('button', { name: 'Undo' })
+			.getByRole('button', { name: m.undo })
 			.click()
 		await expect(page.locator('[data-undo-toast]')).toHaveCount(0)
 
 		await page.keyboard.press('?')
 		await expect(
-			page.getByRole('dialog', { name: 'Keyboard shortcuts' }),
+			page.getByRole('dialog', { name: m.shortcuts.title }),
 		).toBeVisible()
 		await page.screenshot({
 			path: info.outputPath('shortcut-list.png'),

@@ -8,6 +8,8 @@ import { Digest } from "../../../domain/digests/digest.js"
 import { Post } from "../../../domain/posts/post.js"
 import { Source } from "../../../domain/sources/source.js"
 import { memoryRepositories } from "../../../test/support/memoryRepositories.js"
+import { emailLinkTo } from "../../../test/support/emailLinks.js"
+import { messages as m } from "../../i18n/en.js"
 import { DIGEST_EMAIL_POST_LIMIT, digestEmailTemplate } from "./digest.js"
 
 const now = new Date("2026-11-23T12:02:00.000Z")
@@ -130,8 +132,11 @@ test("nothing to send for a missing or another user's Digest", async () => {
 test("the Digest email groups Posts by Source in Digest order and escapes Source content", async () => {
     const body = await world().render()
     assert.ok(body)
-    assert.equal(body.subject, "Your daily Digest: 3 Posts")
-    assert.match(body.preheader ?? "", /3 Posts from 2 Sources/)
+    assert.equal(
+        body.subject,
+        `${m.digest.heading("daily")}: ${m.digest.posts(3)}`,
+    )
+    assert.ok(body.preheader?.includes(m.digest.postsFrom(3, 2)))
 
     const html = body.html
     // Groups in order of their first Post: Feed (a, b), then Channel (v).
@@ -145,11 +150,12 @@ test("the Digest email groups Posts by Source in Digest order and escapes Source
     // View in app opens the Digest page.
     assert.match(
         html,
-        /href="https:\/\/reader\.example\/digests\/d1"[^>]*>View in app</,
+        emailLinkTo("https://reader.example/digests/d1", m.digest.viewInApp),
     )
-    assert.match(
-        body.text,
-        /View in app: https:\/\/reader\.example\/digests\/d1/,
+    assert.ok(
+        body.text.includes(
+            `${m.digest.viewInApp}: https://reader.example/digests/d1`,
+        ),
     )
     assert.match(body.text, /Feed <One>\n- <b>Bold<\/b> & "quoted"/)
     // Titles open the Post in the app.
@@ -180,17 +186,22 @@ test(`at most ${DIGEST_EMAIL_POST_LIMIT} Posts, then "+N more — view in app"`,
     const body = (await world(DIGEST_EMAIL_POST_LIMIT + 7).render())!
     assert.equal(
         body.subject,
-        `Your daily Digest: ${DIGEST_EMAIL_POST_LIMIT + 7} Posts`,
+        `${m.digest.heading("daily")}: ${m.digest.posts(DIGEST_EMAIL_POST_LIMIT + 7)}`,
     )
     const rows = body.html.match(/data-post-row/g) ?? []
     assert.equal(rows.length, DIGEST_EMAIL_POST_LIMIT)
+    assert.ok(body.html.includes(`${m.digest.more(7)} — <a `))
     assert.match(
         body.html,
-        /\+7 more — <a href="https:\/\/reader\.example\/digests\/d1"[^>]*>view in app<\/a>/,
+        emailLinkTo(
+            "https://reader.example/digests/d1",
+            m.digest.viewMoreInApp,
+        ),
     )
-    assert.match(
-        body.text,
-        /\+7 more — view in app: https:\/\/reader\.example\/digests\/d1/,
+    assert.ok(
+        body.text.includes(
+            `${m.digest.more(7)} — ${m.digest.viewMoreInApp}: https://reader.example/digests/d1`,
+        ),
     )
 })
 
@@ -219,7 +230,10 @@ test("a weekly single-Post Digest reads naturally", async () => {
         links,
         now,
     })
-    assert.equal(body?.subject, "Your weekly Digest: 1 Post")
+    assert.equal(
+        body?.subject,
+        `${m.digest.heading("weekly")}: ${m.digest.posts(1)}`,
+    )
     // ICU versions differ in the range separator and its spacing.
     const range = new Intl.DateTimeFormat("en-US", {
         month: "short",
@@ -233,5 +247,5 @@ test("a weekly single-Post Digest reads naturally", async () => {
         .replace(/\s/g, " ")
     assert.ok(body?.html.includes(range), `${range} in the email`)
     assert.match(range, /^Nov 13 ?[–-] ?20$/)
-    assert.match(body?.preheader ?? "", /1 Post from 1 Source/)
+    assert.ok(body?.preheader?.includes(m.digest.postsFrom(1, 1)))
 })

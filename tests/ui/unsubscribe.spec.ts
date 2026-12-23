@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fixtureOrigin, readerFixture } from './fixtures.ts'
+import { m } from '../copy'
 
 type Result = {
 	ok: true
@@ -73,21 +74,26 @@ test(
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
-				name: 'Stop emails from Increment?',
+				name: m.emailUnsubscribeSourceQuestion('Increment'),
 			}),
 		).toBeVisible()
 		expect(calls).toEqual(['GET'])
 		await capture(page, info.outputPath('unsubscribe-source-confirm.png'))
 
-		await page.getByRole('button', { name: 'Stop emails' }).click()
+		await page
+			.getByRole('button', { name: m.emailUnsubscribeStopEmails })
+			.click()
 		await expect(
-			page.getByRole('heading', { level: 1, name: 'Emails stopped' }),
+			page.getByRole('heading', {
+				level: 1,
+				name: m.emailUnsubscribeSourceDone,
+			}),
 		).toBeVisible()
 		await expect(
-			page.getByText('You won’t get emails about new Posts from Increment.'),
+			page.getByText(m.emailUnsubscribeSourceDoneDescription('Increment')),
 		).toBeVisible()
 		await expect(
-			page.getByRole('link', { name: 'Manage notifications' }),
+			page.getByRole('link', { name: m.emailUnsubscribeManageNotifications }),
 		).toHaveAttribute('href', '/settings?tab=notifications')
 		expect(calls).toEqual(['GET', 'POST'])
 		await capture(page, info.outputPath('unsubscribe-source-done.png'))
@@ -104,7 +110,10 @@ test(
 		})
 		await page.goto('/unsubscribe?token=signed.token')
 		await expect(
-			page.getByRole('heading', { level: 1, name: 'Stop Digest emails?' }),
+			page.getByRole('heading', {
+				level: 1,
+				name: m.emailUnsubscribeDigestQuestion,
+			}),
 		).toBeVisible()
 		await capture(page, info.outputPath('unsubscribe-digest-confirm.png'))
 
@@ -113,7 +122,7 @@ test(
 		await unsubscribeApi(page, { invalid: true })
 		await page.goto('/unsubscribe?token=tampered')
 		await expect(
-			page.getByRole('heading', { level: 1, name: 'This link doesn’t work' }),
+			page.getByRole('heading', { level: 1, name: m.emailUnsubscribeInvalid }),
 		).toBeVisible()
 		await expect(page.getByRole('button')).toHaveCount(0)
 		await capture(page, info.outputPath('unsubscribe-invalid.png'))
@@ -127,7 +136,7 @@ test('a link without a token is invalid without calling the API', async ({
 	const calls = await unsubscribeApi(page)
 	await page.goto('/unsubscribe')
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'This link doesn’t work' }),
+		page.getByRole('heading', { level: 1, name: m.emailUnsubscribeInvalid }),
 	).toBeVisible()
 	expect(calls).toEqual([])
 })
@@ -138,19 +147,17 @@ test('a failed unsubscribe keeps the question and Try again applies it', async (
 	await readerFixture(page, { signedOut: true })
 	const calls = await unsubscribeApi(page, { failApplyOnce: true })
 	await page.goto('/unsubscribe?token=signed.token')
-	await page.getByRole('button', { name: 'Stop emails' }).click()
-	await expect(page.getByRole('status')).toHaveText(
-		'Media Crawler is briefly unavailable. Try again shortly.',
-	)
+	await page.getByRole('button', { name: m.emailUnsubscribeStopEmails }).click()
+	await expect(page.getByRole('status')).toHaveText(m.errors.unavailable)
 	await expect(
 		page.getByRole('heading', {
 			level: 1,
-			name: 'Stop emails from Increment?',
+			name: m.emailUnsubscribeSourceQuestion('Increment'),
 		}),
 	).toBeVisible()
-	await page.getByRole('button', { name: 'Try again' }).click()
+	await page.getByRole('button', { name: m.retry }).click()
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'Emails stopped' }),
+		page.getByRole('heading', { level: 1, name: m.emailUnsubscribeSourceDone }),
 	).toBeVisible()
 	expect(calls).toEqual(['GET', 'POST', 'POST'])
 })

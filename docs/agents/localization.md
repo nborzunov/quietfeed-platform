@@ -26,6 +26,10 @@ Run `node scripts/localization-check.mjs --why` to see the path from the screen 
 
 API failures carry a code and no text: the `failure` contract is `{ error: ErrorCode }`, so TypeScript rejects any other code or a message. The web client maps each code to catalog text in `lib/api-failure.ts`, and doesn't compile until a new code has some. Text the API must write itself (emails, the OPML title) comes from `packages/api/src/infrastructure/i18n/en.ts`.
 
+## Tests use the catalog too
+
+A test never repeats interface text. Browser tests import `m` from `tests/copy.ts`, which also has matchers for part of a message (`startsWith(m.openPost(ANY))`, `whole`, `inOrder`); unit and email tests import the catalog itself. Write text inline only when the test supplies it: fixture content, the API's raw words, or text that must not appear. A wording change then needs no test change.
+
 ## How it is tested
 
 - `localization-check.test.mjs` and `localization-fixtures.test.mjs` hold examples that must be rejected or accepted.

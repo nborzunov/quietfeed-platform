@@ -5,6 +5,7 @@ import type {
 	DigestSummary,
 } from '../../packages/web/src/lib/api.ts'
 import { fixtureOrigin, readerFixture, source } from './fixtures'
+import { ANY, inOrder, m, startsWith, whole } from '../copy'
 
 const progress = 'https://worksinprogress.co/feed'
 const practical = 'https://youtube.com/channel/practical'
@@ -163,23 +164,23 @@ test('the Notification feed footer links to Digest history, once', async ({
 	// The Subscriptions column no longer repeats the link.
 	await expect(
 		page
-			.getByRole('complementary', { name: 'Subscriptions' })
-			.getByRole('link', { name: 'Digest history' }),
+			.getByRole('complementary', { name: m.subscriptions })
+			.getByRole('link', { name: m.notifyFeed.digestHistory }),
 	).toHaveCount(0)
 	const mobile = (page.viewportSize()?.width ?? 0) < 768
 	if (mobile) await page.locator('[data-mobile-bell]').click()
 	else await page.locator('[data-feed-bell]').click()
 	const feed = mobile
 		? page.getByRole('main')
-		: page.getByRole('dialog', { name: 'Notifications' })
-	const link = feed.getByRole('link', { name: 'Digest history' })
+		: page.getByRole('dialog', { name: m.notifyFeed.title })
+	const link = feed.getByRole('link', { name: m.notifyFeed.digestHistory })
 	await expect(link).toHaveCount(1)
 	await expect(link).toBeVisible()
 	await page.screenshot({ path: testInfo.outputPath('feed-footer.png') })
 	await link.click()
 	await expect(page).toHaveURL(/\/digests$/)
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'Digest history' }),
+		page.getByRole('heading', { level: 1, name: m.digests.history }),
 	).toBeVisible()
 })
 
@@ -191,15 +192,19 @@ test('history lists Digests newest first with date and count, then older pages',
 	const rows = page.getByRole('main').getByRole('listitem')
 	await expect(rows).toHaveCount(2)
 	await expect(rows.nth(0)).toContainText(/Thursday,? 19 November/)
-	await expect(rows.nth(0)).toContainText('Daily Digest · 3 posts')
-	await expect(rows.nth(1)).toContainText('12 posts')
+	await expect(rows.nth(0)).toContainText(
+		`${m.digests.daily} · ${m.postCount(3)}`,
+	)
+	await expect(rows.nth(1)).toContainText(m.postCount(12))
 	await noHorizontalOverflow(page)
-	await page.getByRole('button', { name: 'Show older Digests' }).click()
+	await page.getByRole('button', { name: m.digests.showOlder }).click()
 	await expect(rows).toHaveCount(4)
 	await expect(rows.nth(2)).toContainText(/7\s*[–-]\s*14 November/)
-	await expect(rows.nth(2)).toContainText('Weekly Digest · 31 posts')
+	await expect(rows.nth(2)).toContainText(
+		`${m.digests.weekly} · ${m.postCount(31)}`,
+	)
 	await expect(
-		page.getByRole('button', { name: 'Show older Digests' }),
+		page.getByRole('button', { name: m.digests.showOlder }),
 	).toHaveCount(0)
 	await page.screenshot({
 		path: testInfo.outputPath('digest-history.png'),
@@ -207,11 +212,13 @@ test('history lists Digests newest first with date and count, then older pages',
 	})
 
 	await page
-		.getByRole('link', { name: /^Open Daily Digest, Thursday,? 19 November/ })
+		.getByRole('link', {
+			name: inOrder(m.digests.daily, 'Thursday', '19 November'),
+		})
 		.click()
 	await expect(page).toHaveURL(/\/digests\/d19$/)
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'Daily Digest' }),
+		page.getByRole('heading', { level: 1, name: m.digests.daily }),
 	).toBeVisible()
 })
 
@@ -221,10 +228,10 @@ test('empty history explains Digests and links to their settings', async ({
 	await digestFixture(page, { empty: true })
 	await page.goto('/digests')
 	await expect(
-		page.getByRole('heading', { name: 'No Digests yet' }),
+		page.getByRole('heading', { name: m.digests.emptyTitle }),
 	).toBeVisible()
 	await expect(
-		page.getByRole('link', { name: 'Digest settings' }),
+		page.getByRole('link', { name: m.digests.digestSettings }),
 	).toHaveAttribute('href', '/settings?tab=notifications')
 	await page.screenshot({
 		path: testInfo.outputPath('digest-history-empty.png'),
@@ -241,9 +248,9 @@ test('a Digest groups Posts by Source, filters Unread and runs Post actions', as
 		'Increment',
 		'Practical Engineering',
 	])
-	await expect(main.getByText('2 of 3 unread')).toBeVisible()
+	await expect(main.getByText(m.digests.unreadOf(2, 3))).toBeVisible()
 	await expect(
-		main.getByRole('link', { name: 'Open post: Building tools that last' }),
+		main.getByRole('link', { name: m.openPost('Building tools that last') }),
 	).toHaveAttribute('href', /source=r_.*&post=tools/)
 	await noHorizontalOverflow(page)
 	await page.screenshot({
@@ -251,39 +258,43 @@ test('a Digest groups Posts by Source, filters Unread and runs Post actions', as
 		fullPage: true,
 	})
 
-	await main.getByRole('tab', { name: 'Unread' }).click()
+	await main.getByRole('tab', { name: m.unread }).click()
 	await expect(
-		main.getByRole('link', { name: 'Open post: Building tools that last' }),
+		main.getByRole('link', { name: m.openPost('Building tools that last') }),
 	).toHaveCount(0)
-	await expect(main.getByRole('link', { name: /^Open post:/ })).toHaveCount(2)
+	await expect(
+		main.getByRole('link', { name: startsWith(m.openPost(ANY)) }),
+	).toHaveCount(2)
 
 	await main
 		.getByRole('button', {
-			name: 'Post options: What keeps a bridge standing?',
+			name: m.postOptions('What keeps a bridge standing?'),
 		})
 		.click()
-	await page.getByRole('menuitemcheckbox', { name: 'Add to Favorites' }).click()
+	await page.getByRole('menuitemcheckbox', { name: m.addToFavorites }).click()
 	await expect(
 		main.getByRole('link', {
-			name: 'Open post: What keeps a bridge standing?',
+			name: m.openPost('What keeps a bridge standing?'),
 		}),
-	).toHaveAccessibleDescription(/In Favorites/i)
+	).toHaveAccessibleDescription(inOrder(m.inFavorites))
 
 	for (const title of [
 		'The quiet craft of maintaining software',
 		'What keeps a bridge standing?',
 	]) {
-		await main.getByRole('button', { name: `Post options: ${title}` }).click()
-		await page.getByRole('menuitem', { name: 'Mark read' }).click()
+		await main.getByRole('button', { name: m.postOptions(title) }).click()
+		await page.getByRole('menuitem', { name: m.markRead }).click()
 	}
-	await expect(main.getByText('0 of 3 unread')).toBeVisible()
+	await expect(main.getByText(m.digests.unreadOf(0, 3))).toBeVisible()
 	await expect(
-		main.getByRole('heading', { name: 'All caught up' }),
+		main.getByRole('heading', { name: m.digests.allReadTitle }),
 	).toBeVisible()
 	await page.screenshot({ path: testInfo.outputPath('digest-all-read.png') })
 
-	await main.getByRole('tab', { name: 'All' }).click()
-	await expect(main.getByRole('link', { name: /^Open post:/ })).toHaveCount(3)
+	await main.getByRole('tab', { name: m.all }).click()
+	await expect(
+		main.getByRole('link', { name: startsWith(m.openPost(ANY)) }),
+	).toHaveCount(3)
 })
 
 test('an unknown Digest shows an unavailable state with a way back', async ({
@@ -292,12 +303,12 @@ test('an unknown Digest shows an unavailable state with a way back', async ({
 	await digestFixture(page)
 	await page.goto('/digests/nope')
 	await expect(
-		page.getByRole('heading', { level: 2, name: 'Digest unavailable' }),
+		page.getByRole('heading', { level: 2, name: m.digests.missingTitle }),
 	).toBeVisible()
 	await expect(
 		page
 			.getByRole('main')
-			.getByRole('link', { name: 'Digest history', exact: true }),
+			.getByRole('link', { name: m.notifyFeed.digestHistory, exact: true }),
 	).toHaveAttribute('href', '/digests')
 	await page.screenshot({ path: testInfo.outputPath('digest-missing.png') })
 })
@@ -308,28 +319,34 @@ test('pages outside the reader keep the rail, its count and Add', async ({
 }) => {
 	await digestFixture(page)
 	await page.goto('/')
-	const nav = page.getByRole('navigation', { name: 'Main navigation' })
-	const link = nav.getByRole('link', { name: /^Subscriptions/ })
-	await expect(link).toHaveAccessibleName(/^Subscriptions, \d+ unread$/)
+	const nav = page.getByRole('navigation', { name: m.mainNavigation })
+	const link = nav.getByRole('link', { name: startsWith(m.subscriptions) })
+	await expect(link).toHaveAccessibleName(
+		whole(m.unreadCount(m.subscriptions, ANY)),
+	)
 	if (isMobile) {
 		await nav.locator('[data-mobile-more]').click()
 		await page.locator('[data-mobile-bell-menu]').click()
 		await expect(page).toHaveURL(/\/notifications$/)
 	} else {
-		await nav.getByRole('button', { name: /^Notifications/ }).click()
-		await page.getByRole('link', { name: 'Digest history' }).click()
+		await nav
+			.getByRole('button', { name: startsWith(m.notifyFeed.title) })
+			.click()
+		await page.getByRole('link', { name: m.notifyFeed.digestHistory }).click()
 		await expect(page).toHaveURL(/\/digests$/)
 	}
-	await expect(link).toHaveAccessibleName(/^Subscriptions, \d+ unread$/)
+	await expect(link).toHaveAccessibleName(
+		whole(m.unreadCount(m.subscriptions, ANY)),
+	)
 	await expect(link).not.toHaveAttribute('aria-current', 'page')
 	if (isMobile) {
 		await nav.locator('[data-mobile-more]').click()
-		await page.getByRole('menuitem', { name: /Add a subscription/ }).click()
+		await page.getByRole('menuitem', { name: m.addASubscription }).click()
 	} else {
-		await nav.getByRole('button', { name: 'Add a subscription' }).click()
+		await nav.getByRole('button', { name: m.addASubscription }).click()
 	}
 	await expect(
-		page.getByRole('textbox', { name: 'Link to subscribe' }),
+		page.getByRole('textbox', { name: m.linkToSubscribe }),
 	).toBeVisible()
 	expect(new URL(page.url()).searchParams.has('add')).toBe(false)
 })

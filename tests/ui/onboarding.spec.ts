@@ -1,17 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
 import { quietSource, readerFixture, source } from './fixtures.ts'
+import { inOrder, m, startsWith } from '../copy'
 
-const posts = (page: Page) => page.getByRole('region', { name: 'Posts' })
+const posts = (page: Page) => page.getByRole('region', { name: m.posts })
 const cue = (page: Page) => page.locator('[data-first-post-cue]')
 /** The first run's own part of the empty library. */
 const suggestions = (page: Page) =>
-	page.getByRole('list', { name: /Try one of these/ })
+	page.getByRole('list', { name: m.onboarding.suggestedLabel })
 
 async function subscribe(page: Page, link: string) {
 	const dialog = page.getByRole('dialog')
-	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill(link)
-	await dialog.getByRole('button', { name: 'Continue', exact: true }).click()
-	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
+	await dialog.getByRole('textbox', { name: m.linkToSubscribe }).fill(link)
+	await dialog.getByRole('button', { name: m.continue, exact: true }).click()
+	await dialog.getByRole('button', { name: m.subscribe, exact: true }).click()
 	await expect(dialog).toHaveCount(0)
 }
 
@@ -19,13 +20,13 @@ async function subscribe(page: Page, link: string) {
 const addFirst = (page: Page) =>
 	page
 		.locator('.empty-state:visible')
-		.getByRole('button', { name: 'Add a subscription' })
+		.getByRole('button', { name: m.addASubscription })
 
 /** The mobile bar and the desktop rail both lead to New posts. */
 const openNewPosts = (page: Page) =>
 	page
-		.getByRole('navigation', { name: 'Main navigation' })
-		.getByRole('link', { name: /^Subscriptions/ })
+		.getByRole('navigation', { name: m.mainNavigation })
+		.getByRole('link', { name: startsWith(m.subscriptions) })
 		.click()
 
 test(
@@ -42,11 +43,11 @@ test(
 		})
 		await page.goto('/sign-in')
 		await page
-			.getByRole('textbox', { name: 'Email address' })
+			.getByRole('textbox', { name: m.emailAddress })
 			.fill('reader@local.test')
-		await page.getByRole('button', { name: 'Send sign-in code' }).click()
-		await page.getByRole('textbox', { name: 'Six-digit code' }).fill('482913')
-		await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+		await page.getByRole('button', { name: m.sendSignInCode }).click()
+		await page.getByRole('textbox', { name: m.sixDigitCode }).fill('482913')
+		await page.getByRole('button', { name: m.signIn, exact: true }).click()
 
 		await expect(page.locator('.empty-state:visible')).toHaveCount(1)
 		await expect(suggestions(page).getByRole('button')).toHaveCount(3)
@@ -60,15 +61,15 @@ test(
 			posts(page).getByRole('heading', { name: /Increment/ }),
 		).toBeVisible()
 		await expect(posts(page).locator('[data-post-id]')).toHaveCount(3)
-		await expect(cue(page)).toContainText('Choose a Post to start')
-		await expect(cue(page)).toContainText('New posts')
+		await expect(cue(page)).toContainText(m.onboarding.choosePostTitle)
+		await expect(cue(page)).toContainText(m.newPosts)
 		await page.screenshot({ path: info.outputPath('first-run-choose.png') })
 
 		await page
-			.getByRole('link', { name: 'Open post: Building tools that last' })
+			.getByRole('link', { name: m.openPost('Building tools that last') })
 			.click()
 		await expect(page.locator('article')).toBeVisible()
-		await page.getByRole('link', { name: 'Back to posts', exact: true }).click()
+		await page.getByRole('link', { name: m.backToPosts, exact: true }).click()
 		await expect(posts(page).locator('[data-post-id]').first()).toBeVisible()
 		await expect(cue(page)).toHaveCount(0)
 		await page.reload()
@@ -89,28 +90,30 @@ test(
 
 		await page.goto('/?source=favorite')
 		await expect(
-			posts(page).getByRole('heading', { name: 'No Favorites yet' }),
+			posts(page).getByRole('heading', { name: m.noFavoritesYet }),
 		).toBeVisible()
 		await expect(cue(page)).toHaveCount(0)
 		await openNewPosts(page)
 		await expect(
-			posts(page).getByText(/Posts already in your Subscriptions start read/),
+			posts(page).getByText(m.onboarding.newPostsDescription),
 		).toBeVisible()
 		await page.screenshot({ path: info.outputPath('first-run-new-posts.png') })
-		await posts(page).getByRole('link', { name: 'Open Increment' }).click()
+		await posts(page)
+			.getByRole('link', { name: m.onboarding.openSubscription('Increment') })
+			.click()
 		await expect(cue(page)).toBeVisible()
 
 		// Once a Post was opened, an empty New posts is the usual one.
 		await page
-			.getByRole('link', { name: 'Open post: Building tools that last' })
+			.getByRole('link', { name: m.openPost('Building tools that last') })
 			.click()
 		await expect(page.locator('article')).toBeVisible()
 		await page.goto('/')
+		await expect(posts(page).getByText(m.allCaughtUpDescription)).toBeVisible()
 		await expect(
-			posts(page).getByText('New Posts from your Subscriptions show up here.'),
-		).toBeVisible()
-		await expect(
-			posts(page).getByRole('link', { name: 'Open Increment' }),
+			posts(page).getByRole('link', {
+				name: m.onboarding.openSubscription('Increment'),
+			}),
 		).toHaveCount(0)
 	},
 )
@@ -124,24 +127,26 @@ test(
 		await addFirst(page).click()
 		await subscribe(page, quietSource)
 		await expect(
-			posts(page).getByRole('heading', { name: 'No posts yet' }),
+			posts(page).getByRole('heading', { name: m.noPostsYet }),
 		).toBeVisible()
 		await expect(
-			posts(page).getByText('New Posts show up here when this Source', {
+			posts(page).getByText(m.thisSubscriptionHasNoPostsYet, {
 				exact: false,
 			}),
 		).toBeVisible()
 		await expect(cue(page)).toHaveCount(0)
 		await page.screenshot({ path: info.outputPath('first-run-no-posts.png') })
 		await posts(page)
-			.getByRole('button', { name: 'Add another Source' })
+			.getByRole('button', { name: m.onboarding.addAnotherSource })
 			.click()
 		await subscribe(page, source)
 		await expect(cue(page)).toBeVisible()
 		// New posts leads to the Source that has something to open.
 		await openNewPosts(page)
 		await expect(
-			posts(page).getByRole('link', { name: 'Open Increment' }),
+			posts(page).getByRole('link', {
+				name: m.onboarding.openSubscription('Increment'),
+			}),
 		).toBeVisible()
 	},
 )
@@ -171,23 +176,25 @@ test(
 		})
 		await page.goto('/')
 		const pick = suggestions(page).getByRole('button', {
-			name: /Quanta Magazine/,
+			name: m.onboarding.suggestedNames.posts,
 		})
 		await pick.click()
 		const dialog = page.getByRole('dialog')
-		const found = dialog.getByRole('heading', { name: /Quanta Magazine/ })
+		const found = dialog.getByRole('heading', {
+			name: m.onboarding.suggestedNames.posts,
+		})
 		// No field focus: on a phone it would open the keyboard over the Source.
 		await expect(found).toBeFocused()
 		expect(asked).toBe('https://www.quantamagazine.org/feed')
 		await expect(
-			dialog.getByRole('button', { name: 'Subscribe', exact: true }),
+			dialog.getByRole('button', { name: m.subscribe, exact: true }),
 		).toBeInViewport({ ratio: 1 })
 		await page.screenshot({ path: info.outputPath('first-run-suggested.png') })
 		// Nothing was typed, so closing doesn't ask.
 		await page.keyboard.press('Escape')
 		await expect(page.getByRole('dialog')).toHaveCount(0)
 		await pick.click()
-		await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
+		await dialog.getByRole('button', { name: m.subscribe, exact: true }).click()
 		await expect(dialog).toHaveCount(0)
 		await expect(cue(page)).toBeVisible()
 	},
@@ -207,7 +214,7 @@ test('picking a suggested Source moves focus into the dialog before it is found'
 	})
 	await page.goto('/')
 	await suggestions(page)
-		.getByRole('button', { name: /Veritasium/ })
+		.getByRole('button', { name: m.onboarding.suggestedNames.video })
 		.press('Enter')
 	const dialog = page.getByRole('dialog')
 	await expect(dialog.getByRole('alert')).toBeVisible()
@@ -233,9 +240,9 @@ test('Escape while a Subscription is being saved keeps the dialog on screen', as
 	await page.goto('/')
 	await addFirst(page).click()
 	const dialog = page.getByRole('dialog')
-	await dialog.getByRole('textbox', { name: 'Link to subscribe' }).fill(source)
+	await dialog.getByRole('textbox', { name: m.linkToSubscribe }).fill(source)
 	await page.keyboard.press('Enter')
-	await dialog.getByRole('button', { name: 'Subscribe', exact: true }).click()
+	await dialog.getByRole('button', { name: m.subscribe, exact: true }).click()
 	// Counts every time the dialog starts to close, even if it opens again.
 	await dialog.evaluate((node) => {
 		node.ownerDocument.body.dataset.closes = '0'
@@ -266,7 +273,7 @@ test('a reader with a library sees no first-run guidance', async ({ page }) => {
 	await expect(posts(page).locator('[data-post-id]')).toHaveCount(3)
 	await expect(cue(page)).toHaveCount(0)
 	await page
-		.getByRole('link', { name: 'Open post: Building tools that last' })
+		.getByRole('link', { name: m.openPost('Building tools that last') })
 		.click()
 	await expect(page.locator('article')).toBeVisible()
 	// Removing every Subscription later doesn't bring the first run back.
@@ -278,12 +285,14 @@ test('a reader with a library sees no first-run guidance', async ({ page }) => {
 
 async function openHelp(page: Page, isMobile: boolean) {
 	await page
-		.getByRole('navigation', { name: 'Main navigation' })
-		.getByRole('button', { name: isMobile ? /^More/ : 'Account menu' })
+		.getByRole('navigation', { name: m.mainNavigation })
+		.getByRole('button', {
+			name: isMobile ? startsWith(m.more) : m.accountMenu,
+		})
 		.click()
-	await page.getByRole('menuitem', { name: 'Help', exact: true }).click()
+	await page.getByRole('menuitem', { name: m.help.title, exact: true }).click()
 	await expect(
-		page.getByRole('heading', { name: 'Help', level: 1 }),
+		page.getByRole('heading', { name: m.help.title, level: 1 }),
 	).toBeVisible()
 }
 
@@ -300,27 +309,36 @@ test(
 		await expect(main.getByRole('listitem')).toHaveCount(6)
 		await page.screenshot({ path: info.outputPath('help.png') })
 
-		await main.getByRole('link', { name: /^Getting started/ }).click()
+		await main
+			.getByRole('link', {
+				name: startsWith(m.help.guides['getting-started'].title),
+			})
+			.click()
 		await expect(page).toHaveURL(/\/help\/getting-started$/)
-		await expect(page).toHaveTitle(/Getting started/)
+		await expect(page).toHaveTitle(
+			inOrder(m.help.guides['getting-started'].title),
+		)
 		await expect(
-			main.getByRole('heading', { name: 'Getting started', level: 1 }),
+			main.getByRole('heading', {
+				name: m.onboarding.gettingStarted,
+				level: 1,
+			}),
 		).toBeVisible()
-		await expect(main).toContainText('New posts')
+		await expect(main).toContainText(m.newPosts)
 		await page.screenshot({
 			path: info.outputPath('help-getting-started.png'),
 		})
-		await main.getByRole('link', { name: 'Add a subscription' }).click()
+		await main.getByRole('link', { name: m.addASubscription }).click()
 		await subscribe(page, source)
 		await expect(cue(page)).toBeVisible()
 	},
 )
 
 for (const [guide, text] of [
-	['Favorites and Later', 'heart'],
-	['Topics', 'Organize Subscriptions'],
-	['Notify', 'bell'],
-	['Digests', 'Send me a Digest'],
+	[m.help.guides['favorites-and-later'].title, 'heart'],
+	[m.help.guides.topics.title, m.topics.structureTitle],
+	[m.help.guides.notify.title, 'bell'],
+	[m.help.guides.digests.title, m.notify.digestToggle],
 ])
 	test(`Help explains ${guide}`, async ({ page, isMobile }) => {
 		await readerFixture(page)
@@ -332,9 +350,9 @@ for (const [guide, text] of [
 			main.getByRole('heading', { name: guide, level: 1 }),
 		).toBeVisible()
 		await expect(main).toContainText(text)
-		await main.getByRole('link', { name: 'Back to Help' }).click()
+		await main.getByRole('link', { name: m.help.backToHelp }).click()
 		await expect(
-			main.getByRole('heading', { name: 'Help', level: 1 }),
+			main.getByRole('heading', { name: m.help.title, level: 1 }),
 		).toBeVisible()
 	})
 
@@ -346,10 +364,10 @@ test(
 		await page.goto('/help/shortcuts')
 		const main = page.getByRole('main')
 		await expect(
-			main.getByRole('heading', { name: 'Keyboard shortcuts', level: 1 }),
+			main.getByRole('heading', { name: m.shortcuts.title, level: 1 }),
 		).toBeVisible()
 		if (isMobile) {
-			await expect(main).toContainText('with a keyboard and a mouse')
+			await expect(main).toContainText(m.help.shortcutsNeedKeyboard)
 			await expect(main.locator('[data-shortcut-row]')).toHaveCount(0)
 		} else
 			await expect(
@@ -366,17 +384,17 @@ test('the docs open signed out, and an unknown guide is a missing page', async (
 	await page.goto('/help/getting-started')
 	const main = page.getByRole('main')
 	await expect(
-		main.getByRole('heading', { name: 'Getting started', level: 1 }),
+		main.getByRole('heading', { name: m.onboarding.gettingStarted, level: 1 }),
 	).toBeVisible()
 	await expect(
-		main.getByRole('link', { name: 'Add a subscription' }),
+		main.getByRole('link', { name: m.addASubscription }),
 	).toHaveCount(0)
 	await expect(
-		page.getByRole('navigation', { name: 'Main navigation' }),
+		page.getByRole('navigation', { name: m.mainNavigation }),
 	).toHaveCount(0)
 	await page.goto('/help/nothing-here')
 	await expect(
-		page.getByRole('heading', { name: 'Page not found' }),
+		page.getByRole('heading', { name: m.errors.pageNotFoundTitle }),
 	).toBeVisible()
 })
 
@@ -389,8 +407,8 @@ test('Back returns to where a guide was scrolled', async ({ page }) => {
 	await viewport.evaluate((node) => node.scrollTo(0, 200))
 	await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(200)
 	await page
-		.getByRole('navigation', { name: 'Main navigation' })
-		.getByRole('link', { name: 'Favorites' })
+		.getByRole('navigation', { name: m.mainNavigation })
+		.getByRole('link', { name: m.favorites })
 		.click()
 	await expect(page).toHaveURL(/source=favorite/)
 	await page.goBack()
@@ -405,9 +423,9 @@ test('an empty Kind tab is not a first run', async ({ page }) => {
 	// A device without progress, like any established reader's.
 	await page.evaluate(() => localStorage.clear())
 	await page.goto('/?source=subscriptions')
-	await page.getByRole('tab', { name: /^Podcast/ }).click()
+	await page.getByRole('tab', { name: startsWith(m.podcast) }).click()
 	await expect(
-		page.getByRole('heading', { name: 'No podcast subscriptions' }),
+		page.getByRole('heading', { name: m.noPodcastSubscriptions }),
 	).toBeVisible()
 	await expect(suggestions(page)).toHaveCount(0)
 })
@@ -422,9 +440,9 @@ test('the cue never calls a Post published after subscribing an old one', async 
 	fixture.publish(quietSource, 'The first quiet note')
 	await page.reload()
 	await expect(
-		page.getByRole('link', { name: 'Open post: The first quiet note' }),
+		page.getByRole('link', { name: m.openPost('The first quiet note') }),
 	).toBeVisible()
-	await expect(cue(page)).toContainText('Choose a Post to start')
+	await expect(cue(page)).toContainText(m.onboarding.choosePostTitle)
 	await expect(cue(page)).not.toContainText('before you subscribed')
 })
 
@@ -436,12 +454,12 @@ test('unsubscribing before opening a Post starts the first run again', async ({
 	await addFirst(page).click()
 	await subscribe(page, source)
 	await posts(page)
-		.getByRole('button', { name: 'Unsubscribe from Increment' })
+		.getByRole('button', { name: m.unsubscribeSource('Increment') })
 		.click()
-	await page.getByRole('menuitem', { name: 'Unsubscribe', exact: true }).click()
+	await page.getByRole('menuitem', { name: m.unsubscribe, exact: true }).click()
 	await page
 		.getByRole('dialog')
-		.getByRole('button', { name: 'Unsubscribe', exact: true })
+		.getByRole('button', { name: m.unsubscribe, exact: true })
 		.click()
 	await expect(addFirst(page)).toBeVisible()
 	await expect(suggestions(page)).toBeVisible()
@@ -454,10 +472,10 @@ test('the shortcuts guide offers Change shortcuts only where Settings has them',
 	await readerFixture(page)
 	await page.goto('/help/shortcuts')
 	await expect(
-		page.getByRole('heading', { name: 'Your shortcuts' }),
+		page.getByRole('heading', { name: m.help.yourShortcuts }),
 	).toBeVisible()
 	await expect(
-		page.getByRole('link', { name: 'Change shortcuts' }),
+		page.getByRole('link', { name: m.help.guides.shortcuts.action }),
 	).toHaveCount(isMobile ? 0 : 1)
 })
 
@@ -471,12 +489,12 @@ test('marking a new Post read does not make the cue call it an old one', async (
 	fixture.publish(quietSource, 'The first quiet note')
 	await page.reload()
 	await expect(cue(page)).toBeVisible()
-	const markAll = posts(page).getByRole('button', { name: 'Mark all as read' })
+	const markAll = posts(page).getByRole('button', { name: m.markAllAsRead })
 	await markAll.click()
 	await expect(markAll).toBeDisabled()
 	await expect(page.locator('[data-undo-announcement]')).not.toBeEmpty()
 	await expect(cue(page)).toBeVisible()
 	await page.reload()
-	await expect(cue(page)).toContainText('Choose a Post to start')
+	await expect(cue(page)).toContainText(m.onboarding.choosePostTitle)
 	await expect(cue(page)).not.toContainText('before you subscribed')
 })

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readerFixture } from './fixtures.ts'
+import { m } from '../copy'
 
 test.skip(
 	process.env.UI_SERVER !== 'caddy',
@@ -73,13 +74,13 @@ test('Caddy protects the built reader and public pages without CSP violations', 
 		['/', 'reader'],
 		['/?source=&post=bridges', 'video'],
 		['/?source=later&post=material', 'podcast'],
-		['/settings', 'Settings'],
-		['/sign-in', 'Sign in'],
-		['/digests', 'Digest history'],
-		['/notifications', 'Notifications'],
+		['/settings', m.settings],
+		['/sign-in', m.signIn],
+		['/digests', m.notifyFeed.digestHistory],
+		['/notifications', m.notifyFeed.title],
 		['/unsubscribe?token=signed.token', 'unsubscribe'],
-		['/privacy', 'Privacy policy'],
-		['/terms', 'Terms of service'],
+		['/privacy', m.legal.privacy.title],
+		['/terms', m.legal.terms.title],
 	] as const
 	for (const [path, target] of documents) {
 		const response = await page.goto(path)
@@ -99,7 +100,7 @@ test('Caddy protects the built reader and public pages without CSP violations', 
 			headers['content-security-policy'].match(/'sha256-[^']+'/g),
 		).toHaveLength(2)
 		if (target === 'reader') {
-			await expect(page.getByRole('region', { name: 'Posts' })).toBeVisible()
+			await expect(page.getByRole('region', { name: m.posts })).toBeVisible()
 		} else if (target === 'video' || target === 'podcast') {
 			await expect(
 				page

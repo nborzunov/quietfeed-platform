@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readerFixture } from './fixtures'
+import { m } from '../copy'
 
 /**
  * The tooltip timing rule (DESIGN.md → Tooltips, `tooltip-timing.ts`): the
@@ -10,7 +11,7 @@ import { readerFixture } from './fixtures'
 /** Milliseconds from the pointer entering `name` until its tooltip is in the page. */
 async function openDelay(page: Page, name: string): Promise<number> {
 	const link = page
-		.getByRole('navigation', { name: 'Main navigation' })
+		.getByRole('navigation', { name: m.mainNavigation })
 		.getByRole('link', { name, exact: true })
 	const box = (await link.boundingBox())!
 	await link.evaluate((element) => {
@@ -48,14 +49,14 @@ test('the first tooltip waits; its neighbour opens at once; a pause resets it', 
 	await readerFixture(page)
 	await page.goto('/')
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'New posts' }),
+		page.getByRole('heading', { level: 1, name: m.newPosts }),
 	).toBeVisible()
 	await page.mouse.move(700, 600)
 
-	expect(await openDelay(page, 'Favorites')).toBeGreaterThanOrEqual(350)
-	expect(await openDelay(page, 'Later')).toBeLessThan(100)
+	expect(await openDelay(page, m.favorites)).toBeGreaterThanOrEqual(350)
+	expect(await openDelay(page, m.later)).toBeLessThan(100)
 
 	await page.mouse.move(700, 600)
 	await page.waitForTimeout(800)
-	expect(await openDelay(page, 'Favorites')).toBeGreaterThanOrEqual(350)
+	expect(await openDelay(page, m.favorites)).toBeGreaterThanOrEqual(350)
 })

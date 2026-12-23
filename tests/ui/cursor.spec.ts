@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fixtureOrigin, readerFixture, source, now } from './fixtures'
+import { m } from '../copy'
 
 /**
  * Every visible interactive element shows a pointer, and disabled ones
@@ -157,11 +158,11 @@ test('Topic tree and structure dialog controls show a pointer', async ({
 	})
 	await page.goto(isMobile ? '/?source=subscriptions' : '/?source=topic%3Aeng')
 	await expect(
-		page.getByRole('button', { name: 'Collapse Engineering' }),
+		page.getByRole('button', { name: m.topics.collapse('Engineering') }),
 	).toBeVisible()
 	await expectCursors(page, 'topic tree')
-	await page.getByRole('button', { name: 'Sort sources' }).first().click()
-	await page.getByRole('menuitem', { name: /Organize Subscriptions…/ }).click()
+	await page.getByRole('button', { name: m.sortSources }).first().click()
+	await page.getByRole('menuitem', { name: m.topics.organizeItem }).click()
 	await expect(page.locator('[data-structure-dialog]')).toBeVisible()
 	await expectCursors(page, 'structure dialog')
 })
@@ -174,7 +175,11 @@ test('settings controls show a pointer, disabled ones not-allowed', async ({
 	await expectCursors(page, 'settings general')
 	await page.goto('/settings?tab=notifications')
 	await expect(
-		page.getByRole('heading', { level: 2, name: 'Email', exact: true }),
+		page.getByRole('heading', {
+			level: 2,
+			name: m.notify.channels,
+			exact: true,
+		}),
 	).toBeVisible()
 	await expectCursors(page, 'settings notifications (email off)')
 	const found = await cursors(page)
@@ -185,21 +190,21 @@ test('settings controls show a pointer, disabled ones not-allowed', async ({
 	// Nothing changed yet: Save and Discard are disabled.
 	const saveBar = page.locator('[data-save-bar]:visible')
 	await expect(
-		saveBar.getByRole('button', { name: 'Save changes' }),
+		saveBar.getByRole('button', { name: m.saveBar.save }),
 	).toBeDisabled()
-	await page.getByRole('switch', { name: 'Send me a Digest' }).click()
+	await page.getByRole('switch', { name: m.notify.digestToggle }).click()
 	await expect(
-		saveBar.getByRole('button', { name: 'Save changes' }),
+		saveBar.getByRole('button', { name: m.saveBar.save }),
 	).toBeEnabled()
 	await expectCursors(page, 'settings digest on, unsaved')
-	await page.getByRole('link', { name: 'Back to subscriptions' }).click()
+	await page.getByRole('link', { name: m.backToSubscriptionList }).click()
 	await expect(page.getByRole('dialog')).toBeVisible()
 	await expectCursors(page, 'leave dialog')
-	await page.getByRole('button', { name: 'Keep editing' }).click()
+	await page.getByRole('button', { name: m.saveBar.keepEditing }).click()
 	await expect(page.getByRole('dialog')).toHaveCount(0)
 	// Turn off all waits for the unsaved change to be saved or discarded.
-	await saveBar.getByRole('button', { name: 'Discard' }).click()
-	await page.getByRole('button', { name: 'Turn off all' }).click()
+	await saveBar.getByRole('button', { name: m.saveBar.discard }).click()
+	await page.getByRole('button', { name: m.notify.turnOffAllButton }).click()
 	await expect(page.getByRole('dialog')).toBeVisible()
 	await expectCursors(page, 'turn off all dialog')
 })
@@ -213,12 +218,12 @@ test('empty library controls show a pointer', async ({ page }) => {
 	})
 	await page.goto('/')
 	await expect(
-		page.getByRole('heading', { name: 'No subscriptions yet', exact: true }),
+		page.getByRole('heading', { name: m.noSubscriptionsYet, exact: true }),
 	).toBeVisible()
 	await expectCursors(page, 'empty library')
 	await page.goto('/?source=later')
 	await expect(
-		page.getByRole('heading', { name: 'Nothing saved for Later', exact: true }),
+		page.getByRole('heading', { name: m.nothingSavedForLater, exact: true }),
 	).toBeVisible()
 	await expectCursors(page, 'empty Later')
 })
@@ -227,7 +232,7 @@ test('the first-run welcome shows a pointer', async ({ page }) => {
 	await readerFixture(page, { startEmpty: true })
 	await page.goto('/')
 	await expect(
-		page.getByRole('button', { name: /Quanta Magazine/ }),
+		page.getByRole('button', { name: m.onboarding.suggestedNames.posts }),
 	).toBeVisible()
 	await expectCursors(page, 'first-run welcome')
 })

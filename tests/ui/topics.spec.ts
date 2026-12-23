@@ -1,13 +1,14 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { watchDialogClosing } from './closing'
 import { readerFixture, source } from './fixtures'
+import { ANY, inOrder, m, startsWith } from '../copy'
 
 const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768
 const column = (page: Page) =>
-	page.getByRole('complementary', { name: 'Subscriptions', exact: true })
-const posts = (page: Page) => page.getByRole('region', { name: 'Posts' })
+	page.getByRole('complementary', { name: m.subscriptions, exact: true })
+const posts = (page: Page) => page.getByRole('region', { name: m.posts })
 const postRows = (page: Page) =>
-	posts(page).getByRole('link', { name: /^Open post:/ })
+	posts(page).getByRole('link', { name: startsWith(m.openPost(ANY)) })
 /** The open Kind tab's list (the other tabs stay in the page, hidden). */
 const panel = (page: Page) =>
 	column(page).locator('[role="tabpanel"]:not([hidden])')
@@ -51,13 +52,13 @@ async function openColumn(page: Page) {
 
 /** Organize… lives in the Subscriptions sort menu, after Organized list. */
 async function organize(page: Page) {
-	await column(page).getByRole('button', { name: 'Sort sources' }).click()
-	await page.getByRole('menuitem', { name: /Organize Subscriptions…/ }).click()
+	await column(page).getByRole('button', { name: m.sortSources }).click()
+	await page.getByRole('menuitem', { name: m.topics.organizeItem }).click()
 }
 
 /** Opens the column's Filters popover; its switches are on the page. */
 async function openFilters(page: Page) {
-	await column(page).getByRole('button', { name: 'Filter sources' }).click()
+	await column(page).getByRole('button', { name: m.filterSources }).click()
 	return page
 }
 
@@ -138,14 +139,16 @@ test('the tree shows Topics with their unread totals, and the chevron is remembe
 	])
 	await expect(
 		column(page).getByRole('link', {
-			name: 'Open the Topic Engineering, 3 unread',
+			name: m.topics.openTopic('Engineering', 3),
 		}),
 	).toBeVisible()
 	await column(page)
-		.getByRole('button', { name: 'Collapse Engineering' })
+		.getByRole('button', { name: m.topics.collapse('Engineering') })
 		.click()
 	await expect(
-		column(page).getByRole('tab', { name: 'All: 4 Subscriptions' }),
+		column(page).getByRole('tab', {
+			name: `${m.all}: ${m.subscriptionCount(4)}`,
+		}),
 	).toBeVisible()
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
@@ -154,7 +157,7 @@ test('the tree shows Topics with their unread totals, and the chevron is remembe
 	])
 	await page.reload()
 	await expect(
-		column(page).getByRole('button', { name: 'Expand Engineering' }),
+		column(page).getByRole('button', { name: m.topics.expand('Engineering') }),
 	).toHaveAttribute('aria-expanded', 'false')
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
@@ -169,38 +172,38 @@ test('a Topic opens the Posts of everything under it, read ones too, with Back a
 	await readerFixture(page, { topics })
 	await openColumn(page)
 	await column(page)
-		.getByRole('link', { name: 'Open the Topic Engineering, 3 unread' })
+		.getByRole('link', { name: m.topics.openTopic('Engineering', 3) })
 		.click()
 	await expect(
 		posts(page).getByRole('heading', { name: 'Engineering', level: 1 }),
 	).toBeVisible()
 	// Owner, 2026-12-08: a Topic lists read Posts too, like a Subscription.
-	await expect(posts(page).getByText('4 Posts')).toBeVisible()
+	await expect(posts(page).getByText(m.postCount(4))).toBeVisible()
 	await expect(postRows(page)).toHaveCount(4)
 	if (!isMobile(page))
 		await expect(
-			posts(page).getByRole('link', { name: 'Back to New posts' }),
+			posts(page).getByRole('link', { name: m.backToNewPosts }),
 		).toBeVisible()
 
-	await posts(page).getByRole('button', { name: 'Mark all as read' }).click()
+	await posts(page).getByRole('button', { name: m.markAllAsRead }).click()
 	await expect(
-		page.locator('[data-undo-toast]').getByText('3 Posts marked as read'),
+		page.locator('[data-undo-toast]').getByText(m.postsMarkedRead(3)),
 	).toBeVisible()
 	await expect(postRows(page)).toHaveCount(4)
 	await expect(
-		posts(page).getByRole('button', { name: 'Mark all as read' }),
+		posts(page).getByRole('button', { name: m.markAllAsRead }),
 	).toBeDisabled()
-	await page.getByRole('button', { name: 'Undo' }).click()
+	await page.getByRole('button', { name: m.undo }).click()
 	await expect(postRows(page)).toHaveCount(4)
 	await expect(
-		posts(page).getByRole('button', { name: 'Mark all as read' }),
+		posts(page).getByRole('button', { name: m.markAllAsRead }),
 	).toBeEnabled()
 
 	// The Unread filter hides the read one, and has its control here (as in a Subscription).
-	await posts(page).getByRole('button', { name: 'Filter posts' }).click()
-	await page.getByRole('switch', { name: 'Unread only' }).click()
+	await posts(page).getByRole('button', { name: m.filterPosts }).click()
+	await page.getByRole('switch', { name: m.unreadOnly }).click()
 	await expect(postRows(page)).toHaveCount(3)
-	await page.getByRole('button', { name: 'Clear filters' }).click()
+	await page.getByRole('button', { name: m.clearFilters }).click()
 	await expect(postRows(page)).toHaveCount(4)
 })
 
@@ -209,8 +212,8 @@ test('sorting stays inside each level with Topics first; filters hide empty Topi
 }) => {
 	await readerFixture(page, { topics })
 	await openColumn(page)
-	await column(page).getByRole('button', { name: 'Sort sources' }).click()
-	await page.getByRole('menuitemradio', { name: 'Title A–Z' }).click()
+	await column(page).getByRole('button', { name: m.sortSources }).click()
+	await page.getByRole('menuitemradio', { name: m.titleAZ }).click()
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
 		'Writing',
@@ -221,7 +224,7 @@ test('sorting stays inside each level with Topics first; filters hide empty Topi
 	])
 
 	await column(page)
-		.getByRole('tab', { name: /^Video/ })
+		.getByRole('tab', { name: startsWith(m.video) })
 		.click()
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
@@ -229,14 +232,16 @@ test('sorting stays inside each level with Topics first; filters hide empty Topi
 	])
 	await expect(
 		topicRow(page, 'Engineering').getByRole('link'),
-	).toHaveAccessibleName('Open the Topic Engineering, 3 unread')
-	await column(page).getByRole('tab', { name: /^All/ }).click()
+	).toHaveAccessibleName(m.topics.openTopic('Engineering', 3))
+	await column(page)
+		.getByRole('tab', { name: startsWith(m.all) })
+		.click()
 
 	await column(page)
-		.getByRole('button', { name: 'Collapse Engineering' })
+		.getByRole('button', { name: m.topics.collapse('Engineering') })
 		.click()
 	await column(page)
-		.getByRole('searchbox', { name: 'Search source titles' })
+		.getByRole('searchbox', { name: m.searchSourceTitles })
 		.fill('incre')
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
@@ -244,11 +249,11 @@ test('sorting stays inside each level with Topics first; filters hide empty Topi
 		'Increment',
 	])
 	await column(page)
-		.getByRole('searchbox', { name: 'Search source titles' })
+		.getByRole('searchbox', { name: m.searchSourceTitles })
 		.fill('')
 
 	const filters = await openFilters(page)
-	await filters.getByRole('switch', { name: 'Unread only' }).click()
+	await filters.getByRole('switch', { name: m.unreadOnly }).click()
 	await page.keyboard.press('Escape')
 	expect(await columnNames(page)).toEqual(['Engineering', 'Works in Progress'])
 })
@@ -258,25 +263,27 @@ test('Show Topics off shows a flat list with Topic paths and leaves Organized li
 }) => {
 	await readerFixture(page, { topics })
 	await openColumn(page)
-	await column(page).getByRole('button', { name: 'Sort sources' }).click()
-	await page.getByRole('menuitemradio', { name: 'Organized list' }).click()
+	await column(page).getByRole('button', { name: m.sortSources }).click()
+	await page
+		.getByRole('menuitemradio', { name: m.topics.organizedList })
+		.click()
 	await expect(
-		column(page).getByRole('button', { name: 'Sort sources' }),
-	).toHaveText(/Organized list/)
+		column(page).getByRole('button', { name: m.sortSources }),
+	).toHaveText(inOrder(m.topics.organizedList))
 
 	const filters = await openFilters(page)
-	await filters.getByRole('switch', { name: 'Show Topics' }).click()
+	await filters.getByRole('switch', { name: m.topics.showTopics }).click()
 	await page.keyboard.press('Escape')
 	await expect(panel(page).locator('[data-topic-row]')).toHaveCount(0)
 	await expect(
 		subscriptionRow(page, 'Increment').locator('[data-topic-path]'),
 	).toHaveText('Engineering › Writing')
 	await expect(
-		column(page).getByRole('button', { name: 'Sort sources' }),
-	).toHaveText(/Newest posts/)
-	await column(page).getByRole('button', { name: 'Sort sources' }).click()
+		column(page).getByRole('button', { name: m.sortSources }),
+	).toHaveText(inOrder(m.newestPosts))
+	await column(page).getByRole('button', { name: m.sortSources }).click()
 	await expect(
-		page.getByRole('menuitemradio', { name: /Organized list/ }),
+		page.getByRole('menuitemradio', { name: inOrder(m.topics.organizedList) }),
 	).toHaveAttribute('aria-disabled', 'true')
 	await page.keyboard.press('Escape')
 
@@ -286,12 +293,12 @@ test('Show Topics off shows a flat list with Topic paths and leaves Organized li
 	).toBeVisible()
 	await expect(panel(page).locator('[data-topic-row]')).toHaveCount(0)
 	const again = await openFilters(page)
-	await again.getByRole('switch', { name: 'Show Topics' }).click()
+	await again.getByRole('switch', { name: m.topics.showTopics }).click()
 	await page.keyboard.press('Escape')
 	await expect(topicRow(page, 'Engineering')).toBeVisible()
 	await expect(
-		column(page).getByRole('button', { name: 'Sort sources' }),
-	).toHaveText(/Newest posts/)
+		column(page).getByRole('button', { name: m.sortSources }),
+	).toHaveText(inOrder(m.newestPosts))
 })
 
 test('row menus create, rename and move in place; Delete confirms and keeps every Subscription', async ({
@@ -301,12 +308,14 @@ test('row menus create, rename and move in place; Delete confirms and keeps ever
 	await openColumn(page)
 
 	await column(page)
-		.getByRole('button', { name: 'Subscription actions for Works in Progress' })
+		.getByRole('button', {
+			name: m.subscriptionActionsFor('Works in Progress'),
+		})
 		.click()
-	await page.getByRole('menuitem', { name: 'Move to…' }).click()
-	await page.getByRole('menuitem', { name: 'New Topic…' }).click()
+	await page.getByRole('menuitem', { name: m.topics.moveTo }).click()
+	await page.getByRole('menuitem', { name: m.topics.newTopicEllipsis }).click()
 	await column(page)
-		.getByRole('textbox', { name: 'New Topic name' })
+		.getByRole('textbox', { name: m.topics.newTopicName })
 		.fill('Cities')
 	await page.keyboard.press('Enter')
 	await expect(topicRow(page, 'Cities')).toBeVisible()
@@ -316,33 +325,33 @@ test('row menus create, rename and move in place; Delete confirms and keeps ever
 	])
 
 	await column(page)
-		.getByRole('button', { name: 'Topic actions for Writing' })
+		.getByRole('button', { name: m.topics.actionsFor('Writing') })
 		.click()
-	await page.getByRole('menuitem', { name: 'Rename' }).click()
-	await column(page).getByRole('textbox', { name: 'Topic name' }).fill('Essays')
+	await page.getByRole('menuitem', { name: m.topics.rename }).click()
+	await column(page)
+		.getByRole('textbox', { name: m.topics.topicName })
+		.fill('Essays')
 	await page.keyboard.press('Enter')
 	await expect(topicRow(page, 'Essays')).toBeVisible()
 
 	await column(page)
-		.getByRole('button', { name: 'Subscription actions for Material Matters' })
+		.getByRole('button', { name: m.subscriptionActionsFor('Material Matters') })
 		.click()
-	await page.getByRole('menuitem', { name: 'Move to…' }).click()
+	await page.getByRole('menuitem', { name: m.topics.moveTo }).click()
 	await page.getByRole('menuitemradio', { name: 'Essays' }).click()
 	await expect(
 		topicRow(page, 'Essays').locator('xpath=following-sibling::li[1]'),
 	).toHaveAttribute('data-subscription-row', /Increment|Material Matters/)
 
 	await column(page)
-		.getByRole('button', { name: 'Topic actions for Engineering' })
+		.getByRole('button', { name: m.topics.actionsFor('Engineering') })
 		.click()
-	await page.getByRole('menuitem', { name: 'Delete Topic' }).click()
+	await page.getByRole('menuitem', { name: m.topics.deleteTopic }).click()
 	const confirm = page.getByRole('dialog', {
-		name: 'Delete the Topic “Engineering”?',
+		name: m.topics.deleteTitle('Engineering'),
 	})
-	await expect(confirm).toContainText(
-		'Its 1 Topic and 1 Subscription move up one level. You stay subscribed to every Source.',
-	)
-	await confirm.getByRole('button', { name: 'Delete Topic' }).click()
+	await expect(confirm).toContainText(m.topics.deleteDescription(1, 1))
+	await confirm.getByRole('button', { name: m.topics.deleteTopic }).click()
 	await expect(topicRow(page, 'Engineering')).toHaveCount(0)
 	await expect(topicRow(page, 'Essays')).toBeVisible()
 	await expect(subscriptionRow(page, 'Practical Engineering')).toBeVisible()
@@ -376,8 +385,10 @@ test('in Organized list a drop between rows sets the order', async ({
 }) => {
 	const fixture = await readerFixture(page, { topics })
 	await openColumn(page)
-	await column(page).getByRole('button', { name: 'Sort sources' }).click()
-	await page.getByRole('menuitemradio', { name: 'Organized list' }).click()
+	await column(page).getByRole('button', { name: m.sortSources }).click()
+	await page
+		.getByRole('menuitemradio', { name: m.topics.organizedList })
+		.click()
 	expect((await columnNames(page)).slice(-2)).toEqual([
 		'Works in Progress',
 		'Material Matters',
@@ -405,9 +416,9 @@ test('dragging in the structure dialog changes the draft until Save', async ({
 	await dragRow(page, row('Works in Progress'), row('Writing'), {
 		capture: info.outputPath('structure-drag.png'),
 	})
-	await expect(row('Works in Progress')).toContainText('Moved')
+	await expect(row('Works in Progress')).toContainText(m.topics.tagMoved)
 	expect(fixture.topicRequests).toEqual([])
-	await dialog.getByRole('button', { name: 'Save' }).click()
+	await dialog.getByRole('button', { name: m.topics.save }).click()
 	await expect(dialog).toHaveCount(0)
 	expect(fixture.topics().subscriptionsUnder('writing')).toContain(
 		'https://worksinprogress.co/feed',
@@ -423,19 +434,19 @@ test('the structure dialog and the Topic delete confirm keep their content while
 	const dialog = page.locator('[data-structure-dialog]')
 	await expect(dialog.locator('[data-structure-row]').first()).toBeVisible()
 	let frames = watchDialogClosing(page)
-	await dialog.getByRole('button', { name: 'Cancel' }).click()
+	await dialog.getByRole('button', { name: m.topics.cancel }).click()
 	expect(await frames).toHaveLength(1)
 
 	await column(page)
-		.getByRole('button', { name: 'Topic actions for Engineering' })
+		.getByRole('button', { name: m.topics.actionsFor('Engineering') })
 		.click()
-	await page.getByRole('menuitem', { name: 'Delete Topic' }).click()
+	await page.getByRole('menuitem', { name: m.topics.deleteTopic }).click()
 	const confirm = page.getByRole('dialog', {
-		name: 'Delete the Topic “Engineering”?',
+		name: m.topics.deleteTitle('Engineering'),
 	})
 	await expect(confirm).toBeVisible()
 	frames = watchDialogClosing(page)
-	await confirm.getByRole('button', { name: 'Keep Topic' }).click()
+	await confirm.getByRole('button', { name: m.topics.keepTopic }).click()
 	expect(await frames).toHaveLength(1)
 })
 
@@ -446,18 +457,18 @@ test('a structure draft stays open when another tab changes the Topics', async (
 	await openColumn(page)
 	await organize(page)
 	const dialog = page.locator('[data-structure-dialog]')
-	await dialog.getByRole('button', { name: 'New Topic' }).click()
+	await dialog.getByRole('button', { name: m.topics.newTopic }).click()
 	await dialog
-		.getByRole('textbox', { name: 'New Topic name' })
+		.getByRole('textbox', { name: m.topics.newTopicName })
 		.fill('New reads')
 	await page.keyboard.press('Enter')
 	const changed = await page.evaluate(
 		async () => (await fetch('/api/topics/writing', { method: 'DELETE' })).ok,
 	)
 	expect(changed).toBe(true)
-	await dialog.getByRole('button', { name: 'Save' }).click()
+	await dialog.getByRole('button', { name: m.topics.save }).click()
 	await expect(dialog.getByRole('alert')).toContainText(
-		'Your Topics changed while you were editing.',
+		m.errors.staleTopicStructure,
 	)
 	await expect(dialog.locator('[data-structure-row="New reads"]')).toBeVisible()
 	expect(fixture.topics().topics.map(({ name }) => name)).toEqual([
@@ -473,40 +484,46 @@ test('the structure dialog keeps a draft until Save, asks before discarding and 
 	await organize(page)
 	const dialog = page.locator('[data-structure-dialog]')
 	await expect(
-		dialog.getByRole('heading', { name: 'Organize Subscriptions' }),
+		dialog.getByRole('heading', { name: m.topics.structureTitle }),
 	).toBeVisible()
-	await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+	await expect(
+		dialog.getByRole('button', { name: m.topics.save }),
+	).toBeDisabled()
 
-	await dialog.getByRole('button', { name: 'New Topic' }).click()
+	await dialog.getByRole('button', { name: m.topics.newTopic }).click()
 	await dialog
-		.getByRole('textbox', { name: 'New Topic name' })
+		.getByRole('textbox', { name: m.topics.newTopicName })
 		.fill('Later reads')
 	await page.keyboard.press('Enter')
 	await expect(
 		dialog.locator('[data-structure-row="Later reads"]'),
-	).toContainText('New')
-	await expect(dialog.getByText('1 unsaved change')).toBeVisible()
+	).toContainText(m.topics.tagNew)
+	await expect(dialog.getByText(m.topics.unsavedChanges(1))).toBeVisible()
 
-	await dialog.getByRole('button', { name: 'Cancel' }).click()
-	const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' })
-	await discard.getByRole('button', { name: 'Keep editing' }).click()
+	await dialog.getByRole('button', { name: m.topics.cancel }).click()
+	const discard = page.getByRole('dialog', { name: m.topics.discardTitle })
+	await discard.getByRole('button', { name: m.topics.keepEditing }).click()
 	await expect(
 		dialog.locator('[data-structure-row="Later reads"]'),
 	).toBeVisible()
 
 	await dialog
-		.getByRole('button', { name: 'Topic actions for Writing' })
+		.getByRole('button', { name: m.topics.actionsFor('Writing') })
 		.click()
-	await page.getByRole('menuitem', { name: 'Delete' }).click()
+	await page.getByRole('menuitem', { name: m.topics.delete }).click()
 	await expect(dialog.locator('[data-deleted-topic="Writing"]')).toBeVisible()
 	await expect(
 		dialog.locator('[data-structure-row="Increment"]'),
-	).toContainText('Moved')
-	await dialog.getByRole('button', { name: 'Save' }).click()
-	const confirm = page.getByRole('dialog', { name: 'Delete 1 Topic?' })
-	await expect(confirm).toContainText('Saving deletes “Writing”.')
+	).toContainText(m.topics.tagMoved)
+	await dialog.getByRole('button', { name: m.topics.save }).click()
+	const confirm = page.getByRole('dialog', {
+		name: m.topics.deleteOnSaveTitle(1),
+	})
+	await expect(confirm).toContainText(
+		m.topics.deleteOnSaveDescription(['Writing']),
+	)
 	expect(fixture.topicRequests).toEqual([])
-	await confirm.getByRole('button', { name: 'Delete and save' }).click()
+	await confirm.getByRole('button', { name: m.topics.deleteAndSave }).click()
 	await expect(dialog).toHaveCount(0)
 	expect(fixture.topicRequests).toEqual(['PUT /topics'])
 	await expect(topicRow(page, 'Writing')).toHaveCount(0)
@@ -532,11 +549,13 @@ test('Topic actions answer to the keys the reader gives them', async ({
 	).toBeVisible()
 	await page.keyboard.press('x')
 	await expect(
-		column(page).getByRole('button', { name: 'Expand Engineering' }),
+		column(page).getByRole('button', { name: m.topics.expand('Engineering') }),
 	).toBeVisible()
 	await page.keyboard.press('x')
 	await expect(
-		column(page).getByRole('button', { name: 'Collapse Engineering' }),
+		column(page).getByRole('button', {
+			name: m.topics.collapse('Engineering'),
+		}),
 	).toBeVisible()
 	await page.keyboard.press('t')
 	await expect(panel(page).locator('[data-topic-row]')).toHaveCount(0)
@@ -549,11 +568,9 @@ test('Topic actions answer to the keys the reader gives them', async ({
 	).toHaveAttribute('aria-selected', 'true')
 	await page.keyboard.press('Escape')
 	await expect(dialog).toHaveCount(0)
-	await column(page).getByRole('button', { name: 'Sort sources' }).click()
+	await column(page).getByRole('button', { name: m.sortSources }).click()
 	await expect(
-		page
-			.getByRole('menuitem', { name: /Organize Subscriptions…/ })
-			.locator('kbd'),
+		page.getByRole('menuitem', { name: m.topics.organizeItem }).locator('kbd'),
 	).toHaveText(['e'])
 	await page.keyboard.press('Escape')
 })
@@ -569,30 +586,33 @@ test(
 		await expect(topicRow(page, 'Engineering')).toBeVisible()
 		await page.screenshot({ path: info.outputPath('topic-tree.png') })
 		await column(page)
-			.getByRole('button', { name: 'Topic actions for Engineering' })
+			.getByRole('button', { name: m.topics.actionsFor('Engineering') })
 			.click()
-		await page.getByRole('menuitem', { name: 'Move to…' }).click()
+		await page.getByRole('menuitem', { name: m.topics.moveTo }).click()
 		await expect(
-			page.getByRole('menuitemradio', { name: 'Top level', exact: true }),
+			page.getByRole('menuitemradio', { name: m.topics.topLevel, exact: true }),
 		).toBeInViewport({ ratio: 1 })
 		await page.screenshot({ path: info.outputPath('topic-menu.png') })
 		await page.keyboard.press('Escape')
 		await page.keyboard.press('Escape')
 		const filters = await openFilters(page)
-		await filters.getByRole('switch', { name: 'Show Topics' }).click()
+		await filters.getByRole('switch', { name: m.topics.showTopics }).click()
 		await page.screenshot({ path: info.outputPath('show-topics-off.png') })
-		await filters.getByRole('button', { name: 'Close filters' }).click()
+		await filters.getByRole('button', { name: m.closeFilters }).click()
 		await expect(
-			filters.getByRole('switch', { name: 'Show Topics' }),
+			filters.getByRole('switch', { name: m.topics.showTopics }),
 		).toBeHidden()
 		await page.screenshot({ path: info.outputPath('flat-list.png') })
 		await organize(page)
 		const dialog = page.locator('[data-structure-dialog]')
 		await dialog
-			.getByRole('button', { name: 'Topic actions for Writing' })
+			.getByRole('button', { name: m.topics.actionsFor('Writing') })
 			.click()
-		await page.getByRole('menuitem', { name: 'Delete' }).click()
-		const save = dialog.getByRole('button', { name: 'Save', exact: true })
+		await page.getByRole('menuitem', { name: m.topics.delete }).click()
+		const save = dialog.getByRole('button', {
+			name: m.topics.save,
+			exact: true,
+		})
 		await expect(save).toHaveClass(/bg-danger/)
 		const dangerColor = await save.evaluate((button) => {
 			const sample = document.createElement('span')

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { emailLinkTo } from "../../../test/support/emailLinks.js"
+import { messages as m } from "../../i18n/en.js"
 import { escapeHtml, markup, safeHref } from "./html.js"
 import { emailButton, emailLink, renderEmailLayout } from "./layout.js"
 
@@ -22,7 +24,7 @@ test("only http(s) URLs become links", () => {
     )
     assert.equal(emailLink("Open", "javascript:alert(1)").value, "Open")
     assert.match(
-        emailButton("View in app", "https://reader.example/").value,
+        emailButton(m.digest.viewInApp, "https://reader.example/").value,
         /href="https:\/\/reader\.example\/"/,
     )
 })
@@ -53,19 +55,22 @@ test("the layout wraps the body with the unsubscribe action and Manage notificat
     assert.match(document, />A new Post<\/div>/)
     assert.match(
         document,
-        /href="https:\/\/reader\.example\/unsubscribe\?token=a\.b"[^>]*>Stop emails from this Source<\/a>/,
+        emailLinkTo(footer.unsubscribe.url, m.footer.stopSourceEmails),
     )
     assert.match(
         document,
-        /href="https:\/\/reader\.example\/settings\?tab=notifications"[^>]*>Manage notifications<\/a>/,
+        emailLinkTo(
+            footer.manageNotificationsUrl,
+            m.footer.manageNotifications,
+        ),
     )
     assert.match(
         document,
-        /href="https:\/\/reader\.example\/privacy"[^>]*>Privacy policy<\/a>/,
+        emailLinkTo(footer.privacyUrl, m.footer.privacyPolicy),
     )
     assert.match(
         document,
-        /href="https:\/\/reader\.example\/terms"[^>]*>Terms of service<\/a>/,
+        emailLinkTo(footer.termsUrl, m.footer.termsOfService),
     )
     assert.equal(
         text,
@@ -73,10 +78,10 @@ test("the layout wraps the body with the unsubscribe action and Manage notificat
             "Title & more",
             "",
             "--",
-            "Stop emails from this Source: https://reader.example/unsubscribe?token=a.b",
-            "Manage notifications: https://reader.example/settings?tab=notifications",
-            "Privacy policy: https://reader.example/privacy",
-            "Terms of service: https://reader.example/terms",
+            `${m.footer.stopSourceEmails}: https://reader.example/unsubscribe?token=a.b`,
+            `${m.footer.manageNotifications}: https://reader.example/settings?tab=notifications`,
+            `${m.footer.privacyPolicy}: https://reader.example/privacy`,
+            `${m.footer.termsOfService}: https://reader.example/terms`,
             "",
         ].join("\n"),
     )
@@ -91,6 +96,6 @@ test("the layout wraps the body with the unsubscribe action and Manage notificat
             },
         },
     )
-    assert.match(digest.html, />Stop digest emails<\/a>/)
-    assert.match(digest.text, /^Stop digest emails: /m)
+    assert.ok(digest.html.includes(`>${m.footer.stopDigestEmails}</a>`))
+    assert.ok(digest.text.includes(`\n${m.footer.stopDigestEmails}: `))
 })
