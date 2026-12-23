@@ -53,9 +53,9 @@ const schema = Type.Object({
     ),
     /** Public URL the bucket's objects are served from (bucket or CDN); https for readers. */
     IMAGE_PUBLIC_BASE_URL: Type.Optional(Type.String({ minLength: 1 })),
-    /** YouTube Data API key for loading a channel's older videos; without it channels load only what polling finds. */
+    /** YouTube Data API key for loading a channel's older videos; without it channels load only what polling finds. Required in production. */
     YOUTUBE_API_KEY: Type.Optional(Type.String({ minLength: 1 })),
-    /** The owner's Spotify app (client credentials flow). With both set, shows are polled through the Web API and load their older episodes; without them, shows are polled from their web page and load nothing older. */
+    /** The owner's Spotify app (client credentials flow). With both set, shows are polled through the Web API and load their older episodes; without them, shows are polled from their web page and load nothing older. Required in production. */
     SPOTIFY_CLIENT_ID: Type.Optional(Type.String({ minLength: 1 })),
     SPOTIFY_CLIENT_SECRET: Type.Optional(Type.String({ minLength: 1 })),
     /** Country (ISO 3166-1 alpha-2) the Spotify catalog is read in; an app token needs one. */
@@ -99,6 +99,26 @@ export function loadConfig(): Config {
         schema,
         dotenv: true,
     })
+}
+
+const PRODUCTION_KEYS = [
+    "YOUTUBE_API_KEY",
+    "SPOTIFY_CLIENT_ID",
+    "SPOTIFY_CLIENT_SECRET",
+] as const
+
+/**
+ * Stops a production API that lacks a provider key. Older Posts load only on a
+ * Source's first Subscription, so one added without its key would stay partial
+ * after the key arrives. Development and tests run without the keys.
+ */
+export function assertProductionKeys(
+    config: Pick<Config, "NODE_ENV" | (typeof PRODUCTION_KEYS)[number]>,
+): void {
+    if (config.NODE_ENV !== "production") return
+    const missing = PRODUCTION_KEYS.filter((name) => !config[name]?.trim())
+    if (missing.length > 0)
+        throw new Error(`Required in production: ${missing.join(", ")}`)
 }
 
 export const configPlugin = fp<ConfigPluginOptions>(
