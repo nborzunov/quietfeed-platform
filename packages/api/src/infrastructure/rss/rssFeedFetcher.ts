@@ -27,6 +27,20 @@ import { fetchSpotifyShowFromApi } from "../spotify/spotifyEpisodes.js"
 import { fetchYoutubeFeed } from "./youtubeFeed.js"
 import { readRssFeed } from "./rssFeed.js"
 
+/** The response with its body read, so a connection that breaks shows here. */
+export async function complete(response: Response): Promise<Response> {
+    if (!response.body) return response
+    const { status, statusText, headers } = response
+    const whole = new Response(await response.arrayBuffer(), {
+        status,
+        statusText,
+        headers,
+    })
+    // Readers tell a redirect by the address, which a new Response lacks.
+    Object.defineProperty(whole, "url", { value: response.url })
+    return whole
+}
+
 export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     constructor(
         private readonly fetchPage: typeof fetch = createSourceFetch(),
@@ -77,7 +91,7 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         let unanswered = false
         const fetchProvider: typeof fetch = async (...args) => {
             try {
-                return await this.fetchPage(...args)
+                return await complete(await this.fetchPage(...args))
             } catch (error) {
                 if (error instanceof SourceUnavailable) failure = error
                 else unanswered = true

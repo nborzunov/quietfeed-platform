@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { faultOf, SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import { InvalidOlderPostsCursor } from "../application/feeds/olderPostsReader.js"
-import { RssFeedFetcher } from "./rss/rssFeedFetcher.js"
+import { complete, RssFeedFetcher } from "./rss/rssFeedFetcher.js"
 import { SpotifyApi, SpotifyApiError } from "./spotify/spotifyApi.js"
 import {
     YouTubeApiError,
@@ -91,4 +91,51 @@ test("a Source that answers with something unreadable is at fault; one that give
                 .catch((error: unknown) => error)
             assert.equal(faultOf(error), fault, `${rssLink} ${fault}`)
         }
+})
+
+/** Headers arrive, then the connection breaks. */
+const cutOff = async () =>
+    new Response(
+        new ReadableStream({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode("<rss"))
+                controller.error(new TypeError("terminated"))
+            },
+        }),
+    )
+
+test("an answer cut off halfway may be our connection's fault", async () => {
+    for (const rssLink of [
+        "https://example.com/feed",
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UCMOqf8ab-42UUQIdVoKwjlQ",
+        "https://open.spotify.com/show/4rOoJ6Egrf8K2IrywzwOMk",
+    ]) {
+        const error = await new RssFeedFetcher(cutOff)
+            .fetch(rssLink)
+            .catch((error: unknown) => error)
+        assert.equal(faultOf(error), "unclear", rssLink)
+    }
+    let calls = 0
+    const api = new SpotifyApi(
+        { clientId: "id", clientSecret: "s", market: "US" },
+        async () =>
+            calls++ === 0
+                ? Response.json({ access_token: "t", expires_in: 3600 })
+                : cutOff(),
+    )
+    const error = await api.show("show").catch((error: unknown) => error)
+    assert.equal(faultOf(error), "unclear")
+})
+
+test("a page read in full keeps the address it was redirected to", async () => {
+    const seen: string[] = []
+    const redirected = async (input: string | URL | Request) => {
+        const response = new Response("<html></html>")
+        Object.defineProperty(response, "url", { value: `${input}?final` })
+        return response
+    }
+    const whole = await complete(await redirected("https://example.com/a"))
+    seen.push(whole.url)
+    assert.deepEqual(seen, ["https://example.com/a?final"])
+    assert.equal(await whole.text(), "<html></html>")
 })
