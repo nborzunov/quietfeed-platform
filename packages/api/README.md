@@ -18,9 +18,19 @@ Tests exercise supported module interfaces. Stateful in-memory repository adapte
 - Route tests use the real Fastify plugins with `createRouteTestApp` and `app.inject()`. The helper configures cookies and Zod and closes the app with the test context. Each suite supplies its own session resolver and data. Settings covers request validation and saved preferences, Notifications covers the feed, read actions and unread events, and Digests covers history and detail responses. Read mutations back through the API and subscribe to published events through the event bus interface. For example, Unsubscribe mounts both route plugins and reads saved choices through Settings.
 - PostgreSQL tests cover persistence, rollback and concurrent writes, including Notify surviving resubscription and concurrent runs creating one Digest. Redis tests cover queue and event transport across instances and recovery after an outage.
 - The account and schema suites use `postgresTestDatabase` for one migrated pool per file. Each test seeds distinct rows. The migration upgrade test owns a separate scratch database so it can apply migrations in stages.
-- Browser fixture tests cover interaction and rendering. Real-stack browser scenarios exercise the full path through a crawl or Digest tick, delivery, and the reader.
+- Browser fixture tests cover interaction and rendering against a mock API whose every answer is compared with the contracts below. The smoke test joins the web app to the real API on every pull request. Real-stack browser scenarios exercise the full path through a crawl or Digest tick, delivery, and the reader.
 
 Account export and erasure (ADR 0002) both run from one user data inventory, `src/infrastructure/accounts/userDataInventory.ts`. To add a table that holds user data, add its inventory entry (export section or exclusion reason, plus erasure) and its seed rows in `src/test/support/accountDataFixtures.ts`. The guard tests fail until both exist. If the change alters an existing section's shape, update `EXPORT_COLUMNS` in the PostgreSQL test and bump `ACCOUNT_EXPORT_FORMAT_VERSION`.
+
+## Contracts
+
+A contract is one route's method, path and Zod schemas, exported from `src/api/contracts/`. Every route the web app calls spreads one into `app.route({ ...contract, handler })`; `routeContracts.test.ts` fails for a route with a schema of its own and for a contract without a route. `GET /events` is a stream, described by `eventsProtocol.ts`. The two account exports are files the browser saves, so their contracts describe the 200 body only as text; the media type and name are in the headers.
+
+Three checks read the contracts, so a field renamed or dropped in the API can't go unnoticed:
+
+- `packages/web/src/lib/api-contracts.check.ts` compares the client's types and request bodies with them in `pnpm check`. Shapes must be identical, so renaming an optional field fails too. Add a line there for each new contract.
+- The browser specs in `tests/ui` fail when a mocked answer breaks its contract (`docs/agents/workflow.md` → Checks).
+- `pnpm test:smoke` runs the web app against the real API.
 
 ## Errors
 
