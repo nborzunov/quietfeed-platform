@@ -37,6 +37,11 @@ test('brackets that close no CDATA stay', () => {
 	assert.equal(plainSnippet('<![CDATA[Hello…'), 'Hello…')
 })
 
+test('brackets the author opened stay at the end too', () => {
+	assert.equal(plainSnippet('Use Foo[Bar[0]]>'), 'Use Foo[Bar[0]]>')
+	assert.equal(plainSnippet('See [1] world]]>'), 'See [1] world')
+})
+
 test('a CDATA closer left behind by the feed parser goes', () => {
 	assert.equal(plainSnippet('world]]>'), 'world')
 	assert.equal(plainSnippet('Intro //]]>'), 'Intro')
