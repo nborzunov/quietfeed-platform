@@ -468,20 +468,17 @@ test(
     { skip },
     async () => {
         const { handle } = await connect()
-            const repository = new PostgresSourceRepository(handle)
-            // Far ahead, so Sources of other tests are never in the way.
-            const at = new Date("2999-01-01T00:00:00Z")
-            const rssLink = `https://example.com/${randomUUID()}`
-            await repository.save(new Source({ rssLink, lastFetchAt: at }))
-            const before = new Date(at.getTime() - 1)
-            assert.equal(await repository.anyReachedSince(before), true)
-            assert.equal(await repository.anyReachedSince(at), false)
-            assert.equal(
-                await repository.anyReachedSince(before, rssLink),
-                false,
-            )
-            await handle.current
-                .delete(schema.sources)
-                .where(eq(schema.sources.rssLink, rssLink))
+        const repository = new PostgresSourceRepository(handle)
+        // Far ahead, so Sources of other tests are never in the way.
+        const at = new Date("2999-01-01T00:00:00Z")
+        const rssLink = `https://example.com/${randomUUID()}`
+        await repository.save(new Source({ rssLink, lastFetchAt: at }))
+        const before = new Date(at.getTime() - 1)
+        assert.equal(await repository.anyReachedSince(before), true)
+        assert.equal(await repository.anyReachedSince(at), false)
+        assert.equal(await repository.anyReachedSince(before, rssLink), false)
+        await handle.current
+            .delete(schema.sources)
+            .where(eq(schema.sources.rssLink, rssLink))
     },
 )

@@ -1,9 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import {
-    faultOf,
-    SourceUnavailable,
-} from "../domain/sources/refreshPolicy.js"
+import { faultOf, SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import { SpotifyApiError } from "./spotify/spotifyApi.js"
 import { YouTubeApiError } from "./youtube/youtubeOlderPosts.js"
 

@@ -204,8 +204,7 @@ export function feedRoutes(
                 )
                 // Within the cooldown the Source was not asked, so its older
                 // Posts are not either.
-                if (refreshed)
-                    await deps.olderPosts?.retry(rssLink)
+                if (refreshed) await deps.olderPosts?.retry(rssLink)
                 return {
                     ok: true,
                     lastFetchAt: source?.lastFetchAt,

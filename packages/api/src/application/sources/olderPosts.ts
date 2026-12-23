@@ -289,7 +289,8 @@ export async function failOlderPosts(
                       (fault === "unclear" &&
                           (await deps.sources.anyReachedSince(
                               new Date(
-                                  current.updatedAt.getTime() - REACHED_WITHIN_MS,
+                                  current.updatedAt.getTime() -
+                                      REACHED_WITHIN_MS,
                               ),
                           ))),
               )
