@@ -137,6 +137,14 @@ test('migrations without a database block the push instead of passing silently',
 	assert.match(result.log, /BLOCKED .*0009_x\.sql.*TEST_DATABASE_URL/)
 })
 
+test('storage scenarios without a database block the push: half of them would skip', () => {
+	const result = exercise(branch, [
+		'packages/api/src/test/storage/posts.test.ts',
+	])
+	assert.equal(result.status, 1)
+	assert.match(result.log, /BLOCKED .*storage\/posts\.test\.ts/)
+})
+
 test('a failing check stops the push and names the escape hatch', () => {
 	const log = []
 	const status = run(

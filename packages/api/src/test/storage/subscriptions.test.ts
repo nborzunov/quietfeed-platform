@@ -4,7 +4,7 @@ import {
     NotSubscribed,
     Subscription,
 } from "../../domain/subscriptions/subscription.js"
-import { MissingUser } from "../../domain/users/user.js"
+import { MissingUser, User } from "../../domain/users/user.js"
 import { testUser } from "../support/testUser.js"
 import { PAST, source, storageScenario } from "./storageScenario.js"
 
@@ -220,3 +220,14 @@ storageScenario(
         )
     },
 )
+
+storageScenario("an email belongs to one user", async ({ open, id }) => {
+    const ada = testUser(id("ada"))
+    const { users } = await open({ users: [ada] })
+    await assert.rejects(users.save(new User({ ...ada, id: id("second") })))
+    await assert.rejects(
+        users.save(new User({ ...ada, email: `new-${ada.email}` })),
+    )
+    assert.deepEqual(await users.findByEmail(ada.email), ada)
+    assert.equal(await users.findById(id("second")), null)
+})

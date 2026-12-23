@@ -762,6 +762,8 @@ export function memoryRepositories(
             )
         },
         async save(user) {
+            if (userRows.has(user.id) || (await users.findByEmail(user.email)))
+                throw new Error(`User ${user.id} is already stored`)
             userRows.set(user.id, user)
         },
     }

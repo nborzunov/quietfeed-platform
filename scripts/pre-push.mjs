@@ -48,6 +48,7 @@ const touchesDatabase = (file) =>
 	file.startsWith('packages/api/drizzle/') ||
 	file === 'packages/api/src/infrastructure/db/schema.ts' ||
 	/\.postgres\.test\.ts$/.test(file) ||
+	file.startsWith('packages/api/src/test/storage/') ||
 	file ===
 		'packages/api/src/infrastructure/db/digestsNotificationsSchema.test.ts'
 

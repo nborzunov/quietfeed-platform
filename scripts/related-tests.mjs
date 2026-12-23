@@ -57,6 +57,18 @@ const featureAlias = {
 	realtime: 'reader',
 	components: 'reader',
 }
+/**
+ * Storage scenarios hold the in-memory and PostgreSQL adapters to the same
+ * behaviour, so a change to either, or to the interface, runs all of them.
+ */
+const STORAGE_SCENARIOS = 'packages/api/src/test/storage/'
+const isStorage = (file) =>
+	file.startsWith(STORAGE_SCENARIOS) ||
+	file === 'packages/api/src/test/support/memoryRepositories.ts' ||
+	/^packages\/api\/src\/infrastructure\/.+\/postgres\w+Repository\.ts$/.test(
+		file,
+	) ||
+	/^packages\/api\/src\/domain\/.+Repository\.ts$/.test(file)
 /** The UI projects a related run uses: one light desktop, one dark mobile. */
 export const uiProjects = ['desktop-light', 'mobile-dark']
 
@@ -220,6 +232,9 @@ export function relatedTests(changed, files, read, { depth = 1 } = {}) {
 			continue
 		const found = new Set()
 		if (isTest(file)) found.add(file)
+		else if (isStorage(file))
+			for (const test of files)
+				if (test.startsWith(STORAGE_SCENARIOS) && isTest(test)) found.add(test)
 		for (const test of siblingTests(file, all)) found.add(test)
 		let frontier = [file]
 		const seen = new Set([file])
