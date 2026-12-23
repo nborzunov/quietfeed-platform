@@ -686,10 +686,10 @@ export async function readerFixture(
 		) {
 			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = state
 		},
-		/** The Source's last refresh failed with this code. */
+		/** The app's own last refresh failed with this code; no reader's cooldown. */
 		setRefreshError(rssLink: string, error: string) {
 			const feed = feeds.find((entry) => entry.rssLink === rssLink)!
-			feed.refresh = { ...feed.refresh, error }
+			feed.refresh = { error }
 		},
 	}
 }
