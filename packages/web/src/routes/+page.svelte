@@ -202,6 +202,9 @@
 			)
 				void postList.reload()
 		},
+		// Without the event stream nothing else says what the refresh found, so
+		// the New-Posts bar would wait for the next poll.
+		onRefreshed: () => void live.refetch(),
 	})
 	/** The open video or podcast: saves where the reader is and takes the player keys. */
 	const playback = createPlaybackSession({
