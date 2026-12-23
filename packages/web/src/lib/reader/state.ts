@@ -38,6 +38,8 @@ type ReaderEffects = {
 	) => void
 	/** A Subscription ended (its Posts leave New posts). */
 	onUnsubscribed: (rssLink: string) => void
+	/** A Subscription was saved, before its Post list opens. */
+	onSubscribed: (rssLink: string) => void
 	updateNotify: typeof api.updateSubscriptionNotify
 	signOut: typeof api.signOut
 	navigate: (href: string, options?: { reset: boolean }) => Promise<void>
@@ -80,6 +82,7 @@ export function createReaderState(
 		refreshFeed: api.refreshFeed,
 		onUserPost: () => {},
 		onUnsubscribed: () => {},
+		onSubscribed: () => {},
 		updateNotify: api.updateSubscriptionNotify,
 		signOut: api.signOut,
 		fetchArtwork,
@@ -157,6 +160,7 @@ export function createReaderState(
 			patchAdd({ preview })
 			if (action === 'preview') return
 			const subscribed = await deps.subscribe(account.id, preview.rssLink)
+			if (!disposed) deps.onSubscribed(subscribed.rssLink)
 			if (!active(revision)) return
 			await deps.navigate(
 				readerHref({

@@ -23,6 +23,26 @@ export const messages = {
 		notifyAllOff: 'Notify is off for every Subscription',
 		notificationsRead: 'All Notifications marked as read',
 	},
+	/** First run: from an empty library to the first opened Post (`lib/onboarding/state.ts`). */
+	onboarding: {
+		title: 'Start with one Source you already follow',
+		description:
+			'A YouTube channel, a Spotify show or an RSS feed. You can add more whenever you like.',
+		stepsLabel: 'How to get started',
+		steps: [
+			'Add a subscription by pasting its link',
+			'Check it’s the right Source, then subscribe',
+			'Open a Post from it',
+		],
+		gettingStarted: 'Getting started',
+		choosePostTitle: 'Choose a Post to start',
+		choosePostDescription:
+			'These were published before you subscribed, so they start read. New Posts arrive unread, here and in New posts.',
+		newPostsDescription:
+			'Posts already in your Subscriptions start read. New ones show up here, unread.',
+		openSubscription: (name: string) => `Open ${name}`,
+		addAnotherSource: 'Add another Source',
+	},
 	settings: 'Settings',
 	shortcuts: {
 		title: 'Keyboard shortcuts',
@@ -739,7 +759,8 @@ export const messages = {
 		'Add a post to Favorites from its options menu.',
 	saveAPostForLaterFromItsOptionsMenu:
 		'Save a post for Later from its options menu.',
-	thisSubscriptionHasNoPostsYet: 'This subscription has no posts yet.',
+	thisSubscriptionHasNoPostsYet:
+		'New Posts show up here when this Source publishes them.',
 	read: 'Read',
 	unread: 'Unread',
 	inFavorites: 'In Favorites.',

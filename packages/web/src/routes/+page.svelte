@@ -54,6 +54,9 @@
 	import PostReader from '#lib/components/post-reader.svelte'
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
+	import FirstPostCue from '#lib/components/onboarding/first-post-cue.svelte'
+	import FirstRunSteps from '#lib/components/onboarding/first-run-steps.svelte'
+	import { createOnboarding } from '#lib/onboarding/state.ts'
 	import UndoToast from '#lib/components/undo-toast.svelte'
 	import LoadError from '#lib/components/load-error.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
@@ -80,9 +83,10 @@
 	import {
 		primaryButtonClass,
 		introFeatureClass,
+		quietButtonClass,
 		textButtonClass,
 	} from '#lib/reader/styles.ts'
-	import { sourceHost, sourceTitle } from '#lib/reader/text.ts'
+	import { sourceHost, sourceKind, sourceTitle } from '#lib/reader/text.ts'
 	import type { OpenedPost } from '#lib/api.ts'
 	import { readerShortcuts } from '#lib/reader/shortcuts.ts'
 	import {
@@ -187,9 +191,19 @@
 		}
 		void postList.reload()
 	}
+	/** A new reader's way to their first Post. */
+	const onboarding = createOnboarding()
+	const trackOnboarding: Attachment = () => {
+		if (accountId) onboarding.open(accountId)
+	}
 	const reader = createReaderState(() => data, {
 		navigate: goto,
 		reload,
+		onSubscribed: (rssLink) =>
+			onboarding.subscribed(rssLink, {
+				// Subscriptions that failed to load are not an empty library.
+				libraryWasEmpty: data.feeds.length === 0 && !data.error,
+			}),
 		onUserPost: (postId, change) => {
 			postList.patch(postId, change)
 			if ('read' in change) postList.touch(postId)
@@ -315,6 +329,7 @@
 		if (left) void postList.leave(get(live).userPosts[left]?.read)
 		if (opened && id && data.account) {
 			postList.open(opened)
+			onboarding.openedPost(opened.rssLink)
 			// Only videos and podcasts keep a position (not a video linked from an article).
 			if (keepsPlayback(opened.kind)) playback.open(id, data.account.id)
 			else playback.leave()
@@ -323,6 +338,7 @@
 	afterNavigate(() => {
 		live.loaded()
 		if (data.account) {
+			onboarding.open(data.account.id)
 			sourceFilters.open(data.account.id, 'sources')
 			if (
 				data.kind !== $sourceFilters.kind &&
@@ -457,6 +473,25 @@
 
 	let selectedFeed = $derived(
 		liveFeeds.find((feed) => feed.rssLink === listView) ?? null,
+	)
+	let firstRun = $derived($onboarding.step === 'subscribe')
+	/** The first Subscriptions, while no Post of theirs has been opened. */
+	let guidedFeeds = $derived(
+		$onboarding.step === 'open-post'
+			? liveFeeds.filter((feed) => $onboarding.sources.includes(feed.rssLink))
+			: [],
+	)
+	/** The guided Subscription whose Post list is open. */
+	let guidedFeed = $derived(
+		guidedFeeds.find((feed) => feed.rssLink === listView) ?? null,
+	)
+	/** Where an empty New posts sends a new reader: a Subscription with Posts first. */
+	let continueFeed = $derived(
+		listView === NEW_POSTS
+			? (guidedFeeds.find((feed) => feed.postCount > 0) ??
+					guidedFeeds[0] ??
+					null)
+			: null,
 	)
 	/** The open Post with the list's and other tabs' latest read, Favorite and Later. */
 	let selectedPost = $derived.by((): OpenedPost | null => {
@@ -657,6 +692,7 @@
 		{@attach readerKeys}
 		{@attach trackPlayback}
 		{@attach trackTopics}
+		{@attach trackOnboarding}
 		{@attach releaseTopics}
 		class="app-shell mobile-app-shell"
 	>
@@ -721,6 +757,7 @@
 							unreadTotal={$unreadTotal}
 							newPostsOpen={data.source === NEW_POSTS}
 							primary={listIsMain}
+							{firstRun}
 							kind={data.kind}
 							source={listView}
 							onSelectKind={selectKind}
@@ -770,9 +807,15 @@
 						<!-- An empty library offers Add in the Subscriptions column beside it. -->
 						<EmptyState
 							class="grid h-full place-items-center overflow-y-auto"
-							title={m.whatWouldYouLikeToCatchUpOn}
-							description={m.addASourceToBrowseItsPostsVideosOrEpisodes}
-						/>
+							title={firstRun
+								? m.onboarding.title
+								: m.whatWouldYouLikeToCatchUpOn}
+							description={firstRun
+								? m.onboarding.description
+								: m.addASourceToBrowseItsPostsVideosOrEpisodes}
+						>
+							{#if firstRun}<FirstRunSteps />{/if}
+						</EmptyState>
 					{:else}
 						<!-- From 90rem (1440px) the Post list and the Post sit side by side (three panes with the Subscriptions column); below, the Post replaces the list. -->
 						{@const sideBySide = !!data.post || liveItems.length > 0}
@@ -823,7 +866,36 @@
 									emailEnabled={data.emailEnabled}
 									onNotify={(change) => reader.changeNotify(listView, change)}
 									onUnsubscribe={() => reader.unsubscribe(listView)}
+									emptyDescription={continueFeed
+										? m.onboarding.newPostsDescription
+										: undefined}
 								>
+									{#snippet emptyAction()}
+										{#if continueFeed}
+											<a
+												class={primaryButtonClass}
+												href={readerHref({
+													kind: sourceKind(continueFeed.kind),
+													source: continueFeed.rssLink,
+												})}
+											>
+												{m.onboarding.openSubscription(
+													sourceTitle(
+														continueFeed.feedTitle,
+														continueFeed.rssLink,
+													),
+												)}
+											</a>
+										{:else if guidedFeed}
+											<button
+												type="button"
+												class={quietButtonClass}
+												onclick={() => reader.setAddOpen(true)}
+											>
+												{m.onboarding.addAnotherSource}
+											</button>
+										{/if}
+									{/snippet}
 									{#snippet toolbar()}
 										<ReaderToolbar
 											value={$filters}
@@ -864,6 +936,9 @@
 													live.listReloaded()
 												}}
 											/>{/if}
+										{#if guidedFeed && $postList.view === listView && liveItems.length > 0}
+											<FirstPostCue />
+										{/if}
 									{/snippet}
 								</PostList>
 							</div>

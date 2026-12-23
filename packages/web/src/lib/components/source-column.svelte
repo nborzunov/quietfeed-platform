@@ -33,6 +33,7 @@
 	} from '#lib/topics/tree.ts'
 	import type { TopicState, TopicsView } from '#lib/topics/state.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
+	import FirstRunSteps from '#lib/components/onboarding/first-run-steps.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import SourceArtwork from '#lib/components/source-artwork.svelte'
 	import SourceRowActions from '#lib/components/notifications/source-row-actions.svelte'
@@ -72,6 +73,7 @@
 		unreadTotal,
 		newPostsOpen,
 		primary,
+		firstRun,
 	}: {
 		/** Unread Posts across active Subscriptions, on the New posts control. */
 		unreadTotal: number
@@ -79,6 +81,8 @@
 		newPostsOpen: boolean
 		/** The column is the page's main view (mobile Subscriptions list, empty library). */
 		primary: boolean
+		/** A new reader's empty library: on mobile, where this is the only view, it shows how to start. */
+		firstRun: boolean
 		/** Unread Notifications; shown on the mobile header bell. */
 		notificationUnread: number
 		toolbar: Snippet
@@ -480,6 +484,9 @@
 						<PlusIcon size={17} aria-hidden="true" />
 					</ButtonIcon>
 				</button>
+				{#if firstRun}
+					<div class="mt-3 md:hidden"><FirstRunSteps /></div>
+				{/if}
 			{/if}
 		</EmptyState>
 	{:else}
