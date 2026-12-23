@@ -168,7 +168,7 @@ export function olderPostsHook(
                 await publishOlderPosts(deps, history)
                 await deps.queue.enqueuePage(nextPageJob(history))
             } catch (error) {
-                // Stored but not queued: the reconciler queues it a day later.
+                // Stored but not queued: the reconciler queues it.
                 deps.log.warn(
                     { err: error, rssLink },
                     "could not retry a stopped load of older Posts",
@@ -263,15 +263,18 @@ export async function failOlderPosts(
             ? current.failFromStart(error, deps.now())
             : current.fail(error, deps.now())
         await deps.histories.save(next)
-        return { next, retried: current.state === "failed" }
+        return {
+            next,
+            retried: current.failedAt !== undefined,
+            changed: next.state !== current.state,
+        }
     })
     if (!result) return
     if (result.retried) {
-        // A retry that stored nothing: readers already see the failure, and
-        // no Post arrived, so nothing is archived again, and only the end of
-        // the daily retries is announced.
+        // A retry that stored nothing: no Post arrived, so nothing is archived
+        // again, and readers hear of it only when what they see changes.
         const stopped = result.next.state === "unreachable"
-        if (stopped) await publishOlderPosts(deps, result.next)
+        if (result.changed) await publishOlderPosts(deps, result.next)
         deps.log.info(
             {
                 rssLink: result.next.rssLink,
