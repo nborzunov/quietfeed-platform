@@ -34,6 +34,7 @@ export const featureSpecs = {
 		'layout.spec.ts',
 		'feedback.spec.ts',
 		'paste.spec.ts',
+		'short-posts.spec.ts',
 	],
 	digests: ['digests.spec.ts'],
 	notifications: ['notifications.spec.ts', 'notification-feed.spec.ts'],

@@ -4,6 +4,12 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. See [PRODUCT.md](PRODUCT.md) for product context and [DESIGN.md](DESIGN.md) for the visual system.
 
+## New Source types (#56)
+
+- **Tickets** (2026-12-23): #85 Bluesky, #86 Mastodon, #87 Telegram, #88 SoundCloud (settles how yt-dlp runs), #89 Bandcamp, #90 Vimeo, #91 Reddit, #92 Medium, #93 Twitch. X, Instagram and Threads wait for a decision about accounts or paid access; TikTok is not planned.
+- **#85 Bluesky** is on branch `nborzunov/feat/source-types-56-bluesky`; its PR, reviewed range and checks are recorded on #85. A platform is one `SourcePlatform` adapter (`application/feeds/sourcePlatform.ts`) listed in `infrastructure/platforms/sourcePlatforms.ts`: it recognises links, polls and pages older Posts. `carriesShortPosts` (domain) says which Sources carry Short Posts.
+- **Next:** #86 and #87 reuse `shortPostText`, `postHtml.ts` and `readJson.ts`. Reddit answers anonymous reads with 403 (2026-12-23), so #91 needs an app the owner registers.
+
 ## Source history integration (#49)
 
 - **Integration branch** is `nborzunov/feat/source-history`; each ticket of [#49](https://github.com/nborzunov/media-crawler-app/issues/49) gets its own worktree, branch and PR into it, in the order the spec lists. Ticket 1, [#50](https://github.com/nborzunov/media-crawler-app/issues/50) (per-user Post state stored only when it differs from the default, per-Source merge for Subscription and Topic lists, migration 0012), merged into the integration branch (PR #59); its PR, reviewed range, checks and speed evidence are recorded on #50.
@@ -84,16 +90,20 @@ Both the [older design session](docs/history/2026-11-19-design-session.md) and t
 ## Language
 
 **Source**:
-A feed shared by every user who follows it. Its address is an RSS link, a YouTube channel, or a Spotify show.
+A feed shared by every user who follows it. Its address is an RSS link, a YouTube channel, a Spotify show, or a Bluesky account.
 _Avoid_: Feed address, subscription
 
 **Kind**:
-What a source carries. A YouTube channel is video. A Spotify show is podcast. An RSS source is posts.
+What a source carries. A YouTube channel is video. A Spotify show is podcast. An RSS source or a social account is posts, even when a post holds a video.
 _Avoid_: Type, category, topic
 
 **Post**:
 One piece of content from a source. A video and a podcast episode are both posts.
 _Avoid_: Item, entry
+
+**Short Post**:
+A Post from a social account, which has no title of its own. Its title is the start of its text, trimmed at a word, and its snippet is what the title left out. The opened Post shows the text without a headline. Reposts and replies to other people are not Posts of the account; its own threads and quote posts are (owner, 2026-12-23, #56).
+_Avoid_: Note, status, tweet
 
 **Older Posts**:
 A Source's Posts from before its first Subscription, loaded once in the background after it: its whole history, page by page until the provider has no older page, with no count limit (#77). They are ordinary Posts: read for everyone, never notified, and never in a Digest. While they load, the Source shows as refreshing.

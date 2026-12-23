@@ -518,3 +518,36 @@ test("reaching the end of a list hurries the Sources it covers, and only a subsc
     )
     assert.equal(hurried.length, 2)
 })
+
+test("an opened Post says when it is a short social Post", async () => {
+    const opened = async (rssLink: string) => {
+        const store = memoryRepositories({
+            sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
+            posts: [
+                new Post({
+                    id: "p",
+                    rssLink,
+                    title: "Hello",
+                    link: "https://example.com/p",
+                    content: "<p>Hello</p>",
+                    contentSnippet: "",
+                    summary: "",
+                }),
+            ],
+            userPosts: [
+                new UserPost({
+                    userId: "ada",
+                    postId: "p",
+                    rssLink,
+                    readState: "read",
+                }),
+            ],
+        })
+        return openPost({ userId: "ada", postId: "p" }, store)
+    }
+    assert.equal(
+        (await opened("https://bsky.app/profile/did:plc:abc")).short,
+        true,
+    )
+    assert.equal((await opened("https://example.com/feed")).short, undefined)
+})

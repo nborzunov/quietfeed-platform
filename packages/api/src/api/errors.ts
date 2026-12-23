@@ -13,9 +13,12 @@ import {
 import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import {
     InvalidRawRssLink,
+    InvalidProfileLink,
     InvalidSpotifyShow,
     InvalidYouTubeChannel,
     SourceNotLoaded,
+    PrivateProfile,
+    UnreadableProfile,
     UnreadableSpotifyShow,
     UnreadableYouTubeChannel,
 } from "../domain/sources/source.js"
@@ -163,6 +166,30 @@ export const domainFailures: ReadonlyArray<
         {
             error: "spotify-unreadable",
             message: "This Spotify show couldn't be read.",
+        },
+    ],
+    [
+        InvalidProfileLink,
+        400,
+        {
+            error: "invalid-profile-link",
+            message: "Paste a link to a profile or channel page.",
+        },
+    ],
+    [
+        UnreadableProfile,
+        422,
+        {
+            error: "profile-unreadable",
+            message: "This account couldn't be read.",
+        },
+    ],
+    [
+        PrivateProfile,
+        422,
+        {
+            error: "profile-private",
+            message: "This account only shows its posts to signed-in people.",
         },
     ],
     [

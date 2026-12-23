@@ -11,7 +11,11 @@ export function spotifyShowLink(showId: string): string {
 
 export function isYoutubeHost(hostname: string): boolean {
     const host = hostname.toLowerCase().replace(/\.$/, "")
-    return host === "youtube.com" || host === "www.youtube.com" || host === "m.youtube.com"
+    return (
+        host === "youtube.com" ||
+        host === "www.youtube.com" ||
+        host === "m.youtube.com"
+    )
 }
 
 export function isSpotifyHost(hostname: string): boolean {
@@ -24,7 +28,8 @@ export function channelIdFromLink(link: string): string | undefined {
     if (!isYoutubeHost(url.hostname)) return undefined
 
     const parts = url.pathname.split("/").filter(Boolean)
-    if (parts[0] === "channel" && parts[1] && CHANNEL_ID.test(parts[1])) return parts[1]
+    if (parts[0] === "channel" && parts[1] && CHANNEL_ID.test(parts[1]))
+        return parts[1]
     if (parts[0] === "feeds" && parts[1] === "videos.xml") {
         const id = url.searchParams.get("channel_id")
         if (id && CHANNEL_ID.test(id)) return id
@@ -39,7 +44,8 @@ export function youtubePageLink(link: string): string | undefined {
 
     const parts = url.pathname.split("/").filter(Boolean)
     const handle = parts[0]?.startsWith("@") && parts[0].length > 1
-    const legacy = (parts[0] === "c" || parts[0] === "user") && (parts[1]?.length ?? 0) > 0
+    const legacy =
+        (parts[0] === "c" || parts[0] === "user") && (parts[1]?.length ?? 0) > 0
     if (!handle && !legacy) return undefined
 
     url.search = ""
@@ -57,4 +63,32 @@ export function showIdFromLink(link: string): string | undefined {
     const id = parts[index + 1]
     if (!id || !SHOW_ID.test(id)) return undefined
     return id
+}
+
+export function isBlueskyHost(hostname: string): boolean {
+    const host = hostname.toLowerCase().replace(/\.$/, "")
+    return host === "bsky.app" || host === "www.bsky.app"
+}
+
+/** A Bluesky account's Source link, by its permanent id (DID). */
+export function blueskyProfileLink(did: string): string {
+    return `https://bsky.app/profile/${did}`
+}
+
+export function blueskyDidFromLink(link: string): string | undefined {
+    const url = new URL(link)
+    if (!isBlueskyHost(url.hostname)) return undefined
+    return url.pathname.match(/^\/profile\/(did:[a-z]+:[\w.:%-]+)$/)?.[1]
+}
+
+/**
+ * Whether a Source carries short social Posts: text without a title of its
+ * own, whose title is the start of that text.
+ */
+export function carriesShortPosts(rssLink: string): boolean {
+    try {
+        return blueskyDidFromLink(rssLink) !== undefined
+    } catch {
+        return false
+    }
 }

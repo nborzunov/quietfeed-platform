@@ -520,6 +520,7 @@ export function feedRoutes(
                     post: {
                         ...postSummaryView(post, POST_IMAGE_SIZE),
                         content: post.content,
+                        ...(post.short ? { short: true } : {}),
                     },
                 }
             },

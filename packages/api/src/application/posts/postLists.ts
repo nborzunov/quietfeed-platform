@@ -9,6 +9,7 @@ import {
     type PostListOrder,
     type PostListScope,
 } from "../../domain/posts/postList.js"
+import { carriesShortPosts } from "../../domain/sources/sourceLink.js"
 import type { SourceKind } from "../../domain/sources/source.js"
 import type { Playback } from "../../domain/userPosts/playback.js"
 import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
@@ -74,7 +75,11 @@ export type PostListItem = {
 }
 
 /** An opened Post: its row plus its content (inline images point at archives). */
-export type OpenedPost = PostListItem & { content: string }
+export type OpenedPost = PostListItem & {
+    content: string
+    /** A short social Post: its title is only the start of its text. */
+    short?: boolean
+}
 
 export type PostListPage = Page<PostListItem> & {
     /** Where the list ends so far (`ListedPage.endCursor`). */
@@ -227,6 +232,9 @@ export async function openPost(
                 {
                     ...toItem({ ...found, post: postSummary(found.post) }),
                     content: found.post.content,
+                    ...(carriesShortPosts(found.post.rssLink)
+                        ? { short: true }
+                        : {}),
                 },
             ],
         },

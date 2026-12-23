@@ -73,7 +73,11 @@ export const postSummary = z.object({
     subscribed: z.boolean(),
 })
 
-export const openedPost = postSummary.extend({ content: z.string() })
+export const openedPost = postSummary.extend({
+    content: z.string(),
+    /** A short social Post: its title is only the start of its text. */
+    short: z.boolean().optional(),
+})
 
 export type PostSummaryView = z.infer<typeof postSummary>
 export type OpenedPostView = z.infer<typeof openedPost>

@@ -171,7 +171,11 @@ export type PostSummary = {
 export type Playback = { position: number; duration: number }
 
 /** An opened Post: its row plus its article HTML. */
-export type OpenedPost = PostSummary & { content: string }
+export type OpenedPost = PostSummary & {
+	content: string
+	/** A short social Post: its title is only the start of its text. */
+	short?: boolean
+}
 
 /** A Post as a row or as the opened Post (with `content`). */
 export type FeedItem = PostSummary & { content?: string }

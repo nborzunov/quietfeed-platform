@@ -70,6 +70,8 @@ export async function readerFixture(
 		/** The account's own keyboard shortcuts at the start. Default: none. */
 		shortcuts?: CustomShortcuts
 		origin?: string
+		/** Makes the newest Increment Post (`craft`) a short social Post with these texts. */
+		shortPost?: Pick<OpenedPost, 'title' | 'contentSnippet' | 'content'>
 		/** Adds this many unread Posts to Increment, for paging. */
 		extraPosts?: number
 		/** Posts per list page (the API sends 50). */
@@ -222,6 +224,9 @@ export async function readerFixture(
 		content:
 			options.articleContent ??
 			'<p>Good tools make space for the work itself. The best interfaces help us stay with an idea.</p><h2>A little less friction</h2><p>Small details add up: a clear hierarchy, a considered rhythm, and controls that appear where they are needed.</p>',
+		...(options.shortPost && post.postId === 'craft'
+			? { ...options.shortPost, short: true }
+			: {}),
 	}))
 	for (const feed of feeds)
 		if (options.notifying?.includes(feed.rssLink)) {

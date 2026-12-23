@@ -495,7 +495,7 @@ export const messages = {
 				{
 					heading: 'Using the reader',
 					paragraphs: [
-						'Media Crawler lets you follow public RSS feeds, YouTube channels and Spotify shows. Keep your sign-in codes private and only use an email address you control.',
+						'Media Crawler lets you follow public RSS feeds, YouTube channels, Spotify shows and Bluesky accounts. Keep your sign-in codes private and only use an email address you control.',
 						'Use the service lawfully and respect the rights of publishers and other users. Do not misuse sign-in, interfere with the service or submit Sources you are not allowed to access.',
 					],
 				},
@@ -519,7 +519,7 @@ export const messages = {
 	readerTagline: 'A quiet home for the things you want to read and hear.',
 	supportedSubscriptions: 'Supported subscriptions',
 	threeWaysToFollow: 'Three ways to follow',
-	articlesAndRSSFeeds: 'Articles and RSS feeds',
+	articlesAndRSSFeeds: 'Articles, RSS feeds and Bluesky',
 	youTubeChannels: 'YouTube channels',
 	spotifyShows: 'Spotify shows',
 	loadingPosts: 'Loading posts',
@@ -576,6 +576,12 @@ export const messages = {
 			'This YouTube channel couldn’t be read. Check the link, then try again.',
 		spotifyUnreadable:
 			'This Spotify show couldn’t be read. Check the link, then try again.',
+		invalidProfileLink:
+			'This link doesn’t lead to an account we can follow. Paste the link to its profile page.',
+		profileUnreadable:
+			'This account couldn’t be found. Check the link, then try again.',
+		profilePrivate:
+			'This account only shows its posts to signed-in people, so it can’t be followed here.',
 		sourceUnavailable:
 			'This Source isn’t responding right now. Try again later.',
 		sourceRemoved:
@@ -753,7 +759,7 @@ export const messages = {
 	tryAnotherSearchOrClearYourFilters:
 		'Try another search or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
-		'Add a YouTube channel, a Spotify show, or an RSS link.',
+		'Add a YouTube channel, a Spotify show, a Bluesky account, or an RSS link.',
 	all: 'All',
 	noSubscriptionsYet: 'No subscriptions yet',
 	noPostSubscriptions: 'No post subscriptions',
@@ -800,7 +806,7 @@ export const messages = {
 	subscriptionReviewStep:
 		'Step 2 of 2 \u00b7 Check the Source, then save your subscription.',
 	subscriptionLinkStep:
-		'Step 1 of 2 \u00b7 Enter a YouTube channel, Spotify show or RSS link.',
+		'Step 1 of 2 \u00b7 Enter a YouTube channel, Spotify show, Bluesky account or RSS link.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,

@@ -68,6 +68,46 @@
 	let when = $derived(formatWhen(post.pubDate))
 </script>
 
+{#snippet sourceLine(spacing: string)}
+	<p
+		class="{spacing} flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-muted"
+	>
+		<span
+			class="inline-flex min-h-8 items-center gap-2 rounded-full bg-sunken px-3 font-semibold text-ink"
+		>
+			<KindIcon kind={sourceKind} size={16} />
+			<span class="sr-only">{kindLabel(sourceKind)}</span>
+			{#if post.sourceUnavailable}<span class="text-muted">
+					{post.sourceUnavailable}
+				</span>{/if}
+			{#if post.subscribed === false && post.canSubscribe}<Tip
+					content={m.unfollowedSourceDescription}
+					describe
+				>
+					{#snippet trigger({ props })}<button
+							{...props}
+							class="text-muted"
+							onclick={onSubscribe}
+						>
+							{sourceName}
+							· {m.subscribe}
+						</button>{/snippet}
+				</Tip>{:else if post.subscribed === false}<Tip
+					content={m.youNoLongerFollowThisSource}
+					describe
+					focusable
+				>
+					{#snippet trigger({ props })}<span {...props} class="text-muted">
+							{sourceName}
+						</span>{/snippet}
+				</Tip>{:else}<span>{sourceName}</span>{/if}
+		</span>
+		{#if when}
+			<time class="px-1" datetime={post.pubDate}>{when}</time>
+		{/if}
+	</p>
+{/snippet}
+
 <!-- Focusable, so a click in the reader gives it the focus that Space plays and pauses with. -->
 <article
 	class="@container motion-rise h-full overflow-y-auto px-4 py-4 outline-none sm:px-6 md:px-8 2xl:px-12"
@@ -87,11 +127,17 @@
 						<ArrowLeftIcon size={20} aria-hidden="true" />
 					</a>{/snippet}
 			</Tip>
-			<h1
-				class="min-w-0 flex-1 text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl"
-			>
-				{title}
-			</h1>
+			{#if post.short}
+				<!-- A short Post's title only repeats its text, so its Source takes the headline's place. -->
+				<h1 class="sr-only">{title}</h1>
+				{@render sourceLine('min-w-0 flex-1 self-center')}
+			{:else}
+				<h1
+					class="min-w-0 flex-1 text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl"
+				>
+					{title}
+				</h1>
+			{/if}
 			<div class="hidden shrink-0 items-center gap-1 @xl:flex">
 				<Tip
 					content={post.favoriteAt ? m.removeFromFavorites : m.addToFavorites}
@@ -185,43 +231,7 @@
 				/>
 			</div>
 		</header>
-		<p
-			class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-muted"
-		>
-			<span
-				class="inline-flex min-h-8 items-center gap-2 rounded-full bg-sunken px-3 font-semibold text-ink"
-			>
-				<KindIcon kind={sourceKind} size={16} />
-				<span class="sr-only">{kindLabel(sourceKind)}</span>
-				{#if post.sourceUnavailable}<span class="text-muted">
-						{post.sourceUnavailable}
-					</span>{/if}
-				{#if post.subscribed === false && post.canSubscribe}<Tip
-						content={m.unfollowedSourceDescription}
-						describe
-					>
-						{#snippet trigger({ props })}<button
-								{...props}
-								class="text-muted"
-								onclick={onSubscribe}
-							>
-								{sourceName}
-								· {m.subscribe}
-							</button>{/snippet}
-					</Tip>{:else if post.subscribed === false}<Tip
-						content={m.youNoLongerFollowThisSource}
-						describe
-						focusable
-					>
-						{#snippet trigger({ props })}<span {...props} class="text-muted">
-								{sourceName}
-							</span>{/snippet}
-					</Tip>{:else}<span>{sourceName}</span>{/if}
-			</span>
-			{#if when}
-				<time class="px-1" datetime={post.pubDate}>{when}</time>
-			{/if}
-		</p>
+		{#if !post.short}{@render sourceLine('mt-3')}{/if}
 
 		{#if playable}
 			<div class="mt-5 w-full max-w-[38rem]">

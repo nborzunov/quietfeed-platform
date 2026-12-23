@@ -5,7 +5,9 @@ import {
 import type { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
+    PrivateProfile,
     Source,
+    UnreadableProfile,
     UnreadableSpotifyShow,
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
@@ -59,7 +61,9 @@ async function fetchAndStoreSource(
         if (
             error instanceof SourceUnavailable ||
             error instanceof UnreadableYouTubeChannel ||
-            error instanceof UnreadableSpotifyShow
+            error instanceof UnreadableSpotifyShow ||
+            error instanceof UnreadableProfile ||
+            error instanceof PrivateProfile
         )
             throw error
         throw new InvalidRssLink()
