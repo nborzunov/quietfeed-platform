@@ -56,7 +56,7 @@
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import FirstPostCue from '#lib/components/onboarding/first-post-cue.svelte'
 	import FirstRunSteps from '#lib/components/onboarding/first-run-steps.svelte'
-	import { createOnboarding } from '#lib/onboarding/state.ts'
+	import { createOnboarding, onlyEarlierPosts } from '#lib/onboarding/state.ts'
 	import UndoToast from '#lib/components/undo-toast.svelte'
 	import LoadError from '#lib/components/load-error.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
@@ -197,7 +197,11 @@
 		if (!accountId) return
 		onboarding.open(accountId)
 		// Subscriptions that failed to load are not gone.
-		if (!data.error) onboarding.library(data.feeds.map((feed) => feed.rssLink))
+		if (!data.error)
+			onboarding.library(
+				data.feeds.map((feed) => feed.rssLink),
+				data.feedsAskedAt,
+			)
 	}
 	const reader = createReaderState(() => data, {
 		navigate: goto,
@@ -943,7 +947,7 @@
 											/>{/if}
 										{#if guidedFeed && $postList.view === listView && liveItems.length > 0}
 											<FirstPostCue
-												startedRead={guidedFeed.unreadCount === 0}
+												startedRead={onlyEarlierPosts(guidedFeed)}
 											/>
 										{/if}
 									{/snippet}

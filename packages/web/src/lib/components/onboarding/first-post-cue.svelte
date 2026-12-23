@@ -5,7 +5,7 @@
 	let {
 		startedRead,
 	}: {
-		/** Nothing in it is unread: the Posts are from before the Subscription. */
+		/** Every Post in it is from before the Subscription (`onlyEarlierPosts`). */
 		startedRead: boolean
 	} = $props()
 </script>

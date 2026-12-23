@@ -119,3 +119,23 @@ test('a first Subscription that is gone no longer holds the guide open', () => {
 	onboarding.library([])
 	assert.equal(get(onboarding).step, 'done')
 })
+
+test('Subscriptions asked for before a Source was added never drop it', () => {
+	const storage = memoryStorage()
+	const askedAt = Date.now() - 1000
+	opened(storage).subscribed(first, { libraryWasEmpty: true })
+	const behind = opened(storage)
+	behind.library([], askedAt)
+	assert.deepEqual(get(behind), { step: 'open-post', sources: [first] })
+	behind.library([], Date.now())
+	assert.equal(get(behind).step, 'subscribe')
+})
+
+test('a tab that missed an unsubscribe still guides the next Source', () => {
+	const storage = memoryStorage()
+	const behind = opened(storage)
+	behind.subscribed(first, { libraryWasEmpty: true })
+	opened(storage).library([])
+	behind.subscribed(second, { libraryWasEmpty: false })
+	assert.deepEqual(get(behind), { step: 'open-post', sources: [second] })
+})

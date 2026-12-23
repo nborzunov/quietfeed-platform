@@ -352,3 +352,23 @@ test('the shortcuts guide offers Change shortcuts only where Settings has them',
 		page.getByRole('link', { name: 'Change shortcuts' }),
 	).toHaveCount(isMobile ? 0 : 1)
 })
+
+test('marking a new Post read does not make the cue call it an old one', async ({
+	page,
+}) => {
+	const fixture = await readerFixture(page, { startEmpty: true })
+	await page.goto('/')
+	await addFirst(page).click()
+	await subscribe(page, quietSource)
+	fixture.publish(quietSource, 'The first quiet note')
+	await page.reload()
+	await expect(cue(page)).toBeVisible()
+	const markAll = posts(page).getByRole('button', { name: 'Mark all as read' })
+	await markAll.click()
+	await expect(markAll).toBeDisabled()
+	await expect(page.locator('[data-undo-announcement]')).not.toBeEmpty()
+	await expect(cue(page)).toBeVisible()
+	await page.reload()
+	await expect(cue(page)).toContainText('Choose a Post to start')
+	await expect(cue(page)).not.toContainText('before you subscribed')
+})

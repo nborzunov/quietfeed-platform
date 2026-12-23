@@ -681,6 +681,7 @@ export async function readerFixture(
 						},
 					})
 				followed.add(link)
+				feed.subscribedAt = now.toISOString()
 				for (const post of posts)
 					if (post.rssLink === link) post.subscribed = true
 				return route.fulfill({ json: { rssLink: link } })
@@ -752,13 +753,14 @@ export async function readerFixture(
 				title,
 				kind: feed.kind,
 				sourceTitle: feed.feedTitle,
-				pubDate: now.toISOString(),
+				pubDate: new Date(+now + 60_000).toISOString(),
 				read: false,
 				favoriteAt: undefined,
 				laterAt: undefined,
 				subscribed: true,
 			})
 			feed.postCount += 1
+			feed.latestPostAt = new Date(+now + 60_000).toISOString()
 		},
 		/** The Source's older Posts finished loading. */
 		finishOlderPosts(rssLink: string) {

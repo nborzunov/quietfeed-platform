@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store'
+import type { TimelineFeed } from '../api.ts'
 
 /**
  * First-run onboarding: from an empty library to the first opened Post.
@@ -31,6 +32,29 @@ function parse(record: string | null): Onboarding | null {
 	return sources.length > 0 ? { step: 'open-post', sources } : null
 }
 
+/** When the newest of `sources` was added; 0 when the record doesn't say. */
+function parseAddedAt(record: string | null): number {
+	const saved: unknown = JSON.parse(record ?? 'null')
+	return typeof saved === 'object' &&
+		saved !== null &&
+		'addedAt' in saved &&
+		typeof saved.addedAt === 'number'
+		? saved.addedAt
+		: 0
+}
+
+/**
+ * Every Post of a Subscription is from before it, so all of them started read.
+ * Marking a later Post read doesn't make it one of those.
+ */
+export function onlyEarlierPosts(
+	feed: Pick<TimelineFeed, 'unreadCount' | 'latestPostAt' | 'subscribedAt'>,
+): boolean {
+	if (feed.unreadCount > 0) return false
+	if (!feed.latestPostAt || !feed.subscribedAt) return true
+	return Date.parse(feed.latestPostAt) <= Date.parse(feed.subscribedAt)
+}
+
 /** Progress is kept per account in this browser, like the reader's filters. */
 export function createOnboarding(
 	storage?: Pick<Storage, 'getItem' | 'setItem'>,
@@ -38,6 +62,7 @@ export function createOnboarding(
 	const store = writable(start())
 	let current = start()
 	let user: string | null = null
+	let addedAt = 0
 	store.subscribe((value) => {
 		current = value
 	})
@@ -46,7 +71,10 @@ export function createOnboarding(
 	function save(next: Onboarding) {
 		store.set(next)
 		try {
-			;(storage ?? localStorage).setItem(key(), JSON.stringify(next))
+			;(storage ?? localStorage).setItem(
+				key(),
+				JSON.stringify({ ...next, addedAt }),
+			)
 		} catch {
 			/* Storage is optional. */
 		}
@@ -56,7 +84,9 @@ export function createOnboarding(
 	function sync(): boolean {
 		let saved: Onboarding | null = null
 		try {
-			saved = parse((storage ?? localStorage).getItem(key()))
+			const record = (storage ?? localStorage).getItem(key())
+			saved = parse(record)
+			if (saved) addedAt = parseAddedAt(record)
 		} catch {
 			/* Storage is optional. */
 		}
@@ -70,15 +100,18 @@ export function createOnboarding(
 		open(userId: string) {
 			const changed = userId !== user
 			user = userId
-			if (!sync() && changed) store.set(start())
+			if (sync() || !changed) return
+			addedAt = 0
+			store.set(start())
 		},
 		/**
-		 * The account's Subscriptions as just loaded. The guide lets go of the ones
+		 * The account's Subscriptions, asked for at `askedAt`. The guide lets go of the ones
 		 * that are gone (unsubscribed here or on another device) and starts over
-		 * when none is left.
+		 * when none is left. A list asked for before the newest one was added (in
+		 * another tab) can't tell.
 		 */
-		library(rssLinks: readonly string[]) {
-			if (current.step !== 'open-post') return
+		library(rssLinks: readonly string[], askedAt = Date.now()) {
+			if (current.step !== 'open-post' || askedAt < addedAt) return
 			const sources = current.sources.filter((link) => rssLinks.includes(link))
 			if (sources.length === current.sources.length) return
 			save(sources.length > 0 ? { step: 'open-post', sources } : start())
@@ -88,10 +121,14 @@ export function createOnboarding(
 			rssLink: string,
 			{ libraryWasEmpty }: { libraryWasEmpty: boolean },
 		) {
+			// Another tab's unsubscribe can restart the guide; this tab's library is
+			// then out of date, but the reader still hasn't opened a Post.
+			const guiding = current.step === 'open-post'
 			sync()
 			if (current.step === 'done') return
-			if (current.step === 'subscribe' && !libraryWasEmpty) return
+			if (current.step === 'subscribe' && !libraryWasEmpty && !guiding) return
 			if (current.sources.includes(rssLink)) return
+			addedAt = Date.now()
 			save({ step: 'open-post', sources: [...current.sources, rssLink] })
 		},
 		/** A Post opened: the guide ends, unless it is from a Source it doesn't cover. */
