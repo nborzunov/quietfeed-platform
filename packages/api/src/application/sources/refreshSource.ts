@@ -138,6 +138,7 @@ async function fetchAndStoreSource(
         newPosts,
         storedSource,
         discovery,
+        retryAt: fetched.retryAt,
     }
 }
 
@@ -231,10 +232,10 @@ export async function refreshPostsAndSource(
             attemptedSource,
         )
         try {
-            const { posts, newPosts, storedSource, discovery } =
+            const { posts, newPosts, storedSource, discovery, retryAt } =
                 await fetchAndStoreSource(attemptedSource, deps)
             const policy = attempted
-                .succeeded(now, newPosts.length > 0, mode)
+                .succeeded(now, newPosts.length > 0, mode, retryAt)
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
                 ...storedSource,
