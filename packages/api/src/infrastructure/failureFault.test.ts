@@ -127,6 +127,25 @@ test("an answer cut off halfway may be our connection's fault", async () => {
     assert.equal(faultOf(error), "unclear")
 })
 
+test("a refusal keeps its status when its body is cut off", async () => {
+    const credentials = { clientId: "id", clientSecret: "s", market: "US" }
+    const refusal = async (status: number) =>
+        new Response((await cutOff()).body, { status })
+    for (const [token, status] of [
+        [() => refusal(401), 401],
+        [async () => Response.json({ access_token: "t" }), 429],
+    ] as const) {
+        let calls = 0
+        const api = new SpotifyApi(credentials, async () =>
+            calls++ === 0 ? token() : refusal(status),
+        )
+        const error = await api.show("show").catch((error: unknown) => error)
+        assert.ok(error instanceof SpotifyApiError)
+        assert.equal(error.status, status)
+        assert.equal(faultOf(error), "ours")
+    }
+})
+
 test("a page read in full keeps the address it was redirected to", async () => {
     const seen: string[] = []
     const redirected = async (input: string | URL | Request) => {
