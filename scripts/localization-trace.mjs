@@ -915,6 +915,9 @@ export class Program {
 		const joined = plain.replace(/\$\{[^}]*\}/g, '0').trim()
 		if (
 			/^(?:[a-z][a-z+.-]*:\/\/|\/)\S*$/i.test(joined) ||
+			// An address built from another: `${link}/rss`, but not `${price}/month`.
+			(/^\$\{[^}]*(?:link|url|uri|href|origin|host|base)\}\//i.test(plain) &&
+				!/\s/.test(joined)) ||
 			/^h[1-6]$|^(?:\s*[\w-]+="[^"]*")+$|^<!\[CDATA\[/.test(joined)
 		)
 			return
