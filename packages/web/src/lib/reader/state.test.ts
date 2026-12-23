@@ -59,6 +59,29 @@ test('closing and reopening discards a pending preview result', async () => {
 	assert.equal(get(reader).add.action, null)
 })
 
+test('a manual refresh looks for new Posts once the page data is fresh, and not after a failure', async () => {
+	const steps: string[] = []
+	let fails = false
+	const { reader } = harness({
+		refreshFeed: async () => {
+			steps.push('refresh')
+			if (fails) throw new ApiError(502)
+		},
+		reload: async () => {
+			steps.push('reload')
+		},
+		onRefreshed: () => {
+			steps.push('look')
+		},
+	})
+	await reader.refresh()
+	assert.deepEqual(steps, ['refresh', 'reload', 'look'])
+	steps.length = 0
+	fails = true
+	await reader.refresh()
+	assert.deepEqual(steps, ['refresh', 'reload'])
+})
+
 test('closing during a preview for submission prevents stale subscription effects', async () => {
 	const pending = deferred<PreviewFeed>()
 	let subscribed = false

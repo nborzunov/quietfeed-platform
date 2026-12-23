@@ -195,6 +195,13 @@ test('a Topic opens the Posts of everything under it, read ones too, with Back a
 	await expect(
 		posts(page).getByRole('button', { name: 'Mark all as read' }),
 	).toBeEnabled()
+
+	// The Unread filter hides the read one, and has its control here (as in a Subscription).
+	await posts(page).getByRole('button', { name: 'Filter posts' }).click()
+	await page.getByRole('switch', { name: 'Unread only' }).click()
+	await expect(postRows(page)).toHaveCount(3)
+	await page.getByRole('button', { name: 'Clear filters' }).click()
+	await expect(postRows(page)).toHaveCount(4)
 })
 
 test('sorting stays inside each level with Topics first; filters hide empty Topics and search opens parents', async ({
