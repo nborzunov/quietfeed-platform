@@ -4,6 +4,10 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. See [PRODUCT.md](PRODUCT.md) for product context and [DESIGN.md](DESIGN.md) for the visual system.
 
+## Unreachable Sources (#99)
+
+- [#99](https://github.com/nborzunov/quietfeed-platform/issues/99), branch `nborzunov/feat/unreachable-sources` from `main`, migration 0017. It applies to every Source. The platform branches of #56 (#96, #97) build on it: they merge it so a missing account counts as a failure.
+
 ## Source history integration (#49)
 
 - **Integration branch** is `nborzunov/feat/source-history`; each ticket of [#49](https://github.com/nborzunov/media-crawler-app/issues/49) gets its own worktree, branch and PR into it, in the order the spec lists. Ticket 1, [#50](https://github.com/nborzunov/media-crawler-app/issues/50) (per-user Post state stored only when it differs from the default, per-Source merge for Subscription and Topic lists, migration 0012), merged into the integration branch (PR #59); its PR, reviewed range, checks and speed evidence are recorded on #50.
@@ -114,6 +118,10 @@ _Avoid_: Item, entry
 **Older Posts**:
 A Source's Posts from before its first Subscription, loaded once in the background after it: its whole history, page by page until the provider has no older page, with no count limit (#77). They are ordinary Posts: read for everyone, never notified, and never in a Digest. While they load, the Source shows as refreshing.
 _Avoid_: History items, backfill, archive
+
+**Unreachable**:
+A Source that failed so often in a row that the app stopped trying it on its own; only a reader's refresh tries it again, and one success returns it to normal (owner decision, #99). New Posts stop after 14 failed automatic refreshes in a row (about three days); Older Posts stop after their first failure and three daily retries, and continue from where they stopped. Only the Source's own failures count: never ours (a refused key, a used-up quota, a storage error), and no answer at all counts only while other Sources are reached, so an outage of our network stops nothing (owner decision, 2026-12-23).
+_Avoid_: Dead, broken, disabled
 
 **Subscription**:
 A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read. Subscribing stores no per-user state: read is the default.

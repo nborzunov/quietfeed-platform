@@ -167,6 +167,13 @@ export function memoryRepositories(
         async save(source) {
             sourceRows.set(source.rssLink, source)
         },
+        async anyReachedSince(since, except) {
+            return [...sourceRows.values()].some(
+                (source) =>
+                    source.rssLink !== except &&
+                    source.lastFetchAt.getTime() > since.getTime(),
+            )
+        },
     }
     /** The Mark all as read batch of each UserPost it made read (by user key). */
     const readBatches = new Map<string, string>()

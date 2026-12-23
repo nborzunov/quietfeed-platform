@@ -1,3 +1,4 @@
+import { faultOf } from "../../domain/sources/refreshPolicy.js"
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
@@ -174,6 +175,7 @@ function world(options: { history?: Post[]; reader?: boolean } = {}) {
     )
     const deps: OlderPostsDeps = {
         histories: repositories.sourceHistories,
+        sources: repositories.sources,
         posts: repositories.posts,
         readers,
         queue,
@@ -1106,4 +1108,241 @@ test("a stored cursor still unreadable on its retry makes the next retry start f
     assert.equal(history?.state, "complete")
     assert.equal(history?.loaded, 120)
     assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 120)
+})
+
+/** A load whose daily retries all failed, until it stopped. */
+async function unreachableWorld() {
+    const w = await failedWorld()
+    const states: (string | undefined)[] = []
+    for (let day = 0; day < 3; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        await reconcileOlderPosts(w.deps)
+        w.reader.failures = 3
+        await w.drain(3)
+        states.push((await w.repositories.sourceHistories.find(CHANNEL))?.state)
+    }
+    assert.deepEqual(states, ["failed", "failed", "unreachable"])
+    w.reader.cursors.length = 0
+    const hook = olderPostsHook({
+        ...w.deps,
+        subscriptions: w.repositories.subscriptions,
+    })
+    return { ...w, hook }
+}
+
+test("a load whose three daily retries fail stops, keeps what it stored and tells subscribers", async () => {
+    const w = await unreachableWorld()
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.cursor, "50")
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 50)
+    assert.deepEqual(w.eventsNamed("source.olderPosts").at(-1), {
+        rssLink: CHANNEL,
+        state: "unreachable",
+        loaded: 50,
+    })
+    w.advance(30 * OLDER_POSTS_RETRY_AFTER_MS)
+    assert.equal(await reconcileOlderPosts(w.deps), 0)
+    assert.deepEqual(w.queue.pending, [])
+})
+
+test("a reader's refresh continues a stopped load from where it stopped", async () => {
+    const w = await unreachableWorld()
+    await w.hook.retry(CHANNEL)
+    await w.drain()
+    assert.deepEqual(w.reader.cursors, ["50", "100"])
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "complete",
+    )
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 120)
+})
+
+test("a stopped load that fails for the reader too stops again at once", async () => {
+    const w = await unreachableWorld()
+    for (let time = 0; time < 2; time += 1) {
+        w.advance(60_000)
+        await w.hook.retry(CHANNEL)
+        w.reader.failures = 3
+        await w.drain(3)
+        assert.equal(
+            (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+            "unreachable",
+        )
+    }
+    assert.equal(w.reader.cursors.length, 6)
+})
+
+test("a refresh leaves a load alone that has not stopped", async () => {
+    const w = await failedWorld()
+    const hook = olderPostsHook({
+        ...w.deps,
+        subscriptions: w.repositories.subscriptions,
+    })
+    await hook.retry(CHANNEL)
+    await hook.retry("https://example.com/never-loaded")
+    assert.deepEqual(w.queue.pending, [])
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.failedAt, w.failed.failedAt)
+})
+
+test("while a reader's refresh retries a stopped load, it shows as loading, and a lost job is queued again", async () => {
+    const w = await unreachableWorld()
+    w.advance(60_000)
+    await w.hook.retry(CHANNEL)
+    const states = await w.repositories.sourceHistories.statesByLinks([CHANNEL])
+    assert.equal(states.get(CHANNEL), "loading")
+    assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "loading")
+
+    const [job] = w.queue.pending
+    assert.ok(job)
+    await reconcileOlderPosts(w.deps)
+    assert.deepEqual(w.queue.calls.at(-1), job)
+    assert.equal(w.queue.pending.length, 1)
+
+    w.reader.failures = 3
+    await w.drain(3)
+    assert.equal(
+        w.eventsNamed("source.olderPosts").at(-1)?.state,
+        "unreachable",
+    )
+})
+
+test("an unreadable cursor on the last retry still gets its restart from the newest page", async () => {
+    const w = await failedWorld()
+    for (let day = 0; day < 2; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        await reconcileOlderPosts(w.deps)
+        w.reader.failures = 3
+        await w.drain(3)
+    }
+    const readPage = w.reader.readPage
+    w.reader.readPage = async (rssLink, cursor) => {
+        if (cursor !== undefined) throw new InvalidOlderPostsCursor()
+        return readPage(rssLink, cursor)
+    }
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    await w.drain()
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "failed")
+    assert.equal(history?.cursor, undefined)
+
+    w.reader.readPage = readPage
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    await w.drain()
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "complete",
+    )
+})
+
+test("an unreadable cursor on a reader's retry says it tries again the next day", async () => {
+    const w = await unreachableWorld()
+    w.reader.readPage = async () => {
+        throw new InvalidOlderPostsCursor()
+    }
+    w.advance(60_000)
+    await w.hook.retry(CHANNEL)
+    await w.drain()
+    assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "failed")
+})
+
+test("only a reader's retry of a stopped load is marked as one a reader waits for", async () => {
+    const failed = await failedWorld()
+    failed.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(failed.deps)
+    assert.equal(failed.queue.pending[0]?.readerWaiting, undefined)
+
+    const stopped = await unreachableWorld()
+    stopped.advance(60_000)
+    await stopped.hook.retry(CHANNEL)
+    assert.equal(stopped.queue.pending[0]?.readerWaiting, true)
+    // Once a page stores, the load goes on at the usual pace.
+    await stopped.drain(1)
+    assert.equal(stopped.queue.pending[0]?.readerWaiting, undefined)
+})
+
+/** The state after the first failure and five daily retries that end in `fault`. */
+async function retriesEndingIn(fault: "source" | "ours") {
+    const w = await failedWorld()
+    for (let day = 0; day < 5; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        await reconcileOlderPosts(w.deps)
+        const job = w.queue.pending.shift()
+        if (!job) break
+        await failOlderPosts(job, "failed", w.deps, { fault })
+    }
+    return (await w.repositories.sourceHistories.find(CHANNEL))?.state
+}
+
+test("our own failures (key, quota) never stop a load; the Source's own do", async () => {
+    assert.equal(await retriesEndingIn("ours"), "failed")
+    assert.equal(await retriesEndingIn("source"), "unreachable")
+})
+
+test("a missing reader (its key removed) never stops a load", async () => {
+    const w = await failedWorld()
+    const readers = { readerFor: () => undefined }
+    for (let day = 0; day < 5; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        await reconcileOlderPosts(w.deps)
+        const job = w.queue.pending.shift()
+        assert.ok(job)
+        await loadOlderPostsPage(job, { ...w.deps, readers })
+    }
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "failed",
+    )
+})
+
+test("an error while storing a page is ours, one while reading it is not", async () => {
+    const w = await failedWorld()
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    const job = w.queue.pending.shift()!
+    const fault = async (deps: OlderPostsDeps) =>
+        faultOf(await loadOlderPostsPage(job, deps).catch((error) => error))
+    const broken = async () => {
+        throw new Error("statement timeout")
+    }
+    assert.equal(
+        await fault({
+            ...w.deps,
+            posts: { ...w.deps.posts, addOlder: broken },
+        }),
+        "ours",
+    )
+    w.reader.failures = 1
+    assert.equal(await fault(w.deps), "unclear")
+})
+
+test("Sources reached before an outage of ours do not stop a load", async () => {
+    for (const [hoursBefore, state] of [
+        [3, "failed"],
+        [0.5, "unreachable"],
+    ] as const) {
+        const w = await failedWorld()
+        for (let day = 0; day < 3; day += 1) {
+            w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+            await reconcileOlderPosts(w.deps)
+            const job = w.queue.pending.shift()!
+            const last = day === 2
+            if (last)
+                await w.repositories.sources.save(
+                    new Source({
+                        rssLink: OTHER_SOURCE,
+                        lastFetchAt: new Date(
+                            w.now().getTime() - hoursBefore * 3_600_000,
+                        ),
+                    }),
+                )
+            await failOlderPosts(job, "no answer", w.deps, {
+                fault: last ? "unclear" : "source",
+            })
+        }
+        const history = await w.repositories.sourceHistories.find(CHANNEL)
+        assert.equal(history?.state, state)
+    }
 })

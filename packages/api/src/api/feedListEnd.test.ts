@@ -52,6 +52,7 @@ async function start(t: TestContext) {
                     hurried.push(job)
                 },
             },
+            transaction: repositories.transaction,
             log: { info() {}, warn() {} },
             now: () => startedAt,
         }),
@@ -119,4 +120,58 @@ test("a Source the reader does not follow, or another reader's list, is refused"
     const missing = await reachEnd({ list: "subscription" })
     assert.equal(missing.statusCode, 400)
     assert.deepEqual(hurried, [])
+})
+
+test("Refresh continues a stopped load of older Posts once the Source answers", async (t) => {
+    const retried: string[] = []
+    let down = true
+    const repositories = memoryRepositories({
+        sources: [new Source({ rssLink: done, lastFetchAt: startedAt })],
+        subscriptions: [new Subscription({ userId: "u1", rssLink: done })],
+    })
+    const app = await createRouteTestApp(
+        t,
+        feedRoutes(
+            {
+                ...repositories,
+                sourceLinks: { resolve: resolveSourceLink },
+                feeds: {
+                    async fetch() {
+                        if (down) throw new Error("down")
+                        return { fetchedAt: startedAt, items: [] }
+                    },
+                },
+                olderPosts: {
+                    record: async () => undefined,
+                    announce: async () => {},
+                    hurry: async () => [],
+                    async retry(rssLink) {
+                        retried.push(rssLink)
+                    },
+                },
+            },
+            async () => "u1",
+        ),
+    )
+    const refresh = () =>
+        app.inject({
+            method: "POST",
+            url: "/feed/refresh",
+            headers: { cookie: "session=valid" },
+            payload: { userId: "u1", rawRssLink: done },
+        })
+    assert.notEqual((await refresh()).statusCode, 200)
+    assert.deepEqual(retried, [])
+    // The cooldown answers without asking the Source, which is still down.
+    assert.equal((await refresh()).statusCode, 200)
+    assert.deepEqual(retried, [])
+    down = false
+    const source = (await repositories.sources.findByLink(done))!
+    // The manual cooldown is over.
+    await repositories.sources.save(new Source({ ...source, refreshState: {} }))
+    assert.equal((await refresh()).statusCode, 200)
+    assert.deepEqual(retried, [done])
+    // Within the cooldown nothing is asked, so nothing is retried either.
+    assert.equal((await refresh()).statusCode, 200)
+    assert.deepEqual(retried, [done])
 })

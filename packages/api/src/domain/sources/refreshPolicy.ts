@@ -8,18 +8,30 @@ export type RefreshState = {
     manualAt?: number
     emptyCount?: number
     failures?: number
+    /** Automatic refreshes that failed in a row; reaching the limit stops them. */
+    automaticFailures?: number
     error?: string
     resetDay?: string
 }
+/**
+ * After this many automatic refreshes in a row fail, about three days with
+ * the backoff below, a Source is unreachable: only a reader's refresh tries
+ * it again (owner decision, #99).
+ */
+export const UNREACHABLE_AFTER_FAILURES = 14
 const intervals = [15, 30, 60, 120, 240, 480, 720]
 export class RefreshPolicy {
     constructor(readonly state: RefreshState = {}) {}
+    /** It kept failing, so the app no longer tries it on its own. */
+    get unreachable(): boolean {
+        return (this.state.automaticFailures ?? 0) >= UNREACHABLE_AFTER_FAILURES
+    }
     completed(at: number) {
         return new RefreshPolicy({ ...this.state, completedAt: at })
     }
     canAttempt(now: Date, mode: RefreshMode) {
         return mode === "automatic"
-            ? now.getTime() >= (this.state.dueAt ?? 0)
+            ? !this.unreachable && now.getTime() >= (this.state.dueAt ?? 0)
             : now.getTime() >=
                   Math.max(
                       (this.state.manualAt ?? -Infinity) + 300000,
@@ -48,6 +60,7 @@ export class RefreshPolicy {
                     : this.state.resetDay,
             emptyCount,
             failures: 0,
+            automaticFailures: 0,
             error: undefined,
             retryAt: undefined,
             removed: false,
@@ -57,11 +70,22 @@ export class RefreshPolicy {
                     : this.state.dueAt,
         })
     }
-    failed(now: Date, error: string, retryAt?: number, removed = false) {
+    /** `counts`: the failure is the Source's own (see `FailureFault`). */
+    failed(
+        now: Date,
+        error: string,
+        retryAt?: number,
+        removed = false,
+        mode: RefreshMode = "automatic",
+        counts = true,
+    ) {
         const failures = (this.state.failures ?? 0) + 1
         return new RefreshPolicy({
             ...this.state,
             failures,
+            automaticFailures:
+                (this.state.automaticFailures ?? 0) +
+                (mode === "automatic" && counts ? 1 : 0),
             error,
             retryAt,
             removed,
@@ -90,6 +114,54 @@ export class RefreshPolicy {
     }
 }
 
+/**
+ * Whose fault a failure is, which decides whether it counts towards
+ * unreachable (owner decision, #99):
+ * - `source`: the Source answered, with an error or something unreadable;
+ * - `ours`: our key, quota, configuration, storage or request rate; never
+ *   counts;
+ * - `unclear`: no answer. It counts only while other Sources are reached,
+ *   because when nothing answers, our own network is the likely cause.
+ */
+export type FailureFault = "source" | "ours" | "unclear"
+
+/**
+ * For older Posts, which few failures stop: another Source must have been
+ * reached this recently for a missing answer to count, because one reached
+ * earlier may be from before an outage of ours began.
+ */
+export const REACHED_WITHIN_MS = 60 * 60 * 1000
+
+/** A failure of our own storage or queue while handling a Source. */
+export class OwnFailure extends Error {
+    readonly fault = "ours"
+    constructor(cause: unknown) {
+        super(cause instanceof Error ? cause.message : String(cause), { cause })
+    }
+}
+
+/** Runs our own storage and queue work, whose failures are ours. */
+export async function ownWork<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work()
+    } catch (error) {
+        throw new OwnFailure(error)
+    }
+}
+
+/** The fault an error states itself; `unclear` when it states none. */
+export function faultOf(error: unknown): FailureFault {
+    const fault =
+        error instanceof Error && "fault" in error ? error.fault : undefined
+    return fault === "source" || fault === "ours" ? fault : "unclear"
+}
+
+/** The fault of a platform API's answer to a request made with our key. */
+export function apiFault(status: number): FailureFault {
+    if (status === 0) return "unclear"
+    return [400, 401, 403, 429].includes(status) ? "ours" : "source"
+}
+
 export class SourceUnavailable extends Error {
     constructor(
         message: string,
@@ -99,5 +171,9 @@ export class SourceUnavailable extends Error {
         readonly status?: number,
     ) {
         super(message)
+    }
+    get fault(): FailureFault {
+        if (this.status === 429) return "ours"
+        return this.status ? "source" : "unclear"
     }
 }

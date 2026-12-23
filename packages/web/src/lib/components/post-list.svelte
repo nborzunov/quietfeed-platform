@@ -122,6 +122,10 @@
 
 	/** A Topic's note names its Sources; a Subscription's is about itself. */
 	function noteText(note: OlderPostsNote): string {
+		if (note.kind === 'unreachable')
+			return note.sources.length > 0
+				? m.olderPostsUnreachableFrom(note.sources)
+				: m.olderPostsUnreachable
 		return note.sources.length > 0
 			? m.olderPostsFailedFrom(note.sources)
 			: m.olderPostsFailed

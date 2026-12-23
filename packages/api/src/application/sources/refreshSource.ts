@@ -1,4 +1,6 @@
 import {
+    faultOf,
+    type FailureFault,
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
@@ -26,7 +28,7 @@ import type { NewPostsHook } from "../notifications/newPostNotifications.js"
 import { publishRefreshState, type RefreshEvents } from "./refreshEvents.js"
 
 export class InvalidRssLink extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This link is not a valid RSS feed")
     }
 }
@@ -46,6 +48,32 @@ export interface RefreshSourceDeps {
     events?: RefreshEvents
 }
 
+/**
+ * Whether a failed refresh counts towards unreachable: it is the Source's
+ * own failure, or nobody's for certain while another Source was reached
+ * since this one's previous attempt. An outage of ours can so add one failure
+ * at most, which only tips a Source that already failed all the others.
+ */
+async function countsAgainst(
+    source: Source,
+    error: unknown,
+    deps: RefreshSourceDeps,
+): Promise<boolean> {
+    const fromSource =
+        error instanceof SourceUnavailable ||
+        error instanceof UnreadableYouTubeChannel ||
+        error instanceof UnreadableSpotifyShow ||
+        error instanceof InvalidRssLink
+    // Anything else broke while storing what the Source sent.
+    if (!fromSource) return false
+    const fault = faultOf(error)
+    if (fault !== "unclear") return fault === "source"
+    return deps.sources.anyReachedSince(
+        new Date(source.refresh.state.attemptAt ?? 0),
+        source.rssLink,
+    )
+}
+
 async function fetchAndStoreSource(
     attemptedSource: Source,
     deps: RefreshSourceDeps,
@@ -63,7 +91,7 @@ async function fetchAndStoreSource(
             error instanceof UnreadableSpotifyShow
         )
             throw error
-        throw new InvalidRssLink()
+        throw new InvalidRssLink(faultOf(error))
     }
 
     const posts = fetched.items.map((item) => fetchedPost(rssLink, item))
@@ -103,7 +131,15 @@ async function fetchAndStoreSource(
     }
 }
 
-type RefreshResult = { posts: Post[]; source?: Source }
+type RefreshResult = {
+    posts: Post[]
+    source?: Source
+    /**
+     * The Source was just reached, by this run or one it waited for; false when
+     * nothing was fetched (not due, in cooldown) or that other run failed.
+     */
+    refreshed?: boolean
+}
 
 const running = new WeakMap<
     SourceRepository,
@@ -151,9 +187,11 @@ export async function refreshPostsAndSource(
                 ...source,
                 refreshState: source.refresh.dailyReset(now, 0).state,
             })
-        if (
+        const joined =
             overlapped ||
-            (existing?.refresh.state.completedAt ?? -Infinity) >= requestedAt ||
+            (existing?.refresh.state.completedAt ?? -Infinity) >= requestedAt
+        if (
+            joined ||
             (existing?.refresh.state.attemptAt ?? -Infinity) >= now.getTime() ||
             !source.refresh.canAttempt(now, mode)
         ) {
@@ -167,6 +205,7 @@ export async function refreshPostsAndSource(
             return {
                 posts: await deps.posts.listByLink(rssLink),
                 source: existing ?? undefined,
+                joined: joined && existing?.refresh.state.error === undefined,
             }
         }
         const attempted = source.refresh.attempt(now, mode)
@@ -207,6 +246,9 @@ export async function refreshPostsAndSource(
                         ? error.retryAt
                         : undefined,
                     error instanceof SourceUnavailable && error.removed,
+                    mode,
+                    mode === "automatic" &&
+                        (await countsAgainst(source, error, deps)),
                 )
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
@@ -242,6 +284,9 @@ export async function refreshPostsAndSource(
         return {
             posts: result.posts,
             source: result.finalSource ?? result.source,
+            refreshed:
+                result.finalSource !== undefined ||
+                ("joined" in result && result.joined === true),
         }
     })()
     requests.set(rssLink, request)

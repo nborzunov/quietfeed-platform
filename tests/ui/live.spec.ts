@@ -275,6 +275,34 @@ test('a Source whose older Posts kept failing ends its list with a quiet note, n
 	await expect(list.getByText(failedNote)).toHaveCount(0)
 })
 
+test('an unreachable Source says that checking stopped and that Refresh tries again @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	const fixture = await readerFixture(page, {
+		olderPostsStates: { [channel]: 'unreachable' },
+	})
+	fixture.setRefreshError(channel, 'source-unreachable')
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+	const list = page.getByRole('region', { name: m.posts })
+	await expect(page.getByText(m.errors.sourceUnreachable)).toBeVisible()
+	await expect(
+		list.getByRole('status').filter({
+			hasText: m.olderPostsUnreachable,
+		}),
+	).toBeVisible()
+	await expect(page.getByText('tomorrow')).toHaveCount(0)
+	await expect(
+		page.getByRole('button', {
+			name: m.shortcuts.actions['subscription.refresh'],
+			exact: true,
+		}),
+	).toHaveAttribute('aria-disabled', 'false')
+	await page.screenshot({
+		path: testInfo.outputPath('source-unreachable.png'),
+	})
+})
+
 test('a Source that loaded its whole history ends its list with no note @visual', async ({
 	page,
 }, testInfo) => {

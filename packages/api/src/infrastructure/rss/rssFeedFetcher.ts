@@ -14,6 +14,10 @@ import type {
     FetchedFeed,
 } from "../../application/feeds/feedFetcher.js"
 import {
+    UnreadableSpotifyShow,
+    UnreadableYouTubeChannel,
+} from "../../domain/sources/source.js"
+import {
     channelIdFromLink,
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
@@ -22,6 +26,20 @@ import { SpotifyApiError, type SpotifyApi } from "../spotify/spotifyApi.js"
 import { fetchSpotifyShowFromApi } from "../spotify/spotifyEpisodes.js"
 import { fetchYoutubeFeed } from "./youtubeFeed.js"
 import { readRssFeed } from "./rssFeed.js"
+
+/** The response with its body read, so a connection that breaks shows here. */
+export async function complete(response: Response): Promise<Response> {
+    if (!response.body) return response
+    const { status, statusText, headers } = response
+    const whole = new Response(await response.arrayBuffer(), {
+        status,
+        statusText,
+        headers,
+    })
+    // Readers tell a redirect by the address, which a new Response lacks.
+    Object.defineProperty(whole, "url", { value: response.url })
+    return whole
+}
 
 export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     constructor(
@@ -69,11 +87,14 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         options?: FeedFetchOptions,
     ): Promise<FetchedFeed> {
         let failure: SourceUnavailable | undefined
+        /** A request ended without an answer from the provider. */
+        let unanswered = false
         const fetchProvider: typeof fetch = async (...args) => {
             try {
-                return await this.fetchPage(...args)
+                return await complete(await this.fetchPage(...args))
             } catch (error) {
                 if (error instanceof SourceUnavailable) failure = error
+                else unanswered = true
                 throw error
             }
         }
@@ -96,7 +117,20 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
 
             return (await readRssFeed(fetchProvider, rssLink)).feed
         } catch (error) {
-            throw failure ?? error
+            if (failure || error instanceof SourceUnavailable)
+                throw failure ?? error
+            // Every request was answered, so what came back was unreadable.
+            const fault = unanswered ? "unclear" : "source"
+            if (error instanceof UnreadableYouTubeChannel)
+                throw new UnreadableYouTubeChannel(fault)
+            if (error instanceof UnreadableSpotifyShow)
+                throw new UnreadableSpotifyShow(fault)
+            throw Object.assign(
+                new Error("Unreadable feed", { cause: error }),
+                {
+                    fault,
+                },
+            )
         }
     }
 }

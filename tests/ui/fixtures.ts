@@ -86,7 +86,7 @@ export async function readerFixture(
 		/** Source links still loading their older Posts (`olderPosts: 'loading'`). */
 		loadingOlderPosts?: string[]
 		/** Source links whose older Posts failed or loaded the whole history. */
-		olderPostsStates?: Record<string, 'failed' | 'complete'>
+		olderPostsStates?: Record<string, 'failed' | 'complete' | 'unreachable'>
 		/**
 		 * A new reader: no Subscriptions until they add one of the fixture Sources
 		 * (or `quietSource`). Its existing Posts then start read, in no collection.
@@ -776,8 +776,16 @@ export async function readerFixture(
 			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = 'complete'
 		},
 		/** The Source's older-Posts load is now in this state (a retry moved it on). */
-		setOlderPosts(rssLink: string, state: 'loading' | 'complete' | 'failed') {
+		setOlderPosts(
+			rssLink: string,
+			state: 'loading' | 'complete' | 'failed' | 'unreachable',
+		) {
 			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = state
+		},
+		/** The app's own last refresh failed with this code; no reader's cooldown. */
+		setRefreshError(rssLink: string, error: string) {
+			const feed = feeds.find((entry) => entry.rssLink === rssLink)!
+			feed.refresh = { error }
 		},
 	}
 }

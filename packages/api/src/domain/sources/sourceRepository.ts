@@ -20,4 +20,6 @@ export interface SourceRepository {
     listByLinks(rssLinks: string[]): Promise<Source[]>
     findByLink(rssLink: string): Promise<Source | null>
     save(source: Source): Promise<void>
+    /** Whether any Source, `except` this one, was fetched successfully after `since`. */
+    anyReachedSince(since: Date, except?: string): Promise<boolean>
 }
