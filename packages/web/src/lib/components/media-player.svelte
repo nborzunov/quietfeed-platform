@@ -120,9 +120,10 @@
 </script>
 
 {#if media?.provider === 'youtube' || media?.provider === 'vimeo'}
+	<!-- In its own light scheme an embed keeps the black behind it, not white. -->
 	<div class="aspect-video w-full overflow-hidden rounded-2xl bg-black">
 		<iframe
-			class="block aspect-video w-full border-0"
+			class="block aspect-video w-full border-0 scheme-light"
 			src={embed?.src}
 			title={label}
 			allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -148,7 +149,7 @@
 			></iframe>
 		{:else}
 			<iframe
-				class="block h-[120px] w-full border-0"
+				class="block h-30 w-full border-0"
 				src="https://bandcamp.com/EmbeddedPlayer/{media.id}/size=large/{bandcampLook}tracklist=false/artwork=small/"
 				title={label}
 				allow="autoplay; encrypted-media"

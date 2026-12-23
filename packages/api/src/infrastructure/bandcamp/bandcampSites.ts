@@ -129,6 +129,7 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
             .flatMap((release) =>
                 releasePost(
                     release,
+                    details.name,
                     // A site with one release shows it in place of the list.
                     new URL(site.links.get(releaseKey(release)) ?? "", rssLink),
                 ),
@@ -177,10 +178,15 @@ function sitePage(html: string): SitePage {
 const releaseKey = (release: Release) =>
     `${release.item_type}-${release.item_id}`
 
-function releasePost(release: Release, link: URL): FetchedFeedItem[] {
+function releasePost(
+    release: Release,
+    siteName: string | undefined,
+    link: URL,
+): FetchedFeedItem[] {
     const { item_id: id, item_type: type } = release
     if (!id || (type !== "album" && type !== "track")) return []
     link.search = ""
+    const artist = release.artist_name || release.band_name
     return mediaPost({
         id: `bandcamp:${type}/${id}`,
         title: release.title,
@@ -188,7 +194,8 @@ function releasePost(release: Release, link: URL): FetchedFeedItem[] {
         publishedAt: release.release_date
             ? new Date(release.release_date)
             : undefined,
-        description: release.artist_name || release.band_name,
+        // A label's releases name their artist; an artist's own need not.
+        description: artist === siteName ? undefined : artist,
         imageUrl: release.art_id
             ? picture(`a${String(release.art_id).padStart(10, "0")}`)
             : undefined,

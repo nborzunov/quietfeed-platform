@@ -85,7 +85,21 @@ test("a poll gives the label and its releases, newest first", async () => {
     assert.equal(newest?.contentSnippet, "Christopher Willits")
     assert.match(newest!.imageUrl!, /\/img\/a\d{10}_10\.jpg$/)
     // Each release leads to its own page, those listed as data too.
-    for (const item of feed.items) assert.match(item.link, /\/(?:album|track)\/[\w-]+$/)
+    for (const item of feed.items)
+        assert.match(item.link, /\/(?:album|track)\/[\w-]+$/)
+})
+
+test("only another artist's release names its artist", async () => {
+    const { sites } = bandcamp({
+        details: catalogue(
+            release(1, { band_name: "Ghostly" }),
+            release(2, { artist_name: "Kate Bollinger" }),
+        ),
+    })
+    assert.deepEqual(
+        (await sites.latest(SITE)).items.map((item) => item.contentSnippet),
+        ["", "Kate Bollinger"],
+    )
 })
 
 test("an announced release arrives on the day it comes out", async () => {
