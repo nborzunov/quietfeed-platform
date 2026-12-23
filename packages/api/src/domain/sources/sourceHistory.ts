@@ -219,12 +219,13 @@ export class SourceHistory {
     /**
      * The provider kept failing: the load stops and keeps what it stored. A
      * retry that fails again waits another day, until the last one leaves the
-     * load unreachable.
+     * load unreachable. A failure that is not the Source's (`counts` false,
+     * see `FailureFault`) is retried daily without bringing that closer.
      */
-    fail(error: string, now: Date): SourceHistory {
+    fail(error: string, now: Date, counts = true): SourceHistory {
         if (!this.resumable)
             throw new InvalidSourceHistory("This load has finished")
-        const failures = this.failures + 1
+        const failures = this.failures + (counts ? 1 : 0)
         return new SourceHistory({
             ...this,
             state:

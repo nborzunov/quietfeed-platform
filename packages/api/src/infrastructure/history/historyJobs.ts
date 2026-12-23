@@ -7,6 +7,7 @@ import {
     type OlderPostsPageJob,
     type OlderPostsQueue,
 } from "../../application/sources/olderPosts.js"
+import { faultOf } from "../../domain/sources/refreshPolicy.js"
 import type { JobLog, JobRuntime } from "../queue/jobRuntime.js"
 import { deterministicJobId } from "../queue/jobs.js"
 
@@ -25,6 +26,12 @@ export const HISTORY_PAGE_ATTEMPTS = 8
 /** A retry a reader waits for: a second try 30 s later, then it stops again. */
 const READER_RETRY_ATTEMPTS = 2
 const HISTORY_PAGE_BACKOFF = { type: "exponential", delay: 30_000 } as const
+
+/**
+ * Background pages wait behind any page a reader waits for, which has no
+ * priority number and so runs first, also when its second try comes due.
+ */
+const BACKGROUND_PRIORITY = 1
 
 /** Jobs per window for BullMQ's limiter; fractions become a longer window. */
 export function pageRate(pagesPerSecond: number): {
@@ -89,6 +96,9 @@ export function bullmqOlderPostsQueue(
                     ...HISTORY_PAGE_BACKOFF,
                     delay: retry.backoffMs,
                 },
+                ...(page.readerWaiting || options.lifo
+                    ? {}
+                    : { priority: BACKGROUND_PRIORITY }),
                 ...options,
             },
         )
@@ -104,7 +114,8 @@ export function bullmqOlderPostsQueue(
             if (!job) return void (await add(page, { lifo: true }))
             // Running, retrying after a failure, or done: leave it be. The
             // worker's limiter still paces it with every other page.
-            if (!(await job.isWaiting())) return
+            const state = await job.getState()
+            if (state !== "waiting" && state !== "prioritized") return
             // To the front of the wait list; BullMQ leaves a job that just
             // became active where it is.
             await job.changePriority({ priority: 0, lifo: true })
@@ -164,6 +175,7 @@ export function registerHistoryJobs(
                         job.data,
                         error instanceof Error ? error.message : String(error),
                         deps,
+                        { fault: faultOf(error) },
                     )
                 throw error
             }

@@ -17,6 +17,7 @@ import {
     type RedisContainer,
 } from "../../test/support/redisContainer.js"
 import {
+    nextPageJob,
     reconcileOlderPosts,
     type OlderPostsPageJob,
 } from "../../application/sources/olderPosts.js"
@@ -148,6 +149,7 @@ function loads(
         deps(queue: OlderPostsDeps["queue"]): OlderPostsDeps {
             return {
                 histories: store.sourceHistories,
+                sources: store.sources,
                 posts: store.posts,
                 readers,
                 queue,
@@ -257,6 +259,35 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
                 starts[index]! - starts[index - 2]! >= 950,
                 `three pages started within a second: ${starts.join(", ")}`,
             )
+    })
+
+    test("a retry a reader waits for runs before the waiting pages, its second try too", async () => {
+        const world = loads(8, { pageMs: 100, fail: true })
+        const jobs = runtime(`t-${randomUUID()}`)
+        const queue = bullmqOlderPostsQueue(jobs, {
+            attempts: 2,
+            backoffMs: 300,
+        })
+        registerHistoryJobs(jobs, world.deps(queue), {
+            log: quiet,
+            pagesPerSecond: 4,
+        })
+        const [stopped, ...others] = world.links
+        const failed = [1, 2, 3, 4].reduce(
+            (load) => load.fail("down", STARTED_AT),
+            SourceHistory.start(stopped!, STARTED_AT),
+        )
+        const retry = failed.retryForReader(STARTED_AT)!
+        await world.store.sourceHistories.save(retry)
+        for (const rssLink of others) await queue.enqueuePage(pageOf(rssLink))
+        await queue.enqueuePage(nextPageJob(retry))
+        jobs.start()
+        await jobs.schedulersReady()
+
+        await eventually(() => assert.ok(world.order.length >= 6))
+        assert.equal(world.order[0], stopped)
+        const second = world.order.indexOf(stopped!, 1)
+        assert.ok(second > 0 && second <= 4, world.order.join(" "))
     })
 
     test("a hurried page whose job was lost is queued again at the front", async () => {

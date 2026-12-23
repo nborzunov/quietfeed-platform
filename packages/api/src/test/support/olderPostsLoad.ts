@@ -25,6 +25,7 @@ export function loadRecorded(rssLink: string, sources: typeof fetch) {
     const quiet = { debug() {}, info() {}, warn() {}, error() {} }
     const deps: OlderPostsDeps = {
         histories: store.sourceHistories,
+        sources: store.sources,
         posts: store.posts,
         readers: olderPostsReaders({ fetchSource: sources, log: quiet }),
         queue: {

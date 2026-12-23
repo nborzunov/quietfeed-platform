@@ -70,12 +70,14 @@ export class RefreshPolicy {
                     : this.state.dueAt,
         })
     }
+    /** `counts`: the failure is the Source's own (see `FailureFault`). */
     failed(
         now: Date,
         error: string,
         retryAt?: number,
         removed = false,
         mode: RefreshMode = "automatic",
+        counts = true,
     ) {
         const failures = (this.state.failures ?? 0) + 1
         return new RefreshPolicy({
@@ -83,7 +85,7 @@ export class RefreshPolicy {
             failures,
             automaticFailures:
                 (this.state.automaticFailures ?? 0) +
-                (mode === "automatic" ? 1 : 0),
+                (mode === "automatic" && counts ? 1 : 0),
             error,
             retryAt,
             removed,
@@ -112,6 +114,29 @@ export class RefreshPolicy {
     }
 }
 
+/**
+ * Whose fault a failure is, which decides whether it counts towards
+ * unreachable (owner decision, #99):
+ * - `source`: the Source answered, with an error or something unreadable;
+ * - `ours`: our key, quota, configuration or storage; never counts;
+ * - `unclear`: no answer. It counts only while other Sources are reached,
+ *   because when nothing answers, our own network is the likely cause.
+ */
+export type FailureFault = "source" | "ours" | "unclear"
+
+/** The fault an error states itself; `unclear` when it states none. */
+export function faultOf(error: unknown): FailureFault {
+    const fault =
+        error instanceof Error && "fault" in error ? error.fault : undefined
+    return fault === "source" || fault === "ours" ? fault : "unclear"
+}
+
+/** The fault of a platform API's answer to a request made with our key. */
+export function apiFault(status: number): FailureFault {
+    if (status === 0) return "unclear"
+    return [400, 401, 403, 429].includes(status) ? "ours" : "source"
+}
+
 export class SourceUnavailable extends Error {
     constructor(
         message: string,
@@ -121,5 +146,8 @@ export class SourceUnavailable extends Error {
         readonly status?: number,
     ) {
         super(message)
+    }
+    get fault(): FailureFault {
+        return this.status ? "source" : "unclear"
     }
 }

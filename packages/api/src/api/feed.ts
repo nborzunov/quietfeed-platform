@@ -197,14 +197,14 @@ export function feedRoutes(
                     ))
                 )
                     throw new NotSubscribed()
-                const { source } = await refreshPostsAndSource(
+                const { source, refreshed } = await refreshPostsAndSource(
                     rssLink,
                     deps,
                     "manual",
                 )
-                // Within the cooldown nothing was asked: a stored error means
-                // the Source is still down.
-                if (source && source.refresh.state.error === undefined)
+                // Within the cooldown the Source was not asked, so its older
+                // Posts are not either.
+                if (refreshed)
                     await deps.olderPosts?.retry(rssLink)
                 return {
                     ok: true,
