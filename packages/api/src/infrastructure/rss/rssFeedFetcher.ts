@@ -14,6 +14,10 @@ import type {
     FetchedFeed,
 } from "../../application/feeds/feedFetcher.js"
 import {
+    UnreadableSpotifyShow,
+    UnreadableYouTubeChannel,
+} from "../../domain/sources/source.js"
+import {
     channelIdFromLink,
     showIdFromLink,
 } from "../../domain/sources/sourceLink.js"
@@ -69,11 +73,14 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         options?: FeedFetchOptions,
     ): Promise<FetchedFeed> {
         let failure: SourceUnavailable | undefined
+        /** A request ended without an answer from the provider. */
+        let unanswered = false
         const fetchProvider: typeof fetch = async (...args) => {
             try {
                 return await this.fetchPage(...args)
             } catch (error) {
                 if (error instanceof SourceUnavailable) failure = error
+                else unanswered = true
                 throw error
             }
         }
@@ -96,7 +103,20 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
 
             return (await readRssFeed(fetchProvider, rssLink)).feed
         } catch (error) {
-            throw failure ?? error
+            if (failure || error instanceof SourceUnavailable)
+                throw failure ?? error
+            // Every request was answered, so what came back was unreadable.
+            const fault = unanswered ? "unclear" : "source"
+            if (error instanceof UnreadableYouTubeChannel)
+                throw new UnreadableYouTubeChannel(fault)
+            if (error instanceof UnreadableSpotifyShow)
+                throw new UnreadableSpotifyShow(fault)
+            throw Object.assign(
+                new Error("Unreadable feed", { cause: error }),
+                {
+                    fault,
+                },
+            )
         }
     }
 }

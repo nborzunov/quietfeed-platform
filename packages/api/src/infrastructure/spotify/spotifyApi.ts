@@ -252,7 +252,7 @@ export class SpotifyApi {
             // Never pass the fetch error on: its request holds the credentials.
             throw new SpotifyApiError(
                 status,
-                status === 0 ? "network" : "unreadable response",
+                reason ?? (status === 0 ? "network" : "unreadable response"),
             )
         }
     }
