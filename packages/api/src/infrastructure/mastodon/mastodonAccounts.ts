@@ -62,14 +62,25 @@ export class MastodonAccounts implements SourcePlatform {
         if (stored) return mastodonAccountLink(stored.origin, stored.id)
         const name = link.pathname.match(PROFILE_PATH)?.[1]
         if (!name) return undefined
-        const account = await this.#lookup(link.origin, name)
+        let account: MastodonAccount | undefined
+        try {
+            account = await this.#lookup(link.origin, name)
+        } catch (error) {
+            // A site that fails unknown addresses may still have a feed here.
+            if (isTemporary(error) && (await this.#isFeed(link)))
+                return undefined
+            throw error
+        }
         if (!account) return undefined
         // An account of another instance is complete only on its own.
         const home = new URL(webUrl(account.url) ?? link.origin).origin
-        if (home === link.origin || !account.username)
+        if (home === link.origin || !account.username) {
+            if (account.suspended) throw new UnreadableProfile()
             return mastodonAccountLink(link.origin, account.id!)
+        }
+        // Another instance's suspension of the account says nothing here.
         const own = await this.#lookup(home, account.username)
-        if (!own) throw new UnreadableProfile()
+        if (!own || own.suspended) throw new UnreadableProfile()
         return mastodonAccountLink(home, own.id!)
     }
 
@@ -169,10 +180,8 @@ export class MastodonAccounts implements SourcePlatform {
                 this.fetchSource,
                 url,
             )
-            if (typeof account?.id === "string" && STATUS_ID.test(account.id)) {
-                if (account.suspended) throw new UnreadableProfile()
+            if (typeof account?.id === "string" && STATUS_ID.test(account.id))
                 return account
-            }
         } catch (error) {
             if (!(error instanceof SourceUnavailable)) throw error
             if (!(await this.#isInstance(origin))) return undefined
@@ -181,6 +190,18 @@ export class MastodonAccounts implements SourcePlatform {
             throw error
         }
         return undefined
+    }
+
+    async #isFeed(link: URL): Promise<boolean> {
+        try {
+            const response = await this.fetchSource(link, {
+                signal: AbortSignal.timeout(15_000),
+            })
+            const start = (await response.text()).slice(0, 2_000)
+            return /<(?:rss|feed|rdf:RDF)[\s>]/i.test(start)
+        } catch {
+            return false
+        }
     }
 
     /** Throws when the server is down or busy, which says neither. */
@@ -199,7 +220,7 @@ export class MastodonAccounts implements SourcePlatform {
 }
 
 function isTemporary(error: unknown): boolean {
-    if (!(error instanceof SourceUnavailable)) return true
+    if (!(error instanceof SourceUnavailable)) return false
     if (error instanceof UnreadableAnswer) return false
     const { status } = error
     return (

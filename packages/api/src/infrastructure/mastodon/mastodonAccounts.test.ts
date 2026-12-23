@@ -386,3 +386,43 @@ test("a poll shows its options and where to vote", async () => {
     )
     assert.equal(post?.title, "Which logo?")
 })
+
+test("an account another instance suspended is still followed on its own", async () => {
+    const { reader } = sourceReader({
+        "https://fosstodon.org/api/v1/accounts/lookup": {
+            body: {
+                ...recorded<object>("account.json"),
+                id: "77",
+                suspended: true,
+            },
+        },
+    })
+    assert.equal(
+        await reader.resolve("https://fosstodon.org/@Mastodon@mastodon.social"),
+        ACCOUNT_LINK,
+    )
+})
+
+test("a feed at a profile-like link stays RSS though its site fails unknown addresses", async () => {
+    const link = "https://blog.example/@writer"
+    const broken: Reply = { status: 500, body: "" }
+    const site = {
+        "https://blog.example/api/v1/accounts/lookup": broken,
+        "https://blog.example/api/v2/instance": broken,
+    }
+    const feed = '<?xml version="1.0"?>\n<rss version="2.0"><channel/></rss>'
+    assert.equal(
+        await sourceReader({ ...site, [link]: { body: feed } }).reader.resolve(
+            link,
+        ),
+        link,
+    )
+    // A web page there says nothing about why the site fails.
+    await assert.rejects(
+        sourceReader({
+            ...site,
+            [link]: { body: "<!doctype html><html></html>" },
+        }).reader.resolve(link),
+        SourceUnavailable,
+    )
+})
