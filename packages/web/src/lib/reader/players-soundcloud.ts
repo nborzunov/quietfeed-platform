@@ -67,9 +67,10 @@ export function connectSoundCloud(
 		if (!stopped && duration > 0)
 			events.onReport({ position, duration, playing })
 	}
-	const seekTo = (seconds: number) => {
-		position = Math.max(0, duration ? Math.min(seconds, duration) : seconds)
-		seek.sentTo(position)
+	const seekTo = (seconds: number, from = position) => {
+		const to = Math.max(0, duration ? Math.min(seconds, duration) : seconds)
+		seek.sent(from, to)
+		position = to
 		guard(() => widget?.seekTo(position * 1000))
 	}
 
@@ -98,7 +99,7 @@ export function connectSoundCloud(
 				// The first play starts at 0, whatever the reader saved.
 				if (!resumed) {
 					resumed = true
-					seekTo(start)
+					seekTo(start, 0)
 				}
 				report()
 			})

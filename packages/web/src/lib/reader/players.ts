@@ -151,18 +151,20 @@ const SEEK_LANDS_MS = 5000
 
 /** Tells a player's old place, which it still reports while it jumps, from its new one. */
 export function seekWatch() {
-	let target: number | undefined
+	let jump: { from: number; to: number } | undefined
 	let deadline = 0
 	return {
-		sentTo(seconds: number) {
-			target = seconds
+		sent(from: number, to: number) {
+			jump = { from, to }
 			deadline = Date.now() + SEEK_LANDS_MS
 		},
-		/** Whether the reported `position` is from before the jump. */
+		/** Whether the reported `position` is from before the jump: nearer to where it began. */
 		isOld(position: number): boolean {
-			if (target === undefined) return false
-			if (Math.abs(position - target) > 2 && Date.now() < deadline) return true
-			target = undefined
+			if (!jump) return false
+			const { from, to } = jump
+			const old = Math.abs(position - from) < Math.abs(position - to)
+			if (old && Date.now() < deadline) return true
+			jump = undefined
 			return false
 		},
 	}

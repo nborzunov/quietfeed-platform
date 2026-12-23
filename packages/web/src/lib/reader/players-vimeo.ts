@@ -80,8 +80,8 @@ export function connectVimeo(
 			seekBy: (seconds) => {
 				const to = Math.min(Math.max(0, position + seconds), duration)
 				// Keys pressed quickly add up before the player answers.
+				seek.sent(position, to)
 				position = to
-				seek.sentTo(to)
 				ask(() => player.setCurrentTime(to))
 			},
 		})
