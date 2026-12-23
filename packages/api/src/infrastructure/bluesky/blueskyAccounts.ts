@@ -107,12 +107,9 @@ export class BlueskyAccounts implements SourcePlatform {
         const did = blueskyDidFromLink(rssLink)
         if (!did) return { items: [] }
         const page = await this.#feed(did, cursor, options.signal)
-        // Gone before the load began: nothing older. Gone halfway may only be
-        // deactivated for a while, so the load fails and is retried daily.
-        if (!page) {
-            if (cursor === undefined) return { items: [] }
-            throw new SourceUnavailable("Source was not found")
-        }
+        // It may only be deactivated for a while: the load fails and is retried
+        // until the Source is unreachable (#99).
+        if (!page) throw new SourceUnavailable("Source was not found")
         if (
             page.feed.some(
                 ({ post }) =>

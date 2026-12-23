@@ -245,14 +245,15 @@ test("a cursor that repeats itself ends the history", async () => {
     assert.equal(page.next, undefined)
 })
 
-test("an unreadable cursor fails at once, and a gone account ends the history", async () => {
+test("an unreadable cursor fails at once, and a gone account is a failure", async () => {
     await assert.rejects(
         olderPosts().readPage(ACCOUNT_LINK, "garbage"),
         InvalidOlderPostsCursor,
     )
-    assert.deepEqual(
-        await olderPosts({ feed: MISSING }).readPage(ACCOUNT_LINK, undefined),
-        { items: [] },
+    // Retried, then unreachable (#99): it may only be deactivated for a while.
+    await assert.rejects(
+        olderPosts({ feed: MISSING }).readPage(ACCOUNT_LINK, undefined),
+        SourceUnavailable,
     )
 })
 

@@ -1069,3 +1069,78 @@ test("a stored cursor still unreadable on its retry makes the next retry start f
     assert.equal(history?.loaded, 120)
     assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 120)
 })
+
+/** A load whose daily retries all failed, until it stopped. */
+async function unreachableWorld() {
+    const w = await failedWorld()
+    const states: (string | undefined)[] = []
+    for (let day = 0; day < 3; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        await reconcileOlderPosts(w.deps)
+        w.reader.failures = 3
+        await w.drain(3)
+        states.push((await w.repositories.sourceHistories.find(CHANNEL))?.state)
+    }
+    assert.deepEqual(states, ["failed", "failed", "unreachable"])
+    w.reader.cursors.length = 0
+    const hook = olderPostsHook({
+        ...w.deps,
+        subscriptions: w.repositories.subscriptions,
+    })
+    return { ...w, hook }
+}
+
+test("a load whose three daily retries fail stops, keeps what it stored and tells subscribers", async () => {
+    const w = await unreachableWorld()
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.cursor, "50")
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 50)
+    assert.deepEqual(w.eventsNamed("source.olderPosts").at(-1), {
+        rssLink: CHANNEL,
+        state: "unreachable",
+        loaded: 50,
+    })
+    w.advance(30 * OLDER_POSTS_RETRY_AFTER_MS)
+    assert.equal(await reconcileOlderPosts(w.deps), 0)
+    assert.deepEqual(w.queue.pending, [])
+})
+
+test("a reader's refresh continues a stopped load from where it stopped", async () => {
+    const w = await unreachableWorld()
+    await w.hook.retry(CHANNEL)
+    await w.drain()
+    assert.deepEqual(w.reader.cursors, ["50", "100"])
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "complete",
+    )
+    assert.equal((await w.repositories.posts.listByLink(CHANNEL)).length, 120)
+})
+
+test("a stopped load that fails for the reader too stops again at once", async () => {
+    const w = await unreachableWorld()
+    for (let time = 0; time < 2; time += 1) {
+        w.advance(60_000)
+        await w.hook.retry(CHANNEL)
+        w.reader.failures = 3
+        await w.drain(3)
+        assert.equal(
+            (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+            "unreachable",
+        )
+    }
+    assert.equal(w.reader.cursors.length, 6)
+})
+
+test("a refresh leaves a load alone that has not stopped", async () => {
+    const w = await failedWorld()
+    const hook = olderPostsHook({
+        ...w.deps,
+        subscriptions: w.repositories.subscriptions,
+    })
+    await hook.retry(CHANNEL)
+    await hook.retry("https://example.com/never-loaded")
+    assert.deepEqual(w.queue.pending, [])
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.failedAt, w.failed.failedAt)
+})

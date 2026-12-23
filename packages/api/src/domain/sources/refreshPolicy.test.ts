@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { RefreshPolicy } from "./refreshPolicy.js"
+import { RefreshPolicy, UNREACHABLE_AFTER_FAILURES } from "./refreshPolicy.js"
 test("empty automatic results back off to twelve hours; manual empty preserves due time", () => {
     let policy = new RefreshPolicy()
     const now = new Date("2026-11-18T12:00:00Z")
@@ -37,4 +37,61 @@ test("manual empty after eight does not consume the pending daily reset", () => 
     const reset = manual.dailyReset(now, 0)
     assert.equal(reset.state.emptyCount, 0)
     assert.equal(reset.canAttempt(now, "automatic"), true)
+})
+
+/** The policy after `count` automatic refreshes in a row failed, each when due. */
+function failing(count: number, from = new Date("2026-11-18T12:00:00Z")) {
+    let policy = new RefreshPolicy()
+    let now = from
+    for (let index = 0; index < count; index += 1) {
+        assert.equal(policy.canAttempt(now, "automatic"), true)
+        policy = policy
+            .attempt(now, "automatic")
+            .failed(now, "down", undefined, false, "automatic")
+        now = new Date(policy.state.dueAt!)
+    }
+    return { policy, now, lasted: now.getTime() - from.getTime() }
+}
+test("a Source that keeps failing for about three days is left alone", () => {
+    const almost = failing(UNREACHABLE_AFTER_FAILURES - 1)
+    assert.equal(almost.policy.unreachable, false)
+    const days = almost.lasted / (24 * 60 * 60 * 1000)
+    assert.ok(days > 3 && days < 4, String(days))
+
+    const { policy, now } = failing(UNREACHABLE_AFTER_FAILURES)
+    assert.equal(policy.unreachable, true)
+    const muchLater = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+    assert.equal(policy.canAttempt(muchLater, "automatic"), false)
+    assert.equal(
+        policy.dailyReset(muchLater, 0).canAttempt(muchLater, "automatic"),
+        false,
+    )
+    assert.equal(policy.canAttempt(muchLater, "manual"), true)
+})
+test("a manual refresh that works brings an unreachable Source back; one that fails does not", () => {
+    const { policy, now } = failing(UNREACHABLE_AFTER_FAILURES)
+    const attempt = policy.attempt(now, "manual")
+    const failed = attempt.failed(now, "down", undefined, false, "manual")
+    assert.equal(failed.unreachable, true)
+    const back = attempt.succeeded(now, false, "manual")
+    assert.equal(back.unreachable, false)
+    assert.equal(
+        back.canAttempt(new Date(back.state.dueAt!), "automatic"),
+        true,
+    )
+})
+test("failed manual refreshes and previews never make a Source unreachable", () => {
+    let policy = new RefreshPolicy()
+    const now = new Date("2026-11-18T12:00:00Z")
+    for (let index = 0; index < 50; index += 1)
+        policy = policy.failed(
+            now,
+            "down",
+            undefined,
+            false,
+            index % 2 ? "manual" : "preview",
+        )
+    assert.equal(policy.unreachable, false)
+    // A Source stored before this was counted starts from nothing too.
+    assert.equal(new RefreshPolicy({ failures: 500 }).unreachable, false)
 })

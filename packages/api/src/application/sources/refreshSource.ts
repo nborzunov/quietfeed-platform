@@ -209,6 +209,7 @@ export async function refreshPostsAndSource(
                         ? error.retryAt
                         : undefined,
                     error instanceof SourceUnavailable && error.removed,
+                    mode,
                 )
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
