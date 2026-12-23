@@ -83,7 +83,7 @@ export function soundcloudTrack(link: string): string | null {
  */
 export function bandcampRelease(postId: string): string | null {
 	const [, type, id] =
-		postId.match(/^bandcamp:(album|track)\/(\d{1,12})$/) ?? []
+		postId.match(/^bandcamp:[\w-]+\/(album|track)\/(\d{1,12})$/) ?? []
 	return id ? `${type}=${id}` : null
 }
 

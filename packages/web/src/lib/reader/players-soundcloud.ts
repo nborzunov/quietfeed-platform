@@ -57,7 +57,8 @@ export function connectSoundCloud(
 	let stopped = false
 	let widget: SoundCloudWidget | null = null
 	let release: (() => void) | undefined
-	let resumed = start <= 0
+	/** It ignores a seek before it first plays: until then, moving only moves this. */
+	let pending: number | null = start
 	const seek = seekWatch()
 	let position = start
 	let duration = 0
@@ -69,8 +70,12 @@ export function connectSoundCloud(
 	}
 	const seekTo = (seconds: number, from = position) => {
 		const to = Math.max(0, duration ? Math.min(seconds, duration) : seconds)
-		seek.sent(from, to)
 		position = to
+		if (pending !== null) {
+			pending = to
+			return
+		}
+		seek.sent(from, to)
 		guard(() => widget?.seekTo(position * 1000))
 	}
 
@@ -88,7 +93,6 @@ export function connectSoundCloud(
 				release = events.onControls({
 					toggle: () => guard(() => created.toggle()),
 					seekBy: (seconds) => {
-						resumed = true
 						seekTo(position + seconds)
 						report()
 					},
@@ -97,9 +101,10 @@ export function connectSoundCloud(
 			created.bind('play', () => {
 				playing = true
 				// The first play starts at 0, whatever the reader saved.
-				if (!resumed) {
-					resumed = true
-					seekTo(start, 0)
+				if (pending !== null) {
+					const from = pending
+					pending = null
+					if (from > 0) seekTo(from, 0)
 				}
 				report()
 			})

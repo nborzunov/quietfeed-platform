@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    faultOf,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 import {
     InvalidProfileLink,
     UnreadableProfile,
@@ -173,4 +176,22 @@ test("an artist without tracks is an empty Source", async () => {
     )
     assert.deepEqual((await artists.latest(ARTIST)).items, [])
     assert.deepEqual(await artists.readPage(ARTIST, undefined), { items: [] })
+})
+
+test("a page every artist needs, or a refused client id, is no failure of the Source", async () => {
+    const ours = (error: SourceUnavailable) =>
+        !error.removed && faultOf(error) === "ours"
+    for (const page of [{ status: 404 }, { status: 500 }, "<html></html>"])
+        await assert.rejects(
+            soundCloud((address) =>
+                address.pathname === "/discover" ? page : undefined,
+            ).artists.latest(ARTIST),
+            ours,
+        )
+    await assert.rejects(
+        soundCloud((address) =>
+            address.hostname.startsWith("api") ? { status: 401 } : undefined,
+        ).artists.latest(ARTIST),
+        ours,
+    )
 })

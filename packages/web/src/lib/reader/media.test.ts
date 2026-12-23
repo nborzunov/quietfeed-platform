@@ -77,11 +77,15 @@ test('a Post opens with the player of its provider', () => {
 
 test('a Bandcamp Post plays wherever its page is', () => {
 	const link = 'https://shop.example.com/album/new-moon-remixes'
-	assert.deepEqual(postMedia(link, 'bandcamp:album/3345549482'), {
+	assert.deepEqual(postMedia(link, 'bandcamp:ghostly/album/3345549482'), {
 		provider: 'bandcamp',
 		id: 'album=3345549482',
 	})
-	assert.deepEqual(postMedia(link, 'bandcamp:track/7')?.id, 'track=7')
-	for (const id of ['bandcamp:album/x', 'bandcamp:album/1/size=huge', 'a'])
+	assert.deepEqual(postMedia(link, 'bandcamp:c418/track/7')?.id, 'track=7')
+	for (const id of [
+		'bandcamp:c418/album/x',
+		'bandcamp:c418/album/1/size=huge',
+		'a',
+	])
 		assert.equal(postMedia(link, id), null)
 })

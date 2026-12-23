@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    faultOf,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 import {
     InvalidProfileLink,
     UnreadableProfile,
@@ -80,7 +83,7 @@ test("a poll gives the label and its releases, newest first", async () => {
         dates.toSorted((a, b) => b - a),
     )
     const newest = feed.items.find((item) => item.id.endsWith("/3345549482"))
-    assert.equal(newest?.id, "bandcamp:album/3345549482")
+    assert.equal(newest?.id, "bandcamp:ghostly/album/3345549482")
     assert.equal(newest?.title, "New Moon Remixes")
     assert.equal(newest?.contentSnippet, "Christopher Willits")
     assert.match(newest!.imageUrl!, /\/img\/a\d{10}_10\.jpg$/)
@@ -112,7 +115,7 @@ test("an announced release arrives on the day it comes out", async () => {
     })
     assert.deepEqual(
         (await sites.latest(SITE)).items.map((item) => item.id),
-        ["bandcamp:album/1"],
+        ["bandcamp:ghostly/album/1"],
     )
 })
 
@@ -122,7 +125,7 @@ test("a site with one release, which has no list, leads to the site", async () =
         details: catalogue(release(1, { item_type: "track" })),
     })
     const [item] = (await sites.latest(SITE)).items
-    assert.equal(item?.id, "bandcamp:track/1")
+    assert.equal(item?.id, "bandcamp:ghostly/track/1")
     assert.equal(item?.link, SITE)
 })
 
@@ -139,9 +142,10 @@ test("older Posts reach the first release, with the ids polls give", async () =>
         [50, 50, 20],
     )
     assert.equal(new Set(pages.flat()).size, 120)
+    // A poll has them all: a reissue added today may carry a date from 2007.
     assert.deepEqual(
         (await sites.latest(SITE)).items.map((item) => item.id),
-        pages[0],
+        pages.flat(),
     )
     await assert.rejects(sites.readPage(SITE, "-1"), InvalidOlderPostsCursor)
 })
@@ -171,5 +175,30 @@ test("a gone site, a rate limit and changed answers are failures", async () => {
         await assert.rejects(
             bandcamp(answers).sites.latest(SITE),
             SourceUnavailable,
+        )
+})
+
+test("a release of a label and its artist is a Post of each", async () => {
+    const other = "https://katebollinger.bandcamp.com/music"
+    const sites = new BandcampSites(
+        siteSources((address) =>
+            address.pathname === "/music"
+                ? recorded("bandcamp/music.html.txt")
+                : recorded("bandcamp/details.json"),
+        ),
+        () => NOW,
+    )
+    const ids = async (link: string) =>
+        (await sites.latest(link)).items.map((item) => item.id)
+    const label = new Set(await ids(SITE))
+    assert.equal((await ids(other)).filter((id) => label.has(id)).length, 0)
+})
+
+test("a retired list of Bandcamp's is no failure of the Source", async () => {
+    for (const details of [{ status: 404 }, { status: 500 }, "{}"])
+        await assert.rejects(
+            bandcamp({ details }).sites.latest(SITE),
+            (error: SourceUnavailable) =>
+                !error.removed && faultOf(error) === "ours",
         )
 })

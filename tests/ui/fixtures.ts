@@ -85,6 +85,8 @@ export async function readerFixture(
 		media?: Record<string, Playback>
 		/** Other links for those media Posts, by Post id: another provider's. */
 		mediaLinks?: Record<string, string>
+		/** Other ids for Posts, by Post id: Bandcamp's name the release to play. */
+		postIds?: Record<string, string>
 		/** Topics at the start, and the Topic each Source link sits in. Default: none. */
 		topics?: { topics: TopicNode[]; places?: Record<string, string> }
 		/** Source links still loading their older Posts (`olderPosts: 'loading'`). */
@@ -234,7 +236,7 @@ export async function readerFixture(
 		postId:
 			options.urlPostIds && post.postId === 'craft'
 				? 'https://example.com/the-quiet-craft/'
-				: post.postId,
+				: (options.postIds?.[post.postId] ?? post.postId),
 		kind: feeds.find((feed) => feed.rssLink === post.rssLink)!.kind,
 		sourceTitle: feeds.find((feed) => feed.rssLink === post.rssLink)!.feedTitle,
 		subscribed: true,

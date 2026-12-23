@@ -21,7 +21,10 @@ window.Vimeo = { Player: class {
 } }
 `
 
-/** A stand-in for the SoundCloud Widget API; it names its old place once after a seek. */
+/**
+ * A stand-in for the SoundCloud Widget API: it ignores a seek before it first
+ * plays, and names its old place once after one.
+ */
 const soundcloudStub = `
 window.SC = { Widget: () => {
 	const widget = window.__player = {
@@ -33,9 +36,9 @@ window.SC = { Widget: () => {
 		unbind(event) { delete this.listeners[event] },
 		getDuration(give) { give(1000000) },
 		progress() { this.listeners.playProgress?.({ currentPosition: this.time * 1000 }) },
-		seekTo(position) { this.seeks.push(position / 1000); this.progress(); this.time = position / 1000 },
+		seekTo(position) { if (!this.started) return; this.seeks.push(position / 1000); this.progress(); this.time = position / 1000 },
 		toggle() {
-			this.playing = !this.playing
+			this.playing = !this.playing; this.started = true
 			this.listeners[this.playing ? 'play' : 'pause']?.()
 		},
 	}
@@ -141,4 +144,36 @@ test('blocked Vimeo and SoundCloud scripts keep the plain embed', async ({
 	}
 	expect(errors).toEqual([])
 	expect(playbackRequests).toEqual([])
+})
+
+test('a SoundCloud track moved before it first plays keeps its place', async ({
+	page,
+}) => {
+	test.skip(isMobile(page), 'Player keys are for keyboards')
+	await players(page, 'stub')
+	await page.goto(soundcloudPost)
+	await expect(page.locator('[data-player-keys]')).toBeVisible()
+	await page.locator('article h1').click()
+	await page.keyboard.press('ArrowRight')
+	await page.keyboard.press('Space')
+	await played(page, 'time').toBe(130)
+})
+
+test('Bandcamp keeps playing when the theme changes', async ({ page }) => {
+	const loads: string[] = []
+	await page.route('https://bandcamp.com/EmbeddedPlayer/**', (route) => {
+		loads.push(route.request().url())
+		return route.fulfill({ contentType: 'text/html', body: '<p>Player</p>' })
+	})
+	const id = 'bandcamp:c418/album/942290297'
+	await readerFixture(page, { postIds: { material: id } })
+	await page.emulateMedia({ colorScheme: 'light' })
+	await page.goto(`/?source=later&post=${encodeURIComponent(id)}`)
+	const player = page.locator('article iframe')
+	await expect(player).toHaveAttribute('src', /\/album=942290297\//)
+	await expect(player.contentFrame().getByText('Player')).toBeVisible()
+	await page.emulateMedia({ colorScheme: 'dark' })
+	await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+	await page.waitForTimeout(300)
+	expect(loads).toHaveLength(1)
 })

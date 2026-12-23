@@ -60,8 +60,13 @@
 	)
 	// The Spotify API's embed keeps the theme it opened with; reopening the Post follows a change.
 	let spotifyTheme = $derived(theme.dark ? '0' : '1')
-	/** Bandcamp's player is white unless told otherwise. */
-	let bandcampLook = $derived(theme.dark ? 'bgcol=333333/linkcol=999999/' : '')
+	/**
+	 * Bandcamp's player is white unless told otherwise. Read once: following the
+	 * theme would load it again and stop the music.
+	 */
+	const bandcampLook = untrack(() =>
+		theme.dark ? 'bgcol=333333/linkcol=999999/' : '',
+	)
 	const startAt = untrack(() => start)
 	const events: PlayerEvents = untrack(() => {
 		const post = postId

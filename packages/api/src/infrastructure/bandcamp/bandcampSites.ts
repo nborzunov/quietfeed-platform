@@ -24,6 +24,7 @@ import { mediaPost } from "../platforms/mediaPost.js"
 import {
     readJson,
     readPageHtml,
+    sharedAnswer,
     UnreadableAnswer,
 } from "../platforms/readAnswer.js"
 
@@ -92,7 +93,8 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
             kind: "podcast",
             ...(imageUrl ? { imageUrl } : {}),
             fetchedAt: new Date(this.now()),
-            items: items.slice(0, PAGE_SIZE),
+            // All of them: a release added today may carry a date from long ago.
+            items,
         }
     }
 
@@ -113,6 +115,16 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
         }
     }
 
+    async #details(
+        url: URL,
+        signal?: AbortSignal,
+    ): Promise<Details & { discography: Release[] }> {
+        const details = await readJson<Details>(this.fetchSource, url, signal)
+        const discography = details?.discography
+        if (!Array.isArray(discography)) throw new UnreadableAnswer()
+        return { ...details, discography }
+    }
+
     /** Every release that is out, newest first. */
     async #releases(
         rssLink: string,
@@ -123,12 +135,13 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
         )
         const url = new URL(DETAILS)
         url.searchParams.set("band_id", site.bandId)
-        const details = await readJson<Details>(this.fetchSource, url, signal)
-        if (!Array.isArray(details?.discography)) throw new UnreadableAnswer()
+        const details = await sharedAnswer(this.#details(url, signal))
+        const siteName = bandcampSiteFromLink(rssLink)!
         const items = details.discography
             .flatMap((release) =>
                 releasePost(
                     release,
+                    siteName,
                     details.name,
                     // A site with one release shows it in place of the list.
                     new URL(site.links.get(releaseKey(release)) ?? "", rssLink),
@@ -180,7 +193,8 @@ const releaseKey = (release: Release) =>
 
 function releasePost(
     release: Release,
-    siteName: string | undefined,
+    siteName: string,
+    siteTitle: string | undefined,
     link: URL,
 ): FetchedFeedItem[] {
     const { item_id: id, item_type: type } = release
@@ -188,14 +202,15 @@ function releasePost(
     link.search = ""
     const artist = release.artist_name || release.band_name
     return mediaPost({
-        id: `bandcamp:${type}/${id}`,
+        // With the site: a label and its artist both list the release.
+        id: `bandcamp:${siteName}/${type}/${id}`,
         title: release.title,
         link: link.toString(),
         publishedAt: release.release_date
             ? new Date(release.release_date)
             : undefined,
         // A label's releases name their artist; an artist's own need not.
-        description: artist === siteName ? undefined : artist,
+        description: artist === siteTitle ? undefined : artist,
         imageUrl: release.art_id
             ? picture(`a${String(release.art_id).padStart(10, "0")}`)
             : undefined,

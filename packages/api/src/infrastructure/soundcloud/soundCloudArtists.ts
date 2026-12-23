@@ -22,6 +22,7 @@ import { mediaPost } from "../platforms/mediaPost.js"
 import {
     readJson,
     readPageHtml,
+    sharedAnswer,
     UnreadableAnswer,
 } from "../platforms/readAnswer.js"
 
@@ -141,14 +142,16 @@ export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
         try {
             return await this.#readWith<T>(url, await asked, signal)
         } catch (error) {
-            const refused =
-                error instanceof SourceUnavailable &&
-                (error.status === 401 || error.status === 403)
-            if (!refused) throw error
+            if (!refused(error)) throw error
             // Another read may have replaced it already.
             if (this.#clientId === asked) this.#clientId = undefined
             const fresh = this.#clientId ?? this.#findClientId()
-            return this.#readWith<T>(url, await fresh, signal)
+            const answer = this.#readWith<T>(url, await fresh, signal)
+            return await answer.catch((error: unknown) => {
+                // Refused again: SoundCloud refuses us, not this artist.
+                if (refused(error)) return sharedAnswer(answer)
+                throw error
+            })
         }
     }
 
@@ -159,7 +162,7 @@ export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
     }
 
     #findClientId(): Promise<string> {
-        const found = readPageHtml(this.fetchSource, new URL(ANY_PAGE)).then(
+        const id = readPageHtml(this.fetchSource, new URL(ANY_PAGE)).then(
             (page) => {
                 const client = pageData(page).get("apiClient")
                 const { id } = (client ?? {}) as { id?: unknown }
@@ -167,12 +170,20 @@ export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
                 return id
             },
         )
+        const found = sharedAnswer(id)
         this.#clientId = found
         found.catch(() => {
             if (this.#clientId === found) this.#clientId = undefined
         })
         return found
     }
+}
+
+function refused(error: unknown): boolean {
+    return (
+        error instanceof SourceUnavailable &&
+        (error.status === 401 || error.status === 403)
+    )
 }
 
 /** What a page of the site is built from, by name. */
