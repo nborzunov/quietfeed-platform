@@ -54,6 +54,9 @@
 	import PostReader from '#lib/components/post-reader.svelte'
 	import Rail from '#lib/components/rail.svelte'
 	import SourceColumn from '#lib/components/source-column.svelte'
+	import FirstPostCue from '#lib/components/onboarding/first-post-cue.svelte'
+	import FirstRunWelcome from '#lib/components/onboarding/first-run-welcome.svelte'
+	import { createOnboarding } from '#lib/onboarding/state.ts'
 	import UndoToast from '#lib/components/undo-toast.svelte'
 	import LoadError from '#lib/components/load-error.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
@@ -80,9 +83,10 @@
 	import {
 		primaryButtonClass,
 		introFeatureClass,
+		quietButtonClass,
 		textButtonClass,
 	} from '#lib/reader/styles.ts'
-	import { sourceHost, sourceTitle } from '#lib/reader/text.ts'
+	import { sourceHost, sourceKind, sourceTitle } from '#lib/reader/text.ts'
 	import type { OpenedPost } from '#lib/api.ts'
 	import { readerShortcuts } from '#lib/reader/shortcuts.ts'
 	import {
@@ -187,9 +191,26 @@
 		}
 		void postList.reload()
 	}
+	/** A new reader's way to their first Post. */
+	const onboarding = createOnboarding()
+	const trackOnboarding: Attachment = () => {
+		if (!accountId) return
+		onboarding.open(accountId)
+		// Subscriptions that failed to load are not gone.
+		if (!data.error)
+			onboarding.library(
+				data.feeds.map((feed) => feed.rssLink),
+				data.feedsAskedAt,
+			)
+	}
 	const reader = createReaderState(() => data, {
 		navigate: goto,
 		reload,
+		onSubscribed: (rssLink) =>
+			onboarding.subscribed(rssLink, {
+				// Subscriptions that failed to load are not an empty library.
+				libraryWasEmpty: data.feeds.length === 0 && !data.error,
+			}),
 		onUserPost: (postId, change) => {
 			postList.patch(postId, change)
 			if ('read' in change) postList.touch(postId)
@@ -318,6 +339,7 @@
 		if (left) void postList.leave(get(live).userPosts[left]?.read)
 		if (opened && id && data.account) {
 			postList.open(opened)
+			onboarding.openedPost(opened.rssLink)
 			// Only videos and podcasts keep a position (not a video linked from an article).
 			if (keepsPlayback(opened.kind)) playback.open(id, data.account.id)
 			else playback.leave()
@@ -326,6 +348,7 @@
 	afterNavigate(() => {
 		live.loaded()
 		if (data.account) {
+			onboarding.open(data.account.id)
 			sourceFilters.open(data.account.id, 'sources')
 			if (
 				data.kind !== $sourceFilters.kind &&
@@ -460,6 +483,31 @@
 
 	let selectedFeed = $derived(
 		liveFeeds.find((feed) => feed.rssLink === listView) ?? null,
+	)
+	/** Nothing followed yet: the welcome takes the place of the column and the list. */
+	let welcoming = $derived(
+		$onboarding.step === 'subscribe' &&
+			listView === NEW_POSTS &&
+			data.feeds.length === 0 &&
+			!data.error,
+	)
+	/** The first Subscriptions, while no Post of theirs has been opened. */
+	let guidedFeeds = $derived(
+		$onboarding.step === 'open-post'
+			? liveFeeds.filter((feed) => $onboarding.sources.includes(feed.rssLink))
+			: [],
+	)
+	/** The guided Subscription whose Post list is open. */
+	let guidedFeed = $derived(
+		guidedFeeds.find((feed) => feed.rssLink === listView) ?? null,
+	)
+	/** Where an empty New posts sends a new reader: a Subscription with Posts first. */
+	let continueFeed = $derived(
+		listView === NEW_POSTS
+			? (guidedFeeds.find((feed) => feed.postCount > 0) ??
+					guidedFeeds[0] ??
+					null)
+			: null,
 	)
 	/** The open Post with the list's and other tabs' latest read, Favorite and Later. */
 	let selectedPost = $derived.by((): OpenedPost | null => {
@@ -660,6 +708,7 @@
 		{@attach readerKeys}
 		{@attach trackPlayback}
 		{@attach trackTopics}
+		{@attach trackOnboarding}
 		{@attach releaseTopics}
 		class="app-shell mobile-app-shell"
 	>
@@ -704,9 +753,11 @@
 				<aside
 					class={[
 						'h-full min-h-0 overflow-hidden bg-canvas md:border-r md:border-line',
-						listIsMain && !openingSource
-							? 'flex flex-col'
-							: 'hidden md:flex md:flex-col',
+						welcoming
+							? 'hidden'
+							: listIsMain && !openingSource
+								? 'flex flex-col'
+								: 'hidden md:flex md:flex-col',
 					]}
 					aria-label={m.subscriptions}
 				>
@@ -750,7 +801,11 @@
 				<section
 					class={[
 						'relative h-full min-h-0 overflow-hidden bg-reader',
-						listIsMain && !openingSource ? 'hidden md:block' : 'block',
+						welcoming
+							? 'col-span-full'
+							: listIsMain && !openingSource
+								? 'hidden md:block'
+								: 'block',
 					]}
 					aria-label={m.posts}
 					aria-busy={openingSource}
@@ -769,6 +824,11 @@
 								</div>
 							{/each}
 						</div>
+					{:else if welcoming}
+						<FirstRunWelcome
+							onAdd={() => reader.setAddOpen(true)}
+							onPick={reader.addSuggested}
+						/>
 					{:else if listView === NEW_POSTS && data.feeds.length === 0 && !data.error}
 						<!-- An empty library offers Add in the Subscriptions column beside it. -->
 						<EmptyState
@@ -826,7 +886,36 @@
 									emailEnabled={data.emailEnabled}
 									onNotify={(change) => reader.changeNotify(listView, change)}
 									onUnsubscribe={() => reader.unsubscribe(listView)}
+									emptyDescription={continueFeed
+										? m.onboarding.newPostsDescription
+										: undefined}
 								>
+									{#snippet emptyAction()}
+										{#if continueFeed}
+											<a
+												class={primaryButtonClass}
+												href={readerHref({
+													kind: sourceKind(continueFeed.kind),
+													source: continueFeed.rssLink,
+												})}
+											>
+												{m.onboarding.openSubscription(
+													sourceTitle(
+														continueFeed.feedTitle,
+														continueFeed.rssLink,
+													),
+												)}
+											</a>
+										{:else if guidedFeed}
+											<button
+												type="button"
+												class={quietButtonClass}
+												onclick={() => reader.setAddOpen(true)}
+											>
+												{m.onboarding.addAnotherSource}
+											</button>
+										{/if}
+									{/snippet}
 									{#snippet toolbar()}
 										<ReaderToolbar
 											value={$filters}
@@ -867,6 +956,9 @@
 													live.listReloaded()
 												}}
 											/>{/if}
+										{#if guidedFeed && $postList.view === listView && liveItems.length > 0}
+											<FirstPostCue />
+										{/if}
 									{/snippet}
 								</PostList>
 							</div>
@@ -965,8 +1057,8 @@
 		onKeepEditing={reader.keepAdding}
 		onDiscard={reader.discardAdd}
 		onLinkInput={reader.setAddLink}
+		onLinkPaste={reader.pasteAddLink}
 		onPreview={reader.previewSource}
-		onEdit={reader.editSourceLink}
 		onAdd={reader.subscribeToSource}
 	/>
 {/if}
