@@ -36,12 +36,14 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 | `IMAGE_BUCKET_ACCESS_KEY_ID` / `IMAGE_BUCKET_SECRET_ACCESS_KEY` | `${{minio.MINIO_ROOT_USER}}` / `${{minio.MINIO_ROOT_PASSWORD}}`                       |
 | `IMAGE_BUCKET_FORCE_PATH_STYLE`                                 | `true`                                                                                |
 | `IMAGE_PUBLIC_BASE_URL`                                         | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}/media/media-crawler-images`                   |
-| `YOUTUBE_API_KEY`                                               | set by the owner; without it YouTube channels load no older Posts (logged once)       |
-| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; without them shows poll their web page, load no older Posts              |
+| `YOUTUBE_API_KEY`                                               | set by the owner; the API doesn't start in production without it                      |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; the API doesn't start in production without them                         |
 | `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                   |
 | `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                 |
 
 `web`: `PORT=8080`, `API_HOST=${{api.RAILWAY_PRIVATE_DOMAIN}}`, `API_PORT=3000`, `MEDIA_HOST=${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`.
+
+The API doesn't start in production without `RESEND_API_KEY`, `MAIL_FROM`, `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, or while `REDIS_URL`, `WEB_ORIGIN`, `COOKIE_SECURE` or `SESSION_SECRET` has its development value. The error names each one; the deploy fails its health check and the running version stays.
 
 `minio`: `MINIO_ROOT_USER` (at least 3 characters) and a random `MINIO_ROOT_PASSWORD`.
 
