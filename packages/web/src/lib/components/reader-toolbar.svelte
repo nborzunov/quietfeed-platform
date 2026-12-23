@@ -18,6 +18,7 @@
 		sortOptions,
 		type Filters,
 	} from '#lib/reader/filters.ts'
+	import { NEW_POSTS } from '#lib/reader/post-list.ts'
 	import {
 		iconButtonClass,
 		menuClass,
@@ -44,12 +45,20 @@
 		organizeDisabled?: boolean
 	} = $props()
 	let collection = $derived(view === 'favorite' || view === 'later')
+	/**
+	 * Subscription and Topic lists apply Unread (`listQuery`), and an unread link
+	 * (a new-Posts Notification) turns it on, so it needs a control here. New
+	 * posts holds unread Posts only; collections show read ones too.
+	 */
+	let postUnread = $derived(
+		scope === 'posts' && view !== NEW_POSTS && !collection,
+	)
 	let activeCount = $derived(
 		scope === 'sources'
 			? Number(value.unread)
 			: collection
 				? Number(value.kind !== 'all') + Number(!!value.source)
-				: Number(value.favorites),
+				: Number(value.favorites) + Number(postUnread && value.unread),
 	)
 	let sorts = $derived(
 		sortOptions(scope, view, { showTopics: value.showTopics }),
@@ -137,6 +146,14 @@
 									<KeyHint action="topics.show" variant="surface" />
 								</div>
 							{:else if !collection}
+								{#if postUnread}
+									<ToggleSwitch
+										checked={value.unread}
+										label={m.unreadOnly}
+										size="sm"
+										onChange={(unread) => onChange({ unread })}
+									/>
+								{/if}
 								<ToggleSwitch
 									checked={value.favorites}
 									label={m.favoritesOnly}
@@ -185,7 +202,12 @@
 										onChange(
 											scope === 'sources'
 												? { unread: false }
-												: { favorites: false, kind: 'all', source: '' },
+												: {
+														favorites: false,
+														kind: 'all',
+														source: '',
+														...(postUnread ? { unread: false } : {}),
+													},
 										)}
 								>
 									{m.clearFilters}

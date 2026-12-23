@@ -143,6 +143,48 @@ test('collection filters, sorting and empty results stay inside the Posts region
 	await expect(region.getByRole('link', { name: /^Open post:/ })).toHaveCount(0)
 })
 
+test('the Unread filter an unread link turns on stays visible and can be turned off', async ({
+	page,
+}) => {
+	// A new-Posts Notification opens the Source with `unread=1`; the filter is
+	// kept for that view, so reopening it without the link still filters.
+	await page.goto(`${sourceUrl}&unread=1`)
+	const region = page.getByRole('region', { name: 'Posts' })
+	const posts = region.getByRole('link', { name: /^Open post:/ })
+	const filterButton = region.getByRole('button', { name: 'Filter posts' })
+	const unread = page.getByRole('switch', { name: 'Unread only' })
+	await expect(posts).toHaveCount(2)
+	await page.goto(sourceUrl)
+	await expect(posts).toHaveCount(2)
+	await expect(filterButton).toHaveText(/Filters\s*1/)
+	await filterButton.click()
+	await expect(unread).toBeChecked()
+	await unread.click()
+	await expect(posts).toHaveCount(3)
+	await unread.click()
+	await expect(posts).toHaveCount(2)
+	await page.getByRole('button', { name: 'Clear filters' }).click()
+	await expect(posts).toHaveCount(3)
+	await expect(unread).not.toBeChecked()
+})
+
+test('lists that ignore the Unread filter offer no control for it', async ({
+	page,
+}) => {
+	// New posts holds unread Posts only; Favorites and Later show read ones too.
+	for (const path of ['/', '/?source=favorite', '/?source=later']) {
+		await page.goto(path)
+		const region = page.getByRole('region', { name: 'Posts' })
+		await region.getByRole('button', { name: 'Filter posts' }).click()
+		await expect(
+			page.getByRole('button', { name: 'Close filters' }),
+		).toBeVisible()
+		await expect(page.getByRole('switch', { name: 'Unread only' })).toHaveCount(
+			0,
+		)
+	}
+})
+
 test('subscription unread filter composes with search', async ({ page }) => {
 	await page.goto('/?source=subscriptions')
 	const subscriptions = page.getByRole('complementary', {
