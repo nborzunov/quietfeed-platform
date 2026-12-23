@@ -4,6 +4,10 @@ import {
     type OlderPostsPage,
     type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
+import {
+    apiFault,
+    type FailureFault,
+} from "../../domain/sources/refreshPolicy.js"
 import { channelIdFromLink } from "../../domain/sources/sourceLink.js"
 import { feedText } from "../rss/feedText.js"
 
@@ -23,6 +27,10 @@ export class YouTubeApiError extends Error {
     ) {
         super(`YouTube Data API ${status} ${reason}`)
         this.name = "YouTubeApiError"
+    }
+
+    get fault(): FailureFault {
+        return apiFault(this.status)
     }
 }
 

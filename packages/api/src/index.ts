@@ -243,6 +243,7 @@ await app.register(
 const historyLog = app.log.child({ component: "older-posts" })
 const olderPosts = {
     histories: app.repositories.sourceHistories,
+    sources: app.repositories.sources,
     posts: app.repositories.posts,
     readers: olderPostsReaders({
         youtubeApiKey: config.YOUTUBE_API_KEY,

@@ -351,6 +351,7 @@ function load(fetchApi: typeof fetch) {
     const quiet = { debug() {}, info() {}, warn() {}, error() {} }
     const deps: OlderPostsDeps = {
         histories: store.sourceHistories,
+        sources: store.sources,
         posts: store.posts,
         readers: olderPostsReaders({
             spotify: new SpotifyApi(CREDENTIALS, fetchApi),

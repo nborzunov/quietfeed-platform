@@ -171,4 +171,7 @@ test("Refresh continues a stopped load of older Posts once the Source answers", 
     await repositories.sources.save(new Source({ ...source, refreshState: {} }))
     assert.equal((await refresh()).statusCode, 200)
     assert.deepEqual(retried, [done])
+    // Within the cooldown nothing is asked, so nothing is retried either.
+    assert.equal((await refresh()).statusCode, 200)
+    assert.deepEqual(retried, [done])
 })

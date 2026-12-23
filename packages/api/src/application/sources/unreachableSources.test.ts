@@ -7,7 +7,7 @@ import {
 import { Source } from "../../domain/sources/source.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { refreshStateView } from "./refreshEvents.js"
-import { refreshSource } from "./refreshSource.js"
+import { InvalidRssLink, refreshSource } from "./refreshSource.js"
 
 const rssLink = "https://example.com/feed"
 
@@ -24,7 +24,12 @@ test("the crawl stops asking a Source that keeps failing until a reader refreshe
             async fetch() {
                 calls += 1
                 if (down)
-                    throw new SourceUnavailable("Provider unavailable (503)")
+                    throw new SourceUnavailable(
+                        "Provider unavailable (503)",
+                        undefined,
+                        false,
+                        503,
+                    )
                 return { title: "Back", fetchedAt: now, items: [] }
             },
         },
@@ -65,4 +70,78 @@ test("a removed Source keeps saying so once the app stops checking it", () => {
         }),
         { error: "source-removed" },
     )
+})
+
+/** Polls two Sources every 15 minutes for `days`; each fails as `fail` says. */
+async function pollFor(
+    days: number,
+    fail: (link: string, day: number) => Error | undefined,
+) {
+    const other = "https://example.org/feed"
+    const start = Date.parse("2026-11-18T12:00:00Z")
+    let now = start
+    const store = memoryRepositories({
+        sources: [rssLink, other].map(
+            (link) => new Source({ rssLink: link, lastFetchAt: new Date(now) }),
+        ),
+    })
+    const deps = {
+        ...store,
+        feeds: {
+            async fetch(link: string) {
+                const error = fail(link, (now - start) / 86_400_000)
+                if (error) throw error
+                return { fetchedAt: new Date(now), items: [] }
+            },
+        },
+    }
+    for (; now < start + days * 86_400_000; now += 900_000)
+        for (const link of [rssLink, other])
+            await refreshSource(link, deps, "automatic", new Date(now)).catch(
+                () => {},
+            )
+    return async (link = rssLink) =>
+        refreshStateView((await store.sources.findByLink(link))!.refresh.state)
+            .error
+}
+
+test("when nothing can be reached the failures are ours: polling resumes by itself", async () => {
+    const offline = () => new SourceUnavailable("Provider could not be reached")
+    const during = await pollFor(10, offline)
+    assert.equal(await during(), "source-unavailable")
+    const after = await pollFor(11, (_link, day) =>
+        day < 10 ? offline() : undefined,
+    )
+    assert.equal(await after(), undefined)
+    assert.equal(await after("https://example.org/feed"), undefined)
+})
+
+test("a Source that gives no answer while others do becomes unreachable", async () => {
+    const error = await pollFor(12, (link) =>
+        link === rssLink ? new InvalidRssLink() : undefined,
+    )
+    assert.equal(await error(), "source-unreachable")
+})
+
+test("a failure to store what a Source sent never counts against it", async () => {
+    const store = memoryRepositories({
+        sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
+    })
+    let now = Date.parse("2026-11-18T12:00:00Z")
+    const deps = {
+        ...store,
+        posts: {
+            ...store.posts,
+            storedIds: async () => {
+                throw new Error("database is down")
+            },
+        },
+        feeds: { fetch: async () => ({ fetchedAt: new Date(now), items: [] }) },
+    }
+    for (let index = 0; index < 1000; index += 1, now += 900_000)
+        await refreshSource(rssLink, deps, "automatic", new Date(now)).catch(
+            () => {},
+        )
+    const source = await store.sources.findByLink(rssLink)
+    assert.equal(source?.refresh.unreachable, false)
 })

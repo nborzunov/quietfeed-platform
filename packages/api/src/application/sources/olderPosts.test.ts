@@ -174,6 +174,7 @@ function world(options: { history?: Post[]; reader?: boolean } = {}) {
     )
     const deps: OlderPostsDeps = {
         histories: repositories.sourceHistories,
+        sources: repositories.sources,
         posts: repositories.posts,
         readers,
         queue,
@@ -1244,4 +1245,53 @@ test("an unreadable cursor on a reader's retry says it tries again the next day"
     await w.hook.retry(CHANNEL)
     await w.drain()
     assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "failed")
+})
+
+test("only a reader's retry of a stopped load is marked as one a reader waits for", async () => {
+    const failed = await failedWorld()
+    failed.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(failed.deps)
+    assert.equal(failed.queue.pending[0]?.readerWaiting, undefined)
+
+    const stopped = await unreachableWorld()
+    stopped.advance(60_000)
+    await stopped.hook.retry(CHANNEL)
+    assert.equal(stopped.queue.pending[0]?.readerWaiting, true)
+    // Once a page stores, the load goes on at the usual pace.
+    await stopped.drain(1)
+    assert.equal(stopped.queue.pending[0]?.readerWaiting, undefined)
+})
+
+/** The state after the first failure and five daily retries that end in `fault`. */
+async function retriesEndingIn(fault: "source" | "ours") {
+    const w = await failedWorld()
+    for (let day = 0; day < 5; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        await reconcileOlderPosts(w.deps)
+        const job = w.queue.pending.shift()
+        if (!job) break
+        await failOlderPosts(job, "failed", w.deps, { fault })
+    }
+    return (await w.repositories.sourceHistories.find(CHANNEL))?.state
+}
+
+test("our own failures (key, quota) never stop a load; the Source's own do", async () => {
+    assert.equal(await retriesEndingIn("ours"), "failed")
+    assert.equal(await retriesEndingIn("source"), "unreachable")
+})
+
+test("a missing reader (its key removed) never stops a load", async () => {
+    const w = await failedWorld()
+    const readers = { readerFor: () => undefined }
+    for (let day = 0; day < 5; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        await reconcileOlderPosts(w.deps)
+        const job = w.queue.pending.shift()
+        assert.ok(job)
+        await loadOlderPostsPage(job, { ...w.deps, readers })
+    }
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "failed",
+    )
 })

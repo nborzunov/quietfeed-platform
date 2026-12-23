@@ -10,7 +10,8 @@ import {
     webUrl,
 } from "../platforms/postHtml.js"
 
-export type BlueskyLabel = { val?: string }
+/** `uri` is what it labels: an account's id, or one of its records. */
+export type BlueskyLabel = { val?: string; uri?: string }
 
 export type BlueskyAuthor = {
     did?: string
@@ -36,6 +37,7 @@ type QuotedRecord = {
     uri?: string
     author?: BlueskyAuthor
     value?: { text?: string }
+    labels?: BlueskyLabel[]
 }
 
 /** The embed views this reader shows; other kinds leave only the text. */
@@ -85,7 +87,33 @@ export function hiddenFromSignedOut(author: BlueskyAuthor | undefined) {
 }
 
 /** What Bluesky itself hides until the viewer agrees to see it. */
-const SENSITIVE = new Set(["porn", "sexual", "nudity", "graphic-media"])
+const SENSITIVE = ["porn", "sexual", "nudity", "graphic-media", "gore"]
+/** Bluesky's moderators cover the whole post or account with a warning. */
+const COVERED = "!warn"
+/** They hide it from everyone. */
+const HIDDEN = "!hide"
+
+function labelled(labels: BlueskyLabel[] | undefined, names: string[]) {
+    return (labels ?? []).some((label) => names.includes(label?.val ?? ""))
+}
+
+/** Labels on the account as a whole, not on its profile (name and avatar). */
+function accountLabels(author: BlueskyAuthor | undefined): BlueskyLabel[] {
+    return (author?.labels ?? []).filter(
+        (label) => !label?.uri?.startsWith("at://"),
+    )
+}
+
+export function hiddenByModerators(author: BlueskyAuthor | undefined) {
+    return labelled(accountLabels(author), [HIDDEN])
+}
+
+/** The account's avatar, unless Bluesky covers it. */
+export function shownAvatar(author: BlueskyAuthor): string | undefined {
+    return labelled(author.labels, [...SENSITIVE, COVERED, HIDDEN])
+        ? undefined
+        : webUrl(author.avatar)
+}
 
 function postLink(uri: string | undefined): string | undefined {
     const match = uri?.match(POST_URI)
@@ -119,10 +147,13 @@ export function blueskyPost(
     const pubDate = publishedAt(post.record.createdAt, post.indexedAt)
     if (!pubDate) return []
 
+    const labels = [...(post.labels ?? []), ...accountLabels(post.author)]
+    if (labelled(labels, [HIDDEN])) return []
+    if (labelled(labels, [COVERED]))
+        return [coveredPost(post.uri, link, pubDate)]
+
     const text = post.record.text ?? ""
-    const sensitive = (post.labels ?? []).some((label) =>
-        SENSITIVE.has(label?.val ?? ""),
-    )
+    const sensitive = labelled(labels, SENSITIVE)
     const imageUrl = sensitive ? undefined : leadPicture(post.embed)
     const content =
         paragraphsHtml(richText(text, post.record.facets ?? [])) +
@@ -140,6 +171,24 @@ export function blueskyPost(
             ...(sensitive ? { imageWithheld: true as const } : {}),
         },
     ]
+}
+
+/** Only that the post exists: reading it takes agreeing on Bluesky. */
+function coveredPost(
+    id: string,
+    link: string,
+    pubDate: string,
+): FetchedFeedItem {
+    return {
+        id,
+        link,
+        pubDate,
+        title: "Post behind a warning on Bluesky",
+        content: `<p>${linkHtml(link, "Open on Bluesky")}</p>`,
+        contentSnippet: "",
+        summary: "",
+        imageWithheld: true,
+    }
 }
 
 /**
@@ -251,13 +300,18 @@ function embedImages(embed: Embed | undefined): EmbedImage[] {
     )
 }
 
+/** Below this, an `aspectRatio` is a ratio such as 16:9, not pixels. */
+const SMALLEST_PIXELS = 100
+const SHOWN_WIDTH = 1000
+
 function picture(image: EmbedImage): string {
-    return imageHtml({
-        url: image.fullsize,
-        alt: image.alt,
-        width: image.aspectRatio?.width,
-        height: image.aspectRatio?.height,
-    })
+    let { width = 0, height = 0 } = image.aspectRatio ?? {}
+    if (width > 0 && height > 0 && Math.max(width, height) < SMALLEST_PIXELS) {
+        height = Math.round((SHOWN_WIDTH * height) / width)
+        width = SHOWN_WIDTH
+    }
+    const size = width > 0 && height > 0 ? { width, height } : {}
+    return imageHtml({ url: image.fullsize, alt: image.alt, ...size })
 }
 
 function quotedRecord(quoted: QuotedRecord | undefined): string {
@@ -265,7 +319,12 @@ function quotedRecord(quoted: QuotedRecord | undefined): string {
     // Quoted lists, feeds and removed posts have nothing to read here.
     if (!quoted || !link) return ""
     const text = quoted.value?.text?.trim()
-    if (!quoted.author || hiddenFromSignedOut(quoted.author))
+    const labels = [...(quoted.labels ?? []), ...accountLabels(quoted.author)]
+    if (
+        !quoted.author ||
+        hiddenFromSignedOut(quoted.author) ||
+        labelled(labels, [COVERED, HIDDEN])
+    )
         return `<p>${linkHtml(link, escapeHtml(link))}</p>`
     return quoteHtml({
         url: link,
