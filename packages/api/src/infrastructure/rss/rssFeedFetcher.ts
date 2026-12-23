@@ -57,7 +57,8 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     async resolve(rawRssLink: string): Promise<string> {
         const link = canonicalizeRssLink(rawRssLink, this.trustedHosts)
         const platform = platformFor(this.#platforms, link)
-        if (platform) return platform.resolve(new URL(link))
+        const resolved = await platform?.resolve(new URL(link))
+        if (resolved) return resolved
         return resolveSourceLink(rawRssLink, this.fetchPage, this.trustedHosts)
     }
 

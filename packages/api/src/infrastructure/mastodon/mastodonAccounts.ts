@@ -1,0 +1,187 @@
+import type { FetchedFeed } from "../../application/feeds/feedFetcher.js"
+import {
+    InvalidOlderPostsCursor,
+    type OlderPostsPage,
+} from "../../application/feeds/olderPostsReader.js"
+import type { SourcePlatform } from "../../application/feeds/sourcePlatform.js"
+import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    PrivateProfile,
+    UnreadableProfile,
+} from "../../domain/sources/source.js"
+import {
+    isSpotifyHost,
+    isYoutubeHost,
+    mastodonAccountFromLink,
+    mastodonAccountLink,
+} from "../../domain/sources/sourceLink.js"
+import { webUrl } from "../platforms/postHtml.js"
+import { readJson } from "../platforms/readJson.js"
+import {
+    mastodonPost,
+    type MastodonAccount,
+    type MastodonStatus,
+} from "./mastodonPost.js"
+
+/** The most statuses an instance returns per page. */
+const PAGE_SIZE = 40
+const PROFILE_PATH = /^\/(?:@|users\/)([\w.-]+(?:@[\w.-]+)?)$/
+const STATUS_ID = /^\w+$/
+
+/**
+ * Mastodon accounts, and those of other fediverse servers with the same API,
+ * through each instance's public API without signing in. Instances have no
+ * list, so a profile-like link is confirmed by asking its server. A Source is
+ * stored under the account's id on its own instance, so a poll needs no
+ * lookup and no RSS link can be mistaken for one.
+ */
+export class MastodonAccounts implements SourcePlatform {
+    constructor(private readonly fetchSource: typeof fetch) {}
+
+    handles(link: URL): boolean {
+        if (mastodonAccountFromLink(link.toString())) return true
+        return (
+            PROFILE_PATH.test(link.pathname) &&
+            // `/@name.rss` is the account's feed: an RSS link.
+            !/\.(?:rss|atom|json)$/i.test(link.pathname) &&
+            !isYoutubeHost(link.hostname) &&
+            !isSpotifyHost(link.hostname)
+        )
+    }
+
+    async resolve(link: URL): Promise<string | undefined> {
+        const stored = mastodonAccountFromLink(link.toString())
+        if (stored) return mastodonAccountLink(stored.origin, stored.id)
+        const name = link.pathname.match(PROFILE_PATH)?.[1]
+        if (!name) return undefined
+        const account = await this.#lookup(link.origin, name)
+        if (!account) return undefined
+        // An account of another instance is complete only on its own.
+        const home = new URL(webUrl(account.url) ?? link.origin).origin
+        if (home === link.origin || !account.username)
+            return mastodonAccountLink(link.origin, account.id!)
+        const own = await this.#lookup(home, account.username)
+        if (!own) throw new UnreadableProfile()
+        return mastodonAccountLink(home, own.id!)
+    }
+
+    async latest(rssLink: string): Promise<FetchedFeed> {
+        const stored = mastodonAccountFromLink(rssLink)
+        if (!stored) throw new UnreadableProfile()
+        try {
+            const [account, statuses] = await Promise.all([
+                readJson<MastodonAccount>(this.fetchSource, new URL(rssLink)),
+                this.#statuses(rssLink),
+            ])
+            const title = account.display_name?.trim() || account.username
+            const imageUrl = webUrl(account.avatar_static)
+            return {
+                ...(title ? { title } : {}),
+                kind: "posts",
+                ...(imageUrl ? { imageUrl } : {}),
+                fetchedAt: new Date(),
+                items: statuses.flatMap((status) =>
+                    mastodonPost(stored.id, status),
+                ),
+            }
+        } catch (error) {
+            if (refusedSignedOut(error)) throw new PrivateProfile()
+            throw error
+        }
+    }
+
+    async readPage(
+        rssLink: string,
+        cursor: string | undefined,
+        options: { signal?: AbortSignal } = {},
+    ): Promise<OlderPostsPage> {
+        if (cursor !== undefined && !STATUS_ID.test(cursor))
+            throw new InvalidOlderPostsCursor()
+        const stored = mastodonAccountFromLink(rssLink)
+        if (!stored) return { items: [] }
+        let statuses: MastodonStatus[]
+        try {
+            statuses = await this.#statuses(rssLink, cursor, options.signal)
+        } catch (error) {
+            if (error instanceof SourceUnavailable && error.removed)
+                return { items: [] }
+            throw error
+        }
+        const next = statuses.at(-1)?.id
+        return {
+            items: statuses.flatMap((status) =>
+                mastodonPost(stored.id, status),
+            ),
+            // A page that ends where it was asked to start would never end.
+            ...(next && next !== cursor ? { next } : {}),
+        }
+    }
+
+    async #statuses(
+        rssLink: string,
+        before?: string,
+        signal?: AbortSignal,
+    ): Promise<MastodonStatus[]> {
+        const url = new URL(`${rssLink}/statuses`)
+        url.searchParams.set("limit", String(PAGE_SIZE))
+        url.searchParams.set("exclude_reblogs", "true")
+        // Mastodon keeps the account's replies to itself: its threads.
+        url.searchParams.set("exclude_replies", "true")
+        if (before) url.searchParams.set("max_id", before)
+        const statuses = await readJson<MastodonStatus[]>(
+            this.fetchSource,
+            url,
+            signal,
+        )
+        if (!Array.isArray(statuses))
+            throw new SourceUnavailable("Provider sent an unreadable answer")
+        return statuses
+    }
+
+    /**
+     * The account called `name` on the server at `origin`; undefined when
+     * that server is not an instance.
+     */
+    async #lookup(
+        origin: string,
+        name: string,
+    ): Promise<MastodonAccount | undefined> {
+        const url = new URL("/api/v1/accounts/lookup", origin)
+        url.searchParams.set("acct", name)
+        try {
+            const account = await readJson<MastodonAccount>(
+                this.fetchSource,
+                url,
+            )
+            if (typeof account?.id === "string" && STATUS_ID.test(account.id))
+                return account
+        } catch (error) {
+            if (!(error instanceof SourceUnavailable)) throw error
+            if (!(await this.#isInstance(origin))) return undefined
+            if (refusedSignedOut(error)) throw new PrivateProfile()
+            if (error.removed) throw new UnreadableProfile()
+            throw error
+        }
+        return undefined
+    }
+
+    async #isInstance(origin: string): Promise<boolean> {
+        try {
+            const instance = await readJson<{ domain?: unknown }>(
+                this.fetchSource,
+                new URL("/api/v2/instance", origin),
+            )
+            return typeof instance?.domain === "string"
+        } catch {
+            return false
+        }
+    }
+}
+
+/** The instance answers only people who are signed in. */
+function refusedSignedOut(error: unknown): boolean {
+    return (
+        error instanceof SourceUnavailable &&
+        (error.status === 401 || error.status === 403)
+    )
+}

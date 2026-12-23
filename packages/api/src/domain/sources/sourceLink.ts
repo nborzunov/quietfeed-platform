@@ -81,13 +81,31 @@ export function blueskyDidFromLink(link: string): string | undefined {
     return url.pathname.match(/^\/profile\/(did:[a-z]+:[\w.:%-]+)$/)?.[1]
 }
 
+/** A Mastodon account's Source link: its id in its own instance's API. */
+export function mastodonAccountLink(origin: string, id: string): string {
+    return `${origin}/api/v1/accounts/${id}`
+}
+
+export function mastodonAccountFromLink(
+    link: string,
+): { origin: string; id: string } | undefined {
+    const url = new URL(link)
+    const id = url.pathname.match(/^\/api\/v1\/accounts\/(\w+)$/)?.[1]
+    // Without its own words `lookup` and `search`, which are not ids.
+    if (!id || id === "lookup" || id === "search") return undefined
+    return { origin: url.origin, id }
+}
+
 /**
  * Whether a Source carries short social Posts: text without a title of its
  * own, whose title is the start of that text.
  */
 export function carriesShortPosts(rssLink: string): boolean {
     try {
-        return blueskyDidFromLink(rssLink) !== undefined
+        return (
+            blueskyDidFromLink(rssLink) !== undefined ||
+            mastodonAccountFromLink(rssLink) !== undefined
+        )
     } catch {
         return false
     }

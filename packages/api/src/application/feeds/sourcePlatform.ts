@@ -7,13 +7,14 @@ import type { OlderPostsReader } from "./olderPostsReader.js"
  * `latest` and `readPage` must give the same Post the same id.
  */
 export interface SourcePlatform extends OlderPostsReader {
-    /** Whether a link, pasted or stored, is this platform's to handle. */
+    /** Whether a link, pasted or stored, is or may be this platform's. */
     handles(link: URL): boolean
     /**
-     * The one stored link of the Source a pasted link leads to. Throws
+     * The one stored link of the Source a pasted link leads to; undefined
+     * when the link turns out not to be this platform's. Throws
      * `InvalidProfileLink`, `UnreadableProfile` or `PrivateProfile`.
      */
-    resolve(link: URL): Promise<string>
+    resolve(link: URL): Promise<string | undefined>
     /** Polls the Source's newest Posts. Throws `SourceUnavailable`. */
     latest(rssLink: string): Promise<FetchedFeed>
 }

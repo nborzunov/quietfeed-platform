@@ -54,3 +54,41 @@ export function imageHtml(image: {
             : ""
     return `<img src="${escapeHtml(src)}" alt="${escapeHtml(image.alt ?? "")}"${size}>`
 }
+
+/** A linked page: its picture, title and description. */
+export function cardHtml(card: {
+    url: unknown
+    title?: string
+    description?: string
+    image?: string | null
+}): string {
+    const url = webUrl(card.url)
+    if (!url) return ""
+    const image = card.image ? imageHtml({ url: card.image }) : ""
+    const words = card.description?.trim()
+    return (
+        (image ? `<p>${linkHtml(url, image)}</p>` : "") +
+        `<p>${linkHtml(url, `<strong>${escapeHtml(card.title?.trim() || url)}</strong>`)}` +
+        `${words ? `<br>${escapeHtml(words)}` : ""}</p>`
+    )
+}
+
+/**
+ * A quoted post's plain text under its author's name, which stands above
+ * the quote: the web puts quotation marks inside it.
+ */
+export function quoteHtml(quoted: {
+    url: unknown
+    name?: string
+    text?: string
+}): string {
+    const url = webUrl(quoted.url)
+    const name = quoted.name || url
+    if (!name) return ""
+    return (
+        `<p>${linkHtml(url, `<strong>${escapeHtml(name)}</strong>`)}</p>` +
+        (quoted.text
+            ? `<blockquote>${paragraphsHtml(escapeHtml(quoted.text))}</blockquote>`
+            : "")
+    )
+}

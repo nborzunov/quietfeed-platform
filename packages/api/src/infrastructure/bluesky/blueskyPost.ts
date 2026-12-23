@@ -1,10 +1,12 @@
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { shortPostText } from "../../domain/posts/shortPost.js"
 import {
+    cardHtml,
     escapeHtml,
     imageHtml,
     linkHtml,
     paragraphsHtml,
+    quoteHtml,
     webUrl,
 } from "../platforms/postHtml.js"
 
@@ -184,24 +186,18 @@ function featureUrl(
 function embedHtml(embed: Embed | undefined, link: string): string {
     if (!embed) return ""
     if (embed.media)
-        return embedHtml(embed.media, link) + quoteHtml(embed.record?.record)
-    if (embed.record) return quoteHtml(embed.record)
+        return embedHtml(embed.media, link) + quotedRecord(embed.record?.record)
+    if (embed.record) return quotedRecord(embed.record)
     if (embed.thumbnail)
         // A video plays on Bluesky: its picture leads there.
         return `<p>${linkHtml(link, picture({ ...embed, fullsize: embed.thumbnail }))}</p>`
-    if (embed.external) {
-        const { uri, title, description, thumb } = embed.external
-        const url = webUrl(uri)
-        if (!url) return ""
-        const words = description?.trim()
-        return (
-            (thumb
-                ? `<p>${linkHtml(url, imageHtml({ url: thumb }))}</p>`
-                : "") +
-            `<p>${linkHtml(url, `<strong>${escapeHtml(title?.trim() || url)}</strong>`)}` +
-            `${words ? `<br>${escapeHtml(words)}` : ""}</p>`
-        )
-    }
+    if (embed.external)
+        return cardHtml({
+            url: embed.external.uri,
+            title: embed.external.title,
+            description: embed.external.description,
+            image: embed.external.thumb,
+        })
     return embedImages(embed)
         .map((image) => `<p>${picture(image)}</p>`)
         .join("")
@@ -222,21 +218,18 @@ function picture(image: EmbedImage): string {
     })
 }
 
-function quoteHtml(quoted: QuotedRecord | undefined): string {
+function quotedRecord(quoted: QuotedRecord | undefined): string {
     const link = postLink(quoted?.uri)
     // Quoted lists, feeds and removed posts have nothing to read here.
     if (!quoted || !link) return ""
     const text = quoted.value?.text?.trim()
     if (!quoted.author || hiddenFromSignedOut(quoted.author))
         return `<p>${linkHtml(link, escapeHtml(link))}</p>`
-    const name = quoted.author.displayName?.trim() || quoted.author.handle
-    // The name stands above the quote: the web puts quotation marks inside it.
-    return (
-        `<p>${linkHtml(link, `<strong>${escapeHtml(name || link)}</strong>`)}</p>` +
-        (text
-            ? `<blockquote>${paragraphsHtml(escapeHtml(text))}</blockquote>`
-            : "")
-    )
+    return quoteHtml({
+        url: link,
+        name: quoted.author.displayName?.trim() || quoted.author.handle,
+        text,
+    })
 }
 
 /** What names a post that has no words: its picture, video, link or quote. */
