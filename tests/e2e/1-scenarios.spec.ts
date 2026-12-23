@@ -102,9 +102,13 @@ test('Notify → crawl → notification, email, live counts and a new-Posts bar 
 	await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications')
 
 	// Two instances crawled; exactly one notification and one email exist.
-	const rows = await notificationRows(stack, reader)
+	// The bell empties before the server answers, so wait for the stored read.
+	const rows = await eventually(async () => {
+		const rows = await notificationRows(stack, reader)
+		expect(rows[0]?.read_at).toBeTruthy()
+		return rows
+	})
 	expect(rows.map((row) => row.type)).toEqual(['new_post'])
-	expect(rows[0]!.read_at).not.toBeNull()
 	await page.waitForTimeout(2_000)
 	expect(stack.emailsTo(reader.email)).toHaveLength(1)
 })

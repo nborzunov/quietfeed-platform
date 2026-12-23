@@ -1,5 +1,5 @@
 import type { SourceKind } from "../sources/source.js"
-import type { ImageSize, ImageVariant } from "./imageAsset.js"
+import { IMAGE_SIZES, type ImageSize, type ImageVariant } from "./imageAsset.js"
 
 /** Public URLs of an archived image by variant. */
 export type ArchivedImage = {
@@ -28,7 +28,7 @@ export type ImageUrl =
 /**
  * The image to show for a Post or Source at a given width. Fallback chain:
  * Post image → Source image → Kind icon. Archived variants win over provider URLs;
- * the smallest variant at least `size` wide is used, else the original.
+ * the smallest variant at least `size` wide is used, else the largest stored.
  */
 export function imageUrlFor(
     subject: PostImageSubject | SourceImageSubject,
@@ -44,20 +44,24 @@ export function imageUrlFor(
     return { type: "kindIcon", kind: subject.kind ?? null }
 }
 
-const VARIANTS_BY_SIZE: readonly ImageVariant[] = ["160", "480", "1200"]
+/**
+ * The stored copy to show at `size`: the smallest at least that wide, else the
+ * largest stored (no original is kept, #80). Undefined when nothing is stored.
+ */
+export function archivedUrlFor(
+    urls: Partial<Record<ImageVariant, string>>,
+    size: ImageSize,
+): string | undefined {
+    const stored = IMAGE_SIZES.filter((variant) => urls[`${variant}`])
+    const fitting = stored.find((variant) => variant >= size) ?? stored.at(-1)
+    return fitting === undefined ? undefined : urls[`${fitting}`]
+}
 
 function ownImage(
     subject: { imageUrl?: string; archivedImage?: ArchivedImage },
     size: ImageSize,
 ): string | undefined {
     const urls = subject.archivedImage?.urls
-    if (urls) {
-        const fitting = VARIANTS_BY_SIZE.filter(
-            (variant) => Number(variant) >= size,
-        )
-        for (const variant of [...fitting, "original" as const]) {
-            if (urls[variant]) return urls[variant]
-        }
-    }
-    return subject.imageUrl || undefined
+    const archived = urls ? archivedUrlFor(urls, size) : undefined
+    return archived ?? (subject.imageUrl || undefined)
 }

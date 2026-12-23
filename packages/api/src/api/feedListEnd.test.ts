@@ -162,6 +162,9 @@ test("Refresh continues a stopped load of older Posts once the Source answers", 
         })
     assert.notEqual((await refresh()).statusCode, 200)
     assert.deepEqual(retried, [])
+    // The cooldown answers without asking the Source, which is still down.
+    assert.equal((await refresh()).statusCode, 200)
+    assert.deepEqual(retried, [])
     down = false
     const source = (await repositories.sources.findByLink(done))!
     // The manual cooldown is over.

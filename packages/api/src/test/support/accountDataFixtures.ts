@@ -327,6 +327,16 @@ export function accountFixtures(
             ],
             other: [],
         },
+        image_object_deletions: {
+            owner: [],
+            shared: [
+                {
+                    key: `images/${p("image-hash")}/original.png`,
+                    createdAt: at,
+                },
+            ],
+            other: [],
+        },
     }
 }
 

@@ -50,3 +50,27 @@ export async function withDatabaseBefore(
         await rm(folder, { recursive: true, force: true })
     }
 }
+
+/**
+ * Runs `work` on a fully migrated scratch database of its own, for tests
+ * that act on a whole table and must not see other test files' rows.
+ */
+export async function withScratchDatabase(work: (pool: Pool) => Promise<void>) {
+    const admin = new Pool({ connectionString: process.env.TEST_DATABASE_URL })
+    const name = `rf_scratch_${randomUUID().replaceAll("-", "")}`
+    try {
+        await admin.query(`create database ${name}`)
+        const url = new URL(process.env.TEST_DATABASE_URL!)
+        url.pathname = `/${name}`
+        const pool = new Pool({ connectionString: url.toString() })
+        try {
+            await migrateWithLock(pool)
+            await work(pool)
+        } finally {
+            await pool.end()
+        }
+    } finally {
+        await admin.query(`drop database if exists ${name}`)
+        await admin.end()
+    }
+}

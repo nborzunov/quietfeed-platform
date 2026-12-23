@@ -21,8 +21,11 @@ export function refreshErrorCode(
     state: RefreshState,
 ): RefreshErrorCode | undefined {
     if (state.error === undefined) return undefined
-    if (new RefreshPolicy(state).unreachable) return "source-unreachable"
-    return state.removed ? "source-removed" : "source-unavailable"
+    // Removed says more than unreachable: it may have moved or closed.
+    if (state.removed) return "source-removed"
+    return new RefreshPolicy(state).unreachable
+        ? "source-unreachable"
+        : "source-unavailable"
 }
 
 /** The part of the refresh state readers see, as in `GET /feed`. */
@@ -32,7 +35,7 @@ export function refreshStateView(state: RefreshState): RefreshStateView {
         ...(state.retryAt !== undefined ? { retryAt: state.retryAt } : {}),
         ...(error !== undefined ? { error } : {}),
         // An unreachable Source has no next automatic refresh.
-        ...(state.dueAt !== undefined && error !== "source-unreachable"
+        ...(state.dueAt !== undefined && !new RefreshPolicy(state).unreachable
             ? { dueAt: state.dueAt }
             : {}),
         ...(state.manualAt !== undefined ? { manualAt: state.manualAt } : {}),

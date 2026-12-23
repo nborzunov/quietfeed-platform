@@ -1,5 +1,22 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3"
-import type { ImageBucket } from "../../application/images/imageArchive.js"
+import {
+    DeleteObjectsCommand,
+    GetObjectCommand,
+    NoSuchKey,
+    PutObjectCommand,
+    S3Client,
+} from "@aws-sdk/client-s3"
+import type { PrunableImageBucket } from "../../application/images/imageArchive.js"
+
+/**
+ * A GET that found the bucket but no object: NoSuchKey (or NotFound, which
+ * some stores send instead). AccessDenied, NoSuchBucket and any other 404
+ * throw, so a prune with the wrong bucket or credentials fails loudly (#80).
+ */
+function readsAsMissing(error: unknown): boolean {
+    if (error instanceof NoSuchKey) return true
+    const name = (error as { name?: string } | undefined)?.name
+    return name === "NoSuchKey" || name === "NotFound"
+}
 
 /** Objects live under content-hash keys and never change, so caches may keep them for a year. */
 export const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
@@ -20,7 +37,7 @@ export interface S3ImageBucketOptions {
  * publicly by the store (or a CDN in front of it) at `IMAGE_PUBLIC_BASE_URL`,
  * with the Cache-Control stored on each object.
  */
-export class S3ImageBucket implements ImageBucket {
+export class S3ImageBucket implements PrunableImageBucket {
     readonly client: S3Client
 
     constructor(private readonly options: S3ImageBucketOptions) {
@@ -48,6 +65,41 @@ export class S3ImageBucket implements ImageBucket {
                 CacheControl: IMMUTABLE_CACHE_CONTROL,
             }),
         )
+    }
+
+    async get(key: string): Promise<Buffer | null> {
+        try {
+            const response = await this.client.send(
+                new GetObjectCommand({ Bucket: this.options.bucket, Key: key }),
+            )
+            if (!response.Body) return null
+            return Buffer.from(await response.Body.transformToByteArray())
+        } catch (error) {
+            if (readsAsMissing(error)) return null
+            throw error
+        }
+    }
+
+    async delete(keys: readonly string[]): Promise<void> {
+        // DeleteObjects takes at most 1,000 keys; a missing key counts as deleted.
+        for (let offset = 0; offset < keys.length; offset += 1000) {
+            const response = await this.client.send(
+                new DeleteObjectsCommand({
+                    Bucket: this.options.bucket,
+                    Delete: {
+                        Objects: keys
+                            .slice(offset, offset + 1000)
+                            .map((Key) => ({ Key })),
+                        Quiet: true,
+                    },
+                }),
+            )
+            const failed = response.Errors ?? []
+            if (failed.length > 0)
+                throw new Error(
+                    `Could not delete ${failed.length} image objects: ${failed[0]?.Key} ${failed[0]?.Code}`,
+                )
+        }
     }
 
     close(): void {

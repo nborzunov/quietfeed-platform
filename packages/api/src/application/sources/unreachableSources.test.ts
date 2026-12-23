@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    SourceUnavailable,
+    UNREACHABLE_AFTER_FAILURES,
+} from "../../domain/sources/refreshPolicy.js"
 import { Source } from "../../domain/sources/source.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
 import { refreshStateView } from "./refreshEvents.js"
@@ -50,4 +53,16 @@ test("the crawl stops asking a Source that keeps failing until a reader refreshe
     assert.equal(refreshStateView(await state()).error, undefined)
     await crawlForDays(1)
     assert.ok(calls > 17)
+})
+
+test("a removed Source keeps saying so once the app stops checking it", () => {
+    assert.deepEqual(
+        refreshStateView({
+            error: "Source was not found",
+            removed: true,
+            dueAt: 1,
+            automaticFailures: UNREACHABLE_AFTER_FAILURES,
+        }),
+        { error: "source-removed" },
+    )
 })
