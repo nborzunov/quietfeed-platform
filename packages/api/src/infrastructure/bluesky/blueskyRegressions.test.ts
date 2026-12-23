@@ -16,6 +16,7 @@ import {
 } from "../../test/support/blueskyReplay.js"
 import { olderPostsReaders } from "../history/olderPostsReaders.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
+import { createSourceFetch } from "../rss/sourceTransport.js"
 import { RssOlderPosts } from "../rss/rssOlderPosts.js"
 
 const plain = FIRST.feed.find((item) => !item.post.embed)!.post
@@ -470,4 +471,51 @@ test("a poll that fails as well keeps the wait Bluesky asked for", async () => {
 test("an opened post behind a warning says why it has no text", async () => {
     const post = await read({ labels: [{ val: "!warn" }] })
     assert.match(post.content, /behind a warning/)
+})
+
+test("a rate limit's own reset time is the wait", async () => {
+    const at = Math.floor(Date.now() / 1000)
+    const retryAt = async (headers: Record<string, string>) => {
+        const fetchSource = createSourceFetch({
+            fetchPage: async () => new Response("", { status: 429, headers }),
+            resolveHost: async () => ["93.184.216.34"],
+        })
+        const error = await fetchSource("https://example.com/").catch(
+            (error: unknown) => error,
+        )
+        assert.ok(error instanceof SourceUnavailable)
+        return error.retryAt === undefined
+            ? undefined
+            : Math.round(error.retryAt / 1000) - at
+    }
+    // Bluesky gives a Unix time; others give the seconds left.
+    assert.equal(await retryAt({ "ratelimit-reset": String(at + 300) }), 300)
+    const left = await retryAt({ "ratelimit-reset": "300" })
+    assert.ok(left! >= 299 && left! <= 302)
+    const asked = await retryAt({
+        "retry-after": "60",
+        "ratelimit-reset": String(at + 300),
+    })
+    assert.ok(asked! <= 62)
+    assert.equal(await retryAt({}), undefined)
+})
+
+test("a rate limit without a time is waited out on every request", async () => {
+    for (const limited of ["getProfile", "posts_and_author_threads"]) {
+        const sources = blueskySources()
+        const fetchSource: typeof fetch = async (input, init) => {
+            if (String(input).includes(limited))
+                throw new SourceUnavailable("busy", undefined, false, 429)
+            return sources(input, init)
+        }
+        const before = Date.now()
+        await assert.rejects(
+            new RssFeedFetcher(fetchSource).fetch(ACCOUNT_LINK),
+            (error) =>
+                error instanceof SourceUnavailable &&
+                error.status === 429 &&
+                error.retryAt! >= before + 3_600_000,
+            limited,
+        )
+    }
 })

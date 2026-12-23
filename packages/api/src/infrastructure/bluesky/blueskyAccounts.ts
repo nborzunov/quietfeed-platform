@@ -107,11 +107,7 @@ export class BlueskyAccounts implements SourcePlatform {
             return { feed: page?.feed ?? [] }
         } catch (error) {
             if (!(error instanceof SourceUnavailable)) throw error
-            const wait =
-                error.status === 429
-                    ? Date.now() + RATE_LIMIT_WAIT_MS
-                    : undefined
-            return { feed: [], retryAt: error.retryAt ?? wait }
+            return { feed: [], retryAt: error.retryAt }
         }
     }
 
@@ -222,9 +218,15 @@ export class BlueskyAccounts implements SourcePlatform {
         try {
             return await readJson<T>(this.fetchSource, url, signal)
         } catch (error) {
-            if (error instanceof SourceUnavailable && error.status === 400)
-                return undefined
-            throw error
+            if (!(error instanceof SourceUnavailable)) throw error
+            if (error.status === 400) return undefined
+            if (error.status !== 429 || error.retryAt) throw error
+            throw new SourceUnavailable(
+                error.message,
+                Date.now() + RATE_LIMIT_WAIT_MS,
+                false,
+                429,
+            )
         }
     }
 }

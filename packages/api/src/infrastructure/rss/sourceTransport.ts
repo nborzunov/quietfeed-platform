@@ -12,6 +12,22 @@ import {
 } from "../../domain/sources/canonicalizeRssLink.js"
 import { InvalidRawRssLink } from "../../domain/sources/source.js"
 
+/** When a refusing host says to come back: its `retry-after`, or its limit's reset. */
+function askedRetryAt(response: Response): number | undefined {
+    const retry = response.headers.get("retry-after")
+    if (retry) {
+        const at = /^\d+$/.test(retry)
+            ? Date.now() + Number(retry) * 1000
+            : Date.parse(retry)
+        return Number.isFinite(at) ? at : undefined
+    }
+    const reset = response.headers.get("ratelimit-reset") ?? ""
+    if (response.status !== 429 || !/^\d+$/.test(reset)) return undefined
+    // Bluesky gives a Unix time in seconds; the standard, the seconds left.
+    const seconds = Number(reset)
+    return seconds > 1e9 ? seconds * 1000 : Date.now() + seconds * 1000
+}
+
 // One transport seam owns DNS and every HTTP hop, including redirects.
 // Injecting it into a Source reader also controls RSS XML requests and artwork discovery.
 export function createSourceFetch(
@@ -85,19 +101,13 @@ export function createSourceFetch(
                 !response.ok &&
                 ![301, 302, 303, 307, 308].includes(response.status)
             ) {
-                const retry = response.headers.get("retry-after")
-                const retryAt = retry
-                    ? /^\d+$/.test(retry)
-                        ? Date.now() + Number(retry) * 1000
-                        : Date.parse(retry)
-                    : undefined
                 throw new SourceUnavailable(
                     response.status === 404
                         ? "Source was not found (404)"
                         : response.status === 410
                           ? "Source was deleted (410)"
                           : `Provider unavailable (${response.status})`,
-                    Number.isFinite(retryAt) ? retryAt : undefined,
+                    askedRetryAt(response),
                     response.status === 404 || response.status === 410,
                     response.status,
                 )
