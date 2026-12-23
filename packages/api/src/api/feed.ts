@@ -207,8 +207,9 @@ export function feedRoutes(
                     "manual",
                 )
                 // Within the cooldown the Source was not asked, so its older
-                // Posts are not either.
-                if (refreshed) await deps.olderPosts?.retry(rssLink)
+                // Posts are not either; nor while the platform asks for a wait.
+                if (refreshed && !source?.refresh.waiting(new Date()))
+                    await deps.olderPosts?.retry(rssLink)
                 return {
                     ok: true,
                     lastFetchAt: source?.lastFetchAt,

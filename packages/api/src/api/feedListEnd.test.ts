@@ -175,3 +175,47 @@ test("Refresh continues a stopped load of older Posts once the Source answers", 
     assert.equal((await refresh()).statusCode, 200)
     assert.deepEqual(retried, [done])
 })
+
+test("Refresh leaves older Posts alone while the platform asks for a wait", async (t) => {
+    const retried: string[] = []
+    const app = await createRouteTestApp(
+        t,
+        feedRoutes(
+            {
+                ...memoryRepositories({
+                    sources: [
+                        new Source({ rssLink: done, lastFetchAt: startedAt }),
+                    ],
+                    subscriptions: [
+                        new Subscription({ userId: "u1", rssLink: done }),
+                    ],
+                }),
+                sourceLinks: { resolve: resolveSourceLink },
+                feeds: {
+                    fetch: async () => ({
+                        fetchedAt: startedAt,
+                        items: [],
+                        retryAt: Date.now() + 3_600_000,
+                    }),
+                },
+                olderPosts: {
+                    record: async () => undefined,
+                    announce: async () => {},
+                    hurry: async () => [],
+                    async retry(rssLink) {
+                        retried.push(rssLink)
+                    },
+                },
+            },
+            async () => "u1",
+        ),
+    )
+    const response = await app.inject({
+        method: "POST",
+        url: "/feed/refresh",
+        headers: { cookie: "session=valid" },
+        payload: { userId: "u1", rawRssLink: done },
+    })
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(retried, [])
+})
