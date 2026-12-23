@@ -1,0 +1,127 @@
+import assert from "node:assert/strict"
+import { Subscription } from "../../domain/subscriptions/subscription.js"
+import { UserPost } from "../../domain/userPosts/userPost.js"
+import {
+    PAST,
+    post,
+    source,
+    storageScenario,
+    user,
+    type Scenario,
+} from "./storageScenario.js"
+
+/**
+ * Ada follows two Sources and left a third; Grace follows the first. Ada's
+ * unread Posts: two in `news`, one in `videos`, one in `left`; a Favorite in
+ * `news` is read.
+ */
+async function readers({ open, id, link }: Scenario) {
+    const [ada, grace] = [id("ada"), id("grace")]
+    const [news, videos, left] = [link("news"), link("videos"), link("left")]
+    const state = (
+        userId: string,
+        name: string,
+        rssLink: string,
+        fields: Partial<UserPost> = {},
+    ) =>
+        new UserPost({
+            userId,
+            postId: id(name),
+            rssLink,
+            readState: "unread",
+            ...fields,
+        })
+    const storage = await open({
+        users: [user(ada), user(grace)],
+        sources: [news, videos, left].map(source),
+        posts: [
+            post(id("n1"), news),
+            post(id("n2"), news),
+            post(id("n3"), news),
+            post(id("v1"), videos),
+            post(id("l1"), left),
+        ],
+        subscriptions: [
+            new Subscription({ userId: ada, rssLink: news }),
+            new Subscription({ userId: ada, rssLink: videos }),
+            new Subscription({ userId: ada, rssLink: left, removedAt: PAST }),
+            new Subscription({ userId: grace, rssLink: news }),
+        ],
+        userPosts: [
+            state(ada, "n1", news),
+            state(ada, "n2", news),
+            state(ada, "n3", news, { readState: "read", favoriteAt: PAST }),
+            state(ada, "v1", videos),
+            state(ada, "l1", left),
+            state(grace, "n1", news),
+            state(grace, "n3", news, { readState: "read", laterAt: PAST }),
+        ],
+    })
+    return { storage, ada, grace, news, videos, left }
+}
+
+storageScenario(
+    "a Subscription's unread count holds the reader's unread Posts only",
+    async (scenario) => {
+        const { storage, ada, grace, news, videos } = await readers(scenario)
+        assert.deepEqual(
+            await storage.userPosts.countUnreadByLinks(ada, [news, videos]),
+            new Map([
+                [news, 2],
+                [videos, 1],
+            ]),
+        )
+        assert.deepEqual(
+            await storage.userPosts.countUnreadByLinks(grace, [news, videos]),
+            new Map([[news, 1]]),
+        )
+    },
+)
+
+storageScenario(
+    "unread totals count active Subscriptions; a Source's count includes one the reader left",
+    async (scenario) => {
+        const { storage, ada, grace, news, left } = await readers(scenario)
+        const { userPosts } = storage
+        assert.equal(await userPosts.countUnreadTotal(ada), 3)
+        assert.equal(await userPosts.countUnreadTotal(grace), 1)
+        assert.deepEqual(
+            await userPosts.unreadByUsersForSource([ada, grace], news),
+            new Map([
+                [ada, { total: 3, source: 2 }],
+                [grace, { total: 1, source: 1 }],
+            ]),
+        )
+        assert.deepEqual(
+            await userPosts.unreadByUsersForSource([ada], left),
+            new Map([[ada, { total: 3, source: 1 }]]),
+        )
+    },
+)
+
+storageScenario(
+    "a reader's stored states never include another reader's",
+    async (scenario) => {
+        const { storage, ada, grace } = await readers(scenario)
+        const { id } = scenario
+        const states = async (userId: string) =>
+            (
+                await storage.userPosts.listByPostIds(userId, [
+                    id("n1"),
+                    id("n2"),
+                    id("n3"),
+                ])
+            )
+                .map((row) => [row.userId, row.postId, row.readState])
+                .sort()
+        assert.deepEqual(await states(ada), [
+            [ada, id("n1"), "unread"],
+            [ada, id("n2"), "unread"],
+            [ada, id("n3"), "read"],
+        ])
+        assert.deepEqual(await states(grace), [
+            [grace, id("n1"), "unread"],
+            [grace, id("n3"), "read"],
+        ])
+    },
+)
