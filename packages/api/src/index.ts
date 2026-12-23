@@ -269,7 +269,8 @@ const deps = {
     users: app.repositories.users,
     topics: app.repositories.topics,
     feeds: sourceReader,
-    sourceLinks: storedSourceLinks(
+    sourceLinks: sourceReader,
+    followedLinks: storedSourceLinks(
         app.repositories.sources,
         sourceReader,
         trustedHosts,

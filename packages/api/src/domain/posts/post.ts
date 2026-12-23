@@ -17,6 +17,11 @@ export class Post {
     readonly contentSnippet: string
     readonly summary: string
     readonly imageUrl?: string
+    /**
+     * The Source withholds this Post's picture (marked as sensitive), so one
+     * stored before is cleared. Said while saving only, never stored.
+     */
+    readonly imageWithheld?: true
     /** When a crawl first stored this Post; unknown for Posts stored before tracking began. */
     readonly discoveredAt?: Date
 
@@ -30,6 +35,7 @@ export class Post {
         contentSnippet: string
         summary: string
         imageUrl?: string
+        imageWithheld?: boolean
         discoveredAt?: Date
     }) {
         const id = input.id.trim()
@@ -47,6 +53,7 @@ export class Post {
         this.contentSnippet = input.contentSnippet
         this.summary = input.summary
         if (input.imageUrl) this.imageUrl = input.imageUrl
+        else if (input.imageWithheld) this.imageWithheld = true
         if (input.discoveredAt) this.discoveredAt = input.discoveredAt
     }
 }

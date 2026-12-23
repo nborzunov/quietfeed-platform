@@ -9,7 +9,9 @@ import type { SourceLinkResolver } from "./resolveSourceLink.js"
  * Resolves links, but knows a stored Source's own link without asking its
  * platform: reading, refreshing and unsubscribing keep working while the
  * platform is down or after the account is gone. A Source that never loaded
- * is resolved again, because its link may have been read wrongly.
+ * is resolved again, because its link may have been read wrongly. Not for
+ * preview and subscribe, where the platform says whether an account may
+ * still be followed.
  */
 export function storedSourceLinks(
     sources: Pick<SourceRepository, "findByLink">,

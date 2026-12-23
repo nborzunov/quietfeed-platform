@@ -210,6 +210,21 @@ export class PostgresPostRepository implements PostRepository {
             })
             // A row this statement inserted has no deleting transaction yet.
             .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
+        const withheld = rows.filter((post) => post.imageWithheld)
+        if (withheld.length > 0)
+            await this.database.current
+                .update(posts)
+                .set({ imageUrl: null })
+                .where(
+                    or(
+                        ...withheld.map((post) =>
+                            and(
+                                eq(posts.id, post.id),
+                                eq(posts.rssLink, post.rssLink),
+                            ),
+                        ),
+                    ),
+                )
         return saved.flatMap(({ id, inserted }) => {
             const post = inserted ? byId.get(id) : undefined
             return post ? [post] : []
