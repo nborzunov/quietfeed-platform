@@ -276,6 +276,56 @@ test('a Source whose older Posts kept failing ends its list with a quiet note, n
 	await expect(list.getByText(failedNote)).toHaveCount(0)
 })
 
+for (const platform of ['medium', 'twitch'] as const)
+	test(`a Source on ${platform}, which gives only part of its history, says so and leads to that platform’s page @visual`, async ({
+		page,
+	}, testInfo) => {
+		const channel = 'https://youtube.com/channel/practical'
+		await readerFixture(page, {
+			olderPostsStates: { [channel]: 'complete' },
+			partialHistories: { [channel]: platform },
+		})
+		await page.goto(`/?source=${encodeURIComponent(channel)}`)
+		const list = page.getByRole('region', { name: m.posts })
+		await expect(list.getByText(m.partialHistory[platform])).toBeVisible()
+		await page.screenshot({ path: testInfo.outputPath('partial-history.png') })
+		const { title } = m.help.integrations.pages[platform]
+		await list
+			.getByRole('link', { name: m.help.integrations.about(title) })
+			.click()
+		await expect(
+			page.getByRole('main').getByRole('heading', { name: title, level: 1 }),
+		).toBeVisible()
+	})
+
+test('an unreachable Source says that checking stopped and that Refresh tries again @visual', async ({
+	page,
+}, testInfo) => {
+	const channel = 'https://youtube.com/channel/practical'
+	const fixture = await readerFixture(page, {
+		olderPostsStates: { [channel]: 'unreachable' },
+	})
+	fixture.setRefreshError(channel, 'source-unreachable')
+	await page.goto(`/?source=${encodeURIComponent(channel)}`)
+	const list = page.getByRole('region', { name: m.posts })
+	await expect(page.getByText(m.errors.sourceUnreachable)).toBeVisible()
+	await expect(
+		list.getByRole('status').filter({
+			hasText: m.olderPostsUnreachable,
+		}),
+	).toBeVisible()
+	await expect(page.getByText('tomorrow')).toHaveCount(0)
+	await expect(
+		page.getByRole('button', {
+			name: m.shortcuts.actions['subscription.refresh'],
+			exact: true,
+		}),
+	).toHaveAttribute('aria-disabled', 'false')
+	await page.screenshot({
+		path: testInfo.outputPath('source-unreachable.png'),
+	})
+})
+
 test('a Source that loaded its whole history ends its list with no note @visual', async ({
 	page,
 }, testInfo) => {

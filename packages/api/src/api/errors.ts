@@ -13,9 +13,12 @@ import {
 import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import {
     InvalidRawRssLink,
+    InvalidProfileLink,
     InvalidSpotifyShow,
     InvalidYouTubeChannel,
     SourceNotLoaded,
+    PrivateProfile,
+    UnreadableProfile,
     UnreadableSpotifyShow,
     UnreadableYouTubeChannel,
 } from "../domain/sources/source.js"
@@ -143,6 +146,27 @@ export const domainFailures: ReadonlyArray<
         422,
         {
             error: "spotify-unreadable",
+        },
+    ],
+    [
+        InvalidProfileLink,
+        400,
+        {
+            error: "invalid-profile-link",
+        },
+    ],
+    [
+        UnreadableProfile,
+        422,
+        {
+            error: "profile-unreadable",
+        },
+    ],
+    [
+        PrivateProfile,
+        422,
+        {
+            error: "profile-private",
         },
     ],
     [

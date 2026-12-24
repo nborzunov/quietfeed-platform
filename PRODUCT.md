@@ -12,7 +12,7 @@ The owner personally and a broader audience who want to follow chosen media sour
 
 ## Product Purpose
 
-A reader for RSS sources, YouTube channels, and Spotify shows that supports mindful consumption without recommendation feeds. Users choose what to follow, inspect unread Posts, and decide what to consume or keep for later.
+A reader for RSS sources, YouTube channels, Spotify shows, and Bluesky and Mastodon accounts that supports mindful consumption without recommendation feeds. Users choose what to follow, inspect unread Posts, and decide what to consume or keep for later.
 
 ## Positioning
 

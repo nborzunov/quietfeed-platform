@@ -1,4 +1,6 @@
+import { Parser as HtmlParser } from "htmlparser2"
 import Parser from "rss-parser"
+import { feedText } from "./feedText.js"
 import type {
     FetchedFeed,
     FetchedFeedItem,
@@ -14,6 +16,8 @@ type ImageValue =
           $?: { url?: string; href?: string; type?: string; medium?: string }
       }
 type RssItem = {
+    articles?: unknown[]
+    "content:encodedSnippet"?: string
     mediaThumbnail?: ImageValue | ImageValue[]
     mediaContent?: ImageValue | ImageValue[]
     itunesImage?: ImageValue
@@ -50,9 +54,14 @@ const parser = new Parser<RssChannel, RssItem>({
             ["media:thumbnail", "mediaThumbnail", { keepArray: true }],
             ["media:content", "mediaContent", { keepArray: true }],
             ["itunes:image", "itunesImage", { keepArray: false }],
+            ["content:encoded", "articles", { keepArray: true }],
         ],
     },
 })
+
+/** Some sites answer a web page unless a feed is asked for. */
+export const FEED_ACCEPT =
+    "application/rss+xml, application/atom+xml, application/xml, text/xml"
 
 /**
  * Reads and parses a feed through the Source transport. Throws
@@ -65,7 +74,7 @@ export async function readRssFeed(
 ): Promise<ParsedRssFeed> {
     const response = await fetchPage(url, {
         headers: {
-            accept: "application/rss+xml, application/atom+xml, application/xml, text/xml",
+            accept: FEED_ACCEPT,
         },
         signal: signal ?? AbortSignal.timeout(15_000),
     })
@@ -86,6 +95,7 @@ export async function parseRssFeed(
     for (const item of feed.items) {
         const id = item.guid ?? item.link
         if (!id) continue
+        const article = articleOf(item)
         const itemImage =
             imageUrl(item.mediaThumbnail) ??
             imageUrl(item.mediaContent) ??
@@ -96,14 +106,16 @@ export async function parseRssFeed(
                     : undefined,
             ) ??
             imageFromHtml(item.content ?? "") ??
+            article?.image ??
             imageFromHtml(item.summary ?? "")
         items.push({
             id,
             title: item.title ?? "",
             link: item.link ?? "",
             pubDate: item.pubDate ?? "",
-            content: item.content ?? "",
-            contentSnippet: item.contentSnippet ?? "",
+            content: article?.content ?? item.content ?? "",
+            contentSnippet:
+                article?.contentSnippet ?? item.contentSnippet ?? "",
             summary: item.summary ?? "",
             ...((itemImage ?? feedImage)
                 ? { imageUrl: itemImage ?? feedImage }
@@ -130,6 +142,51 @@ export async function parseRssFeed(
             : {}),
     }
 }
+
+/** The article a feed gives in place of an item's description. */
+function articleOf(item: RssItem & { content?: string }) {
+    const html = item.content ? "" : plainText(item.articles?.[0])
+    if (!html) return undefined
+    const { contentSnippet } = feedText(item["content:encodedSnippet"] ?? "")
+    return { ...readArticle(html), contentSnippet }
+}
+
+/** An element's text; none when it holds elements, whose place in it is lost. */
+function plainText(node: unknown): string {
+    if (!isRecord(node)) return typeof node === "string" ? node : ""
+    const { _: text, $: _attributes, ...elements } = node
+    return Object.keys(elements).length === 0 ? plainText(text) : ""
+}
+
+/** Reads tags without tracking which are open, slow when thousands are. */
+class TagReader extends HtmlParser {
+    protected override isVoidElement(): boolean {
+        return true
+    }
+}
+
+/**
+ * An article without the invisible pictures that count its readers, and its
+ * first picture that can be shown.
+ */
+export function readArticle(html: string): { content: string; image?: string } {
+    let content = ""
+    let from = 0
+    let image: string | undefined
+    const reader = new TagReader({
+        onopentag(name, { src, width, height }) {
+            if (name !== "img") return
+            if (isPixelSize(width) && isPixelSize(height)) {
+                content += html.slice(from, reader.startIndex)
+                from = reader.endIndex + 1
+            } else image ??= imageUrl(src)
+        },
+    })
+    reader.end(html)
+    return { content: content + html.slice(from), image }
+}
+
+const isPixelSize = (size = "") => Number.parseFloat(size) <= 1
 
 /**
  * An Atom document: its root is `<feed>`, not `<rss>` or RDF. Skips the

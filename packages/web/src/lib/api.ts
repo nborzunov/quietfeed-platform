@@ -146,10 +146,14 @@ export type TimelineFeed = {
 	notifyEmail: boolean
 	/** Loading the Source's older Posts; while `loading` it shows as refreshing. */
 	olderPosts?: OlderPostsState
+	/** The platform keeps only part of the Source's history. */
+	partialHistory?: PartialHistory
 }
 
+export type PartialHistory = 'medium' | 'twitch'
+
 /** Where loading a Source's older Posts stands, as `source.olderPosts` reports it. */
-export type OlderPostsState = 'loading' | 'complete' | 'failed'
+export type OlderPostsState = 'loading' | 'complete' | 'failed' | 'unreachable'
 
 export type PreviewPost = {
 	postId: string
@@ -188,12 +192,16 @@ export type PostSummary = {
 	sourceUnavailable?: string
 	canSubscribe: boolean
 	subscribed: boolean
+	/** A short social Post: its title is only the start of its plain text. */
+	short?: boolean
 }
 
 export type Playback = { position: number; duration: number }
 
 /** An opened Post: its row plus its article HTML. */
-export type OpenedPost = PostSummary & { content: string }
+export type OpenedPost = PostSummary & {
+	content: string
+}
 
 /** A Post as a row or as the opened Post (with `content`). */
 export type FeedItem = PostSummary & { content?: string }
@@ -877,6 +885,7 @@ export type DigestPost = {
 	read: boolean
 	favoriteAt?: string
 	laterAt?: string
+	short?: boolean
 }
 
 export type DigestSourceGroup = {

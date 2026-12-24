@@ -3,8 +3,10 @@ import {
     eq,
     exists,
     getTableColumns,
+    gt,
     inArray,
     isNull,
+    ne,
     sql,
 } from "drizzle-orm"
 import {
@@ -107,6 +109,22 @@ export class PostgresSourceRepository implements SourceRepository {
         const row = rows[0]
         if (!row) return null
         return toSource(row)
+    }
+
+    async anyReachedSince(since: Date, except?: string): Promise<boolean> {
+        const [row] = await this.database.current
+            .select({ rssLink: sources.rssLink })
+            .from(sources)
+            .where(
+                and(
+                    gt(sources.lastFetchAt, since),
+                    except === undefined
+                        ? undefined
+                        : ne(sources.rssLink, except),
+                ),
+            )
+            .limit(1)
+        return row !== undefined
     }
 
     async save(source: Source): Promise<void> {

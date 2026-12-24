@@ -14,6 +14,7 @@ import {
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { subscribeToSource } from "../../application/subscriptions/subscribeToSource.js"
 import { Post } from "../../domain/posts/post.js"
+import { Source } from "../../domain/sources/source.js"
 import { OLDER_POSTS_RETRY_AFTER_MS } from "../../domain/sources/sourceHistory.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
@@ -56,7 +57,7 @@ async function world(historyLength = 120) {
             new Post({
                 id: `${run}-${String(index).padStart(4, "0")}`,
                 rssLink,
-                title: `Video ${index}`,
+                title: `Title ${index}`,
                 link: `https://www.youtube.com/watch?v=${index}`,
                 publishedAt: new Date(now.getTime() - (index + 1) * 3_600_000),
                 content: "",
@@ -90,6 +91,7 @@ async function world(historyLength = 120) {
     }
     const deps: OlderPostsDeps = {
         histories: repositories.sourceHistories,
+        sources: repositories.sources,
         posts: repositories.posts,
         readers,
         queue: {
@@ -458,5 +460,25 @@ test(
         const found = await images.findByOriginUrls(urls)
 
         assert.deepEqual([...found.keys()], [urls[69_999]])
+    },
+)
+
+test(
+    "a Source counts as reached only by its own fetch, after the given time",
+    { skip },
+    async () => {
+        const { handle } = await connect()
+        const repository = new PostgresSourceRepository(handle)
+        // Far ahead, so Sources of other tests are never in the way.
+        const at = new Date("2999-01-01T00:00:00Z")
+        const rssLink = `https://example.com/${randomUUID()}`
+        await repository.save(new Source({ rssLink, lastFetchAt: at }))
+        const before = new Date(at.getTime() - 1)
+        assert.equal(await repository.anyReachedSince(before), true)
+        assert.equal(await repository.anyReachedSince(at), false)
+        assert.equal(await repository.anyReachedSince(before, rssLink), false)
+        await handle.current
+            .delete(schema.sources)
+            .where(eq(schema.sources.rssLink, rssLink))
     },
 )

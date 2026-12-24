@@ -15,6 +15,7 @@ import { PostgresEmailDeliveryRepository } from "../../infrastructure/notificati
 import { PostgresNotificationRepository } from "../../infrastructure/notifications/postgresNotificationRepository.js"
 import { PostgresNotificationSettingsRepository } from "../../infrastructure/notifications/postgresNotificationSettingsRepository.js"
 import { PostgresPostRepository } from "../../infrastructure/posts/postgresPostRepository.js"
+import { PostgresSourceHistoryRepository } from "../../infrastructure/sources/postgresSourceHistoryRepository.js"
 import { PostgresSourceRepository } from "../../infrastructure/sources/postgresSourceRepository.js"
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postgresUserPostRepository.js"
@@ -90,6 +91,9 @@ test(
                 const handle = new DatabaseHandle(db, pool)
                 const repositories = {
                     sources: new PostgresSourceRepository(handle),
+                    sourceHistories: new PostgresSourceHistoryRepository(
+                        handle,
+                    ),
                     posts: new PostgresPostRepository(handle),
                     subscriptions: new PostgresSubscriptionRepository(handle),
                     userPosts: new PostgresUserPostRepository(handle),
@@ -248,6 +252,9 @@ test(
             const crawlPosts = new PostgresPostRepository(crawlHandle)
             const crawlRepositories = {
                 sources: new PostgresSourceRepository(crawlHandle),
+                sourceHistories: new PostgresSourceHistoryRepository(
+                    crawlHandle,
+                ),
                 // The crawl stores its Posts, then waits mid-transaction.
                 posts: Object.assign(Object.create(crawlPosts), {
                     async saveAll(posts: Post[]) {

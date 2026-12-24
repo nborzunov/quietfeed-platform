@@ -11,7 +11,11 @@ export function spotifyShowLink(showId: string): string {
 
 export function isYoutubeHost(hostname: string): boolean {
     const host = hostname.toLowerCase().replace(/\.$/, "")
-    return host === "youtube.com" || host === "www.youtube.com" || host === "m.youtube.com"
+    return (
+        host === "youtube.com" ||
+        host === "www.youtube.com" ||
+        host === "m.youtube.com"
+    )
 }
 
 export function isSpotifyHost(hostname: string): boolean {
@@ -24,7 +28,8 @@ export function channelIdFromLink(link: string): string | undefined {
     if (!isYoutubeHost(url.hostname)) return undefined
 
     const parts = url.pathname.split("/").filter(Boolean)
-    if (parts[0] === "channel" && parts[1] && CHANNEL_ID.test(parts[1])) return parts[1]
+    if (parts[0] === "channel" && parts[1] && CHANNEL_ID.test(parts[1]))
+        return parts[1]
     if (parts[0] === "feeds" && parts[1] === "videos.xml") {
         const id = url.searchParams.get("channel_id")
         if (id && CHANNEL_ID.test(id)) return id
@@ -39,7 +44,8 @@ export function youtubePageLink(link: string): string | undefined {
 
     const parts = url.pathname.split("/").filter(Boolean)
     const handle = parts[0]?.startsWith("@") && parts[0].length > 1
-    const legacy = (parts[0] === "c" || parts[0] === "user") && (parts[1]?.length ?? 0) > 0
+    const legacy =
+        (parts[0] === "c" || parts[0] === "user") && (parts[1]?.length ?? 0) > 0
     if (!handle && !legacy) return undefined
 
     url.search = ""
@@ -57,4 +63,340 @@ export function showIdFromLink(link: string): string | undefined {
     const id = parts[index + 1]
     if (!id || !SHOW_ID.test(id)) return undefined
     return id
+}
+
+export function isBlueskyHost(hostname: string): boolean {
+    const host = hostname.toLowerCase().replace(/\.$/, "")
+    return host === "bsky.app" || host === "www.bsky.app"
+}
+
+/** A Bluesky account's Source link, by its permanent id (DID). */
+export function blueskyProfileLink(did: string): string {
+    return `https://bsky.app/profile/${did}`
+}
+
+export function blueskyDidFromLink(link: string): string | undefined {
+    const url = new URL(link)
+    if (!isBlueskyHost(url.hostname)) return undefined
+    return url.pathname.match(/^\/profile\/(did:[a-z]+:[\w.:%-]+)$/)?.[1]
+}
+
+/** A Mastodon account's Source link: its id in its own instance's API. */
+export function mastodonAccountLink(origin: string, id: string): string {
+    return `${origin}/api/v1/accounts/${id}`
+}
+
+export function mastodonAccountFromLink(
+    link: string,
+): { origin: string; id: string } | undefined {
+    const url = new URL(link)
+    const id = url.pathname.match(/^\/api\/v1\/accounts\/(\w+)$/)?.[1]
+    // Without its own words `lookup` and `search`, which are not ids.
+    if (!id || id === "lookup" || id === "search") return undefined
+    return { origin: url.origin, id }
+}
+
+/** A public Telegram name: a channel's, but also a person's, bot's or group's. */
+const TELEGRAM_NAME = /^[a-z]\w{3,31}$/i
+
+const telegramHost = (hostname: string) =>
+    hostname.toLowerCase().replace(/^www\.|\.$/g, "")
+
+/** Telegram's link site, its other names, and `<name>.t.me`. */
+export function isTelegramHost(hostname: string): boolean {
+    const host = telegramHost(hostname)
+    return (
+        ["t.me", "telegram.me", "telegram.dog"].includes(host) ||
+        /^\w+\.t\.me$/.test(host)
+    )
+}
+
+/** A Telegram channel's Source link: its public web preview. */
+export function telegramChannelLink(name: string): string {
+    return `https://t.me/s/${name.toLowerCase()}`
+}
+
+/** The channel of a stored Source link, in the one spelling it is stored in. */
+export function telegramChannelFromLink(link: string): string | undefined {
+    const name = link.match(/^https:\/\/t\.me\/s\/(\w+)$/)?.[1]
+    return name && TELEGRAM_NAME.test(name) && name === name.toLowerCase()
+        ? name
+        : undefined
+}
+
+/** The name a link to a Telegram profile or preview gives. */
+export function telegramNameFromLink(link: URL): string | undefined {
+    const host = telegramHost(link.hostname)
+    const parts = link.pathname.split("/").filter(Boolean)
+    if (host.endsWith(".t.me")) parts.unshift(host.slice(0, -".t.me".length))
+    const [name = "", ...more] = parts[0] === "s" ? parts.slice(1) : parts
+    return TELEGRAM_NAME.test(name) && more.length === 0 ? name : undefined
+}
+
+/** An invitation or a message link of a private channel or group. */
+export function isPrivateTelegramLink(link: URL): boolean {
+    return /^\/(?:\+|joinchat\/|c\/\d)/.test(link.pathname)
+}
+
+const plainHost = (hostname: string) =>
+    hostname.toLowerCase().replace(/^(?:www|m)\.|\.$/g, "")
+
+/** SoundCloud's site, its short links included; not its RSS feeds. */
+export function isSoundCloudHost(hostname: string): boolean {
+    const host = plainHost(hostname)
+    return host === "soundcloud.com" || host === "on.soundcloud.com"
+}
+
+/** A SoundCloud artist's Source link, by their permanent number. */
+export function soundCloudArtistLink(id: string): string {
+    return `https://api.soundcloud.com/users/${id}`
+}
+
+export function soundCloudArtistFromLink(link: string): string | undefined {
+    return link.match(/^https:\/\/api\.soundcloud\.com\/users\/(\d+)$/)?.[1]
+}
+
+/** Parts of bandcamp.com that are not an artist's or a label's site. */
+const BANDCAMP_OWN = new Set(["www", "daily", "blog", "get", "help", "api"])
+
+export function isBandcampHost(hostname: string): boolean {
+    const host = plainHost(hostname)
+    const name = host.match(/^([\w-]+)\.bandcamp\.com$/)?.[1]
+    return (
+        host === "bandcamp.com" ||
+        (name !== undefined && !BANDCAMP_OWN.has(name))
+    )
+}
+
+/** A Bandcamp artist's or label's Source link: the page of its releases. */
+export function bandcampSiteLink(name: string): string {
+    return `https://${name.toLowerCase()}.bandcamp.com/music`
+}
+
+export function bandcampSiteFromLink(link: string): string | undefined {
+    const name = link.match(/^https:\/\/([\w-]+)\.bandcamp\.com\/music$/)?.[1]
+    return name && !BANDCAMP_OWN.has(name) ? name : undefined
+}
+
+/** The artist or label whose site, not one of its releases, a link opens. */
+export function bandcampNameFromLink(link: URL): string | undefined {
+    if (!/^\/(?:music|merch|community)?\/?$/.test(link.pathname))
+        return undefined
+    return bandcampSiteFromLink(
+        `https://${link.hostname.toLowerCase().replace(/\.$/, "")}/music`,
+    )
+}
+
+export function isVimeoHost(hostname: string): boolean {
+    return plainHost(hostname) === "vimeo.com"
+}
+
+/** A Vimeo creator's Source link, by their permanent number. */
+export function vimeoCreatorLink(id: string): string {
+    return `https://vimeo.com/user${id}`
+}
+
+export function vimeoCreatorFromLink(link: string): string | undefined {
+    return link.match(/^https:\/\/vimeo\.com\/user(\d+)$/)?.[1]
+}
+
+/** The name a link to a creator's page gives; a video's is only a number. */
+export function vimeoNameFromLink(link: URL): string | undefined {
+    const name = link.pathname.match(/^\/(\w+)(?:\/videos)?\/?$/)?.[1]
+    return name && !/^\d+$/.test(name) ? name : undefined
+}
+
+/** Parts of medium.com that are neither a writer nor a publication. */
+const MEDIUM_OWN = new Set([
+    "about",
+    "business",
+    "creators",
+    "explore-topics",
+    "feed",
+    "jobs-at-medium",
+    "m",
+    "me",
+    "membership",
+    "new-story",
+    "p",
+    "plans",
+    "search",
+    "tag",
+    "topic",
+    "topics",
+])
+/** An article's address ends with its id; so does a reading list's. */
+const MEDIUM_ARTICLE = /(?:^|-)[0-9a-f]{8,12}$/
+
+/** Medium's site and `<name>.medium.com`; not a publication's own domain. */
+export function isMediumHost(hostname: string): boolean {
+    return /^(?:[\w-]+\.)?medium\.com$/.test(plainHost(hostname))
+}
+
+/** A feed of one topic, on all of Medium or in a publication. */
+export function isMediumTopicFeed(link: URL): boolean {
+    return /^\/feed\/[^/]+\/./.test(link.pathname)
+}
+
+/** Where medium.com keeps the feeds of its writers and publications. */
+export const MEDIUM_FEEDS = "https://medium.com/feed/"
+
+/**
+ * The feed of the writer or publication a Medium link leads to, in one
+ * spelling: Medium reads names in any case. `<name>.medium.com` has its own.
+ */
+export function mediumFeedFromLink(link: URL): string | undefined {
+    if (!isMediumHost(link.hostname)) return undefined
+    const host = plainHost(link.hostname)
+    const parts = link.pathname.split("/").filter(Boolean)
+    if (host !== "medium.com")
+        return parts.some((part) => MEDIUM_ARTICLE.test(part))
+            ? undefined
+            : `https://${host}/feed`
+    const [name = "", ...more] = parts[0] === "feed" ? parts.slice(1) : parts
+    if (!/^@?[\w.-]+$/.test(name) || MEDIUM_OWN.has(name.toLowerCase()))
+        return undefined
+    return more.some((part) => MEDIUM_ARTICLE.test(part))
+        ? undefined
+        : MEDIUM_FEEDS + name.toLowerCase()
+}
+
+export function isTwitchHost(hostname: string): boolean {
+    const host = plainHost(hostname)
+    return host === "twitch.tv" || host === "clips.twitch.tv"
+}
+
+/**
+ * A Twitch channel's Source link, by its permanent number, which only an
+ * address of Twitch's API can name.
+ */
+export function twitchChannelLink(id: string): string {
+    return `https://api.twitch.tv/helix/users?id=${id}`
+}
+
+export function twitchChannelFromLink(link: string): string | undefined {
+    return link.match(
+        /^https:\/\/api\.twitch\.tv\/helix\/users\?id=(\d+)$/,
+    )?.[1]
+}
+
+/** Pages of Twitch's own where a channel's name would stand. */
+const TWITCH_OWN = new Set([
+    "directory",
+    "downloads",
+    "drops",
+    "following",
+    "friends",
+    "inventory",
+    "jobs",
+    "login",
+    "prime",
+    "search",
+    "settings",
+    "signup",
+    "store",
+    "subscriptions",
+    "turbo",
+    "videos",
+    "wallet",
+])
+
+/** The name a link to a channel or one of its tabs gives; not to a video. */
+export function twitchNameFromLink(link: URL): string | undefined {
+    if (plainHost(link.hostname) !== "twitch.tv") return undefined
+    const name = link.pathname
+        .match(/^\/(\w+)(?:\/(?:about|clips|home|schedule|videos))?\/?$/)?.[1]
+        ?.toLowerCase()
+    return name && !TWITCH_OWN.has(name) ? name : undefined
+}
+
+/** Any Medium feed, also as followed before links were put in one spelling. */
+function isMediumFeed(link: string): boolean {
+    const { hostname, pathname } = new URL(link)
+    return isMediumHost(hostname) && /^\/feed(?:\/|$)/.test(pathname)
+}
+
+/** The platforms that keep, or list, only the newest part of a Source's Posts. */
+export const PARTIAL_HISTORIES = ["medium", "twitch"] as const
+export type PartialHistory = (typeof PARTIAL_HISTORIES)[number]
+
+/** What the rest of the app needs to know about one platform's Sources. */
+type PlatformSources = {
+    /** Whether a Source link is this platform's; the link always parses. */
+    owns(rssLink: string): boolean
+    /** Its Posts are Short Posts: text without a title of its own. */
+    shortPosts: boolean
+    /** The Source's own RSS feed, when the platform has one. */
+    ownFeed?(rssLink: string): string
+    /** Its older Posts end before the Source's first one; readers are told so. */
+    partialHistory?: PartialHistory
+}
+
+/** The platforms whose Sources differ from an RSS feed's in one of these. */
+const PLATFORM_SOURCES: readonly PlatformSources[] = [
+    {
+        owns: (link) => blueskyDidFromLink(link) !== undefined,
+        shortPosts: true,
+        ownFeed: (link) => `${link}/rss`,
+    },
+    {
+        owns: (link) => mastodonAccountFromLink(link) !== undefined,
+        shortPosts: true,
+        ownFeed: (link) => {
+            const { origin, id } = mastodonAccountFromLink(link)!
+            return `${origin}/ap/users/${id}.rss`
+        },
+    },
+    {
+        owns: (link) => telegramChannelFromLink(link) !== undefined,
+        shortPosts: true,
+    },
+    {
+        owns: (link) => soundCloudArtistFromLink(link) !== undefined,
+        shortPosts: false,
+        ownFeed: (link) =>
+            `https://feeds.soundcloud.com/users/soundcloud:users:${soundCloudArtistFromLink(link)}/sounds.rss`,
+    },
+    {
+        owns: (link) => vimeoCreatorFromLink(link) !== undefined,
+        shortPosts: false,
+        ownFeed: (link) => `${link}/videos/rss`,
+    },
+    {
+        // Read as RSS: the feed holds the newest ten or so articles.
+        owns: isMediumFeed,
+        shortPosts: false,
+        partialHistory: "medium",
+    },
+    {
+        owns: (link) => twitchChannelFromLink(link) !== undefined,
+        shortPosts: false,
+        partialHistory: "twitch",
+    },
+]
+
+function platformSources(rssLink: string): PlatformSources | undefined {
+    if (!URL.canParse(rssLink)) return undefined
+    return PLATFORM_SOURCES.find((platform) => platform.owns(rssLink))
+}
+
+/**
+ * The feed another reader can open for this Source: the account's own RSS
+ * feed when the Source link itself is not one.
+ */
+export function exportedFeedLink(rssLink: string): string {
+    return platformSources(rssLink)?.ownFeed?.(rssLink) ?? rssLink
+}
+
+/**
+ * Whether a Source carries short social Posts: text without a title of its
+ * own, whose title is the start of that text.
+ */
+export function carriesShortPosts(rssLink: string): boolean {
+    return platformSources(rssLink)?.shortPosts ?? false
+}
+
+/** The platform that keeps this Source's older Posts only in part. */
+export function partialHistoryOf(rssLink: string): PartialHistory | undefined {
+    return platformSources(rssLink)?.partialHistory
 }

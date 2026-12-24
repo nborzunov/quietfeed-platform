@@ -26,7 +26,8 @@ export const messages = {
 	/** First run: from an empty library to the first opened Post (`lib/onboarding/state.ts`). */
 	onboarding: {
 		title: 'Start with one Source you already follow',
-		description: 'A YouTube channel, a Spotify show or an RSS feed.',
+		description:
+			'A channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
 		suggestedLabel: 'Try one of these:',
 		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
 		suggestedNames: {
@@ -53,6 +54,223 @@ export const messages = {
 		yourShortcuts: 'Your shortcuts',
 		shortcutsNeedKeyboard:
 			'Open this page on a device with a keyboard and a mouse or trackpad to see your keys.',
+		/** One page per platform (`/help/integrations`): what it allows, and its limits. */
+		integrations: {
+			title: 'Integrations',
+			summary: 'What you can follow on each platform, and the limits.',
+			back: 'Back to Integrations',
+			about: (platform: string) => `More about ${platform}`,
+			unreachable:
+				'If a Source fails for about three days, we stop checking it. Choose Refresh in its list to try again.',
+			headings: {
+				links: 'Links that work',
+				posts: 'What you get',
+				older: 'Older posts',
+				reading: 'In the app',
+				limits: 'Limits',
+			},
+			pages: {
+				youtube: {
+					title: 'YouTube',
+					summary: 'Channels, with every public video.',
+					links: [
+						'A channel’s page: youtube.com/@name, or an older /channel, /c or /user link.',
+						'Links to a video or a playlist don’t work. Open the channel and copy its link.',
+					],
+					posts: [
+						'Every public video, Shorts included. You can’t hide Shorts yet.',
+					],
+					older: ['All of the channel’s public videos.'],
+					reading: [
+						'Videos play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'Private and deleted videos don’t arrive.',
+						'Some creators don’t allow their videos to play outside YouTube. Open the original to watch those.',
+					],
+				},
+				vimeo: {
+					title: 'Vimeo',
+					summary: 'Creators, with every public video.',
+					links: [
+						'A creator’s page: vimeo.com/name.',
+						'Links to a video, an album or a channel don’t work.',
+					],
+					posts: ['Every public video of the creator.'],
+					older: ['All of the creator’s public videos.'],
+					reading: [
+						'Videos play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'Videos after the newest 60 have no description. Some company accounts give only those 60.',
+						'Private videos don’t arrive.',
+					],
+				},
+				twitch: {
+					title: 'Twitch',
+					summary: 'Channels, with their past broadcasts.',
+					links: [
+						'A channel’s page: twitch.tv/name.',
+						'Links to a video, a clip or a category don’t work.',
+					],
+					posts: [
+						'Every past broadcast, once it has ended.',
+						'Live streams, highlights, uploads and clips don’t arrive.',
+					],
+					older: [
+						'The broadcasts Twitch still has, up to the newest 100. It deletes most of them after 7 to 60 days.',
+					],
+					reading: [
+						'Broadcasts play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'When Twitch deletes a broadcast, its post stays but no longer plays.',
+						'Broadcasts have no description.',
+					],
+				},
+				spotify: {
+					title: 'Spotify',
+					summary: 'Podcasts, with every episode.',
+					links: [
+						'A show’s page: open.spotify.com/show/…',
+						'Links to an episode, a music artist, an album or a playlist don’t work.',
+					],
+					posts: ['Every episode of the show.'],
+					older: ['All episodes Spotify lists.'],
+					reading: [
+						'Episodes play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'Spotify’s player may play only a preview if you’re not signed in to Spotify in the same browser.',
+						'An episode that Spotify doesn’t offer in our region can be missing.',
+					],
+				},
+				soundcloud: {
+					title: 'SoundCloud',
+					summary: 'Artists, with every public track.',
+					links: [
+						'An artist’s page: soundcloud.com/name.',
+						'Links to a track or a playlist don’t work.',
+					],
+					posts: ['Every public track. Reposts and likes don’t arrive.'],
+					older: ['All of the artist’s public tracks.'],
+					reading: [
+						'Tracks play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'Some tracks play only a preview without a SoundCloud subscription.',
+					],
+				},
+				bandcamp: {
+					title: 'Bandcamp',
+					summary: 'Artists and labels, with every release.',
+					links: [
+						'The artist’s or label’s address: name.bandcamp.com.',
+						'An address of their own doesn’t work. Use the bandcamp.com one.',
+					],
+					posts: ['Every album and single track, once it’s out.'],
+					older: ['All releases.'],
+					reading: [
+						'Releases play in the app. Bandcamp’s player doesn’t say where you stopped, so a release always starts from the beginning.',
+					],
+					limits: [
+						'If you follow both a label and one of its artists, you see the releases they share twice.',
+						'If the artist changes their bandcamp.com address, follow the new one.',
+					],
+				},
+				bluesky: {
+					title: 'Bluesky',
+					summary: 'Accounts, without reposts.',
+					links: ['An account’s profile: bsky.app/profile/name.'],
+					posts: [
+						'The account’s own posts, threads and quotes.',
+						'Reposts and replies to other people are left out.',
+					],
+					older: ['All of the account’s posts.'],
+					reading: ['The whole text and its images show in the app.'],
+					limits: [
+						'Sensitive images open on Bluesky. A post behind a warning shows only a link.',
+						'Accounts that hide their posts from signed-out visitors can’t be followed.',
+					],
+				},
+				mastodon: {
+					title: 'Mastodon',
+					summary: 'Accounts on any server, without boosts.',
+					links: [
+						'An account’s profile on its own server, such as mastodon.social/@name.',
+					],
+					posts: [
+						'The account’s own public posts and threads.',
+						'Boosts and replies to other people are left out.',
+					],
+					older: ['All public posts the server gives.'],
+					reading: [
+						'The whole text and its images show in the app. A content warning stays on the post.',
+					],
+					limits: [
+						'Sensitive images open on Mastodon.',
+						'Posts for followers only don’t arrive.',
+						'Some servers don’t show posts to signed-out visitors. Their accounts can’t be followed.',
+					],
+				},
+				telegram: {
+					title: 'Telegram',
+					summary: 'Public channels.',
+					links: [
+						'A public channel’s link: t.me/name.',
+						'Private channels, groups, bots and people can’t be followed.',
+					],
+					posts: [
+						'The channel’s own messages.',
+						'Messages forwarded from elsewhere are left out.',
+					],
+					older: ['All of the channel’s own messages.'],
+					reading: ['The whole text and its images show in the app.'],
+					limits: [
+						'If a channel changes its name, follow the new link.',
+						'If a channel posts more than about 100 messages in a short time, some of them can be missing.',
+						'Some channels turn off their public preview. Those can’t be followed.',
+					],
+				},
+				medium: {
+					title: 'Medium',
+					summary: 'Writers and publications, with their newest articles.',
+					links: [
+						'A writer’s page: medium.com/@name or name.medium.com.',
+						'A publication’s page: medium.com/name. For one on its own domain, use that domain’s feed: add /feed to its address.',
+						'Links to an article, a list or a tag don’t work.',
+					],
+					posts: [
+						'New articles. Replies to other people’s articles can be among them.',
+					],
+					older: [
+						'Only about the newest 10 articles. Medium’s feeds hold no more.',
+					],
+					reading: ['Articles open in the app.'],
+					limits: [
+						'Member-only articles show only their beginning.',
+						'If you follow both a writer and a publication, an article they share shows under only one of them.',
+					],
+				},
+				rss: {
+					title: 'RSS feeds',
+					summary: 'Blogs, news sites, newsletters and podcasts.',
+					links: [
+						'The address of an RSS or Atom feed. A site’s own address works only if it’s the feed itself.',
+						'For a Substack, add /feed to its address.',
+					],
+					posts: ['Everything the feed lists.'],
+					older: [
+						'All posts for Substack and most WordPress blogs. Other feeds often hold only their newest ones.',
+					],
+					reading: [
+						'Articles open in the app, with as much text as the feed gives.',
+						'Podcast episodes show their notes. Open the original to listen.',
+					],
+					limits: ['Paid Substack posts show only their preview.'],
+				},
+			},
+		},
 		guides: {
 			'getting-started': {
 				title: 'Getting started',
@@ -62,7 +280,7 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a YouTube channel, a Spotify show or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
+							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
 							'Choose Subscribe.',
 						],
 						paragraphs: [
@@ -580,6 +798,17 @@ export const messages = {
 	/** The end of a Topic's list: the Sources whose older Posts kept failing. */
 	olderPostsFailedFrom: (sources: string[]) =>
 		`Couldn’t load older posts from ${listOf(sources)}. Will try again tomorrow.`,
+	olderPostsUnreachable:
+		'Couldn’t load older posts, so we stopped trying. Refresh to try again.',
+	/** The end of a Topic's list, where each Source has its own Refresh. */
+	olderPostsUnreachableFrom: (sources: string[]) =>
+		`Couldn’t load older posts from ${listOf(sources)}, so we stopped trying. Open the Subscription and refresh to try again.`,
+	/** The end of a Subscription's list whose platform has no older Posts. */
+	partialHistory: {
+		medium: 'Medium gives only the newest articles.',
+		twitch:
+			'Twitch keeps most broadcasts for a limited time, and gives only the newest 100.',
+	},
 	morePostsFailed: 'Couldn’t load more Posts.',
 	unfollowedSourceDescription: 'Subscribe to follow this source again.',
 	subscribe: 'Subscribe',
@@ -665,7 +894,7 @@ export const messages = {
 					heading: 'Providers and content',
 					paragraphs: [
 						'The app and its data are hosted on Railway in EU West. Resend receives your address and email contents to deliver sign-in codes, account deletion notices and optional Digests and Notifications.',
-						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube and Spotify to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies.',
+						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies. Twitch’s player also receives the address of the page it’s opened on, which names the Post and the list you opened it from.',
 						'TODO: Confirm Resend’s processing locations, retention and any safeguards for transfers outside the European Economic Area.',
 					],
 				},
@@ -691,7 +920,7 @@ export const messages = {
 				{
 					heading: 'Using the reader',
 					paragraphs: [
-						'Media Crawler lets you follow public RSS feeds, YouTube channels and Spotify shows. Keep your sign-in codes private and only use an email address you control.',
+						'Media Crawler lets you follow public RSS feeds, YouTube, Twitch and Telegram channels, Vimeo creators, Spotify shows, SoundCloud and Bandcamp artists, and Bluesky and Mastodon accounts. Keep your sign-in codes private and only use an email address you control.',
 						'Use the service lawfully and respect the rights of publishers and other users. Do not misuse sign-in, interfere with the service or submit Sources you are not allowed to access.',
 					],
 				},
@@ -715,9 +944,9 @@ export const messages = {
 	readerTagline: 'Read, watch and listen in one place.',
 	supportedSubscriptions: 'Supported subscriptions',
 	whatYouCanFollow: 'What you can follow',
-	articlesAndRSSFeeds: 'Articles and RSS feeds',
-	youTubeChannels: 'YouTube channels',
-	spotifyShows: 'Spotify shows',
+	articlesAndRSSFeeds: 'Articles, RSS feeds, Bluesky, Mastodon and Telegram',
+	youTubeChannels: 'YouTube, Vimeo and Twitch channels',
+	spotifyShows: 'Spotify shows, SoundCloud and Bandcamp',
 	loadingPosts: 'Loading posts',
 	postUnavailable: 'Post unavailable',
 	/** Digest pages (`/digests`, `/digests/[id]`) and the feed footer link. */
@@ -767,6 +996,11 @@ export const messages = {
 		notAFeed: 'This link isn’t a feed. Try the Source’s RSS link.',
 		youtubeUnreadable: 'Couldn’t read this YouTube channel. Check the link.',
 		spotifyUnreadable: 'Couldn’t read this Spotify show. Check the link.',
+		invalidProfileLink:
+			'This link isn’t an account or a channel. Paste a link to its page.',
+		profileUnreadable: 'Couldn’t find this account or channel. Check the link.',
+		profilePrivate:
+			'Its posts are only for signed-in people or the app, so you can’t follow it here.',
 		sourceUnavailable: 'This Source isn’t responding. Try again later.',
 		sourceRemoved: 'This Source is no longer at its link.',
 		previewRequired: 'Check the link first, then subscribe.',
@@ -797,6 +1031,8 @@ export const messages = {
 		codeTooSoon: (wait: string) =>
 			`We just sent a code. Ask for another ${wait}.`,
 		emailNotSent: 'Couldn’t send the sign-in email. Try again in a moment.',
+		sourceUnreachable:
+			'We couldn’t reach this Source for several days, so we stopped checking it. Refresh to try again.',
 		refreshFailed: 'Couldn’t check for new Posts. We’ll keep trying.',
 		waitMoment: 'in a moment',
 		waitSeconds: (count: number) =>
@@ -930,7 +1166,7 @@ export const messages = {
 	tryAnotherSearchOrClearYourFilters:
 		'Try another search or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
-		'Add a YouTube channel, a Spotify show, or an RSS link.',
+		'Add a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS link.',
 	all: 'All',
 	noSubscriptionsYet: 'No subscriptions yet',
 	noPostSubscriptions: 'No post subscriptions',
@@ -976,7 +1212,7 @@ export const messages = {
 	subscriptionPreviewEmptyDescription:
 		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
-		'Paste a link to a YouTube channel, a Spotify show or an RSS feed.',
+		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,

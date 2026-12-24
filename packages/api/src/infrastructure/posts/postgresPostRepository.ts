@@ -179,38 +179,58 @@ export class PostgresPostRepository implements PostRepository {
         const rows = [...byId.values()]
         if (rows.length === 0) return []
 
-        const saved = await this.database.current
-            .insert(posts)
-            .values(
-                rows.map((post) => ({
-                    id: post.id,
-                    rssLink: post.rssLink,
-                    title: post.title,
-                    link: post.link,
-                    pubDate: post.publishedAt ?? null,
-                    content: post.content,
-                    contentSnippet: post.contentSnippet,
-                    summary: post.summary,
-                    imageUrl: post.imageUrl ?? null,
-                })),
-            )
-            .onConflictDoUpdate({
-                target: posts.id,
-                set: {
-                    title: sql`excluded.title`,
-                    link: sql`excluded.link`,
-                    pubDate: sql`excluded.pub_date`,
-                    content: sql`excluded.content`,
-                    contentSnippet: sql`excluded.content_snippet`,
-                    summary: sql`excluded.summary`,
-                    imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
-                },
-                // A Post stays with the Source that first stored it: another
-                // Source listing the same id changes nothing.
-                setWhere: sql`${posts.rssLink} = excluded.rss_link`,
-            })
-            // A row this statement inserted has no deleting transaction yet.
-            .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
+        // Batches, as in `addOlder`: a poll may be a whole huge catalogue.
+        const saved: { id: string; inserted: boolean }[] = []
+        for (const batch of batches(rows)) {
+            const stored = await this.database.current
+                .insert(posts)
+                .values(
+                    batch.map((post) => ({
+                        id: post.id,
+                        rssLink: post.rssLink,
+                        title: post.title,
+                        link: post.link,
+                        pubDate: post.publishedAt ?? null,
+                        content: post.content,
+                        contentSnippet: post.contentSnippet,
+                        summary: post.summary,
+                        imageUrl: post.imageUrl ?? null,
+                    })),
+                )
+                .onConflictDoUpdate({
+                    target: posts.id,
+                    set: {
+                        title: sql`excluded.title`,
+                        link: sql`excluded.link`,
+                        pubDate: sql`excluded.pub_date`,
+                        content: sql`excluded.content`,
+                        contentSnippet: sql`excluded.content_snippet`,
+                        summary: sql`excluded.summary`,
+                        imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
+                    },
+                    // A Post stays with the Source that first stored it: another
+                    // Source listing the same id changes nothing.
+                    setWhere: sql`${posts.rssLink} = excluded.rss_link`,
+                })
+                // A row this statement inserted has no deleting transaction yet.
+                .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
+            saved.push(...stored)
+        }
+        const withheld = rows.filter((post) => post.imageWithheld)
+        if (withheld.length > 0)
+            await this.database.current
+                .update(posts)
+                .set({ imageUrl: null })
+                .where(
+                    or(
+                        ...withheld.map((post) =>
+                            and(
+                                eq(posts.id, post.id),
+                                eq(posts.rssLink, post.rssLink),
+                            ),
+                        ),
+                    ),
+                )
         return saved.flatMap(({ id, inserted }) => {
             const post = inserted ? byId.get(id) : undefined
             return post ? [post] : []

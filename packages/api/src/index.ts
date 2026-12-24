@@ -58,6 +58,7 @@ import {
 } from "./infrastructure/config/configPlugin.js"
 import { databasePlugin } from "./infrastructure/db/databasePlugin.js"
 import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
+import { storedSourceLinks } from "./application/sources/storedSourceLinks.js"
 import { RssFeedFetcher } from "./infrastructure/rss/rssFeedFetcher.js"
 import { createSourceFetch } from "./infrastructure/rss/sourceTransport.js"
 import { olderPostsHook } from "./application/sources/olderPosts.js"
@@ -244,6 +245,7 @@ await app.register(
 const historyLog = app.log.child({ component: "older-posts" })
 const olderPosts = {
     histories: app.repositories.sourceHistories,
+    sources: app.repositories.sources,
     posts: app.repositories.posts,
     readers: olderPostsReaders({
         youtubeApiKey: config.YOUTUBE_API_KEY,
@@ -271,6 +273,11 @@ const deps = {
     topics: app.repositories.topics,
     feeds: sourceReader,
     sourceLinks: sourceReader,
+    followedLinks: storedSourceLinks(
+        app.repositories.sources,
+        sourceReader,
+        trustedHosts,
+    ),
     transaction: app.transaction,
     images: app.images.requests,
     archivedImages: app.images.archived,

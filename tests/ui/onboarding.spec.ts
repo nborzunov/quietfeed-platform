@@ -307,7 +307,7 @@ test(
 		await subscribe(page, quietSource)
 		await openHelp(page, isMobile)
 		const main = page.getByRole('main')
-		await expect(main.getByRole('listitem')).toHaveCount(6)
+		await expect(main.getByRole('listitem')).toHaveCount(7)
 		await page.screenshot({ path: info.outputPath('help.png') })
 
 		await main
@@ -378,6 +378,45 @@ test(
 	},
 )
 
+test(
+	'Help lists every integration, with a page about its limits',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		const { title, back, headings, pages } = m.help.integrations
+		await readerFixture(page, { signedOut: true })
+		await page.goto('/help')
+		const main = page.getByRole('main')
+		await main.getByRole('link', { name: startsWith(title) }).click()
+		for (const platform of Object.values(pages)) {
+			await main.getByRole('link', { name: startsWith(platform.title) }).click()
+			await expect(
+				main.getByRole('heading', { name: platform.title, level: 1 }),
+			).toBeVisible()
+			await expect(
+				main.getByRole('heading', { name: headings.limits }),
+			).toBeVisible()
+			await expect(main).toContainText(platform.limits[0])
+			if (platform === pages.telegram)
+				await page.screenshot({
+					path: info.outputPath('integration.png'),
+					fullPage: true,
+				})
+			await main.getByRole('link', { name: back }).click()
+			await expect(
+				main.getByRole('heading', { name: title, level: 1 }),
+			).toBeVisible()
+		}
+		await page.screenshot({
+			path: info.outputPath('integrations.png'),
+			fullPage: true,
+		})
+		await page.goto('/help/integrations/nothing-here')
+		await expect(
+			page.getByRole('heading', { name: m.errors.pageNotFoundTitle }),
+		).toBeVisible()
+	},
+)
+
 test('the docs open signed out, and an unknown guide is a missing page', async ({
 	page,
 }) => {
@@ -414,6 +453,45 @@ test('Back returns to where a guide was scrolled', async ({ page }) => {
 	await expect(page).toHaveURL(/source=favorite/)
 	await page.goBack()
 	await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(200)
+})
+
+test('Back returns to where the integration pages were scrolled', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 800, height: 420 })
+	await readerFixture(page)
+	const viewport = page.locator('[data-shell-viewport]')
+	const scrolled = () => viewport.evaluate((node) => node.scrollTop)
+	const main = page.getByRole('main')
+	const { title, pages } = m.help.integrations
+	await page.goto('/help/integrations')
+	await expect(
+		main.getByRole('heading', { name: title, level: 1 }),
+	).toBeVisible()
+	const telegram = main.getByRole('link', {
+		name: startsWith(pages.telegram.title),
+	})
+	await telegram.scrollIntoViewIfNeeded()
+	const place = await scrolled()
+	expect(place).toBeGreaterThan(0)
+	await telegram.click()
+	await expect(
+		main.getByRole('heading', { name: pages.telegram.title, level: 1 }),
+	).toBeVisible()
+	await viewport.evaluate((node) => node.scrollTo(0, 150))
+	await expect.poll(scrolled).toBe(150)
+	await page
+		.getByRole('navigation', { name: m.mainNavigation })
+		.getByRole('link', { name: m.favorites })
+		.click()
+	await expect(page).toHaveURL(/source=favorite/)
+	await page.goBack()
+	await expect.poll(scrolled).toBe(150)
+	await page.goBack()
+	await expect(
+		main.getByRole('heading', { name: title, level: 1 }),
+	).toBeVisible()
+	await expect.poll(scrolled).toBe(place)
 })
 
 test('an empty Kind tab is not a first run', async ({ page }) => {

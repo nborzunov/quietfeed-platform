@@ -27,7 +27,8 @@ export interface OlderPostsPage {
  * Reads one platform's history of a Source, one page per call. `cursor` is
  * undefined for the first (newest) page, then the previous page's `next`.
  * A Source the platform no longer has (a deleted channel) reads as a last,
- * empty page. Throws on provider failures (quota, network, 5xx); the job
+ * empty page; where the platform cannot tell deleted from paused, only its
+ * first page does. Throws on provider failures (quota, network, 5xx); the job
  * retries them with backoff. Throws `InvalidOlderPostsCursor` for a cursor
  * it cannot read, and rethrows an abort from `signal` as it is.
  */
@@ -40,10 +41,9 @@ export interface OlderPostsReader {
 }
 
 /**
- * The seam each platform plugs into (YouTube, Spotify, and RSS feeds with
- * WordPress and Substack paging). Undefined when the Source's platform has no reader, or its
- * reader is not configured (a missing API key): the Source then loads only
- * what polling finds.
+ * Picks the reader of a Source's platform, or of its RSS feed. Undefined when
+ * the platform's reader is not configured (a missing API key): the Source
+ * then loads only what polling finds.
  */
 export interface OlderPostsReaders {
     readerFor(rssLink: string): OlderPostsReader | undefined

@@ -137,6 +137,8 @@ export const sourceHistories = pgTable(
         cursor: text("cursor"),
         pages: integer("pages").notNull().default(0),
         loaded: integer("loaded").notNull().default(0),
+        /** Failures in a row; the last one allowed makes the load unreachable. */
+        failures: integer("failures").notNull().default(0),
         startedAt: timestamp("started_at", {
             withTimezone: true,
             mode: "date",
@@ -150,11 +152,11 @@ export const sourceHistories = pgTable(
     (table) => [
         check(
             "source_histories_state_check",
-            sql`${table.state} in ('loading', 'complete', 'failed')`,
+            sql`${table.state} in ('loading', 'complete', 'failed', 'unreachable')`,
         ),
         check(
             "source_histories_counts_check",
-            sql`${table.pages} >= 0 and ${table.loaded} >= 0`,
+            sql`${table.pages} >= 0 and ${table.loaded} >= 0 and ${table.failures} >= 0`,
         ),
         // The reconciler's sweep of loads still in progress.
         index("source_histories_loading_idx")

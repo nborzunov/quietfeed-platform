@@ -2,6 +2,7 @@ import { writable } from 'svelte/store'
 import * as api from '../api.ts'
 import { toasts } from '../toasts/toasts.ts'
 import type {
+	PartialHistory,
 	PostListOrder,
 	PostListQuery,
 	PostSummary,
@@ -938,13 +939,21 @@ function atOlderPostsEnd(input: {
  * A line at the end of a list about its older Posts. `sources` names the
  * Sources it is about in a Topic's list, and is empty in a Subscription's.
  */
-export type OlderPostsNote = { kind: 'failed'; sources: string[] }
+export type OlderPostsNote =
+	| {
+			/** `failed` tries again the next day; `unreachable` waits for a Refresh. */
+			kind: 'failed' | 'unreachable'
+			sources: string[]
+	  }
+	/** The platform has no older Posts than these. Only in a Subscription's list. */
+	| { kind: 'partial'; platform: PartialHistory }
 
 /**
  * What the end of the open list says about its Sources' older Posts: that
- * loading them kept failing (it tries again the next day). Only where older
+ * loading them kept failing (it tries again the next day, or stopped trying). Only where older
  * Posts would continue the list (see `awaitsOlderPosts`) and no search is
- * typed; a Source that loaded its whole history says nothing. A Topic's list
+ * typed; a Source that loaded its whole history says nothing, unless its
+ * platform keeps only part of it. A Topic's list
  * names its Sources; the caller passes only the Subscriptions under it.
  */
 export function olderPostsNotes(input: {
@@ -953,7 +962,10 @@ export function olderPostsNotes(input: {
 	filters: Filters
 	kind: KindFilter
 	/** The Subscriptions with live older-Posts states. */
-	feeds: Pick<TimelineFeed, 'rssLink' | 'feedTitle' | 'kind' | 'olderPosts'>[]
+	feeds: Pick<
+		TimelineFeed,
+		'rssLink' | 'feedTitle' | 'kind' | 'olderPosts' | 'partialHistory'
+	>[]
 }): OlderPostsNote[] {
 	// A search narrows the list to its matches: their end is no list's end,
 	// and a search that matches nothing keeps its own empty state.
@@ -964,10 +976,21 @@ export function olderPostsNotes(input: {
 				(feed) => input.kind === 'all' || sourceKind(feed.kind) === input.kind,
 			)
 		: input.feeds.filter((feed) => feed.rssLink === input.view)
-	const failed = shown.filter((feed) => feed.olderPosts === 'failed')
-	if (failed.length === 0) return []
-	const sources = topic
-		? failed.map((feed) => sourceTitle(feed.feedTitle, feed.rssLink))
-		: []
-	return [{ kind: 'failed', sources }]
+	const partial = topic ? undefined : shown[0]?.partialHistory
+	// A load that failed has more to bring, so its own note shows instead;
+	// a list without Posts keeps its empty state.
+	if (
+		partial &&
+		input.state.items.length > 0 &&
+		[undefined, 'complete'].includes(shown[0]?.olderPosts)
+	)
+		return [{ kind: 'partial', platform: partial }]
+	return (['failed', 'unreachable'] as const).flatMap((kind) => {
+		const about = shown.filter((feed) => feed.olderPosts === kind)
+		if (about.length === 0) return []
+		const sources = topic
+			? about.map((feed) => sourceTitle(feed.feedTitle, feed.rssLink))
+			: []
+		return [{ kind, sources }]
+	})
 }

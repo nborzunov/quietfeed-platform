@@ -1,4 +1,8 @@
-import { RefreshPolicy, type RefreshState } from "./refreshPolicy.js"
+import {
+    type FailureFault,
+    RefreshPolicy,
+    type RefreshState,
+} from "./refreshPolicy.js"
 export const FRESH_FOR_MS = 15 * 60 * 1000
 
 export class InvalidSource extends Error {
@@ -40,7 +44,7 @@ export class InvalidYouTubeChannel extends Error {
 }
 
 export class UnreadableYouTubeChannel extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This YouTube channel could not be read")
     }
 }
@@ -52,8 +56,30 @@ export class InvalidSpotifyShow extends Error {
 }
 
 export class UnreadableSpotifyShow extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This Spotify show could not be read")
+    }
+}
+
+/** A platform's link that leads to something other than an account or channel. */
+export class InvalidProfileLink extends Error {
+    constructor() {
+        super("Paste a link to a profile or channel page")
+    }
+}
+
+export class UnreadableProfile extends Error {
+    readonly fault: FailureFault = "source"
+    constructor() {
+        super("This account could not be read")
+    }
+}
+
+/** The account does not show its Posts to people who are not signed in there. */
+export class PrivateProfile extends Error {
+    readonly fault: FailureFault = "source"
+    constructor() {
+        super("This account or channel does not show its posts in public")
     }
 }
 

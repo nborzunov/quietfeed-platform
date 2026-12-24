@@ -107,6 +107,18 @@
 			"rule": "unlisted-text",
 			"value": "`No email template for ${prepared.emailKind}`",
 			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/infrastructure/youtube/youtubeChannels.ts",
+			"rule": "unlisted-text",
+			"within": "missingKey",
+			"reason": "Log message that tells the operator which key to set."
+		},
+		{
+			"file": "packages/api/src/infrastructure/spotify/spotifyShows.ts",
+			"rule": "unlisted-text",
+			"within": "missingKey",
+			"reason": "Log message that tells the operator which key to set."
 		}
 	]
 }

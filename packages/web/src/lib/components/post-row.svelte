@@ -10,6 +10,8 @@
 		/** The article HTML, when loaded; rows show without it. */
 		content?: string
 		contentSnippet: string
+		/** A short social Post: its snippet is plain text. */
+		short?: boolean
 		imageUrl?: string
 		read: boolean
 		favoriteAt?: string
@@ -31,7 +33,7 @@
 	import {
 		formatFullDateTime,
 		formatWhen,
-		plainSnippet,
+		postSnippet,
 	} from '#lib/reader/text.ts'
 	import { rowPlayback } from '#lib/reader/playback.ts'
 
@@ -68,7 +70,7 @@
 	} = $props()
 
 	const descriptionId = $props.id()
-	let snippet = $derived(plainSnippet(item.contentSnippet))
+	let snippet = $derived(postSnippet(item))
 	let title = $derived(item.title?.trim() || m.untitledPost)
 	let progress = $derived(rowPlayback(item.kind ?? sourceKind, item.playback))
 </script>

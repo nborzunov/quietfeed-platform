@@ -4,6 +4,7 @@ import type {
 	NotificationItem,
 	PostListOrder,
 	SourceKind,
+	PartialHistory,
 	TimelineFeed,
 } from '../../packages/web/src/lib/api.ts'
 import {
@@ -73,6 +74,8 @@ export async function readerFixture(
 		/** The account's own keyboard shortcuts at the start. Default: none. */
 		shortcuts?: CustomShortcuts
 		origin?: string
+		/** Makes the newest Increment Post (`craft`) a short social Post with these texts. */
+		shortPost?: Pick<OpenedPost, 'title' | 'contentSnippet' | 'content'>
 		/** Adds this many unread Posts to Increment, for paging. */
 		extraPosts?: number
 		/** Posts per list page (the API sends 50). */
@@ -82,12 +85,18 @@ export async function readerFixture(
 		 * with these saved positions by Post id.
 		 */
 		media?: Record<string, Playback>
+		/** Other links for those media Posts, by Post id: another provider's. */
+		mediaLinks?: Record<string, string>
+		/** Other ids for Posts, by Post id: Bandcamp's name the release to play. */
+		postIds?: Record<string, string>
 		/** Topics at the start, and the Topic each Source link sits in. Default: none. */
 		topics?: { topics: TopicNode[]; places?: Record<string, string> }
 		/** Source links still loading their older Posts (`olderPosts: 'loading'`). */
 		loadingOlderPosts?: string[]
 		/** Source links whose older Posts failed or loaded the whole history. */
-		olderPostsStates?: Record<string, 'failed' | 'complete'>
+		olderPostsStates?: Record<string, 'failed' | 'complete' | 'unreachable'>
+		/** Source links whose platform keeps only part of their history. */
+		partialHistories?: Record<string, PartialHistory>
 		/**
 		 * A new reader: no Subscriptions until they add one of the fixture Sources
 		 * (or `quietSource`). Its existing Posts then start read, in no collection.
@@ -168,6 +177,7 @@ export async function readerFixture(
 		...(options.olderPostsStates?.[feed.rssLink]
 			? { olderPosts: options.olderPostsStates[feed.rssLink] }
 			: {}),
+		partialHistory: options.partialHistories?.[feed.rssLink],
 	}))
 	const posts: OpenedPost[] = [
 		{
@@ -231,17 +241,18 @@ export async function readerFixture(
 		postId:
 			options.urlPostIds && post.postId === 'craft'
 				? 'https://example.com/the-quiet-craft/'
-				: post.postId,
+				: (options.postIds?.[post.postId] ?? post.postId),
 		kind: feeds.find((feed) => feed.rssLink === post.rssLink)!.kind,
 		sourceTitle: feeds.find((feed) => feed.rssLink === post.rssLink)!.feedTitle,
 		subscribed: true,
 		canSubscribe: false,
 		link:
-			options.media && post.postId === 'bridges'
+			options.mediaLinks?.[post.postId] ??
+			(options.media && post.postId === 'bridges'
 				? 'https://www.youtube.com/watch?v=bridgesAbcd'
 				: options.media && post.postId === 'material'
 					? 'https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk'
-					: 'https://example.com/article',
+					: 'https://example.com/article'),
 		...(options.media?.[post.postId]
 			? { playback: options.media[post.postId] }
 			: {}),
@@ -250,6 +261,9 @@ export async function readerFixture(
 		content:
 			options.articleContent ??
 			'<p>Good tools make space for the work itself. The best interfaces help us stay with an idea.</p><h2>A little less friction</h2><p>Small details add up: a clear hierarchy, a considered rhythm, and controls that appear where they are needed.</p>',
+		...(options.shortPost && post.postId === 'craft'
+			? { ...options.shortPost, short: true }
+			: {}),
 	}))
 	/** The Sources the reader follows. */
 	const followed = new Set(
@@ -783,8 +797,16 @@ export async function readerFixture(
 			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = 'complete'
 		},
 		/** The Source's older-Posts load is now in this state (a retry moved it on). */
-		setOlderPosts(rssLink: string, state: 'loading' | 'complete' | 'failed') {
+		setOlderPosts(
+			rssLink: string,
+			state: 'loading' | 'complete' | 'failed' | 'unreachable',
+		) {
 			feeds.find((feed) => feed.rssLink === rssLink)!.olderPosts = state
+		},
+		/** The app's own last refresh failed with this code; no reader's cooldown. */
+		setRefreshError(rssLink: string, error: string) {
+			const feed = feeds.find((entry) => entry.rssLink === rssLink)!
+			feed.refresh = { error }
 		},
 	}
 }

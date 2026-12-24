@@ -14,6 +14,10 @@ const c = (name, files) => [
 const check = (files) => checkSources(new Map(Object.entries(files)))
 
 const rejected = [
+	c('title of a social Post without words', {
+		[A + 'infrastructure/a.ts']:
+			'const name=(photo:boolean)=>photo?"zq":"";export const post=(text:string)=>shortPostText(text||name(true))',
+	}),
 	c('unit after a value and a slash', {
 		[A + 'infrastructure/mail/a.ts']:
 			'export const mail=(price:string)=>({text:`${price}/zq`})',

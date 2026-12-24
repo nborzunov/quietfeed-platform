@@ -231,7 +231,11 @@ state. The transport applies the exception individually on each redirect hop.
 
 Automatic refresh is serialized across workers, scheduled per Source and slows
 down when the Source stays quiet. Failed requests back off and honor valid
-`Retry-After` on feed and provider responses. A Source's manual refresh has a
+`Retry-After` on feed and provider responses. After 14 failed automatic
+refreshes in a row (about three days) a Source is unreachable: the crawler
+leaves it alone until a reader refreshes it. Failures on our side (a refused
+key, a used-up quota, storage, or an outage in which no Source answers) never
+count, so polling resumes by itself. A Source's manual refresh has a
 five-minute cooldown and also honors the provider retry time. Image downloads
 use a bounded, deduplicated queue and handle HTTP 429 as retryable. The crawler
 fetches reader-selected public Sources and their linked artwork. It does not

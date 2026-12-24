@@ -1,4 +1,3 @@
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import {
     resolveSourceLink,
     type SourceLinkResolver,
@@ -14,22 +13,28 @@ import type {
     FetchedFeed,
 } from "../../application/feeds/feedFetcher.js"
 import {
-    channelIdFromLink,
-    showIdFromLink,
-} from "../../domain/sources/sourceLink.js"
-import { fetchSpotifyShow } from "./spotifyShow.js"
-import { SpotifyApiError, type SpotifyApi } from "../spotify/spotifyApi.js"
-import { fetchSpotifyShowFromApi } from "../spotify/spotifyEpisodes.js"
-import { fetchYoutubeFeed } from "./youtubeFeed.js"
+    platformOfSource,
+    type PlatformLinks,
+    type SourcePlatform,
+} from "../../application/feeds/sourcePlatform.js"
+import { readSource } from "../platforms/readSource.js"
+import { platformLinks, sourcePlatforms } from "../platforms/sourcePlatforms.js"
+import type { SpotifyApi } from "../spotify/spotifyApi.js"
 import { readRssFeed } from "./rssFeed.js"
 
+/** Reads every Source: through its platform's adapter, or as an RSS feed. */
 export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
+    readonly #platforms: SourcePlatform[]
+    readonly #links: PlatformLinks[]
+
     constructor(
         private readonly fetchPage: typeof fetch = createSourceFetch(),
         private readonly trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
-        /** Polls Spotify shows through the Web API; without it, through the show's web page. */
-        private readonly spotify?: SpotifyApi,
-    ) {}
+        spotify?: SpotifyApi,
+    ) {
+        this.#platforms = sourcePlatforms({ fetchSource: fetchPage, spotify })
+        this.#links = platformLinks(this.#platforms, fetchPage)
+    }
 
     /** The production reader, optionally with dev/test-only trusted feed hosts. */
     static guarded(
@@ -45,58 +50,18 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     }
 
     resolve(rawRssLink: string): Promise<string> {
-        return resolveSourceLink(rawRssLink, this.fetchPage, this.trustedHosts)
-    }
-
-    /**
-     * A show through the Web API when it is configured; undefined to read its
-     * web page instead: no credentials, credentials Spotify refuses (a
-     * rotated secret), or a show not in the configured market.
-     */
-    async #spotifyFromApi(rssLink: string): Promise<FetchedFeed | undefined> {
-        if (!this.spotify) return undefined
-        try {
-            return await fetchSpotifyShowFromApi(rssLink, this.spotify)
-        } catch (error) {
-            if (error instanceof SpotifyApiError && error.credentialsRefused)
-                return undefined
-            throw error
-        }
+        return resolveSourceLink(rawRssLink, this.#links, this.trustedHosts)
     }
 
     async fetch(
         rssLink: string,
         options?: FeedFetchOptions,
     ): Promise<FetchedFeed> {
-        let failure: SourceUnavailable | undefined
-        const fetchProvider: typeof fetch = async (...args) => {
-            try {
-                return await this.fetchPage(...args)
-            } catch (error) {
-                if (error instanceof SourceUnavailable) failure = error
-                throw error
-            }
-        }
-        try {
-            if (
-                channelIdFromLink(rssLink) &&
-                new URL(rssLink).pathname.endsWith("/videos.xml")
-            ) {
-                return await fetchYoutubeFeed(
-                    rssLink,
-                    fetchProvider,
-                    options?.existingSourceImageUrl,
-                )
-            }
-            if (showIdFromLink(rssLink)) {
-                const fromApi = await this.#spotifyFromApi(rssLink)
-                if (fromApi) return fromApi
-                return await fetchSpotifyShow(rssLink, fetchProvider)
-            }
-
-            return (await readRssFeed(fetchProvider, rssLink)).feed
-        } catch (error) {
-            throw failure ?? error
-        }
+        const platform = platformOfSource(this.#platforms, rssLink)
+        if (platform) return platform.latest(rssLink, options)
+        return readSource(
+            this.fetchPage,
+            async (fetchPage) => (await readRssFeed(fetchPage, rssLink)).feed,
+        )
     }
 }

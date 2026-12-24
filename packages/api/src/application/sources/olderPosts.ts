@@ -1,11 +1,18 @@
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { imageUses } from "../../domain/images/imageOrigins.js"
+import type { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     OLDER_POSTS_RETRY_AFTER_MS,
     SourceHistory,
 } from "../../domain/sources/sourceHistory.js"
+import {
+    type FailureFault,
+    ownWork,
+    REACHED_WITHIN_MS,
+} from "../../domain/sources/refreshPolicy.js"
+import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import { fetchedPost } from "../feeds/fetchedPost.js"
@@ -23,15 +30,18 @@ import type { Transaction } from "../transaction.js"
  * subscribed again) is never mistaken for this one; `page` numbers the page
  * (pages stored before it). `retryOf` marks the daily retry of a failed load:
  * the failure it answers (ms), so each retry is a job of its own.
+ * `readerWaiting` marks the retry a reader asked for: the Source shows as
+ * refreshing until it ends, so it gives up soon.
  */
 export type OlderPostsPageJob = {
     rssLink: string
     load: number
     page: number
     retryOf?: number
+    readerWaiting?: true
 }
 
-/** The job for a load's next page; for a failed load, its retry. */
+/** The job for a load's next page; for a failed or restarted load, its retry. */
 export function nextPageJob(history: SourceHistory): OlderPostsPageJob {
     const retryOf = history.failedAt
     return {
@@ -39,6 +49,9 @@ export function nextPageJob(history: SourceHistory): OlderPostsPageJob {
         load: history.load,
         page: history.pages,
         ...(retryOf !== undefined ? { retryOf } : {}),
+        ...(retryOf !== undefined && history.isLoading
+            ? { readerWaiting: true as const }
+            : {}),
     }
 }
 
@@ -70,6 +83,8 @@ const OLDER_IMAGE_PAGE = 500
 
 export interface OlderPostsDeps {
     histories: SourceHistoryRepository
+    /** Tells an outage of ours from a Source that does not answer. */
+    sources: Pick<SourceRepository, "anyReachedSince">
     posts: Pick<PostRepository, "addOlder" | "olderImagePosts">
     readers: OlderPostsReaders
     queue: OlderPostsQueue
@@ -99,12 +114,23 @@ export interface OlderPostsHook {
      * background pace, so a queue error is logged, never thrown.
      */
     hurry(rssLinks: readonly string[]): Promise<string[]>
+    /**
+     * A reader refreshed this Source and it answered: a load of its older
+     * Posts that stopped as unreachable tries again now. Never rejects.
+     */
+    retry(rssLink: string): Promise<void>
 }
 
 export function olderPostsHook(
     deps: Pick<
         OlderPostsDeps,
-        "histories" | "readers" | "queue" | "events" | "log" | "now"
+        | "histories"
+        | "readers"
+        | "queue"
+        | "transaction"
+        | "events"
+        | "log"
+        | "now"
     > & { subscriptions: Pick<SubscriptionRepository, "subscribedBefore"> },
 ): OlderPostsHook {
     return {
@@ -145,6 +171,25 @@ export function olderPostsHook(
             }
             return loading.map((history) => history.rssLink)
         },
+        async retry(rssLink) {
+            try {
+                const history = await deps.transaction(async () => {
+                    const current = await deps.histories.lockForPage(rssLink)
+                    const next = current?.retryForReader(deps.now())
+                    if (next) await deps.histories.save(next)
+                    return next
+                })
+                if (!history) return
+                await publishOlderPosts(deps, history)
+                await deps.queue.enqueuePage(nextPageJob(history))
+            } catch (error) {
+                // Stored but not queued: the reconciler queues it.
+                deps.log.warn(
+                    { err: error, rssLink },
+                    "could not retry a stopped load of older Posts",
+                )
+            }
+        },
     }
 }
 
@@ -160,7 +205,9 @@ export type OlderPostsPageResult =
  * cursor; a second run of the same page stores nothing. Loaded Posts get no
  * per-user rows (read for everyone) and no Notifications, and a Post polling
  * already stored is left as it is. Throws when the provider fails, so the job
- * retries with backoff; `failOlderPosts` records the last failure.
+ * retries with backoff; `failOlderPosts` records the last failure. An error
+ * of our own storage or queue is an `OwnFailure`, so it never counts against
+ * the Source.
  */
 export async function loadOlderPostsPage(
     input: OlderPostsPageJob,
@@ -168,18 +215,20 @@ export async function loadOlderPostsPage(
     options: { signal?: AbortSignal } = {},
 ): Promise<OlderPostsPageResult> {
     const { rssLink } = input
-    const history = await deps.histories.find(rssLink)
+    const history = await ownWork(() => deps.histories.find(rssLink))
     if (!history?.ownsPage(input) || history.pages < input.page)
         return { status: "skipped" }
     if (history.pages > input.page) {
         // The page was stored but its successor was not queued (Redis was down).
-        await deps.queue.enqueuePage(nextPageJob(history))
+        await ownWork(() => deps.queue.enqueuePage(nextPageJob(history)))
         return { status: "skipped" }
     }
     const reader = deps.readers.readerFor(rssLink)
     if (!reader) {
         // The platform's reader was turned off (its key removed) mid-load.
-        await failOlderPosts(input, "No reader for this Source", deps)
+        await failOlderPosts(input, "No reader for this Source", deps, {
+            fault: "ours",
+        })
         return { status: "skipped" }
     }
     let page: OlderPostsPage
@@ -196,11 +245,23 @@ export async function loadOlderPostsPage(
         return { status: "skipped" }
     }
     const posts = page.items.map((item) => fetchedPost(rssLink, item))
+    return ownWork(() => storePage(input, history, posts, page.next, deps))
+}
+
+/** Stores a page with the load's progress, then queues the next one. */
+async function storePage(
+    input: OlderPostsPageJob,
+    history: SourceHistory,
+    posts: Post[],
+    next: string | undefined,
+    deps: OlderPostsDeps,
+): Promise<OlderPostsPageResult> {
+    const { rssLink } = input
     const result = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(rssLink)
         if (!current?.ownsPage(input) || current.pages !== history.pages)
             return undefined
-        const taken = current.takePage(posts, page.next, deps.now())
+        const taken = current.takePage(posts, next, deps.now())
         const stored = await deps.posts.addOlder(taken.posts)
         await deps.histories.save(taken.history)
         return { history: taken.history, stored: stored.length }
@@ -223,29 +284,49 @@ export async function failOlderPosts(
     input: OlderPostsPageJob,
     error: string,
     deps: OlderPostsDeps,
-    options: { fromStart?: boolean } = {},
+    options: { fromStart?: boolean; fault?: FailureFault } = {},
 ): Promise<void> {
+    const fault = options.fault ?? "source"
+
     const result = await deps.transaction(async () => {
         const current = await deps.histories.lockForPage(input.rssLink)
         if (!current?.ownsPage(input) || current.pages !== input.page)
             return undefined
         const next = options.fromStart
             ? current.failFromStart(error, deps.now())
-            : current.fail(error, deps.now())
+            : current.fail(
+                  error,
+                  deps.now(),
+                  fault === "source" ||
+                      (fault === "unclear" &&
+                          (await deps.sources.anyReachedSince(
+                              new Date(
+                                  deps.now().getTime() - REACHED_WITHIN_MS,
+                              ),
+                          ))),
+              )
         await deps.histories.save(next)
-        return { next, retried: current.state === "failed" }
+        return {
+            next,
+            retried: current.failedAt !== undefined,
+            changed: next.state !== current.state,
+        }
     })
     if (!result) return
     if (result.retried) {
-        // A retry that stored nothing: readers already see the failure, and
-        // no Post arrived, so nothing is announced or archived again.
+        // A retry that stored nothing: no Post arrived, so nothing is archived
+        // again, and readers hear of it only when what they see changes.
+        const stopped = result.next.state === "unreachable"
+        if (result.changed) await publishOlderPosts(deps, result.next)
         deps.log.info(
             {
                 rssLink: result.next.rssLink,
                 loaded: result.next.loaded,
                 error,
             },
-            "the retry of older Posts failed; it tries again tomorrow",
+            stopped
+                ? "the retries of older Posts failed; only a reader's refresh tries again"
+                : "the retry of older Posts failed; it tries again tomorrow",
         )
         return
     }
@@ -282,7 +363,9 @@ export async function reconcileOlderPosts(
         const job = nextPageJob(history)
         try {
             if (await deps.queue.pageFailed(job)) {
-                await failOlderPosts(job, "The page job failed", deps)
+                await failOlderPosts(job, "The page job failed", deps, {
+                    fault: "ours",
+                })
                 continue
             }
             await deps.queue.enqueuePage(job)

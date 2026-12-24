@@ -1,4 +1,6 @@
 import { z } from "zod"
+import { PARTIAL_HISTORIES } from "../../domain/sources/sourceLink.js"
+import { SOURCE_HISTORY_STATES } from "../../domain/sources/sourceHistory.js"
 import { failure, sourceKind } from "./common.js"
 
 /*
@@ -22,7 +24,7 @@ export const refreshState = z.object({
     manualAt: z.number().optional(),
 })
 
-export const olderPostsState = z.enum(["loading", "complete", "failed"])
+export const olderPostsState = z.enum(SOURCE_HISTORY_STATES)
 
 /** A Subscription in the reader's list, with its counts. */
 export const timelineFeed = z.object({
@@ -40,6 +42,8 @@ export const timelineFeed = z.object({
     notifyEmail: z.boolean(),
     /** Loading the Source's older Posts; `loading` shows as refreshing. */
     olderPosts: olderPostsState.optional(),
+    /** The platform keeps only part of the Source's history. */
+    partialHistory: z.enum(PARTIAL_HISTORIES).optional(),
 })
 
 export const previewPost = z.object({

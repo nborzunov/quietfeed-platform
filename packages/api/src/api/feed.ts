@@ -71,7 +71,10 @@ export type FeedDeps = {
     topics: TopicRepository
     feeds: FeedFetcher
     transaction: Transaction
+    /** Resolves a pasted link, asking its platform: preview and subscribe. */
     sourceLinks: SourceLinkResolver
+    /** Resolves the link of a Source already followed; `sourceLinks` by default. */
+    followedLinks?: SourceLinkResolver
     /** Queues archiving of newly ingested images; absent means no archive. */
     images?: ImageArchiveRequests
     /** Ready archives for responses; absent means provider URLs. */
@@ -81,7 +84,7 @@ export type FeedDeps = {
     /** Starts loading a Source's older Posts on its first Subscription; absent means none. */
     olderPosts?: OlderPostsHook
     /** Where each Source's older-Posts load stands, for `GET /feed`. */
-    sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
+    sourceHistories: Pick<SourceHistoryRepository, "statesByLinks" | "find">
 } & Partial<NotificationReadDeps>
 
 type PostListQuery = z.output<typeof postListQuery>
@@ -151,6 +154,7 @@ export function feedRoutes(
     deps: FeedDeps,
     sessionUserId: (token: string | undefined) => Promise<string | undefined>,
 ): FastifyPluginAsyncZod {
+    const followedLinks = deps.followedLinks ?? deps.sourceLinks
     return async (app) => {
         await app.register(rateLimit, { global: false })
         app.addHook("preHandler", async (request, reply) => {
@@ -181,7 +185,7 @@ export function feedRoutes(
         app.route({
             ...refreshFeedContract,
             handler: async (request) => {
-                const rssLink = await deps.sourceLinks.resolve(
+                const rssLink = await followedLinks.resolve(
                     request.body.rawRssLink,
                 )
                 if (
@@ -191,11 +195,15 @@ export function feedRoutes(
                     ))
                 )
                     throw new NotSubscribed()
-                const { source } = await refreshPostsAndSource(
+                const { source, refreshed } = await refreshPostsAndSource(
                     rssLink,
                     deps,
                     "manual",
                 )
+                // Within the cooldown the Source was not asked, so its older
+                // Posts are not either; nor while the platform asks for a wait.
+                if (refreshed && !source?.refresh.waiting(new Date()))
+                    await deps.olderPosts?.retry(rssLink)
                 return {
                     ok: true as const,
                     lastFetchAt: source?.lastFetchAt.toISOString(),
@@ -261,7 +269,7 @@ export function feedRoutes(
                         userId: request.query.userId,
                         rawRssLink: request.query.rawRssLink,
                     },
-                    deps,
+                    { ...deps, sourceLinks: followedLinks },
                 )
                 return { ok: true as const, rssLink: subscription.rssLink }
             },
@@ -293,6 +301,7 @@ export function feedRoutes(
                         notify: item.notify,
                         notifyEmail: item.notifyEmail,
                         olderPosts: item.olderPosts,
+                        partialHistory: item.partialHistory,
                     })),
                 }
             },
@@ -304,7 +313,7 @@ export function feedRoutes(
                 query.list === "subscription"
                     ? {
                           list: "subscription",
-                          rssLink: await deps.sourceLinks.resolve(
+                          rssLink: await followedLinks.resolve(
                               query.rssLink ??
                                   missing(
                                       "A Subscription list needs its Source",
@@ -343,7 +352,7 @@ export function feedRoutes(
                             list === "subscription"
                                 ? {
                                       list,
-                                      rssLink: await deps.sourceLinks.resolve(
+                                      rssLink: await followedLinks.resolve(
                                           rssLink ??
                                               missing(
                                                   "A Subscription list needs its Source",
