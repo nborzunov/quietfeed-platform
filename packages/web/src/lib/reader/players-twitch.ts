@@ -71,10 +71,13 @@ export function connectTwitch(
 	const seek = seekWatch()
 
 	const follow = (created: TwitchPlayer) => {
-		const report = (now = created.getCurrentTime()) => {
-			if (stopped || seek.isOld(now)) return
+		const tell = (now: number) => {
+			if (stopped) return
 			position = now
 			events.onReport({ position, duration: created.getDuration(), playing })
+		}
+		const report = (now = created.getCurrentTime()) => {
+			if (!seek.isOld(now)) tell(now)
 		}
 		const plays = (now: boolean) => () => {
 			playing = now
@@ -90,7 +93,7 @@ export function connectTwitch(
 		created.addEventListener('ended', () => {
 			playing = false
 			clearInterval(poll)
-			report(created.getDuration())
+			tell(created.getDuration())
 		})
 		// Paused, it names a new place only here.
 		created.addEventListener('seek', (data) => report(data?.position))

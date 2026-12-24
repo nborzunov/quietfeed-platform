@@ -306,3 +306,36 @@ test('a Twitch broadcast that ended is saved as finished', async ({ page }) => {
 	)
 	await expect.poll(() => playbackRequests).toEqual(['bridges 1000/1000'])
 })
+
+test('a Twitch broadcast dragged to its end while paused is saved as finished', async ({
+	page,
+}) => {
+	const { playbackRequests } = await players(page, 'stub', twitchLink)
+	await page.goto(videoPost)
+	await played(page, 'next').toBe(300)
+	await inPlayer(
+		page,
+		"player.play(); player.time = 420; player.pause(); player.emit('ended', {})",
+	)
+	await expect
+		.poll(() => playbackRequests)
+		.toEqual(['bridges 420/1000', 'bridges 1000/1000'])
+})
+
+test('a Twitch broadcast that ends before it answers a key is saved as finished', async ({
+	page,
+}) => {
+	test.skip(isMobile(page), 'Player keys are for keyboards')
+	const { playbackRequests } = await players(page, 'stub', twitchLink)
+	await page.goto(videoPost)
+	await expect(page.locator('[data-player-keys]')).toBeVisible()
+	await inPlayer(page, 'player.play(); player.seek = () => {}')
+	await page.locator('article h1').click()
+	await page.keyboard.press('ArrowLeft')
+	await inPlayer(
+		page,
+		// Then whatever a player may still say after its end.
+		"player.emit('ended', {}); player.emit('ended', {}); player.emit('pause', {})",
+	)
+	await expect.poll(() => playbackRequests).toEqual(['bridges 1000/1000'])
+})

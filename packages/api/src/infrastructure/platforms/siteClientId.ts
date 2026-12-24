@@ -1,3 +1,4 @@
+import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { sharedAnswer, UnreadableAnswer } from "./readAnswer.js"
 
 /**
@@ -17,10 +18,16 @@ export class SiteClientId {
     /** One read with the id; a retired id, or a refused search, is replaced once. */
     async use<T>(read: (clientId: string) => Promise<T>): Promise<T> {
         const asked = this.current()
+        let clientId: string | undefined
         try {
-            return await read(await asked)
+            clientId = await asked
+            return await read(clientId)
         } catch (error) {
-            if (!this.refused(error)) throw error
+            const again =
+                clientId === undefined
+                    ? refusesPage(error)
+                    : this.refused(error)
+            if (!again) throw error
             // Another read may have replaced it already.
             if (this.#found === asked) this.#found = undefined
             return read(await this.current())
@@ -43,4 +50,11 @@ export class SiteClientId {
         if (typeof id !== "string" || !id) throw new UnreadableAnswer()
         return id
     }
+}
+
+function refusesPage(error: unknown): boolean {
+    return (
+        error instanceof SourceUnavailable &&
+        (error.status === 401 || error.status === 403)
+    )
 }

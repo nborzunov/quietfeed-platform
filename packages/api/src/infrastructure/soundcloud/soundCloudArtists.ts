@@ -8,7 +8,10 @@ import {
     type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
 import type { SourcePlatform } from "../../application/feeds/sourcePlatform.js"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    faultOf,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 import {
     InvalidProfileLink,
     UnreadableProfile,
@@ -151,8 +154,8 @@ export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
                 this.#readWith<T>(url, clientId, signal),
             )
         } catch (error) {
-            // Does SoundCloud refuse us, or this artist?
-            if (refused(error))
+            // Does SoundCloud refuse us, or this artist? A refused page is us.
+            if (refused(error) && faultOf(error) !== "ours")
                 await sharedAnswer(
                     this.#readWith(
                         new URL(ANY_ARTIST),

@@ -233,3 +233,14 @@ test("a refused search for the client id is repeated once", async () => {
         assert.ok((await artists.latest(ARTIST)).items.length > 0)
     }
 })
+
+test("a search for the client id refused again is not tried a third time", async () => {
+    const { sources, artists } = soundCloud((address) =>
+        address.pathname === "/discover" ? { status: 403 } : undefined,
+    )
+    await assert.rejects(
+        artists.readPage(ARTIST, undefined),
+        (error: SourceUnavailable) => faultOf(error) === "ours",
+    )
+    assert.equal(sources.calls.length, 2)
+})

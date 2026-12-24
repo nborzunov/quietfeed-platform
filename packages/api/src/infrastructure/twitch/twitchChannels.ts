@@ -20,6 +20,7 @@ import {
     twitchNameFromLink,
 } from "../../domain/sources/sourceLink.js"
 import { mediaPost } from "../platforms/mediaPost.js"
+import { webUrl } from "../platforms/postHtml.js"
 import {
     readJson,
     readPageHtml,
@@ -56,7 +57,7 @@ type Broadcast = {
 type Channel = {
     displayName?: string
     profileImageURL?: string
-    videos?: { edges?: { node?: Broadcast }[] } | null
+    videos?: { edges?: ({ node?: Broadcast | null } | null)[] } | null
 }
 type Answer<User> = { data?: { user?: User | null }; errors?: unknown[] }
 
@@ -99,13 +100,13 @@ export class TwitchChannels implements SourcePlatform, OlderPostsReader {
         const id = twitchChannelFromLink(rssLink)
         if (!id) throw new InvalidProfileLink()
         const { channel, items } = await this.#broadcasts(id, POLL_SIZE)
-        const title = channel.displayName?.trim()
+        const { displayName } = channel
+        const title = typeof displayName === "string" ? displayName.trim() : ""
+        const imageUrl = webUrl(channel.profileImageURL)
         return {
             ...(title ? { title } : {}),
             kind: "video",
-            ...(channel.profileImageURL
-                ? { imageUrl: channel.profileImageURL }
-                : {}),
+            ...(imageUrl ? { imageUrl } : {}),
             fetchedAt: new Date(),
             items,
         }
@@ -148,7 +149,7 @@ export class TwitchChannels implements SourcePlatform, OlderPostsReader {
         const edges = channel.videos?.edges ?? []
         return {
             channel,
-            items: edges.flatMap(({ node }) => broadcastPost(node)),
+            items: edges.flatMap((edge) => broadcastPost(edge?.node)),
         }
     }
 
@@ -193,16 +194,22 @@ function refusesClientId(error: unknown): boolean {
     )
 }
 
-/** Nothing for a broadcast still going on: it arrives once it has ended. */
-function broadcastPost(broadcast: Broadcast | undefined): FetchedFeedItem[] {
-    if (!broadcast?.id || broadcast.status !== "RECORDED") return []
+/**
+ * Nothing for a broadcast still going on, which arrives once it has ended, or
+ * for an entry that names none.
+ */
+function broadcastPost(
+    broadcast: Broadcast | null | undefined,
+): FetchedFeedItem[] {
+    if (broadcast?.status !== "RECORDED") return []
     const { id, title, publishedAt, previewThumbnailURL: image } = broadcast
+    if (typeof id !== "string" || !id) return []
     return mediaPost({
         id: `twitch:${id}`,
         title,
         link: `https://www.twitch.tv/videos/${id}`,
         publishedAt: publishedAt ? new Date(publishedAt) : undefined,
         // Twitch's stand-in until the picture is made; a later poll has it.
-        imageUrl: image?.includes("/_404/") ? undefined : image,
+        imageUrl: String(image).includes("/_404/") ? undefined : image,
     })
 }

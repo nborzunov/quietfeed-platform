@@ -251,3 +251,79 @@ test("broadcasts missing from an answer are no Source's failure", async () => {
             videos,
         )
 })
+
+test("entries without a usable broadcast are left out", async () => {
+    const good = {
+        id: "1",
+        title: "Good",
+        status: "RECORDED",
+        publishedAt: "2026-12-16T18:55:20Z",
+    }
+    const odd = [
+        null,
+        "edge",
+        {},
+        { node: null },
+        { node: "broadcast" },
+        { node: { ...good, id: null } },
+        { node: { ...good, id: {} } },
+        { node: { ...good, status: null } },
+        { node: { ...good, publishedAt: null } },
+        { node: { ...good, publishedAt: "soon" } },
+        { node: { ...good, publishedAt: {} } },
+    ]
+    const user = {
+        displayName: 7,
+        profileImageURL: 7,
+        videos: {
+            edges: [
+                ...odd,
+                { node: { ...good, title: 7, previewThumbnailURL: 7 } },
+            ],
+        },
+    }
+    const { channels } = twitch(() => JSON.stringify({ data: { user } }))
+    const feed = await channels.latest(CHANNEL)
+    assert.deepEqual(
+        feed.items.map((item) => item.id),
+        ["twitch:1"],
+    )
+    assert.equal(feed.title, undefined)
+    assert.equal(feed.imageUrl, undefined)
+    assert.equal(feed.items[0]?.imageUrl, undefined)
+})
+
+test("answers of the wrong shape are no Source's failure", async () => {
+    for (const answer of [
+        "null",
+        "[]",
+        '"text"',
+        '{"data":null}',
+        '{"data":{"user":7}}',
+        '{"data":{"user":[]}}',
+        '{"data":{"user":{"videos":[]}}}',
+    ])
+        await assert.rejects(
+            twitch(() => answer).channels.latest(CHANNEL),
+            (error: SourceUnavailable) =>
+                error instanceof SourceUnavailable && faultOf(error) === "ours",
+            answer,
+        )
+})
+
+test("a refused search for the client id is repeated once", async () => {
+    for (const status of [401, 403]) {
+        let refusals = 1
+        const page = () =>
+            refusals-- > 0 ? { status } : recorded("twitch/page.html.txt")
+        const { channels } = twitch(undefined, page)
+        assert.equal((await channels.latest(CHANNEL)).items.length, 4)
+
+        const blocked = twitch(undefined, () => ({ status }))
+        await assert.rejects(
+            blocked.channels.latest(CHANNEL),
+            (error: SourceUnavailable) => faultOf(error) === "ours",
+        )
+        assert.equal(blocked.sources.calls.length, 2)
+    }
+})
