@@ -241,7 +241,7 @@ test('sorting stays inside each level with Topics first; filters hide empty Topi
 		.getByRole('button', { name: m.topics.collapse('Engineering') })
 		.click()
 	await column(page)
-		.getByRole('searchbox', { name: m.searchSourceTitles })
+		.getByRole('searchbox', { name: m.filterSubscriptions })
 		.fill('incre')
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
@@ -249,7 +249,7 @@ test('sorting stays inside each level with Topics first; filters hide empty Topi
 		'Increment',
 	])
 	await column(page)
-		.getByRole('searchbox', { name: m.searchSourceTitles })
+		.getByRole('searchbox', { name: m.filterSubscriptions })
 		.fill('')
 
 	const filters = await openFilters(page)

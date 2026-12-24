@@ -278,6 +278,7 @@ export async function readerFixture(
 			time: '12:00',
 			email: false,
 		},
+		search: { text: true },
 	}
 	/** The account's Topics, changed through the API's domain rules. */
 	let topicTree = new TopicTree({
@@ -503,7 +504,12 @@ export async function readerFixture(
 				return route.fulfill({ status: 401, json: { error: 'signed-out' } })
 			if (url.pathname === '/auth/me')
 				return route.fulfill({
-					json: { id: 'visual-review', email: 'reader@local.test' },
+					json: {
+						id: 'visual-review',
+						email: 'reader@local.test',
+						searchEnabled: false,
+						searchText: true,
+					},
 				})
 			if (url.pathname.startsWith('/feed/posts') && options.failItems)
 				return route.fulfill(

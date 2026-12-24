@@ -81,6 +81,7 @@ const values = (): SettingsValues => ({
 			time: '12:00',
 			email: false,
 		},
+		search: { text: true },
 	},
 	subscriptions: [sub({ rssLink: 'a' }), sub({ rssLink: 'b' })],
 })

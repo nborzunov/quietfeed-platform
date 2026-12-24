@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { effectiveBindings } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
+import { deviceBindings, type PrimaryModifier } from './device.ts'
 import { createShortcutDispatcher, type ShortcutKeyEvent } from './dispatch.ts'
 
-function setup(custom = {}) {
+function setup(custom = {}, modifier: PrimaryModifier = 'ctrl') {
 	let time = 0
 	let blocked = false
 	const pending: (string | null)[] = []
 	const dispatcher = createShortcutDispatcher({
-		bindings: () => effectiveBindings(custom),
+		bindings: () => deviceBindings(custom, modifier),
 		blocked: () => blocked,
 		onPending: (step) => pending.push(step),
 		now: () => time,
@@ -160,4 +160,55 @@ test('a handler that declines its key leaves it to the browser', () => {
 	focused = true
 	assert.deepEqual(press(' '), { handled: true, prevented: true })
 	assert.deepEqual(fired, ['playback.toggle'])
+})
+
+const FILTER = { tagName: 'INPUT', type: 'search', isContentEditable: false }
+
+test('global search opens while typing in a field, and no other action does', () => {
+	const { dispatcher, fired, press, record } = setup(
+		{ 'post.next': 'ctrl+j' },
+		'ctrl',
+	)
+	dispatcher.use({
+		'search.open': record('search.open'),
+		'post.next': record('post.next'),
+	})
+	assert.deepEqual(press('k', { ctrlKey: true, target: FILTER }), {
+		handled: true,
+		prevented: true,
+	})
+	press('j', { ctrlKey: true, target: FILTER })
+	assert.deepEqual(fired, ['search.open'])
+})
+
+test('a key for global search that types something is left to the field', () => {
+	for (const [custom, extra] of [
+		['e', {}],
+		['shift+e', { shiftKey: true }],
+		// AltGr, which types characters on many layouts, is Ctrl with Alt.
+		['ctrl+alt+e', { ctrlKey: true, altKey: true }],
+	] as const) {
+		const { dispatcher, fired, press, record } = setup({
+			'search.open': custom,
+		})
+		dispatcher.use({ 'search.open': record('search.open') })
+		press('e', { ...extra, target: FILTER })
+		assert.deepEqual(fired, [], custom)
+		press('e', extra)
+		assert.deepEqual(fired, ['search.open'], custom)
+	}
+})
+
+test('mod+k is Command on Apple devices and Ctrl elsewhere', () => {
+	for (const [modifier, pressed, other] of [
+		['meta', { metaKey: true }, { ctrlKey: true }],
+		['ctrl', { ctrlKey: true }, { metaKey: true }],
+	] as const) {
+		const { dispatcher, fired, press, record } = setup({}, modifier)
+		dispatcher.use({ 'search.open': record('search.open') })
+		press('k', other)
+		assert.deepEqual(fired, [])
+		press('k', pressed)
+		assert.deepEqual(fired, ['search.open'])
+	}
 })

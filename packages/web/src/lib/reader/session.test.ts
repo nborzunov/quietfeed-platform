@@ -266,7 +266,12 @@ async function openReader(href = '/') {
 		)
 		const opened = server.posts.find((p) => p.postId === id)
 		data = {
-			account: { id: user, email: 'reader@example.com' },
+			account: {
+				id: user,
+				email: 'reader@example.com',
+				searchEnabled: false,
+				searchText: true,
+			},
 			kind: kindFromParam(url.searchParams.get('kind')),
 			source: source ?? '',
 			post: id ?? '',

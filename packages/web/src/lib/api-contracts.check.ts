@@ -209,6 +209,20 @@ export type ContractChecks = [
 			Ok<C.ContractResponse<typeof C.reachListEndContract>>
 		>
 	>,
+	// Global search
+	Expect<Same<api.SearchRequest, C.ContractBody<typeof C.searchPostsContract>>>,
+	Expect<
+		Same<
+			api.SearchResultPage,
+			Ok<C.ContractResponse<typeof C.searchPostsContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ text: boolean },
+			C.ContractBody<typeof C.updateSearchSettingsContract>
+		>
+	>,
 	Expect<Same<api.ShortcutSettings, C.ShortcutSettingsView>>,
 	Expect<Same<api.TopicNode, C.TopicView>>,
 	Expect<Same<api.SubscriptionPlace, C.SubscriptionPlaceView>>,

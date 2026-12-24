@@ -23,7 +23,11 @@
 	} from '#lib/components/tooltip-timing.ts'
 	import ShortcutListDialog from '#lib/components/shortcut-list-dialog.svelte'
 	import { kindFromParam } from '#lib/reader/href.ts'
-	import { sequenceHintRows, shortcutListGroups } from '#lib/shortcuts/list.ts'
+	import {
+		hiddenActions,
+		sequenceHintRows,
+		shortcutListGroups,
+	} from '#lib/shortcuts/list.ts'
 	import {
 		appShortcuts,
 		SHORTCUT_SETTINGS_HREF,
@@ -147,7 +151,10 @@
 	{#if accountId}
 		<ShortcutListDialog
 			open={$shortcuts.listOpen}
-			groups={shortcutListGroups($shortcuts.bindings)}
+			groups={shortcutListGroups(
+				$shortcuts.bindings,
+				hiddenActions(data.account),
+			)}
 			settingsHref={SHORTCUT_SETTINGS_HREF}
 			onOpenChange={shortcuts.setListOpen}
 		/>

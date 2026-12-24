@@ -227,6 +227,52 @@ export const messages = {
 		},
 	},
 	settings: 'Settings',
+	/** Global search: finding any Post the reader may see by its title or text. */
+	search: {
+		/** The navigation's short label. */
+		nav: 'Search',
+		/** The name of the page, its field and the overlay. */
+		title: 'Search all posts',
+		carryOver: (words: string) => `Search all posts for “${words}”`,
+		/** A filter found nothing in New posts, or in another list. */
+		noTitlesInNewPosts: 'No titles match in New posts',
+		noTitles: 'No titles match',
+		maybeReadOrText: 'It may be in a Post you’ve read, or in the text.',
+		maybeTextOrElsewhere: 'It may be in the text, or in another list.',
+		/** The same while search looks at titles only. */
+		maybeRead: 'It may be in a Post you’ve read.',
+		maybeElsewhere: 'It may be in another list.',
+		intro: 'Searches the titles and text of everything you follow.',
+		introTitles: 'Searches the titles of everything you follow.',
+		openResult: 'Open a result to read it here.',
+		/** The overlay's last line, which opens the page. */
+		seeAll: (count: number) =>
+			count === 1
+				? 'See the result, with filters'
+				: `See all ${count} results, with filters`,
+		count: (count: number) => (count === 1 ? '1 result' : `${count} results`),
+		results: 'Results',
+		approximate: (words: string) =>
+			`No exact matches for “${words}”. Showing similar words.`,
+		nothing: (words: string) => `No Posts match “${words}”`,
+		nothingTip: 'Try fewer or different words.',
+		filtersHide: 'Your filters may be hiding some.',
+		nothingInTitles: (words: string) => `No titles match “${words}”`,
+		/** Followed by a link to Settings and a full stop. */
+		titlesOnly: 'Only titles are searched. You can change this in',
+		downTitle: 'Search isn’t available right now',
+		downDescription: 'You can still filter any list by title.',
+		searching: 'Searching…',
+		clear: 'Clear the search',
+		order: 'Sort results',
+		best: 'Best match',
+		newest: 'Newest',
+		oldest: 'Oldest',
+		backToResults: 'Back to results',
+		setting: 'Search inside Posts',
+		settingDescription:
+			'Also look in the text of Posts and descriptions. When off, search matches titles only.',
+	},
 	shortcuts: {
 		title: 'Keyboard shortcuts',
 		/** Settings tab name. */
@@ -257,7 +303,8 @@ export const messages = {
 			'kind.posts': 'Show Posts',
 			'kind.video': 'Show Videos',
 			'kind.podcast': 'Show Podcasts',
-			'search.focus': 'Search',
+			'search.focus': 'Filter this list',
+			'search.open': 'Search all posts',
 			'post.toggleRead': 'Read or unread',
 			'post.favorite': 'Favorite',
 			'post.later': 'Later',
@@ -281,6 +328,8 @@ export const messages = {
 			alt: 'Alt',
 			shift: 'Shift',
 			meta: 'Meta',
+			/** Meta on Apple devices. */
+			command: '⌘',
 			escape: 'Esc',
 			enter: 'Enter',
 			tab: 'Tab',
@@ -760,6 +809,8 @@ export const messages = {
 		sessionEnded: 'Your session ended. Sign in again.',
 		forbidden: 'This belongs to another account. Sign in with that one.',
 		notFound: 'This isn’t available anymore.',
+		searchUnavailable:
+			'Search isn’t available right now. You can still filter any list by title.',
 		invalidRequest: 'That didn’t go through. Reload the page, then try again.',
 		invalidLink: 'Enter a public link that starts with https:// or http://.',
 		invalidYouTubeLink: 'Paste a link to a YouTube channel.',
@@ -872,15 +923,12 @@ export const messages = {
 	oldestAdded: 'Oldest added',
 	notRefreshedYet: 'Not refreshed yet',
 	aNewCodeIsOnItsWay: 'A new code is on its way.',
-	searchSubscriptions: 'Search subscriptions',
-	searchSourceTitles: 'Search source titles',
-	searchPostTitles: 'Search post titles',
 	filterSources: 'Filter sources',
 	filterPosts: 'Filter posts',
 	filterSubscriptions: 'Filter subscriptions',
+	filterByTitle: 'Filter by title',
 	sortSources: 'Sort sources',
 	sortPosts: 'Sort posts',
-	searchPosts: 'Search posts',
 	untitledPost: 'Untitled post',
 	removeFromFavorites: 'Remove from Favorites',
 	addToFavorites: 'Add to Favorites',
@@ -910,7 +958,7 @@ export const messages = {
 	noMatchingPosts: 'No matching posts',
 	noFavoritesYet: 'No Favorites yet',
 	nothingSavedForLater: 'Nothing saved for Later',
-	clearSearchOrFilters: 'Clear your search or filters.',
+	clearYourFilters: 'Clear your filters.',
 	addAPostToFavoritesFromItsOptionsMenu:
 		'Add a post to Favorites from its options menu.',
 	saveAPostForLaterFromItsOptionsMenu:
@@ -927,8 +975,7 @@ export const messages = {
 	choosePostDescription: 'It opens here, beside the list.',
 	inLaterMark: 'Saved for Later',
 	noMatchingSubscriptions: 'No matching subscriptions',
-	tryAnotherSearchOrClearYourFilters:
-		'Try another search or clear your filters.',
+	tryOtherWordsOrClearYourFilters: 'Try other words or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
 		'Add a YouTube channel, a Spotify show, or an RSS link.',
 	all: 'All',

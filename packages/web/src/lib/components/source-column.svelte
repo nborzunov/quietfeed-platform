@@ -471,7 +471,7 @@
 			illustration={filteredOut ? 'search' : 'subscriptions'}
 			title={filteredOut ? m.noMatchingSubscriptions : emptyLabel}
 			description={filteredOut
-				? m.tryAnotherSearchOrClearYourFilters
+				? m.tryOtherWordsOrClearYourFilters
 				: m.addAYouTubeChannelASpotifyShowOrAnRSSLink}
 		>
 			{#if !filteredOut}

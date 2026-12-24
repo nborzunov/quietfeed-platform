@@ -30,6 +30,9 @@
  * are lower case; other printable keys are the character they type ("?", "/"),
  * so Shift is never written with them. Named keys use the DOM `key` name in
  * lower case ("escape", "arrowleft").
+ *
+ * A default may use `mod`: the Command key on Apple devices and Ctrl elsewhere
+ * (`bindingOnDevice`). Readers' own keys always name the real modifier.
  */
 
 export const SEQUENCE_TIMEOUT_MS = 1000
@@ -49,7 +52,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
  * Defaults follow the feed readers people already know (Feedly, Inoreader):
  * j/k move between Posts, Shift+J/K between Subscriptions, m read, f
  * favorite, s save for later, v open the original, Shift+A mark all read, r
- * refresh, a add, ? help, and "g then <letter>" to go to a place. Actions
+ * refresh, a add, ? help, and "g then <letter>" to go to a place. mod+k opens
+ * a search over everything, as it does in most apps. Actions
  * used rarely (Digests, Notifications, Undo, the Topic actions) have no
  * default key (`null`); a reader can give them one in Settings.
  */
@@ -70,6 +74,12 @@ export const SHORTCUT_ACTIONS = [
     { id: "kind.video", group: "move", defaultBinding: "3" },
     { id: "kind.podcast", group: "move", defaultBinding: "4" },
     { id: "search.focus", group: "move", defaultBinding: "/" },
+    {
+        id: "search.open",
+        group: "move",
+        defaultBinding: "mod+k",
+        whileTyping: true,
+    },
     { id: "post.toggleRead", group: "posts", defaultBinding: "m" },
     { id: "post.favorite", group: "posts", defaultBinding: "f" },
     { id: "post.later", group: "posts", defaultBinding: "s" },
@@ -94,6 +104,8 @@ export type ShortcutActionEntry = {
     group: ShortcutGroup
     /** null: no key until the reader chooses one in Settings. */
     defaultBinding: string | null
+    /** Also runs in a text field, when its key types nothing there. */
+    whileTyping?: true
 }
 
 export type ShortcutActionId = (typeof SHORTCUT_ACTIONS)[number]["id"]
@@ -213,6 +225,32 @@ export function parseBinding(value: string): string | null {
     return steps ? steps.map(formatStep).join(" ") : null
 }
 
+/**
+ * A binding with `mod` as the device's real modifier, which key presses and
+ * keycaps have. Bindings without it stay as they are.
+ */
+export function bindingOnDevice(
+    binding: string,
+    modifier: "ctrl" | "meta",
+): string {
+    if (!binding.startsWith("mod+")) return binding
+    return (
+        parseBinding(`${modifier}+${binding.slice("mod+".length)}`) ?? binding
+    )
+}
+
+/** Whether pressing a binding in a text field leaves the text alone. */
+export function typesNothing(binding: string): boolean {
+    const [step, second] = parseSteps(binding) ?? []
+    // Ctrl with Alt is AltGr, which types characters on many layouts.
+    return (
+        step !== undefined &&
+        second === undefined &&
+        !step.modifiers.includes("alt") &&
+        (step.modifiers.includes("ctrl") || step.modifiers.includes("meta"))
+    )
+}
+
 /** The steps of a canonical binding, for display ("g n" → ["g", "n"]). */
 export function bindingSteps(binding: string): string[] {
     return binding.split(" ")
@@ -224,7 +262,14 @@ function isReserved(binding: string): boolean {
     )
 }
 
+/** `mod` takes both of its forms, so the same keys are free on every device. */
 function clashes(a: string, b: string): boolean {
+    return (["ctrl", "meta"] as const).some((modifier) =>
+        sameKeys(bindingOnDevice(a, modifier), bindingOnDevice(b, modifier)),
+    )
+}
+
+function sameKeys(a: string, b: string): boolean {
     if (a === b) return true
     const [aFirst, aSecond] = bindingSteps(a)
     const [bFirst, bSecond] = bindingSteps(b)
@@ -294,7 +339,8 @@ export function applyShortcutChange(
 ): ShortcutChangeResult {
     const action = shortcutAction(actionId)
     if (!action) return { ok: false, reason: "unknown-action" }
-    const binding = parseBinding(value)
+    const binding =
+        value === action.defaultBinding ? value : parseBinding(value)
     if (!binding) return { ok: false, reason: "invalid" }
     if (binding !== action.defaultBinding && isReserved(binding))
         return { ok: false, reason: "reserved" }

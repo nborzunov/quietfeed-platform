@@ -93,6 +93,8 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	'notification-not-found': () => m.errors.notificationNotFound,
 	'digest-not-found': () => m.errors.digestNotFound,
 	'invalid-cursor': () => m.errors.listChanged,
+	// Global search
+	'search-unavailable': () => m.errors.searchUnavailable,
 	// Topics
 	'topic-not-found': () => m.errors.topicNotFound,
 	'invalid-topic': () => m.errors.invalidTopic,

@@ -15,7 +15,12 @@ test('sign-in preserves the phase on failure and supports verification retry', a
 				fail = false
 				throw new ApiError(401, 'invalid-code')
 			}
-			return { id: 'user', email: 'reader@example.com' }
+			return {
+				id: 'user',
+				email: 'reader@example.com',
+				searchEnabled: false,
+				searchText: true,
+			}
 		},
 		onSignedIn: async () => {
 			signedIn += 1

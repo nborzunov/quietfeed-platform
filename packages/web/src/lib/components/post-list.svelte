@@ -314,7 +314,7 @@
 							? m.nothingSavedForLater
 							: m.noPostsYet}
 			description={listCount > 0
-				? m.clearSearchOrFilters
+				? m.clearYourFilters
 				: (emptyDescription ??
 					(newPosts
 						? m.allCaughtUpDescription
