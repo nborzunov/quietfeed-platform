@@ -1,4 +1,4 @@
-import { z } from "zod"
+import type { z } from "zod"
 import { toggleCollection } from "../application/userPosts/toggleCollection.js"
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod"
 import type { FastifyReply, FastifyRequest } from "fastify"
@@ -10,13 +10,20 @@ import { previewFeed } from "../application/feeds/previewFeed.js"
 import { refreshPostsAndSource } from "../application/sources/refreshSource.js"
 import {
     getPostContract,
+    getTimelineContract,
     getUnreadTotalContract,
     listPostsContract,
     markListReadContract,
     markPostsUnreadContract,
     POST_LIST_PAGE_SIZE,
+    previewFeedContract,
     reachListEndContract,
+    refreshFeedContract,
     savePlaybackContract,
+    setPostReadContract,
+    subscribeContract,
+    toggleCollectionContract,
+    unsubscribeContract,
     type postListQuery,
 } from "./contracts/index.js"
 import {
@@ -33,7 +40,6 @@ import { postSummaryView, publicationText } from "./postViews.js"
 import { toggleUserPostRead } from "../application/userPosts/toggleUserPostRead.js"
 import { saveUserPostPlayback } from "../application/userPosts/saveUserPostPlayback.js"
 import { NotSubscribed } from "../domain/subscriptions/subscription.js"
-import { failure } from "./contracts/common.js"
 import { FORBIDDEN, RATE_LIMITED, SIGNED_OUT } from "./errors.js"
 import { refreshStateView } from "../application/sources/refreshEvents.js"
 import type { UserRepository } from "../domain/users/userRepository.js"
@@ -47,10 +53,8 @@ import type { Transaction } from "../application/transaction.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
-import { PARTIAL_HISTORIES } from "../domain/sources/sourceLink.js"
 import type { OlderPostsHook } from "../application/sources/olderPosts.js"
 import type { SourceHistoryRepository } from "../domain/sources/sourceHistoryRepository.js"
-import { SOURCE_HISTORY_STATES } from "../domain/sources/sourceHistory.js"
 import type { NotificationReadDeps } from "../application/notifications/notificationFeed.js"
 import {
     ownImageUrl,
@@ -92,8 +96,6 @@ function missing(message: string): never {
 /** Widths requested for Post thumbnails and Source artwork. */
 const POST_IMAGE_SIZE = 480
 const SOURCE_IMAGE_SIZE = 160
-
-const sourceKind = z.enum(["video", "podcast", "posts"])
 
 /*
  * Domain errors (invalid links, unreadable Sources, missing Posts, not
@@ -180,17 +182,9 @@ export function feedRoutes(
             }),
         )
 
-        app.post(
-            "/feed/refresh",
-            {
-                schema: {
-                    body: z.object({
-                        userId: z.string(),
-                        rawRssLink: z.string(),
-                    }),
-                },
-            },
-            async (request) => {
+        app.route({
+            ...refreshFeedContract,
+            handler: async (request) => {
                 const rssLink = await followedLinks.resolve(
                     request.body.rawRssLink,
                 )
@@ -211,97 +205,41 @@ export function feedRoutes(
                 if (refreshed && !source?.refresh.waiting(new Date()))
                     await deps.olderPosts?.retry(rssLink)
                 return {
-                    ok: true,
-                    lastFetchAt: source?.lastFetchAt,
+                    ok: true as const,
+                    lastFetchAt: source?.lastFetchAt.toISOString(),
                     refresh: source
                         ? refreshStateView(source.refresh.state)
                         : undefined,
                 }
             },
-        )
+        })
 
-        app.post(
-            "/feed/items/collection",
-            {
-                schema: {
-                    body: z.object({
-                        userId: z.string(),
-                        postId: z.string(),
-                        collection: z.enum(["favorite", "later"]),
-                    }),
-                },
-            },
-            async (request) => {
+        app.route({
+            ...toggleCollectionContract,
+            handler: async (request) => {
                 const post = await toggleCollection(request.body, deps)
                 return {
-                    ok: true,
+                    ok: true as const,
                     postId: post.postId,
-                    favoriteAt: post.favoriteAt,
-                    laterAt: post.laterAt,
+                    favoriteAt: post.favoriteAt?.toISOString(),
+                    laterAt: post.laterAt?.toISOString(),
                 }
             },
-        )
+        })
 
-        app.post(
-            "/feed",
-            {
-                schema: {
-                    body: z.object({
-                        userId: z.string(),
-                        rawRssLink: z.string(),
-                    }),
-                    response: {
-                        200: z.object({
-                            ok: z.literal(true),
-                            rssLink: z.string(),
-                        }),
-                        400: failure,
-                        409: failure,
-                        422: failure,
-                    },
-                },
-            },
-            async (request) => {
+        app.route({
+            ...subscribeContract,
+            handler: async (request) => {
                 const subscription = await subscribeToSource(request.body, deps)
                 return { ok: true as const, rssLink: subscription.rssLink }
             },
-        )
+        })
 
-        app.post(
-            "/feed/preview",
-            {
-                preHandler: async (request, reply) =>
-                    limitPreview(request, reply, checkPreviewLimit),
-                schema: {
-                    body: z.object({
-                        userId: z.string(),
-                        rawRssLink: z.string(),
-                    }),
-                    response: {
-                        200: z.object({
-                            ok: z.literal(true),
-                            rssLink: z.string(),
-                            feedTitle: z.string().optional(),
-                            kind: sourceKind.optional(),
-                            lastFetchAt: z.string().optional(),
-                            posts: z.array(
-                                z.object({
-                                    postId: z.string(),
-                                    title: z.string(),
-                                    link: z.string(),
-                                    pubDate: z.string(),
-                                    contentSnippet: z.string(),
-                                    imageUrl: z.string().optional(),
-                                }),
-                            ),
-                        }),
-                        400: failure,
-                        422: failure,
-                        429: failure.extend({ retryAt: z.string() }),
-                    },
-                },
-            },
-            async (request) => {
+        app.route({
+            ...previewFeedContract,
+            preHandler: async (request, reply) =>
+                limitPreview(request, reply, checkPreviewLimit),
+            handler: async (request) => {
                 const preview = await previewFeed(request.body, deps)
                 return {
                     ok: true as const,
@@ -321,26 +259,11 @@ export function feedRoutes(
                     ),
                 }
             },
-        )
+        })
 
-        app.delete(
-            "/feed",
-            {
-                schema: {
-                    querystring: z.object({
-                        userId: z.string(),
-                        rawRssLink: z.string(),
-                    }),
-                    response: {
-                        200: z.object({
-                            ok: z.literal(true),
-                            rssLink: z.string(),
-                        }),
-                        400: failure,
-                    },
-                },
-            },
-            async (request) => {
+        app.route({
+            ...unsubscribeContract,
+            handler: async (request) => {
                 const subscription = await unsubscribeFromSource(
                     {
                         userId: request.query.userId,
@@ -350,55 +273,12 @@ export function feedRoutes(
                 )
                 return { ok: true as const, rssLink: subscription.rssLink }
             },
-        )
+        })
 
-        app.get(
-            "/feed",
-            {
-                schema: {
-                    querystring: z.object({
-                        userId: z.string(),
-                    }),
-                    response: {
-                        200: z.object({
-                            ok: z.literal(true),
-                            feeds: z.array(
-                                z.object({
-                                    rssLink: z.string(),
-                                    feedTitle: z.string().optional(),
-                                    kind: sourceKind.optional(),
-                                    imageUrl: z.string().optional(),
-                                    lastFetchAt: z.string().optional(),
-                                    refresh: z
-                                        .object({
-                                            retryAt: z.number().optional(),
-                                            error: z.string().optional(),
-                                            dueAt: z.number().optional(),
-                                            manualAt: z.number().optional(),
-                                        })
-                                        .optional(),
-                                    latestPostAt: z.string().optional(),
-                                    subscribedAt: z.string().optional(),
-                                    postCount: z.number(),
-                                    unreadCount: z.number(),
-                                    notify: z.boolean(),
-                                    notifyEmail: z.boolean(),
-                                    /** Loading the Source's older Posts; `loading` shows as refreshing. */
-                                    olderPosts: z
-                                        .enum(SOURCE_HISTORY_STATES)
-                                        .optional(),
-                                    /** The platform keeps only part of the Source's history. */
-                                    partialHistory: z
-                                        .enum(PARTIAL_HISTORIES)
-                                        .optional(),
-                                }),
-                            ),
-                        }),
-                    },
-                },
-            },
+        app.route({
+            ...getTimelineContract,
             // A Subscription without its Source (MissingSource) is a data fault: 500, logged.
-            async (request) => {
+            handler: async (request) => {
                 const feeds = await getTimeline(
                     { userId: request.query.userId },
                     deps,
@@ -425,7 +305,7 @@ export function feedRoutes(
                     })),
                 }
             },
-        )
+        })
 
         /** The list a query names, with its canonical Source link. */
         async function listOf(query: PostListQuery): Promise<PostListRequest> {
@@ -595,28 +475,9 @@ export function feedRoutes(
             },
         })
 
-        app.post(
-            "/feed/items/read",
-            {
-                schema: {
-                    body: z.object({
-                        userId: z.string(),
-                        postId: z.string(),
-                        /** Sets this read state; without it, the state toggles. */
-                        read: z.boolean().optional(),
-                    }),
-                    response: {
-                        200: z.object({
-                            ok: z.literal(true),
-                            postId: z.string(),
-                            read: z.boolean(),
-                        }),
-                        400: failure,
-                        404: failure,
-                    },
-                },
-            },
-            async (request) => {
+        app.route({
+            ...setPostReadContract,
+            handler: async (request) => {
                 const userPost = await toggleUserPostRead(request.body, deps)
                 return {
                     ok: true as const,
@@ -624,6 +485,6 @@ export function feedRoutes(
                     read: userPost.readState === "read",
                 }
             },
-        )
+        })
     }
 }

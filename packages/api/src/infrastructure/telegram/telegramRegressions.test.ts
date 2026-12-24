@@ -7,7 +7,7 @@ import {
     UNREACHABLE_AFTER_FAILURES,
 } from "../../domain/sources/refreshPolicy.js"
 import { PrivateProfile, Source } from "../../domain/sources/source.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import {
     CHANNEL_LINK,
     message,
@@ -48,7 +48,7 @@ const START = new Date("2026-12-01T09:00:00Z")
 const after = (hours: number) => new Date(START.getTime() + hours * HOUR)
 
 test("a channel that turns its preview off becomes unreachable", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [
             new Source({
                 rssLink: CHANNEL_LINK,

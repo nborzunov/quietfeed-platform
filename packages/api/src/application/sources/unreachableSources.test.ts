@@ -6,7 +6,7 @@ import {
 } from "../../domain/sources/refreshPolicy.js"
 import { Source } from "../../domain/sources/source.js"
 import { RssFeedFetcher } from "../../infrastructure/rss/rssFeedFetcher.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { replacing, testStorage } from "../../test/support/testStorage.js"
 import { refreshStateView } from "./refreshEvents.js"
 import {
     InvalidRssLink,
@@ -18,7 +18,7 @@ const rssLink = "https://example.com/feed"
 
 test("the crawl stops asking a Source that keeps failing until a reader refreshes it", async () => {
     let now = new Date("2026-11-18T12:00:00Z")
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: now })],
     })
     let calls = 0
@@ -85,7 +85,7 @@ async function pollFor(
     const other = "https://example.org/feed"
     const start = Date.parse("2026-11-18T12:00:00Z")
     let now = start
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [rssLink, other].map(
             (link) => new Source({ rssLink: link, lastFetchAt: new Date(now) }),
         ),
@@ -129,18 +129,17 @@ test("a Source that gives no answer while others do becomes unreachable", async 
 })
 
 test("a failure to store what a Source sent never counts against it", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
     })
     let now = Date.parse("2026-11-18T12:00:00Z")
     const deps = {
         ...store,
-        posts: {
-            ...store.posts,
+        posts: replacing(store.posts, {
             storedIds: async () => {
                 throw new Error("database is down")
             },
-        },
+        }),
         feeds: { fetch: async () => ({ fetchedAt: new Date(now), items: [] }) },
     }
     for (let index = 0; index < 1000; index += 1, now += 900_000)
@@ -152,7 +151,7 @@ test("a failure to store what a Source sent never counts against it", async () =
 })
 
 test("the only Source of an install still becomes unreachable when its answers are unreadable", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
     })
     const deps = {
@@ -170,7 +169,7 @@ test("the only Source of an install still becomes unreachable when its answers a
 
 test("a reader's refresh that joined another instance's run reports the Source as refreshed", async () => {
     const run = async (error?: string) => {
-        const store = memoryRepositories({
+        const store = await testStorage({
             sources: [
                 new Source({
                     rssLink,
@@ -179,14 +178,13 @@ test("a reader's refresh that joined another instance's run reports the Source a
                 }),
             ],
         })
-        const sources = {
-            ...store.sources,
+        const sources = replacing(store.sources, {
             // Another instance held the lock and has just finished.
             serializeRefresh: <T>(
                 _link: string,
                 work: (overlapped?: boolean) => Promise<T>,
             ) => work(true),
-        }
+        })
         const feeds = {
             async fetch(): Promise<never> {
                 throw new Error("not asked")

@@ -18,7 +18,7 @@ import {
     type Reply,
     SECOND,
 } from "../../test/support/mastodonReplay.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { loadRecorded } from "../../test/support/olderPostsLoad.js"
 import { olderPostsReaders } from "../history/olderPostsReaders.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
@@ -186,7 +186,7 @@ test("a quoted Post is shown under its author's name", async () => {
 })
 
 test("the whole history loads once, with the ids polling gives", async () => {
-    const { store, run } = loadRecorded(ACCOUNT_LINK, mastodonSources())
+    const { store, run } = await loadRecorded(ACCOUNT_LINK, mastodonSources())
     assert.equal(await run(), 3)
     const ids = [...FIRST, ...SECOND].map((status) => status.uri!)
     const stored = async () =>
@@ -221,7 +221,7 @@ test("a page that repeats the one before it ends the history", async () => {
 
 test("a gone account, a rate limit and unreadable data are that Source's refresh error", async () => {
     const failure = async (extra: Record<string, Reply>) => {
-        const store = memoryRepositories()
+        const store = await testStorage()
         await assert.rejects(
             refreshSource(ACCOUNT_LINK, {
                 ...store,

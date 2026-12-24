@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { quietSource, readerFixture, source } from './fixtures.ts'
 import { inOrder, m, startsWith } from '../copy'
 
@@ -161,6 +161,7 @@ test(
 			asked = route.request().postDataJSON().rawRssLink
 			return route.fulfill({
 				json: {
+					ok: true,
 					rssLink: source,
 					feedTitle: m.onboarding.suggestedNames.posts,
 					kind: 'posts',
@@ -209,7 +210,7 @@ test('picking a suggested Source moves focus into the dialog before it is found'
 		checks++
 		return route.fulfill({
 			status: 503,
-			json: { error: 'unavailable', message: 'Unavailable.' },
+			json: { error: 'unavailable' },
 		})
 	})
 	await page.goto('/')

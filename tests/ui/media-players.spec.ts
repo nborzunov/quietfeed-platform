@@ -1,5 +1,5 @@
 import { m } from '../copy.ts'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test.ts'
 import { readerFixture } from './fixtures'
 
 const videoPost = '/?source=later&post=bridges'

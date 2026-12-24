@@ -11,15 +11,17 @@ import {
     UserPost,
 } from "../../domain/userPosts/userPost.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
+import { testUser } from "../../test/support/testUser.js"
 import { saveUserPostPlayback } from "./saveUserPostPlayback.js"
 import { toggleUserPostRead } from "./toggleUserPostRead.js"
 
 const rssLink = "https://www.youtube.com/feeds/videos.xml?channel_id=c"
 const now = new Date("2026-11-29T10:00:00Z")
 
-function world(kind: "video" | "posts" = "video") {
-    const store = memoryRepositories({
+async function world(kind: "video" | "posts" = "video") {
+    const store = await testStorage({
+        users: [testUser("ada")],
         sources: [new Source({ rssLink, kind, lastFetchAt: now })],
         notifications: [
             new Notification({
@@ -55,7 +57,7 @@ function world(kind: "video" | "posts" = "video") {
 }
 
 const save = async (
-    deps: ReturnType<typeof world>["deps"],
+    deps: Awaited<ReturnType<typeof world>>["deps"],
     position: number,
     duration = 1000,
 ) =>
@@ -67,7 +69,7 @@ const save = async (
     ).userPost
 
 test("saving an unfinished position keeps the Post unread and announces nothing", async () => {
-    const { deps, events } = world()
+    const { deps, events } = await world()
     const saved = await save(deps, 300)
     assert.equal(saved.readState, "unread")
     assert.deepEqual(saved.playback, {
@@ -83,7 +85,7 @@ test("saving an unfinished position keeps the Post unread and announces nothing"
 })
 
 test("reaching about 90% reads the Post and announces the read change", async () => {
-    const { deps, events } = world()
+    const { deps, events } = await world()
     await save(deps, 500)
     const { userPost: saved, finished } = await saveUserPostPlayback(
         { userId: "ada", postId: "v", position: 905, duration: 1000 },
@@ -101,13 +103,13 @@ test("reaching about 90% reads the Post and announces the read change", async ()
 })
 
 test("an article keeps no playback position", async () => {
-    const { deps } = world("posts")
+    const { deps } = await world("posts")
     await assert.rejects(save(deps, 10), InvalidUserPost)
     assert.equal((await deps.userPosts.find("ada", "v"))?.playback, undefined)
 })
 
 test("m changes the read state whatever the progress and keeps the position", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     await save(deps, 300)
     const read = await toggleUserPostRead({ userId: "ada", postId: "v" }, deps)
     assert.equal(read.readState, "read")
@@ -125,7 +127,7 @@ test("m changes the read state whatever the progress and keeps the position", as
 })
 
 test("another reader's Post is not theirs to save", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     await assert.rejects(
         saveUserPostPlayback(
             { userId: "eve", postId: "v", position: 1, duration: 10 },

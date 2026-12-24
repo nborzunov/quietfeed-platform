@@ -10,7 +10,7 @@ import {
     OLDER_POSTS_RETRY_AFTER_MS,
     SourceHistory,
 } from "../../domain/sources/sourceHistory.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import {
     skipWithoutDocker,
     startRedisContainer,
@@ -84,7 +84,7 @@ function pageOf(rssLink: string, page = 0): OlderPostsPageJob {
 }
 
 /** Loads of `count` Sources, each one page long, read by a reader that records its runs. */
-function loads(
+async function loads(
     count: number,
     options: { pageMs?: number; fail?: boolean; abortable?: boolean } = {},
 ) {
@@ -94,7 +94,7 @@ function loads(
             `https://www.youtube.com/feeds/videos.xml?channel_id=UC${index}`,
     )
     const startedAt = STARTED_AT
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: links.map(
             (rssLink) => new Source({ rssLink, lastFetchAt: startedAt }),
         ),
@@ -193,7 +193,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("two instances run one page at a time, at most two pages a second", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(6)
+        const world = await loads(6)
         for (const _ of [0, 1]) {
             const jobs = runtime(prefix)
             registerHistoryJobs(jobs, world.deps(bullmqOlderPostsQueue(jobs)), {
@@ -224,7 +224,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("a hurried page runs before the other waiting pages, at most two pages a second", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(5)
+        const world = await loads(5)
         let release!: () => void
         world.gate.open = new Promise<void>((resolve) => {
             release = resolve
@@ -262,7 +262,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
     })
 
     test("a retry a reader waits for runs before the waiting pages, its second try too", async () => {
-        const world = loads(8, { pageMs: 100, fail: true })
+        const world = await loads(8, { pageMs: 100, fail: true })
         const jobs = runtime(`t-${randomUUID()}`)
         const queue = bullmqOlderPostsQueue(jobs, {
             attempts: 2,
@@ -292,7 +292,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("a hurried page whose job was lost is queued again at the front", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(1)
+        const world = await loads(1)
         const jobs = runtime(prefix)
         const queue = bullmqOlderPostsQueue(jobs)
         const [link] = world.links
@@ -307,7 +307,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("a page that waits on its provider does not delay the crawl", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(1)
+        const world = await loads(1)
         let release!: () => void
         world.gate.open = new Promise<void>((resolve) => {
             release = resolve
@@ -334,7 +334,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("a page that fails its last attempt ends the load as failed", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(1, { fail: true })
+        const world = await loads(1, { fail: true })
         const jobs = runtime(prefix)
         registerHistoryJobs(jobs, world.deps(bullmqOlderPostsQueue(jobs)), {
             log: quiet,
@@ -358,7 +358,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("a page that died without recording its failure ends as failed at the next reconcile", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(1, { fail: true })
+        const world = await loads(1, { fail: true })
         const jobs = runtime(prefix)
         const queue = bullmqOlderPostsQueue(jobs, {
             attempts: 1,
@@ -397,7 +397,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("a failed load is retried a day later by a job of its own, though the failed job stays", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(1, { fail: true })
+        const world = await loads(1, { fail: true })
         const jobs = runtime(prefix)
         const queue = bullmqOlderPostsQueue(jobs, {
             attempts: 1,
@@ -443,7 +443,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("a finished job of an earlier load of the Source never blocks the current load", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(1)
+        const world = await loads(1)
         const jobs = runtime(prefix)
         const queue = bullmqOlderPostsQueue(jobs)
         registerHistoryJobs(jobs, world.deps(queue), { log: quiet })
@@ -474,7 +474,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
     test("a shutdown puts the running page back without spending an attempt", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = loads(1, { abortable: true })
+        const world = await loads(1, { abortable: true })
         const jobs = runtime(prefix)
         const queue = bullmqOlderPostsQueue(jobs, {
             attempts: 1,

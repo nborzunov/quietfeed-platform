@@ -1,7 +1,6 @@
 import rateLimit, { type RateLimitPluginOptions } from "@fastify/rate-limit"
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod"
 import type { FastifyRequest } from "fastify"
-import { z } from "zod"
 import type { AccountDeps } from "../application/accounts/accountDeps.js"
 import { deleteAccount } from "../application/accounts/deleteAccount.js"
 import {
@@ -11,7 +10,11 @@ import {
 import { ErasureNotConfirmed } from "../domain/accounts/account.js"
 import type { User } from "../domain/users/user.js"
 import { cookieOptions, SESSION_COOKIE } from "./auth.js"
-import { failure } from "./contracts/common.js"
+import {
+    deleteAccountContract,
+    exportAccountContract,
+    exportSubscriptionsContract,
+} from "./contracts/index.js"
 import { SIGNED_OUT } from "./errors.js"
 import { subscriptionsOpml } from "./opml.js"
 
@@ -59,10 +62,10 @@ export function accountRoutes(
             request.accountUser = user
         })
 
-        app.get(
-            "/account/export/subscriptions",
-            { config: limited },
-            async (request, reply) => {
+        app.route({
+            ...exportSubscriptionsContract,
+            config: limited,
+            handler: async (request, reply) => {
                 const opml = subscriptionsOpml(
                     await listSubscriptionOutline(request.accountUser!, deps),
                     deps.now(),
@@ -75,12 +78,12 @@ export function accountRoutes(
                     )
                     .send(opml)
             },
-        )
+        })
 
-        app.get(
-            "/account/export",
-            { config: limited },
-            async (request, reply) => {
+        app.route({
+            ...exportAccountContract,
+            config: limited,
+            handler: async (request, reply) => {
                 const exported = await exportAccountData(
                     request.accountUser!,
                     deps,
@@ -93,22 +96,12 @@ export function accountRoutes(
                     )
                     .send(JSON.stringify(exported, null, 2))
             },
-        )
+        })
 
-        app.delete(
-            "/account",
-            {
-                config: limited,
-                schema: {
-                    body: z.object({ confirmation: z.string() }),
-                    response: {
-                        200: z.object({ ok: z.literal(true) }),
-                        400: failure,
-                        401: failure,
-                    },
-                },
-            },
-            async (request, reply) => {
+        app.route({
+            ...deleteAccountContract,
+            config: limited,
+            handler: async (request, reply) => {
                 try {
                     await deleteAccount(
                         {
@@ -130,6 +123,6 @@ export function accountRoutes(
                 )
                 return { ok: true as const }
             },
-        )
+        })
     }
 }

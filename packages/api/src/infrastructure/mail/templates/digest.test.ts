@@ -7,7 +7,8 @@ import type {
 import { Digest } from "../../../domain/digests/digest.js"
 import { Post } from "../../../domain/posts/post.js"
 import { Source } from "../../../domain/sources/source.js"
-import { memoryRepositories } from "../../../test/support/memoryRepositories.js"
+import { testStorage } from "../../../test/support/testStorage.js"
+import { testUser } from "../../../test/support/testUser.js"
 import { emailLinkTo } from "../../../test/support/emailLinks.js"
 import { messages as m } from "../../i18n/en.js"
 import { DIGEST_EMAIL_POST_LIMIT, digestEmailTemplate } from "./digest.js"
@@ -42,7 +43,7 @@ const links: EmailLinks = {
     oneClickUnsubscribeUrl: "https://api.example/unsubscribe/one-click?token=t",
 }
 
-function world(postCount = 3) {
+async function world(postCount = 3) {
     const extra = Array.from(
         { length: Math.max(0, postCount - 3) },
         (_, index) => post(`extra-${index}`, FEED),
@@ -70,7 +71,8 @@ function world(postCount = 3) {
             rssLink: item.rssLink,
         })),
     })
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
+        users: [testUser("u1")],
         sources: [
             new Source({
                 rssLink: FEED,
@@ -124,13 +126,13 @@ function world(postCount = 3) {
 }
 
 test("nothing to send for a missing or another user's Digest", async () => {
-    const { render } = world()
+    const { render } = await world()
     assert.equal(await render("u1", "missing"), null)
     assert.equal(await render("u2", "d1"), null)
 })
 
 test("the Digest email groups Posts by Source in Digest order and escapes Source content", async () => {
-    const body = await world().render()
+    const body = await (await world()).render()
     assert.ok(body)
     assert.equal(
         body.subject,
@@ -167,7 +169,7 @@ test("the Digest email groups Posts by Source in Digest order and escapes Source
 })
 
 test("thumbnails use the archive, then the Source image, then a hosted Kind icon", async () => {
-    const { html } = (await world().render())!
+    const { html } = (await (await world()).render())!
     // Archived variant of the Post image.
     assert.ok(html.includes(`src="https://cdn.example/a-160.webp"`))
     // Post b has no image: its Source image.
@@ -183,7 +185,7 @@ test("thumbnails use the archive, then the Source image, then a hosted Kind icon
 })
 
 test(`at most ${DIGEST_EMAIL_POST_LIMIT} Posts, then "+N more — view in app"`, async () => {
-    const body = (await world(DIGEST_EMAIL_POST_LIMIT + 7).render())!
+    const body = (await (await world(DIGEST_EMAIL_POST_LIMIT + 7)).render())!
     assert.equal(
         body.subject,
         `${m.digest.heading("daily")}: ${m.digest.posts(DIGEST_EMAIL_POST_LIMIT + 7)}`,
@@ -206,7 +208,8 @@ test(`at most ${DIGEST_EMAIL_POST_LIMIT} Posts, then "+N more — view in app"`,
 })
 
 test("a weekly single-Post Digest reads naturally", async () => {
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
+        users: [testUser("u1")],
         sources: [
             new Source({ rssLink: FEED, title: "Feed", lastFetchAt: now }),
         ],

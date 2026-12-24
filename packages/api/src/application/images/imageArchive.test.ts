@@ -8,7 +8,7 @@ import {
     memoryImageArchiveQueue,
     memoryImageBucket,
 } from "../../test/support/memoryImageArchive.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { replacing, testStorage } from "../../test/support/testStorage.js"
 import { archiveImage } from "./archiveImage.js"
 import {
     archivedImageReader,
@@ -51,8 +51,8 @@ function fetcherReturning(
     }
 }
 
-function archiveDeps(fetcher: ImageFetcher) {
-    const repositories = memoryRepositories()
+async function archiveDeps(fetcher: ImageFetcher) {
+    const repositories = await testStorage()
     const bucket = memoryImageBucket()
     return {
         repositories,
@@ -70,7 +70,7 @@ function archiveDeps(fetcher: ImageFetcher) {
 describe("archiving one image", () => {
     test("stores every variant under content-hash keys and marks the asset ready", async () => {
         const fetcher = fetcherReturning(async () => BYTES)
-        const { deps, bucket, repositories } = archiveDeps(fetcher)
+        const { deps, bucket, repositories } = await archiveDeps(fetcher)
 
         const asset = await archiveImage("https://e.com/a.png", deps)
 
@@ -100,7 +100,7 @@ describe("archiving one image", () => {
 
     test("a ready asset is not fetched again; identical bytes share objects", async () => {
         const fetcher = fetcherReturning(async () => BYTES)
-        const { deps, bucket } = archiveDeps(fetcher)
+        const { deps, bucket } = await archiveDeps(fetcher)
         await archiveImage("https://e.com/a.png", deps)
         await archiveImage("https://e.com/a.png", deps)
         assert.equal(fetcher.calls.length, 1)
@@ -111,7 +111,7 @@ describe("archiving one image", () => {
     })
 
     test("sizes collapsed into one file share its key, and that file is written once (#80)", async () => {
-        const { deps, bucket } = archiveDeps(
+        const { deps, bucket } = await archiveDeps(
             fetcherReturning(async () => BYTES),
         )
         const narrow: ImageProcessor = {
@@ -153,7 +153,7 @@ describe("archiving one image", () => {
 
     test("an image is stored only in the sizes its uses need (#80)", async () => {
         const asked: (readonly number[] | undefined)[] = []
-        const { deps } = archiveDeps(fetcherReturning(async () => BYTES))
+        const { deps } = await archiveDeps(fetcherReturning(async () => BYTES))
         const recording: ImageProcessor = {
             async process(bytes, sizes) {
                 asked.push(sizes)
@@ -185,7 +185,7 @@ describe("archiving one image", () => {
     })
 
     test("a permanent refusal marks the asset failed without throwing", async () => {
-        const { deps, bucket } = archiveDeps(
+        const { deps, bucket } = await archiveDeps(
             fetcherReturning(async () => {
                 throw new ImageRejected(
                     "Content type text/html is not an image",
@@ -200,7 +200,7 @@ describe("archiving one image", () => {
 
     test("a transient failure is recorded and rethrown so the job retries, then succeeds", async () => {
         let calls = 0
-        const { deps, repositories } = archiveDeps(
+        const { deps, repositories } = await archiveDeps(
             fetcherReturning(async () => {
                 calls += 1
                 if (calls === 1) throw new Error("socket hang up")
@@ -226,7 +226,7 @@ describe("archiving one image", () => {
 
 describe("requesting archives", () => {
     test("registers pending assets and queues only images not yet ready or failed", async () => {
-        const repositories = memoryRepositories({
+        const repositories = await testStorage({
             imageAssets: [
                 new ImageAsset({
                     originUrl: "https://e.com/ready.png",
@@ -276,7 +276,7 @@ describe("requesting archives", () => {
 
 describe("requesting archives by use (#80)", () => {
     test("each queued image carries its uses; an image of unknown use carries none", async () => {
-        const repositories = memoryRepositories()
+        const repositories = await testStorage()
         const queue = memoryImageArchiveQueue()
         await requestImageArchive(
             [
@@ -314,7 +314,7 @@ describe("a ready image is never archived again (#80 option C: no re-archive)", 
         })
 
     test("a ready image is not queued again, whatever use asks for it", async () => {
-        const repositories = memoryRepositories({
+        const repositories = await testStorage({
             imageAssets: [artworkOnly("https://e.com/cover.png")],
         })
         const queue = memoryImageArchiveQueue()
@@ -333,8 +333,8 @@ describe("a ready image is never archived again (#80 option C: no re-archive)", 
 
     test("archiving a ready image under another use returns it untouched", async () => {
         const fetcher = fetcherReturning(async () => BYTES)
-        const { deps, repositories } = archiveDeps(fetcher)
-        await repositories.imageAssets.save(
+        const { deps, repositories } = await archiveDeps(fetcher)
+        await repositories.imageAssets.register(
             artworkOnly("https://e.com/cover.png"),
         )
         const asset = await archiveImage("https://e.com/cover.png", deps, {
@@ -366,8 +366,8 @@ describe("backfill", () => {
             ...extra,
         })
 
-    function setup() {
-        const repositories = memoryRepositories({
+    async function setup() {
+        const repositories = await testStorage({
             sources: [
                 new Source({
                     rssLink,
@@ -407,7 +407,7 @@ describe("backfill", () => {
     }
 
     async function run(
-        deps: ReturnType<typeof setup>["deps"],
+        deps: Awaited<ReturnType<typeof setup>>["deps"],
         start: BackfillCursor = { phase: "sources" },
     ) {
         const cursors: BackfillCursor[] = []
@@ -424,7 +424,7 @@ describe("backfill", () => {
     }
 
     test("queues Source images, lost jobs and every Post image in bounded steps", async () => {
-        const { deps, queue } = setup()
+        const { deps, queue } = await setup()
         const cursors = await run(deps)
         assert.deepEqual(cursors, [
             { phase: "sources" },
@@ -442,7 +442,7 @@ describe("backfill", () => {
     })
 
     test("queues each image with its uses; a lost job's image, of unknown use, keeps every size (#80)", async () => {
-        const { deps, queue } = setup()
+        const { deps, queue } = await setup()
         await run(deps)
         assert.deepEqual(
             [...queue.uses],
@@ -457,7 +457,7 @@ describe("backfill", () => {
     })
 
     test("resumes from a cursor and is idempotent when repeated", async () => {
-        const { deps, queue } = setup()
+        const { deps, queue } = await setup()
         await run(deps, { phase: "posts", afterPostId: "p2" })
         assert.deepEqual(queue.queued, ["https://e.com/p4.png"])
 
@@ -485,8 +485,8 @@ describe("archived images in responses", () => {
             createdAt: now,
         })
 
-    function reader(base = "https://img.test/") {
-        const repositories = memoryRepositories({
+    async function reader(base = "https://img.test/") {
+        const repositories = await testStorage({
             imageAssets: [
                 ready("https://e.com/p.png", "aa"),
                 ready("https://e.com/inline.png", "bb"),
@@ -498,13 +498,12 @@ describe("archived images in responses", () => {
             ],
         })
         let queries = 0
-        const imageAssets = {
-            ...repositories.imageAssets,
+        const imageAssets = replacing(repositories.imageAssets, {
             async findByOriginUrls(urls: string[]) {
                 queries += 1
                 return repositories.imageAssets.findByOriginUrls(urls)
             },
-        }
+        })
         return {
             reader: archivedImageReader(imageAssets, base),
             queries: () => queries,
@@ -512,7 +511,7 @@ describe("archived images in responses", () => {
     }
 
     test("Posts and Sources get archived URLs in one query; pending ones keep provider URLs", async () => {
-        const { reader: images, queries } = reader()
+        const { reader: images, queries } = await reader()
         const { posts, sources } = await withArchivedImages(images, {
             posts: [
                 {
@@ -552,7 +551,7 @@ describe("archived images in responses", () => {
     })
 
     test("an inline image without a large copy shows the largest one stored (#80)", async () => {
-        const repositories = memoryRepositories({
+        const repositories = await testStorage({
             imageAssets: [
                 new ImageAsset({
                     originUrl: "https://e.com/cover.png",
@@ -584,7 +583,7 @@ describe("archived images in responses", () => {
     })
 
     test("an http public base is not offered to readers", async () => {
-        const { reader: images, queries } = reader(
+        const { reader: images, queries } = await reader(
             "http://localhost:9000/images",
         )
         const { posts } = await withArchivedImages(images, {

@@ -71,6 +71,26 @@ test("a position must be whole seconds within a positive duration", () => {
     )
 })
 
+test("a stored state that equals the default reads exactly like no state", () => {
+    const stored = post({ readState: "read" })
+    assert.equal(stored.isDefault, true)
+    assert.deepEqual(
+        UserPost.byDefault({
+            userId: "u",
+            postId: "p",
+            rssLink: "https://feed",
+        }),
+        stored,
+    )
+    assert.equal(stored.toggleRead().isDefault, false)
+    assert.equal(stored.toggleCollection("later", at).isDefault, false)
+    assert.equal(
+        stored.recordPlayback({ position: 1, duration: 10 }, at, "video")
+            .isDefault,
+        false,
+    )
+})
+
 test("an article keeps no playback position", () => {
     assert.throws(
         () => post().recordPlayback({ position: 1, duration: 10 }, at, "posts"),

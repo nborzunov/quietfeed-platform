@@ -1,7 +1,7 @@
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { Source } from "../../domain/sources/source.js"
 import {
     refreshSource,
@@ -11,7 +11,7 @@ import {
 const link = "https://example.com/feed"
 const now = new Date("2026-11-18T12:00:00Z")
 test("failed attempts consume shared manual cooldown and state survives a new service invocation", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink: link, lastFetchAt: new Date(0) })],
     })
     let calls = 0
@@ -51,7 +51,7 @@ test("failed attempts consume shared manual cooldown and state survives a new se
 })
 test("concurrent automatic and manual requests fetch once", async () => {
     // The scheduled crawl only refreshes stored Sources.
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink: link, lastFetchAt: new Date(0) })],
     })
     let calls = 0
@@ -75,19 +75,25 @@ test("concurrent automatic and manual requests fetch once", async () => {
     )
     finish()
     const [, overlap] = await Promise.all([first, second])
-    assert.deepEqual(overlap.source, await store.sources.findByLink(link))
+    // Storage leaves out the refresh times that are not set.
+    const stored = (source: Source | null | undefined) =>
+        JSON.parse(JSON.stringify(source))
+    assert.deepEqual(
+        stored(overlap.source),
+        stored(await store.sources.findByLink(link)),
+    )
     const skipped = await refreshPostsAndSource(
         link,
         { ...store, feeds },
         "manual",
         now,
     )
-    assert.deepEqual(skipped.source, overlap.source)
+    assert.deepEqual(stored(skipped.source), stored(overlap.source))
     assert.equal(calls, 1)
 })
 
 test("provider retry instructions defer automatic and manual attempts without counting an empty result", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [
             new Source({
                 rssLink: link,

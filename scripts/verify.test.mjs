@@ -6,7 +6,12 @@ import { plan, stages } from './verify.mjs'
 
 test('full verification runs every stage in order and requires PostgreSQL', () => {
 	assert.deepEqual(plan([]), {
-		commands: [...stages.static, ...stages.checks, ...stages.ui],
+		commands: [
+			...stages.static,
+			...stages.checks,
+			...stages.ui,
+			...stages.smoke,
+		],
 		mode: 'verify',
 	})
 	assert.deepEqual(plan([]).commands, [
@@ -18,16 +23,48 @@ test('full verification runs every stage in order and requires PostgreSQL', () =
 		'test',
 		'build',
 		'test:ui',
+		'test:smoke',
 	])
 })
 
 test('CI stages split the same commands without overlap', () => {
-	const split = ['static', 'checks', 'ui'].flatMap(
+	const split = ['static', 'checks', 'ui', 'smoke'].flatMap(
 		(name) => plan([name]).commands,
 	)
 	assert.deepEqual(split, plan([]).commands)
 	assert.equal(plan(['checks']).mode, 'verify')
 	assert.equal(plan(['ui']).mode, 'verify-ui')
+	assert.equal(plan(['smoke']).mode, 'verify')
+})
+
+test('CI runs each stage after static in a job the required check waits for', () => {
+	const root = new URL('../', import.meta.url)
+	const workflow = readFileSync(
+		new URL('.github/workflows/verify.yml', root),
+		'utf8',
+	)
+	const { scripts } = JSON.parse(
+		readFileSync(new URL('package.json', root), 'utf8'),
+	)
+	const names = Object.keys(stages).filter((name) => name !== 'static')
+	const needs = /\n {2}verify:\n[\s\S]*?needs: \[([^\]]*)\]/.exec(workflow)
+	// `e2e` is no stage of `pnpm verify`: it takes too long for a push.
+	assert.deepEqual(needs?.[1].split(', '), [...names, 'e2e'])
+	assert.match(
+		workflow,
+		/\n {2}e2e:\n(?:(?: {4}.*)?\n)*? +- run: pnpm test:e2e --grep-invert @smoke\n/,
+	)
+	assert.ok(workflow.includes("needs.e2e.result != 'success'"))
+	for (const name of names) {
+		assert.equal(scripts[`verify:${name}`], `node scripts/verify.mjs ${name}`)
+		assert.match(
+			workflow,
+			new RegExp(
+				`\\n  ${name}:\\n(?:(?: {4}.*)?\\n)*? +- run: .*verify:${name}`,
+			),
+		)
+		assert.ok(workflow.includes(`needs.${name}.result != 'success'`))
+	}
 })
 
 test('the UI stage needs no database, and the browser runs against the build', () => {

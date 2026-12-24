@@ -18,7 +18,7 @@ import { unsubscribeRoutes } from "./unsubscribe.js"
 const issuedAt = new Date("2026-11-23T12:00:00.000Z")
 
 async function start(t: TestContext) {
-    const { repositories, tokens } = deliveryWorld()
+    const { repositories, tokens } = await deliveryWorld()
     const app = await createRouteTestApp(
         t,
         unsubscribeRoutes({ ...repositories, tokens }),

@@ -1076,7 +1076,7 @@ test("an aborted page job is rethrown as it is", async () => {
 })
 
 test("a full podcast feed is complete with every episode", async () => {
-    const { store, run } = load(PODCAST_FEED, recordedSources())
+    const { store, run } = await load(PODCAST_FEED, recordedSources())
     assert.equal(await run(), 1)
     const history = await store.sourceHistories.find(PODCAST_FEED)
     assert.equal(history?.state, "complete")
@@ -1084,7 +1084,7 @@ test("a full podcast feed is complete with every episode", async () => {
 })
 
 test("an RSS Source that is not WordPress finishes at once as complete", async () => {
-    const { store, run } = load(BLOG_FEED, recordedSources())
+    const { store, run } = await load(BLOG_FEED, recordedSources())
     assert.equal(await run(), 1)
     const history = await store.sourceHistories.find(BLOG_FEED)
     assert.equal(history?.state, "complete")
@@ -1101,7 +1101,7 @@ test("a WordPress blog loads its older Posts page by page, and what polling stor
             },
         },
     })
-    const { store, run } = load(WORDPRESS_FEED, sources)
+    const { store, run } = await load(WORDPRESS_FEED, sources)
     const polled = await new RssFeedFetcher(recordedSources()).fetch(
         WORDPRESS_FEED,
     )

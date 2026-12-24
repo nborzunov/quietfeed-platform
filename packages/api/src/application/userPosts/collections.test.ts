@@ -1,8 +1,10 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
+import { testUser } from "../../test/support/testUser.js"
 import { UserPost, MissingUserPost } from "../../domain/userPosts/userPost.js"
 import { Post } from "../../domain/posts/post.js"
+import { Source } from "../../domain/sources/source.js"
 import { toggleCollection } from "./toggleCollection.js"
 import { listPosts, openPost } from "../posts/postLists.js"
 
@@ -16,7 +18,14 @@ const collection = (
     )
 
 test("collections retain readable posts after unsubscribe and isolate personal marks", async () => {
-    const deps = memoryRepositories({
+    const deps = await testStorage({
+        users: [testUser("owner"), testUser("other")],
+        sources: [
+            new Source({
+                rssLink: "https://example.com/feed",
+                lastFetchAt: new Date(0),
+            }),
+        ],
         posts: [
             new Post({
                 id: "p",

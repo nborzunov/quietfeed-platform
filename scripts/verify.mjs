@@ -20,6 +20,9 @@ export const stages = {
 	checks: ['check', 'test'],
 	// Production build, then browser contracts against that build.
 	ui: ['build', 'test:ui'],
+	// The end-to-end cases tagged @smoke: the web app against the real API, PostgreSQL
+	// and Redis in Docker. Without Docker it skips, except in CI.
+	smoke: ['test:smoke'],
 }
 
 const FIXTURE_DATABASE_URL = 'postgres://fixture:fixture@127.0.0.1:1/unused'
@@ -33,8 +36,11 @@ export function plan(requested) {
 		)
 	return {
 		commands: names.flatMap((name) => stages[name]),
-		// Only the checks stage touches PostgreSQL; the UI stage runs against fixtures.
-		mode: names.includes('checks') ? 'verify' : 'verify-ui',
+		// The checks and smoke stages need PostgreSQL; the UI stage runs against fixtures.
+		mode:
+			names.includes('checks') || names.includes('smoke')
+				? 'verify'
+				: 'verify-ui',
 	}
 }
 

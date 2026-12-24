@@ -24,6 +24,7 @@ import {
 	finishesPlayback,
 	type Playback,
 } from '../../packages/api/src/domain/userPosts/playback.ts'
+import { rawServerText } from './off-contract.ts'
 import {
 	TopicTree,
 	type TopicNode,
@@ -384,10 +385,7 @@ export async function readerFixture(
 					if (body.revision !== revision())
 						return route.fulfill({
 							status: 409,
-							json: {
-								error: 'stale-topic-structure',
-								message: 'Topics changed',
-							},
+							json: { error: 'stale-topic-structure' },
 						})
 					topicTree = topicTree.restructure(body, newId)
 				}
@@ -510,25 +508,24 @@ export async function readerFixture(
 				if (body.confirmation.trim().toLowerCase() !== 'reader@local.test')
 					return route.fulfill({
 						status: 400,
-						json: {
-							error: 'not-confirmed',
-							message: 'Type your account email to confirm deletion',
-						},
+						json: { error: 'not-confirmed' },
 					})
 				deleted = true
 				return route.fulfill({ json: { ok: true } })
 			}
 			if (url.pathname === '/auth/me' && (options.signedOut || deleted))
-				return route.fulfill({ status: 401, json: {} })
+				return route.fulfill({ status: 401, json: { error: 'signed-out' } })
 			if (url.pathname === '/auth/me')
 				return route.fulfill({
 					json: { id: 'visual-review', email: 'reader@local.test' },
 				})
 			if (url.pathname.startsWith('/feed/posts') && options.failItems)
-				return route.fulfill({
-					status: 503,
-					json: { error: 'unavailable', message: 'Raw server text' },
-				})
+				return route.fulfill(
+					rawServerText({
+						status: 503,
+						json: { error: 'unavailable', message: 'Raw server text' },
+					}),
+				)
 			if (url.pathname === '/feed/items/playback') {
 				const body = route.request().postDataJSON()
 				const post = posts.find((post) => post.postId === body.postId)!
@@ -559,13 +556,14 @@ export async function readerFixture(
 				if (url.pathname.endsWith('/read')) {
 					post.read = typeof body.read === 'boolean' ? body.read : !post.read
 					return route.fulfill({
-						json: { postId: post.postId, read: post.read },
+						json: { ok: true, postId: post.postId, read: post.read },
 					})
 				}
 				const key = body.collection === 'favorite' ? 'favoriteAt' : 'laterAt'
 				post[key] = post[key] ? undefined : now.toISOString()
 				return route.fulfill({
 					json: {
+						ok: true,
 						postId: post.postId,
 						favoriteAt: post.favoriteAt,
 						laterAt: post.laterAt,
@@ -589,7 +587,7 @@ export async function readerFixture(
 					? route.fulfill({ json: { ok: true, post } })
 					: route.fulfill({
 							status: 404,
-							json: { error: 'post-not-found', message: 'Missing' },
+							json: { error: 'post-not-found' },
 						})
 			}
 			if (url.pathname === '/feed/posts/end') {
@@ -697,30 +695,39 @@ export async function readerFixture(
 				if (url.pathname === '/feed/preview')
 					return route.fulfill({
 						json: {
+							ok: true,
 							rssLink: feed.rssLink,
 							feedTitle: feed.feedTitle,
 							kind: feed.kind,
-							posts: posts.filter((post) => post.rssLink === link).slice(0, 3),
+							posts: posts
+								.filter((post) => post.rssLink === link)
+								.slice(0, 3)
+								.map(
+									({ postId, title = '', link, pubDate, contentSnippet }) => ({
+										postId,
+										title,
+										link,
+										pubDate,
+										contentSnippet,
+									}),
+								),
 						},
 					})
 				followed.add(link)
 				feed.subscribedAt = now.toISOString()
 				for (const post of posts)
 					if (post.rssLink === link) post.subscribed = true
-				return route.fulfill({ json: { rssLink: link } })
+				return route.fulfill({ json: { ok: true, rssLink: link } })
 			}
-			if (
-				options.startEmpty &&
-				route.request().method() === 'DELETE' &&
-				url.pathname === '/feed'
-			) {
+			if (route.request().method() === 'DELETE' && url.pathname === '/feed') {
 				const link = url.searchParams.get('rawRssLink')!
 				followed.delete(link)
-				return route.fulfill({ json: { rssLink: link } })
+				return route.fulfill({ json: { ok: true, rssLink: link } })
 			}
 			if (url.pathname === '/feed')
 				return route.fulfill({
 					json: {
+						ok: true,
 						feeds: options.emptyFeeds
 							? []
 							: feeds
@@ -736,7 +743,7 @@ export async function readerFixture(
 				})
 			return route.fulfill({
 				status: 404,
-				json: { error: 'not-found', message: 'Unexpected fixture request' },
+				json: { error: 'not-found' },
 			})
 		},
 	)

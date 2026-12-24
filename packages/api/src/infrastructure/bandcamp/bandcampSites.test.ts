@@ -4,7 +4,7 @@ import type { FeedFetchOptions } from "../../application/feeds/feedFetcher.js"
 import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import {
     faultOf,
     SourceUnavailable,
@@ -219,7 +219,7 @@ test("refreshes read the whole catalogue only once the Source's history is loade
         sourceHistories: SourceHistory[],
     ) => {
         const { sites } = bandcamp({ details: catalogue(...all) })
-        const store = memoryRepositories({
+        const store = await testStorage({
             sources: [new Source({ rssLink: SITE, lastFetchAt: new Date(0) })],
             sourceHistories,
         })

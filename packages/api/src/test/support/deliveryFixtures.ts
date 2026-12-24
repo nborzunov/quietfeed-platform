@@ -8,8 +8,10 @@ import type {
 import type { NotificationDeps } from "../../application/notifications/createNotification.js"
 import { unsubscribeTokens } from "../../application/notifications/unsubscribeTokens.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
+import { Digest } from "../../domain/digests/digest.js"
 import { deliveryPolicy } from "../../domain/notifications/emailDelivery.js"
 import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
+import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { messages as m } from "../../infrastructure/i18n/en.js"
@@ -17,7 +19,7 @@ import { User } from "../../domain/users/user.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { emailLinkBuilder } from "../../infrastructure/mail/emailLinks.js"
 import { renderEmailLayout } from "../../infrastructure/mail/templates/layout.js"
-import { memoryRepositories } from "./memoryRepositories.js"
+import { testStorage } from "./testStorage.js"
 
 export const TEST_SECRET = "test-secret-that-is-at-least-32-characters"
 export const RSS_LINK = "https://example.com/feed.xml"
@@ -29,14 +31,17 @@ export const POLICY = deliveryPolicy({
 })
 
 /**
- * One user subscribed to one Source with Notify + Email on, wired to in-memory
- * repositories, a recording mailer and queue, and simple templates.
+ * One user subscribed to one Source with Notify + Email on, wired to a
+ * recording mailer and queue, and simple templates. The Source
+ * has the Post "p1", listed in the user's Digest "d1", for Notifications to
+ * point at; `empty` leaves both out for a test that stores its own Posts.
  */
-export function deliveryWorld(
+export async function deliveryWorld(
     options: {
         emailEnabled?: boolean
         notifyEmail?: boolean
         digestEmail?: boolean
+        empty?: boolean
     } = {},
 ) {
     let clock = new Date("2026-11-23T12:00:00.000Z")
@@ -47,7 +52,7 @@ export function deliveryWorld(
     const settings = NotificationSettings.defaults(USER_ID)
         .changeChannels({ email: options.emailEnabled ?? true })
         .changeDigest({ enabled: true, email: options.digestEmail ?? true })
-    const repositories = memoryRepositories(
+    const repositories = await testStorage(
         {
             users: [
                 new User({
@@ -72,6 +77,32 @@ export function deliveryWorld(
                     notifyEmail: options.notifyEmail ?? true,
                 }),
             ],
+            ...(options.empty
+                ? {}
+                : {
+                      posts: [
+                          new Post({
+                              id: "p1",
+                              rssLink: RSS_LINK,
+                              title: "First Post",
+                              link: "https://example.com/p1",
+                              content: "",
+                              contentSnippet: "",
+                              summary: "",
+                          }),
+                      ],
+                      digests: [
+                          new Digest({
+                              id: "d1",
+                              userId: USER_ID,
+                              frequency: "daily",
+                              periodStart: new Date("2026-11-22T12:00:00.000Z"),
+                              periodEnd: clock,
+                              createdAt: clock,
+                              posts: [{ postId: "p1", rssLink: RSS_LINK }],
+                          }),
+                      ],
+                  }),
         },
         now,
     )
