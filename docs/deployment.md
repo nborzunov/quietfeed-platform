@@ -40,12 +40,42 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; the API doesn't start in production without them                         |
 | `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                   |
 | `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                 |
+| `ELASTICSEARCH_URL`                                             | not set yet; see [Global search](#global-search)                                      |
+| `ELASTICSEARCH_USERNAME` / `ELASTICSEARCH_PASSWORD`             | not set yet; the username defaults to `elastic`                                       |
+| `SEARCH_ENABLED`                                                | not set yet (`false`); `true` shows search to readers                                 |
 
 `web`: `PORT=8080`, `API_HOST=${{api.RAILWAY_PRIVATE_DOMAIN}}`, `API_PORT=3000`, `MEDIA_HOST=${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`.
 
 The API doesn't start in production without `RESEND_API_KEY`, `MAIL_FROM`, `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, or while `REDIS_URL`, `WEB_ORIGIN`, `COOKIE_SECURE` or `SESSION_SECRET` has its development value. The error names each one; the deploy fails its health check and the running version stays.
 
 `minio`: `MINIO_ROOT_USER` (at least 3 characters) and a random `MINIO_ROOT_PASSWORD`.
+
+## Global search
+
+**Not deployed yet.** Slice S8 of [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30) adds it once the owner agrees to its cost, roughly $10 a month. Until then the variables stay unset, nothing is indexed and readers see no search. Migrations 0017 and 0018 are safe without it: waiting changes take at most one row per Post.
+
+The plan is one private Elasticsearch node of about 1 GB, with a password and its own volume and no backups, because the index is rebuilt from PostgreSQL ([ADR 0004](adr/0004-elasticsearch-for-global-search.md)).
+
+Check these on Railway first; none could be tested locally:
+
+- Elasticsearch won't run as root, while a volume may be mounted as root. It may need a small image that fixes ownership first.
+- The private network may need Elasticsearch to listen on IPv6.
+- `vm.max_map_count` can't be changed there; set `node.store.allow_mmap: false`.
+- Whether Railway's HTTP logs keep the query part of `/search?q=…` when a page is reloaded. If they do, take it to the owner before switching search on.
+
+To switch it on:
+
+1. Create the service.
+2. Set `ELASTICSEARCH_URL` and `ELASTICSEARCH_PASSWORD` on `api`, and deploy.
+3. Run `node dist/infrastructure/search/rebuildIndex.js` in an `api` container. It prints how many Posts it indexed; compare that with the number of Posts in PostgreSQL.
+4. Set `SEARCH_ENABLED=true`. The API doesn't start with it unless the URL and password are set.
+5. Search as a reader, and check that `media_crawler_search_changes{state="waiting"}` returns to 0.
+
+**Rollback:** set `SEARCH_ENABLED=false`. The migrations and the index can stay.
+
+**Watch** `media_crawler_search_oldest_change_seconds`. A value that keeps growing means changes aren't reaching the index. If Elasticsearch loses its data, run the rebuild again.
+
+Go back to the owner if 1 GB isn't enough with production's Posts, or if typical searches take over 300 ms.
 
 ## PostgreSQL backups
 

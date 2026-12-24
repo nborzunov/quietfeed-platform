@@ -113,6 +113,45 @@ export const messages = {
 					},
 				],
 			},
+			'find-a-post': {
+				title: 'Find a Post',
+				summary: 'Search the titles and text of everything you follow.',
+				sections: [
+					{
+						heading: 'Search all posts',
+						steps: [
+							'Choose Search in the navigation, or press Ctrl + K (⌘ + K on a Mac).',
+							'Type what you remember. Results show up as you type.',
+							'Choose a result to open it, or press Enter to see all results and filter them by Kind or Source.',
+						],
+						paragraphs: [
+							'Search covers read and unread Posts from your Subscriptions, and everything in Favorites and Later. For a video or an episode, it looks in the title and description, not in what is said.',
+						],
+					},
+					{
+						heading: 'Narrow it down',
+						paragraphs: [
+							'A Post has to match every word you type. Other forms of a word count too: running also finds run.',
+							'Put quotes around words that belong together: "solid state".',
+							'Put a minus before a word to leave out Posts that have it: battery -car.',
+							'If nothing matches, search shows Posts with similar words and says so.',
+						],
+					},
+					{
+						heading: 'Search titles only',
+						paragraphs: [
+							'If the text of Posts brings up too much, turn off Search inside Posts in Settings → General.',
+						],
+					},
+					{
+						heading: 'Filter one list',
+						paragraphs: [
+							'The filter box above a list looks only at the titles in that list. If it finds nothing, you can search all posts for the same words from there.',
+						],
+					},
+				],
+				action: 'Search all posts',
+			},
 			topics: {
 				title: 'Topics',
 				summary: 'Group Subscriptions, and read a group as one list.',

@@ -469,6 +469,38 @@ test('review the search page @visual', async ({ page }, info) => {
 	await shot('carry-over-row')
 })
 
+test('Help explains search only where there is search', async ({ page }) => {
+	const guide = m.help.guides['find-a-post']
+	const main = page.getByRole('main')
+	await readerFixture(page, { search: true })
+	await page.goto('/help')
+	await main.getByRole('link', { name: new RegExp(`^${guide.title}`) }).click()
+	await expect(
+		main.getByRole('heading', { name: guide.title, level: 1 }),
+	).toBeVisible()
+	await main.getByRole('link', { name: guide.action }).click()
+	await expect(page).toHaveURL('/search')
+	await expect(field(page)).toBeFocused()
+})
+
+test('without search, Help has no guide for it', async ({ page }) => {
+	const guide = m.help.guides['find-a-post']
+	await readerFixture(page)
+	await page.goto('/help')
+	await expect(
+		page.getByRole('link', {
+			name: new RegExp(`^${m.help.guides.topics.title}`),
+		}),
+	).toBeVisible()
+	await expect(
+		page.getByRole('link', { name: new RegExp(`^${guide.title}`) }),
+	).toHaveCount(0)
+	await page.goto('/help/find-a-post')
+	await expect(
+		page.getByRole('heading', { name: guide.title, level: 1 }),
+	).toHaveCount(0)
+})
+
 const overlay = (page: Page) => page.locator('[data-search-overlay]')
 const overlayField = (page: Page) =>
 	overlay(page).getByRole('combobox', { name: m.search.title })

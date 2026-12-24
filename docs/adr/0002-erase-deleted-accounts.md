@@ -6,6 +6,8 @@ One user data inventory (`packages/api/src/infrastructure/accounts/userDataInven
 
 Erasure runs safely alongside the crawler. Before deciding which Sources only this user followed, the transaction takes the same per-Source advisory lock that a refresh holds, then a row lock on each Source. An in-flight refresh therefore finishes first, and no one can subscribe to those Sources until the erasure commits. A scheduled refresh that was waiting on the lock finds the Source gone and does not re-create it.
 
+Search copies of the erased Posts live in Elasticsearch ([ADR 0004](0004-elasticsearch-for-global-search.md)), and deletion doesn't wait for it. The sync job removes them, normally within seconds and otherwise once Elasticsearch is back. They can't be shown in the meantime, because every search result is loaded from PostgreSQL first.
+
 After the transaction commits, we email the address a deletion notice. If that email fails, the deletion still stands. The log line records the user id only, never the email. We keep no tombstone, hashed email or other record of the deletion.
 
 ## Considered options
@@ -18,4 +20,4 @@ After the transaction commits, we email the address a deletion notice. If that e
 
 Erasure covers live systems immediately. Backups are not edited: copies taken before the deletion expire on the provider's schedule. Railway documents scheduled volume backups as kept for 6 days (daily), 27 days (weekly) and 89 days (monthly). Manual and locked backups do not expire on their own, so they must not be kept indefinitely. No repository-to-Railway deployment mapping or backup schedule has been verified yet. Confirm both before stating a retention period to users. Development mail logging (`consoleMailer`) does not print the address for deletion notices.
 
-Agreed with the owner on 2026-11-23 and tracked in [issue #15](https://github.com/nborzunov/media-crawler-app/issues/15).
+Agreed with the owner on 2026-11-23 and tracked in [issue #15](https://github.com/nborzunov/media-crawler-app/issues/15). The paragraph on search copies was added on 2026-12-24 with [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30).

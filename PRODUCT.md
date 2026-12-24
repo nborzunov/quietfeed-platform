@@ -20,7 +20,7 @@ Deliberate source selection across posts, videos, and podcasts, without recommen
 
 ## Operating Context
 
-Users sign in with a single-use email code, subscribe to Sources, browse and search their Subscriptions, open Posts, and manage read state and personal collections. The reader supports desktop and mobile web, with light and dark themes. Manual refresh exposes success, errors, and availability; automatic refresh adapts to Source activity. Readers can opt Subscriptions into Notify, receive scheduled Digests, and follow an in-app Notification feed; the reader stays live across tabs, devices and other readers' refreshes.
+Users sign in with a single-use email code, subscribe to Sources, browse their Subscriptions, search every Post they follow or saved, open Posts, and manage read state and personal collections. The reader supports desktop and mobile web, with light and dark themes. Manual refresh exposes success, errors, and availability; automatic refresh adapts to Source activity. Readers can opt Subscriptions into Notify, receive scheduled Digests, and follow an in-app Notification feed; the reader stays live across tabs, devices and other readers' refreshes.
 
 ## Capabilities and Constraints
 
@@ -29,7 +29,8 @@ Users sign in with a single-use email code, subscribe to Sources, browse and sea
 - Opening a Post or marking it read does not remove it from Later; removal is explicit. Favorites and Later survive unsubscribing.
 - First subscriptions start existing Posts read. Resubscription preserves prior read states and starts Posts discovered while unsubscribed read.
 - Source and Post data are shared; read state and collections belong to each user. Removed domain entities are retained with removal state, as recorded in ADR 0001.
-- Title search applies within the current Source, Favorites, or Later view. Sort and filter preferences persist per user in the same browser; search remains local to the view.
+- Global search finds any Post the reader may see by its title or text: read and unread Posts of active Subscriptions, plus Favorites and Later from any Source. It opens over any page and has its own page with Kind, Source and order. Each reader can limit it to titles (Search inside Posts). It is shown only where the owner has switched it on, and the rest of the reader works when it is down.
+- The box above a list filters that list by title. Sort and filter preferences persist per user in the same browser; the typed text stays local to the view.
 - Manual refresh uses a shared server-enforced five-minute cooldown per Source, including failed attempts. Concurrent refreshes coalesce.
 - Notify is an off-by-default property of a Subscription (a bell), kept across unsubscribe and resubscribe. Only Posts that start unread notify: subscribing and resubscription gaps never do. One Notification per Post; more than three new Posts from one Source in one crawl become one grouped Notification on every channel, which opens that Source filtered to unread. Clicking a Notification, or opening its Post, reads it; grouped ones are read only by clicking. Notifications are kept forever and paginated, with Mark all read.
 - A Digest is a fixed list of Posts covering one daily or weekly period: off by default, weekly on Friday, 12:00 in the reader's time zone (General settings, browser-detected). It holds every Post discovered while subscribed since the previous Digest, read or unread; empty periods produce nothing. Read, Favorite and Later show current state. Digests are delivered in-app (always) and by email (optional), have a page grouped by Source and a history kept forever.
