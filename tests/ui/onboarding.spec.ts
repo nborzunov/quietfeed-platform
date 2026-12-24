@@ -454,6 +454,45 @@ test('Back returns to where a guide was scrolled', async ({ page }) => {
 	await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(200)
 })
 
+test('Back returns to where the integration pages were scrolled', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 800, height: 420 })
+	await readerFixture(page)
+	const viewport = page.locator('[data-shell-viewport]')
+	const scrolled = () => viewport.evaluate((node) => node.scrollTop)
+	const main = page.getByRole('main')
+	const { title, pages } = m.help.integrations
+	await page.goto('/help/integrations')
+	await expect(
+		main.getByRole('heading', { name: title, level: 1 }),
+	).toBeVisible()
+	const telegram = main.getByRole('link', {
+		name: startsWith(pages.telegram.title),
+	})
+	await telegram.scrollIntoViewIfNeeded()
+	const place = await scrolled()
+	expect(place).toBeGreaterThan(0)
+	await telegram.click()
+	await expect(
+		main.getByRole('heading', { name: pages.telegram.title, level: 1 }),
+	).toBeVisible()
+	await viewport.evaluate((node) => node.scrollTo(0, 150))
+	await expect.poll(scrolled).toBe(150)
+	await page
+		.getByRole('navigation', { name: m.mainNavigation })
+		.getByRole('link', { name: m.favorites })
+		.click()
+	await expect(page).toHaveURL(/source=favorite/)
+	await page.goBack()
+	await expect.poll(scrolled).toBe(150)
+	await page.goBack()
+	await expect(
+		main.getByRole('heading', { name: title, level: 1 }),
+	).toBeVisible()
+	await expect.poll(scrolled).toBe(place)
+})
+
 test('an empty Kind tab is not a first run', async ({ page }) => {
 	await readerFixture(page, { startEmpty: true })
 	await page.goto('/')

@@ -102,7 +102,7 @@ export const messages = {
 						'Videos play in the app, and you can continue where you stopped.',
 					],
 					limits: [
-						'Videos after the newest 60 have no description.',
+						'Videos after the newest 60 have no description. Some company accounts give only those 60.',
 						'Private videos don’t arrive.',
 					],
 				},
@@ -167,6 +167,7 @@ export const messages = {
 					older: ['All of the account’s posts.'],
 					reading: ['The whole text and its images show in the app.'],
 					limits: [
+						'Sensitive images open on Bluesky. A post behind a warning shows only a link.',
 						'Accounts that hide their posts from signed-out visitors can’t be followed.',
 					],
 				},
@@ -185,6 +186,7 @@ export const messages = {
 						'The whole text and its images show in the app. A content warning stays on the post.',
 					],
 					limits: [
+						'Sensitive images open on Mastodon.',
 						'Posts for followers only don’t arrive.',
 						'Some servers don’t show posts to signed-out visitors. Their accounts can’t be followed.',
 					],
@@ -196,8 +198,11 @@ export const messages = {
 						'A public channel’s link: t.me/name.',
 						'Private channels, groups, bots and people can’t be followed.',
 					],
-					posts: ['Every message of the channel.'],
-					older: ['All messages of the channel.'],
+					posts: [
+						'The channel’s own messages.',
+						'Messages forwarded from elsewhere are left out.',
+					],
+					older: ['All of the channel’s own messages.'],
 					reading: ['The whole text and its images show in the app.'],
 					limits: [
 						'If a channel changes its name, follow the new link.',

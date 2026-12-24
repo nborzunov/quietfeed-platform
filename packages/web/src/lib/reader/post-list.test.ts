@@ -901,10 +901,11 @@ test('a platform that keeps only part of the history says so at the end of the S
 	const notes = (
 		view: string,
 		olderPosts?: 'loading' | 'complete' | 'failed' | 'unreachable',
+		items = [row('c')],
 	) =>
 		olderPostsNotes({
 			view,
-			state: state({ view }),
+			state: state({ view, items }),
 			filters: filters(),
 			kind: 'all',
 			feeds: [
@@ -928,6 +929,8 @@ test('a platform that keeps only part of the history says so at the end of the S
 	])
 	assert.deepEqual(notes('b'), [])
 	assert.deepEqual(notes('topic:tech', 'complete'), [])
+	// Without Posts the list keeps its own empty state.
+	assert.deepEqual(notes('a', 'complete', []), [])
 })
 
 /** A Post published `day` days into 2026, so rows sort by their day. */

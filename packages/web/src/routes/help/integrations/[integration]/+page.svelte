@@ -1,8 +1,18 @@
 <script lang="ts">
+	import { onMount } from 'svelte'
+	import { afterNavigate, beforeNavigate } from '$app/navigation'
 	import HelpPage from '#lib/components/help/help-page.svelte'
 	import { INTEGRATIONS_HREF } from '#lib/help/href.ts'
 	import { messages as m } from '#lib/i18n/en.ts'
+	import { scrollMemory } from '#lib/navigation/scroll-memory.ts'
 	import type { PageProps } from './$types'
+
+	/** Signed in, the app shell scrolls rather than the window. */
+	const scroll = scrollMemory({ integration: '[data-shell-viewport]' })
+	export const snapshot = { capture: scroll.capture, restore: scroll.restore }
+	onMount(() => scroll.track())
+	beforeNavigate(() => scroll.freeze())
+	afterNavigate(() => scroll.resume())
 
 	let { data }: PageProps = $props()
 </script>

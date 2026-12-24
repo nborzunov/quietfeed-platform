@@ -206,6 +206,15 @@ export function vimeoNameFromLink(link: URL): string | undefined {
     return name && !/^\d+$/.test(name) ? name : undefined
 }
 
+/** A Medium feed as readers paste it: `medium.com/feed/…` or `<name>.medium.com/feed`. */
+function isMediumFeed(link: string): boolean {
+    const { hostname, pathname } = new URL(link)
+    return (
+        /^(?:[\w-]+\.)?medium\.com$/.test(hostname) &&
+        /^\/feed(?:\/|$)/.test(pathname)
+    )
+}
+
 /** The platforms that keep, or list, only the newest part of a Source's Posts. */
 export const PARTIAL_HISTORIES = ["medium"] as const
 export type PartialHistory = (typeof PARTIAL_HISTORIES)[number]
@@ -254,7 +263,7 @@ const PLATFORM_SOURCES: readonly PlatformSources[] = [
     },
     {
         // Read as RSS: the feed holds the newest ten or so articles.
-        owns: (link) => link.startsWith("https://medium.com/feed/"),
+        owns: isMediumFeed,
         shortPosts: false,
         partialHistory: "medium",
     },

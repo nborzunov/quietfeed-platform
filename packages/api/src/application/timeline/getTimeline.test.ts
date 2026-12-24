@@ -9,6 +9,11 @@ test("a Subscription names the platform that keeps only part of its history", as
     const links = {
         "https://medium.com/feed/@writer": "medium",
         "https://medium.com/feed/publication": "medium",
+        "http://medium.com/feed/@writer": "medium",
+        "https://www.medium.com/feed/@writer": "medium",
+        "https://writer.medium.com/feed": "medium",
+        "https://writer.medium.com/": undefined,
+        "https://notmedium.com/feed/@writer": undefined,
         "https://writer.example/feed": undefined,
         "https://ghostly.bandcamp.com/music": undefined,
     }

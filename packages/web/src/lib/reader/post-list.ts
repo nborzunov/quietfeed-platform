@@ -977,8 +977,13 @@ export function olderPostsNotes(input: {
 			)
 		: input.feeds.filter((feed) => feed.rssLink === input.view)
 	const partial = topic ? undefined : shown[0]?.partialHistory
-	// A load that failed has more to bring: its own note comes first.
-	if (partial && [undefined, 'complete'].includes(shown[0]?.olderPosts))
+	// A load that failed has more to bring, so its own note shows instead;
+	// a list without Posts keeps its empty state.
+	if (
+		partial &&
+		input.state.items.length > 0 &&
+		[undefined, 'complete'].includes(shown[0]?.olderPosts)
+	)
 		return [{ kind: 'partial', platform: partial }]
 	return (['failed', 'unreachable'] as const).flatMap((kind) => {
 		const about = shown.filter((feed) => feed.olderPosts === kind)
