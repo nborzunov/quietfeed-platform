@@ -67,6 +67,9 @@ export function createSearchResults(options: {
 	let query: SearchQuery | null = null
 	let cursor: string | null = null
 	let request: AbortController | null = null
+	/** Counts changes made here, so an older answer never replaces a newer one. */
+	let changes = 0
+	const changedAt = new Map<string, number>()
 
 	/** Cancels what is under way and starts a request of its own. */
 	function begin(): AbortController {
@@ -127,6 +130,41 @@ export function createSearchResults(options: {
 		retry() {
 			if (query) void load(query)
 		},
+		/**
+		 * Many Posts changed elsewhere: the loaded results take their new state
+		 * and stay where they are. Nothing changes when that fails.
+		 */
+		async refresh() {
+			// An answer on its way may be from before the change.
+			if (current.loading) return void load(query!)
+			const asked = query
+			const since = changes
+			let next: string | null = null
+			const fresh = new Map<string, PostSummary>()
+			try {
+				for (let seen = 0; asked && seen < current.results.length;) {
+					const page: api.SearchResultPage = await search({
+						...asked,
+						limit: options.limit,
+						...(next ? { cursor: next } : {}),
+					})
+					for (const { post } of page.results) fresh.set(post.postId, post)
+					seen += page.results.length
+					next = page.nextCursor
+					if (!next) break
+				}
+			} catch {
+				return
+			}
+			if (query !== asked) return
+			update({
+				results: current.results.map((result) => {
+					const post = fresh.get(result.post.postId)
+					const older = (changedAt.get(result.post.postId) ?? 0) > since
+					return post && !older ? { ...result, post } : result
+				}),
+			})
+		},
 		/** The next page. After a failed one only the reader's own Try again asks. */
 		async loadMore({ retry = false }: { retry?: boolean } = {}) {
 			if (!query || !cursor || current.loading || current.loadingMore) return
@@ -165,6 +203,7 @@ export function createSearchResults(options: {
 				Pick<PostSummary, 'read' | 'favoriteAt' | 'laterAt' | 'playback'>
 			>,
 		) {
+			changedAt.set(postId, ++changes)
 			update({
 				results: current.results.map((result) => {
 					if (result.post.postId !== postId) return result

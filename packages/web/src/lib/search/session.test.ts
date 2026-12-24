@@ -10,6 +10,7 @@ import type {
 import { createRealtime } from '../realtime/state.ts'
 import type { RealtimeEventName, RealtimeEvents } from '../realtime/events.ts'
 import { applyLiveItems } from '../reader/live.ts'
+import { latestOpenedPost } from '../reader/session.ts'
 import { unreadTotal } from '../reader/unread.ts'
 import { toasts } from '../toasts/toasts.ts'
 import { searchPlace, TYPING_PAUSE_MS } from './place.ts'
@@ -31,6 +32,10 @@ let posts: PostSummary[]
 let searches: SearchRequest[]
 let requests: string[]
 let fails: Set<string>
+/** Posts the search doesn't find. */
+let unmatched: Set<string>
+/** Results per answer; the cursor is where the next page starts. */
+let pageSize: number
 
 function post(postId: string, patch: Partial<PostSummary> = {}): PostSummary {
 	return {
@@ -56,15 +61,21 @@ function answer(route: string, body: Record<string, never>) {
 	}
 	const found = posts.find((p) => p.postId === body.postId)
 	switch (route) {
-		case 'POST /search/posts':
+		case 'POST /search/posts': {
+			const from = Number(body.cursor ?? 0)
 			searches.push(body as unknown as SearchRequest)
 			return {
 				ok: true,
-				results: posts.map((post) => ({ post, title: [], excerpt: [] })),
-				nextCursor: null,
+				results: posts
+					.filter(({ postId }) => !unmatched.has(postId))
+					.slice(from, from + pageSize)
+					.map((post) => ({ post, title: [], excerpt: [] })),
+				nextCursor:
+					from + pageSize < posts.length ? String(from + pageSize) : null,
 				count: posts.length,
 				approximate: false,
 			}
+		}
 		case 'POST /feed/items/read': {
 			const read = 'read' in body ? body.read : !found!.read
 			change({ read })
@@ -97,6 +108,8 @@ beforeEach(() => {
 	searches = []
 	requests = []
 	fails = new Set()
+	unmatched = new Set()
+	pageSize = 50
 	mock.method(
 		globalThis,
 		'fetch',
@@ -140,6 +153,9 @@ async function openSearch(href: string) {
 	})
 	realtime.connect()
 	const history = [href]
+	/** Holds the next navigation back, as loading a Post does. */
+	let gate: Promise<void> | null = null
+	let latest = 0
 	let userId = 'reader-1'
 	let data: SearchPage
 	const feeds = [
@@ -168,16 +184,25 @@ async function openSearch(href: string) {
 		await settle()
 	}
 	const back = async () => {
+		session.leaving()
 		history.pop()
+		await land()
+	}
+	/** Like the router: a newer navigation cancels one that is still loading. */
+	const go = async (to: string, replace: boolean) => {
+		const mine = ++latest
+		session.leaving()
+		const waiting = gate
+		gate = null
+		if (waiting) await waiting
+		if (mine !== latest) return
+		if (replace) history.pop()
+		history.push(to)
 		await land()
 	}
 	load()
 	const session = createSearchSession(() => data, {
-		navigate: async (to, { replace }) => {
-			if (replace) history.pop()
-			history.push(to)
-			await land()
-		},
+		navigate: (to, { replace }) => go(to, replace),
 		back: () => void back(),
 		reloadPage: async () => load(),
 		realtime,
@@ -193,6 +218,30 @@ async function openSearch(href: string) {
 		session,
 		history,
 		back,
+		/** A click on a result's link. */
+		follow: (to: string) => go(to, false),
+		/** The next navigation waits until the returned function is called. */
+		hold: () => {
+			let release = () => {}
+			gate = new Promise((done) => (release = done))
+			return async () => {
+				release()
+				await settle()
+			}
+		},
+		/** The open Post as the page shows it. */
+		openPost: () =>
+			latestOpenedPost(
+				{
+					openedPost: data.openedPost && {
+						...data.openedPost,
+						...get(session.openChange),
+					},
+					post: data.place.post,
+				},
+				rows(),
+				get(session.live),
+			),
 		stop,
 		row: (id: string) => rows().find((p) => p.postId === id)!,
 		ids: () => rows().map((p) => p.postId),
@@ -203,6 +252,13 @@ async function openSearch(href: string) {
 		signInAs: async (id: string) => {
 			userId = id
 			await land()
+		},
+		/** Another tab signed in: the page's data loads again, without a navigation. */
+		accountChanged: async (id: string) => {
+			userId = id
+			load()
+			session.received()
+			await settle()
 		},
 		async push<N extends RealtimeEventName>(name: N, event: RealtimeEvents[N]) {
 			listeners.get(name)!({
@@ -318,6 +374,33 @@ test('the first Post adds a history entry, the next replaces it, and closing goe
 	assert.deepEqual(linked.history, ['/search?q=a'])
 })
 
+test('closing the Post keeps words typed and filters chosen beside it', async () => {
+	const page = await openSearch('/search?q=battery')
+	page.session.openPost('a')
+	await settle()
+	page.session.type('solar')
+	await page.pause()
+	page.session.setSort('newest')
+	await settle()
+	page.session.closePost()
+	await settle()
+	assert.equal(page.history.at(-1), '/search?q=solar&sort=newest')
+	assert.equal(get(page.session.typed), 'solar')
+	assert.equal(searches.at(-1)!.q, 'solar')
+})
+
+test('a Post chosen right after typing opens, and the words follow', async () => {
+	const page = await openSearch('/search?q=bat')
+	page.session.type('batt')
+	const loaded = page.hold()
+	void page.follow('/search?q=bat&post=a')
+	await page.pause()
+	await loaded()
+	assert.equal(page.history.at(-1), '/search?q=batt&post=a')
+	assert.equal(page.openPost()?.postId, 'a')
+	assert.equal(searches.at(-1)!.q, 'batt')
+})
+
 test('Back brings the earlier words to the field', async () => {
 	const page = await openSearch('/search?q=a')
 	page.session.openPost('a')
@@ -407,6 +490,102 @@ test('another account never sees the results of the one before', async () => {
 	posts = [post('theirs')]
 	await page.signInAs('reader-2')
 	assert.deepEqual(page.ids(), ['theirs'])
+})
+
+test('another tab signing in replaces the results without a navigation', async () => {
+	const page = await openSearch('/search?q=a&post=a')
+	posts = [post('theirs')]
+	await page.accountChanged('reader-2')
+	assert.deepEqual(page.ids(), ['theirs'])
+	// The Post the earlier reader had open is not read for this one.
+	assert.ok(!requests.includes('POST /feed/items/read'))
+})
+
+test('a Post that loads after Try again counts as opened', async () => {
+	const page = await openSearch('/search?q=a')
+	const found = posts
+	posts = []
+	page.session.openPost('a')
+	await settle()
+	assert.equal(page.openPost(), null)
+	posts = found
+	await page.session.reader.retryPosts()
+	await settle()
+	page.session.closePost()
+	await settle()
+	assert.ok(requests.includes('POST /feed/items/read'))
+	assert.equal(get(unreadTotal), 1)
+})
+
+test('a reload that fails to load the open Post does not leave it', async () => {
+	const page = await openSearch('/search?q=a&post=a')
+	const found = posts
+	posts = []
+	await page.session.reader.retryPosts()
+	await settle()
+	posts = found
+	assert.ok(!requests.includes('POST /feed/items/read'))
+})
+
+test('the open Post stays current when it is not among the results', async () => {
+	posts = [post('v', { kind: 'video' }), post('b')]
+	const page = await openSearch('/search?q=a')
+	page.session.openPost('v')
+	await settle()
+	unmatched.add('v')
+	page.session.type('other')
+	await page.pause()
+	assert.deepEqual(page.ids(), ['b'])
+	await page.push('userPost.changed', {
+		postId: 'v',
+		rssLink: news,
+		read: false,
+		favoriteAt: '2026-12-24T10:00:00.000Z',
+		laterAt: null,
+	} as RealtimeEvents['userPost.changed'])
+	page.session.playback.report(
+		{ position: 90, duration: 100, playing: true },
+		'v',
+	)
+	page.session.playback.report(
+		{ position: 95, duration: 100, playing: false },
+		'v',
+	)
+	await settle()
+	assert.equal(page.openPost()?.read, true)
+	assert.equal(page.openPost()?.favoriteAt, '2026-12-24T10:00:00.000Z')
+})
+
+const readAll = (rssLink: string) => ({
+	userId: 'reader-1',
+	read: true,
+	rssLinks: [rssLink],
+	count: 1,
+})
+
+test('Mark all as read elsewhere updates the loaded results in place', async () => {
+	posts = ['a', 'b', 'c', 'd', 'e'].map((id) => post(id))
+	pageSize = 2
+	const page = await openSearch('/search?q=a')
+	await page.session.results.loadMore()
+	assert.deepEqual(page.ids(), ['a', 'b', 'c', 'd'])
+
+	// Not a Source with a result here: nothing to ask.
+	const asked = searches.length
+	await page.push('userPosts.readChanged', readAll(video))
+	assert.equal(searches.length, asked)
+
+	posts = posts.map((p) => ({ ...p, read: true }))
+	await page.push('userPosts.readChanged', readAll(news))
+	assert.deepEqual(page.ids(), ['a', 'b', 'c', 'd'])
+	assert.ok(['a', 'b', 'c', 'd'].every((id) => page.row(id).read))
+	await page.session.results.loadMore()
+	assert.deepEqual(page.ids(), ['a', 'b', 'c', 'd', 'e'])
+
+	fails.add('POST /search/posts')
+	await page.push('userPosts.readChanged', readAll(news))
+	assert.equal(page.ids().length, 5)
+	assert.equal(get(page.session.results).error, null)
 })
 
 test('a closed page neither searches nor reads later', async () => {

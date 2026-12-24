@@ -12,7 +12,7 @@ beforeEach(() => {
 
 const settle = () => new Promise((done) => setImmediate(done))
 
-function setup({ wide = true } = {}) {
+function setup({ wide = true, found = ['a', 'b'] } = {}) {
 	const asked: SearchRequest[] = []
 	const visited: string[] = []
 	let arrive = () => {}
@@ -21,7 +21,7 @@ function setup({ wide = true } = {}) {
 		search: async (request) => {
 			asked.push(request)
 			return {
-				results: ['a', 'b'].map((postId) => ({
+				results: found.map((postId) => ({
 					post: { postId },
 					title: [],
 					excerpt: [],
@@ -37,6 +37,7 @@ function setup({ wide = true } = {}) {
 		return new Promise((resolve) => (arrive = resolve))
 	})
 	return {
+		find: (...ids: string[]) => void (found = ids),
 		overlay,
 		asked,
 		visited,
@@ -118,6 +119,28 @@ test('new words let go of the chosen result', async () => {
 	overlay.move(1)
 	overlay.type('batter')
 	assert.equal(get(overlay).active, -1)
+})
+
+test('newer results keep the chosen Post, not its place in the list', async () => {
+	const { overlay, visited, type, find } = setup()
+	overlay.request()
+	await type('bat')
+	// The earlier results stay until the newer search answers.
+	overlay.type('batt')
+	overlay.move(1)
+	find('new', 'other', 'a')
+	mock.timers.tick(TYPING_PAUSE_MS)
+	await settle()
+	assert.equal(get(overlay).active, 2)
+
+	overlay.type('batte')
+	overlay.move(1)
+	find('b')
+	mock.timers.tick(TYPING_PAUSE_MS)
+	await settle()
+	assert.equal(get(overlay).active, -1)
+	overlay.enter()
+	assert.deepEqual(visited, ['/search?q=batte'])
 })
 
 test('a phone goes to the page, and the search page answers itself', () => {

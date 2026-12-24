@@ -469,6 +469,22 @@ test('review the search page @visual', async ({ page }, info) => {
 	await shot('carry-over-row')
 })
 
+test('words typed beside an open Post survive closing it', async ({ page }) => {
+	test.skip(!wide(page), 'On a phone the Post covers the field')
+	await readerFixture(page, { search: true })
+	await page.goto('/search?q=rhythm')
+	await results(page).first().click()
+	await expect(article(page)).toBeVisible()
+	await field(page).fill('bridge')
+	await expect(result(page, 'bridges')).toBeVisible()
+	await expect(page).toHaveURL(/q=bridge&post=/)
+	await article(page).focus()
+	await page.keyboard.press('Escape')
+	await expect(page).toHaveURL('/search?q=bridge')
+	await expect(field(page)).toHaveValue('bridge')
+	await expect(result(page, 'bridges')).toBeVisible()
+})
+
 test('Help explains search only where there is search', async ({ page }) => {
 	const guide = m.help.guides['find-a-post']
 	const main = page.getByRole('main')

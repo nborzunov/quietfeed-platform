@@ -275,6 +275,33 @@ describe("global search", { skip: skipWithoutElasticsearch() }, () => {
         assert.equal((await world.search("anna", '"one batery"')).count, 0)
     })
 
+    test("a long search with many similar words is answered, not refused", async (t) => {
+        const world = await searchWorld(t, elastic)
+        // 33 words, each with 75 others one letter away.
+        const letters = [..."abcdefghijklmnopqrstuvwxyz"]
+        const typed = letters.concat(letters.slice(0, 7)).map(
+            // Two different endings for the letters used twice.
+            (letter, index) => `${letter}${index < 26 ? "qzxw" : "wvkj"}`,
+        )
+        const similar = typed.flatMap((word) =>
+            [1, 2, 3].flatMap((at) =>
+                letters
+                    .map(
+                        (letter) =>
+                            word.slice(0, at) + letter + word.slice(at + 1),
+                    )
+                    .filter((other) => other !== word),
+            ),
+        )
+        await world.save("a", {
+            dictionary: { title: "Words", content: similar.join(" ") },
+        })
+        await world.sync()
+        const found = await world.search("anna", typed.join(" "))
+        assert.deepEqual(found.ids, ["dictionary"])
+        assert.equal(found.approximate, true)
+    })
+
     test("a match in the title comes before one in the text (AC13)", async (t) => {
         const world = await searchWorld(t, elastic)
         await world.save("a", {

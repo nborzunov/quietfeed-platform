@@ -49,6 +49,18 @@ export function createSearchOverlay(
 	let navigate: ((href: string) => Promise<void>) | null = null
 	let answerOnPage: (() => void) | null = null
 	let typing: ReturnType<typeof setTimeout> | undefined
+	/** The chosen result's Post: a newer answer may move it, or no longer have it. */
+	let chosen = ''
+	results.subscribe(({ results: found }) =>
+		state.update((view) =>
+			view.active < 0
+				? view
+				: {
+						...view,
+						active: found.findIndex(({ post }) => post.postId === chosen),
+					},
+		),
+	)
 
 	/** Closes at once: Escape, a click outside, or the search page took over. */
 	function close() {
@@ -111,16 +123,17 @@ export function createSearchOverlay(
 		},
 		/** Up and Down; above the first result none is chosen. */
 		move(by: 1 | -1) {
-			const last = get(results).results.length - 1
-			state.update((view) => ({
-				...view,
-				active: Math.min(last, Math.max(-1, view.active + by)),
-			}))
+			const found = get(results).results
+			const active = Math.min(
+				found.length - 1,
+				Math.max(-1, get(state).active + by),
+			)
+			chosen = found[active]?.post.postId ?? ''
+			state.update((view) => ({ ...view, active }))
 		},
 		/** Opens the chosen result, or the page with the words when none is chosen. */
 		enter() {
-			const chosen = get(results).results[get(state).active]
-			void leave(chosen?.post.postId)
+			void leave(get(state).active < 0 ? '' : chosen)
 		},
 		openPost: (postId: string) => void leave(postId),
 		openPage: () => void leave(),

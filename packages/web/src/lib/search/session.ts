@@ -1,6 +1,6 @@
 import { get, writable } from 'svelte/store'
 import * as api from '../api.ts'
-import type { Account, OpenedPost, TimelineFeed } from '../api.ts'
+import type { Account, OpenedPost, PostSummary, TimelineFeed } from '../api.ts'
 import { notificationFeed } from '../notifications/feed.ts'
 import { createOnboarding } from '../onboarding/state.ts'
 import type { Realtime } from '../realtime/state.ts'
@@ -18,14 +18,15 @@ import {
 	TYPING_PAUSE_MS,
 	type SearchPlace,
 } from './place.ts'
-import {
-	createSearchResults,
-	type SearchQuery,
-	type SearchResults,
-} from './results.ts'
+import { createSearchResults, type SearchQuery } from './results.ts'
 
 /** Results per page of the search page. */
 const PAGE_SIZE = 50
+
+/** A Post's state for this reader, as far as it changed. */
+type PostChange = Partial<
+	Pick<PostSummary, 'read' | 'favoriteAt' | 'laterAt' | 'playback'>
+>
 
 /** What the search page shows for the current address. */
 export type SearchPage = {
@@ -75,15 +76,26 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	/** The field's words, ahead of the address while the reader types. */
 	const typed = writable('')
 	let typing: ReturnType<typeof setTimeout> | undefined
+	/** A navigation is loading: another one now would cancel it. */
+	let navigating = false
+	/** The pause after typing ended meanwhile, so the words still have to go into the address. */
+	let wordsWait = false
 	/** The words this page last put in the address; others came with Back or a link. */
 	let written: string | null = null
 	let account = ''
 	let disposed = false
 
-	/** The results take over what the live stream said, so a newer change can replace it. */
+	/** What changed on the open Post since it loaded; it may not be among the results. */
+	const openChange = writable<PostChange>({})
+	function keep(postId: string, change: PostChange) {
+		results.patch(postId, change)
+		if (postId === opened?.postId)
+			openChange.update((earlier) => ({ ...earlier, ...change }))
+	}
+	/** The page takes over what the live stream said, so a newer change can replace it. */
 	function settle() {
 		for (const [postId, state] of Object.entries(get(live).userPosts))
-			results.patch(postId, {
+			keep(postId, {
 				...(state.read !== undefined ? { read: state.read } : {}),
 				...(state.favoriteAt !== undefined
 					? { favoriteAt: state.favoriteAt ?? undefined }
@@ -95,9 +107,9 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		live.loaded()
 	}
 	/** A change made here: newer than anything the stream said. */
-	function changed(...change: Parameters<SearchResults['patch']>) {
+	function changed(postId: string, change: PostChange) {
 		settle()
-		results.patch(...change)
+		keep(postId, change)
 	}
 
 	const reader = createReaderState(
@@ -110,6 +122,11 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			reload: async () => {
 				await seams.reloadPage()
 				settle()
+				// The open Post is as fresh as the page; one that failed to load is not left.
+				if (page().openedPost) {
+					openChange.set({})
+					followOpenedPost()
+				}
 				void unreadTotal.refresh()
 			},
 			onUserPost: (postId, change) => {
@@ -139,7 +156,11 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		}),
 		realtime: seams.realtime,
 		// Mark all as read elsewhere: only the server knows which Posts it reached.
-		onBulkRead: () => results.retry(),
+		onBulkRead: (rssLinks) => {
+			const { results: shown, loading } = get(results)
+			if (loading || shown.some(({ post }) => rssLinks.includes(post.rssLink)))
+				void results.refresh()
+		},
 	})
 	const onboarding = createOnboarding()
 
@@ -153,16 +174,17 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	} | null = null
 	/** The Post open now or last, new each time one opens or closes: its row is the one to return to. */
 	const focusPost = writable<{ postId: string } | null>(null)
-	/** The results are the history entry before the open Post, so Back closes it. */
-	let resultsBehind = false
-	/** An arrival came before this one, and showed only results. */
-	let resultsShown = false
+	/** The results last shown on their own: the history entry before the open Post, if any. */
+	let behind: string | null = null
 
 	/** An article becomes read when the reader leaves it, and stays listed. */
 	async function readOnLeave(left: NonNullable<typeof opened>) {
+		const { read: since } = get(openChange)
+		openChange.set({})
 		if (!left.article || !left.wasUnread || left.touched) return
 		const known =
 			get(live).userPosts[left.postId]?.read ??
+			since ??
 			get(results).results.find(({ post }) => post.postId === left.postId)?.post
 				.read
 		if (known) return
@@ -201,10 +223,24 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		void notificationFeed.openedPost(next.postId)
 	}
 
+	/** Another tab signed in as someone else: nothing here is theirs. */
+	function followAccount() {
+		const { account: reader } = page()
+		const changed = account !== '' && account !== reader.id
+		account = reader.id
+		if (!changed) return false
+		results.clear()
+		opened = null
+		openChange.set({})
+		playback.leave()
+		return true
+	}
+
 	/** Puts the typed words, and any other change, in the address. */
 	function write(change: Partial<SearchPlace> = {}) {
 		clearTimeout(typing)
 		typing = undefined
+		wordsWait = false
 		const { place } = page()
 		written = get(typed)
 		const href = searchHref({ ...place, q: written, ...change })
@@ -219,6 +255,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		},
 		typed: { subscribe: typed.subscribe },
 		focusPost: { subscribe: focusPost.subscribe },
+		openChange: { subscribe: openChange.subscribe },
 		reader,
 		live: { subscribe: live.subscribe },
 		playback: {
@@ -233,7 +270,10 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			typed.set(text.slice(0, MAX_QUERY_LENGTH))
 			clearTimeout(typing)
 			if (!text.trim()) return write()
-			typing = setTimeout(write, TYPING_PAUSE_MS)
+			typing = setTimeout(() => {
+				if (navigating) wordsWait = true
+				else write()
+			}, TYPING_PAUSE_MS)
 		},
 		/** Enter: no need to wait for the pause. */
 		submit: () => write(),
@@ -258,29 +298,38 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		closePost() {
 			const { place } = page()
 			if (!place.post) return
-			if (resultsBehind) seams.back()
-			else
-				void seams.navigate(searchHref({ ...place, post: '' }), {
-					replace: true,
-				})
+			const shown = searchHref({ ...place, post: '' })
+			// The words or filters may have changed beside the Post.
+			if (behind === shown) seams.back()
+			else void seams.navigate(shown, { replace: true })
 		},
 		/** Signed in: keeps results live until the returned function is called. */
 		connect: () => live.start(),
+		/** A navigation started; `arrived` ends it. */
+		leaving() {
+			navigating = true
+		},
+		/** The page's data loaded again, maybe without a navigation. */
+		received() {
+			if (!followAccount()) return
+			results.show(placeQuery(page().place))
+			followOpenedPost()
+		},
 		/** A navigation to the page, or within it, finished. */
 		arrived() {
-			const { account: reader, place } = page()
-			// Another tab signed in as someone else: none of these results are theirs.
-			if (account && account !== reader.id) results.clear()
-			account = reader.id
+			const { place } = page()
+			navigating = false
+			followAccount()
 			if (place.q !== written) {
 				clearTimeout(typing)
 				written = place.q
 				typed.set(place.q)
+				wordsWait = false
 			}
-			resultsBehind = !!place.post && (resultsBehind || resultsShown)
-			resultsShown = !place.post
+			if (!place.post) behind = searchHref(place)
 			results.show(placeQuery(place))
 			followOpenedPost()
+			if (wordsWait) write()
 		},
 		/** The page closed: the open video's position is saved, later answers are dropped. */
 		dispose() {

@@ -9,6 +9,8 @@ import { HIT_END, HIT_START } from "./postDocument.js"
 /** Elasticsearch accepts 65,536 values in one list. */
 const VALUES_PER_LIST = 10_000
 const EXCERPT_LENGTH = 180
+/** Similar spellings tried per word and field; with more, Elasticsearch refuses the longest searches. */
+const SIMILAR_PER_WORD = 20
 /** Matches further into a text than this are found but not highlighted. */
 const MAX_HIGHLIGHTED_LENGTH = 500_000
 
@@ -53,6 +55,7 @@ export function postSearchRequest(
                 operator: "and",
                 fuzziness: "AUTO:4,8",
                 prefix_length: 1,
+                max_expansions: SIMILAR_PER_WORD,
             }),
         )
     const looked = (text: string, isBeginning = false) => {

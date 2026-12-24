@@ -47,7 +47,10 @@
 	})
 	export const snapshot = { capture: scroll.capture, restore: scroll.restore }
 	onMount(() => scroll.track())
-	beforeNavigate(() => scroll.freeze())
+	beforeNavigate(({ willUnload }) => {
+		scroll.freeze()
+		if (!willUnload) session.leaving()
+	})
 
 	let { data }: PageProps = $props()
 	let place = $derived(followedPlace(searchPlace(page.url), data.feeds))
@@ -65,7 +68,8 @@
 			reloadPage: invalidateAll,
 		},
 	)
-	const { results, typed, reader, live, playback, focusPost } = session
+	const { results, typed, reader, live, playback, focusPost, openChange } =
+		session
 
 	/** The reader asked for the field while a Post covered it. */
 	let wantsField = false
@@ -108,7 +112,10 @@
 	/** The open Post with the results' and other tabs' latest read, Favorite and Later. */
 	let openPost = $derived(
 		latestOpenedPost(
-			{ openedPost: data.openedPost, post: place.post },
+			{
+				openedPost: data.openedPost && { ...data.openedPost, ...$openChange },
+				post: place.post,
+			},
 			posts,
 			$live,
 		),
@@ -131,6 +138,8 @@
 		{ value: 'oldest', label: m.search.oldest },
 	]
 
+	/** Tells the session when the page's data changes, with or without a navigation. */
+	const trackData: Attachment = () => session.received()
 	const trackLive: Attachment = () => session.connect()
 	/** The player's API answered, so the reader shows the player keys. */
 	let playerKeys = $state(false)
@@ -190,6 +199,7 @@
 		id="reader"
 		tabindex="-1"
 		class="flex h-full min-h-0 bg-reader outline-none"
+		{@attach trackData}
 		{@attach trackLive}
 		{@attach trackPlayback}
 		{@attach pageKeys}
