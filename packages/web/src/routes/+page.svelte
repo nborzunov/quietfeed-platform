@@ -82,6 +82,7 @@
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import { shortcuts, useShortcuts } from '#lib/shortcuts/state.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
+	import { carryOver } from '#lib/search/copy.ts'
 	import type { PageProps } from './$types'
 	/**
 	 * Back and Forward bring back where each pane was scrolled (DESIGN.md →
@@ -479,6 +480,7 @@
 		<Rail
 			view={data.source}
 			email={data.account.email}
+			searchEnabled={data.account.searchEnabled}
 			addOpen={$reader.add.open}
 			unread={$unreadTotal}
 			notificationUnread={$notificationFeed.unreadCount}
@@ -530,6 +532,7 @@
 							{columnsByKind}
 							topics={$topics}
 							topicActions={topics}
+							carryOver={carryOver($sourceFilters.search, data.account)}
 							ordered={$sourceFilters.showTopics &&
 								$sourceFilters.sort === ORGANIZED_SORT}
 							showTopics={$sourceFilters.showTopics}
@@ -619,6 +622,7 @@
 							>
 								<PostList
 									view={listView}
+									carryOver={carryOver($filters.search, data.account)}
 									onRetry={() => void postList.reload()}
 									items={liveItems}
 									count={summary.count}

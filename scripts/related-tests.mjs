@@ -42,6 +42,7 @@ export const featureSpecs = {
 	unsubscribe: ['unsubscribe.spec.ts'],
 	legal: ['legal.spec.ts'],
 	onboarding: ['onboarding.spec.ts'],
+	search: ['search.spec.ts'],
 	security: ['security-headers.spec.ts'],
 	shortcuts: ['shortcuts.spec.ts'],
 	topics: ['topics.spec.ts'],

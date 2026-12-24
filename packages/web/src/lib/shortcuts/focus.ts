@@ -10,6 +10,17 @@ export function focusVisibleSearch(): void {
 	field?.select()
 }
 
+/** Focuses the search page's field, with its words selected; false when no page shows one. */
+export function focusGlobalSearch(): boolean {
+	const field = document.querySelector<HTMLInputElement>(
+		'input[data-global-search]',
+	)
+	if (!field || field.getClientRects().length === 0) return false
+	field.focus()
+	field.select()
+	return true
+}
+
 /** Controls that Space presses or toggles itself. */
 const SPACE_CONTROLS =
 	'a[href], button, input, select, textarea, summary, iframe, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"]'

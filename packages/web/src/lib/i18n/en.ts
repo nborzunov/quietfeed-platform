@@ -264,6 +264,8 @@ export const messages = {
 		downDescription: 'You can still filter any list by title.',
 		searching: 'Searching…',
 		clear: 'Clear the search',
+		filterByKind: 'Filter results by Kind',
+		openPost: 'Open Post',
 		order: 'Sort results',
 		best: 'Best match',
 		newest: 'Newest',
