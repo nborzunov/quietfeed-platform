@@ -4,7 +4,6 @@ import type {
     EmailTemplate,
 } from "../../../application/delivery/deliveryDeps.js"
 import {
-    noArchivedImages,
     withArchivedImages,
     type ArchivedImageReader,
 } from "../../../application/images/archivedImages.js"
@@ -25,8 +24,8 @@ export interface DigestEmailDeps {
     digests: Pick<DigestRepository, "findById">
     posts: Pick<PostRepository, "listByIds">
     sources: Pick<SourceRepository, "listByLinks">
-    /** Archived image URLs; without it Posts keep their provider images. */
-    archivedImages?: ArchivedImageReader
+    /** Ready archives for images; `noArchivedImages` when the archive is off. */
+    archivedImages: ArchivedImageReader
 }
 
 const THUMBNAIL = 56
@@ -71,10 +70,10 @@ export function digestEmailTemplate(
                     ...new Set(digest.posts.map((ref) => ref.rssLink)),
                 ]),
             ])
-            const archived = await withArchivedImages(
-                deps.archivedImages ?? noArchivedImages,
-                { posts, sources },
-            )
+            const archived = await withArchivedImages(deps.archivedImages, {
+                posts,
+                sources,
+            })
             const postById = new Map(
                 archived.posts.map((post) => [post.id, post]),
             )

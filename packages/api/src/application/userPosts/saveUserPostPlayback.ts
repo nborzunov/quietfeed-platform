@@ -23,8 +23,7 @@ export async function saveUserPostPlayback(
     deps: {
         userPosts: UserPostRepository
         sources: Pick<SourceRepository, "findByLink">
-        now: () => Date
-    } & Partial<Omit<NotificationReadDeps, "now">>,
+    } & NotificationReadDeps,
 ): Promise<{ userPost: UserPost; finished: boolean }> {
     const found = await deps.userPosts.find(input.userId, input.postId)
     if (!found) throw new MissingUserPost(input.userId, input.postId)

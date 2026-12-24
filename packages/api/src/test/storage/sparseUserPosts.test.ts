@@ -28,6 +28,7 @@ import {
     storageScenario,
     type Scenario,
 } from "./storageScenario.js"
+import { featuresOff } from "../support/featuresOff.js"
 
 /*
  * Per-user Post state is stored only when it differs from the default (read,
@@ -57,6 +58,7 @@ async function world({ open, id, link }: Scenario) {
         })),
     })
     const deps = {
+        ...featuresOff,
         ...storage,
         sourceLinks: { resolve: async (link: string) => link },
         now: () => new Date(),

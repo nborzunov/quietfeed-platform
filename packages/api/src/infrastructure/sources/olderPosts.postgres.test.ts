@@ -9,14 +9,15 @@ import {
     nextPageJob,
     olderPostsHook,
     type OlderPostsDeps,
-    type OlderPostsPageJob,
 } from "../../application/sources/olderPosts.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { subscribeToSource } from "../../application/subscriptions/subscribeToSource.js"
 import { Post } from "../../domain/posts/post.js"
 import { OLDER_POSTS_RETRY_AFTER_MS } from "../../domain/sources/sourceHistory.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
+import { pageQueue } from "../../test/support/olderPostsLoad.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
+import { testQueues } from "../../test/support/testQueues.js"
 import * as schema from "../db/schema.js"
 import { ImageAsset } from "../../domain/images/imageAsset.js"
 import { PostgresImageAssetRepository } from "../images/postgresImageAssetRepository.js"
@@ -25,6 +26,7 @@ import { PostgresSubscriptionRepository } from "../subscriptions/postgresSubscri
 import { PostgresUserPostRepository } from "../userPosts/postgresUserPostRepository.js"
 import { PostgresSourceHistoryRepository } from "./postgresSourceHistoryRepository.js"
 import { PostgresSourceRepository } from "./postgresSourceRepository.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 /*
  * The PostgreSQL side of loading a Source's older Posts: the first
@@ -78,7 +80,7 @@ async function world(historyLength = 120) {
             },
         }),
     }
-    const queued: OlderPostsPageJob[] = []
+    const { queue, waitingPages, runPages } = pageQueue(await testQueues())
     const clock = { now }
     const repositories = {
         sources: new PostgresSourceRepository(handle),
@@ -92,18 +94,10 @@ async function world(historyLength = 120) {
         histories: repositories.sourceHistories,
         posts: repositories.posts,
         readers,
-        queue: {
-            async enqueuePage(job) {
-                queued.push(job)
-            },
-            async pageFailed() {
-                return false
-            },
-            async hurryPage(job) {
-                queued.push(job)
-            },
-        },
+        queue,
         transaction: repositories.transaction,
+        images: featuresOff.images,
+        events: featuresOff.events,
         log: { info() {}, warn() {} },
         now: () => clock.now,
     }
@@ -120,7 +114,7 @@ async function world(historyLength = 120) {
         clock,
         history,
         reads,
-        queued,
+        waitingPages,
         repositories,
         deps,
         subscribe(userId: string) {
@@ -133,13 +127,8 @@ async function world(historyLength = 120) {
                 },
             )
         },
-        async drain() {
-            for (;;) {
-                const job = queued.shift()
-                if (!job) return
-                await loadOlderPostsPage(job, deps)
-            }
-        },
+        drain: () => runPages(deps),
+        runPages: (runs: number) => runPages(deps, runs),
     }
 }
 
@@ -154,7 +143,10 @@ test("concurrent first subscribers start one load", { skip }, async () => {
     assert.equal(rows.length, 1)
     assert.equal(rows[0]?.state, "loading")
     assert.deepEqual(
-        w.queued.map(({ rssLink, page }) => ({ rssLink, page })),
+        (await w.waitingPages()).map(({ rssLink, page }) => ({
+            rssLink,
+            page,
+        })),
         [{ rssLink: w.rssLink, page: 0 }],
     )
 })
@@ -203,6 +195,7 @@ test(
         await refreshSource(
             w.rssLink,
             {
+                ...featuresOff,
                 ...w.repositories,
                 feeds: {
                     fetch: async () => ({
@@ -219,7 +212,7 @@ test(
             .from(schema.posts)
             .where(eq(schema.posts.id, w.history[3]!.id))
 
-        const job = w.queued.shift()!
+        const job = (await w.waitingPages())[0]!
         const results = await Promise.all([
             loadOlderPostsPage(job, w.deps),
             loadOlderPostsPage(job, w.deps),
@@ -264,7 +257,7 @@ test(
 
         await w.subscribe(w.users[1])
 
-        assert.deepEqual(w.queued, [])
+        assert.deepEqual(await w.waitingPages(), [])
         assert.deepEqual(w.reads, [undefined])
     },
 )
@@ -363,7 +356,7 @@ test(
     async () => {
         const w = await world(120)
         await w.subscribe(w.users[0])
-        await loadOlderPostsPage(w.queued.shift()!, w.deps)
+        await w.runPages(1)
         const loading = await w.repositories.sourceHistories.find(w.rssLink)
         await failOlderPosts(nextPageJob(loading!), "quotaExceeded", w.deps)
 
@@ -383,7 +376,6 @@ test(
         assert.equal(await listed(w.now), true)
 
         w.clock.now = new Date(w.now.getTime() + OLDER_POSTS_RETRY_AFTER_MS)
-        w.queued.length = 0
         const result = await loadOlderPostsPage(nextPageJob(failed!), w.deps)
 
         assert.equal(result.status, "stored")

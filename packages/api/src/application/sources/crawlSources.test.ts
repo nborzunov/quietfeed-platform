@@ -5,6 +5,7 @@ import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import { testUser } from "../../test/support/testUser.js"
 import { crawlSources } from "./crawlSources.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 test("a crawl stops before the next Source once its signal aborts", async () => {
     const links = ["https://a.example/feed", "https://b.example/feed"]
@@ -33,7 +34,7 @@ test("a crawl stops before the next Source once its signal aborts", async () => 
     }
 
     await crawlSources(
-        { ...store, feeds },
+        { ...featuresOff, ...store, feeds },
         { signal: shutdown.signal, onFeedError: () => {} },
     )
 

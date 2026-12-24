@@ -74,10 +74,10 @@ export interface OlderPostsDeps {
     readers: OlderPostsReaders
     queue: OlderPostsQueue
     transaction: Transaction
-    /** Archives the loaded Posts' images at low priority once loading ends. */
-    images?: ImageArchiveRequests
-    /** Publishes `source.olderPosts`; absent means no live status. */
-    events?: Pick<EventBus<EventPayloads>, "publish">
+    /** Archives the loaded Posts' images at low priority once loading ends; `noImageArchive` when the archive is off. */
+    images: ImageArchiveRequests
+    /** Publishes `source.olderPosts`. */
+    events: Pick<EventBus<EventPayloads>, "publish">
     log: OlderPostsLog
     now: () => Date
 }
@@ -312,7 +312,6 @@ async function finished(history: SourceHistory, deps: OlderPostsDeps) {
         "older Posts finished loading",
     )
     await publishOlderPosts(deps, history)
-    if (!deps.images) return
     try {
         // Thumbnails only; the daily image backfill covers images in content.
         // A thumbnail that also shows in its Post's text is archived for both
@@ -346,7 +345,7 @@ async function publishOlderPosts(
     history: SourceHistory,
 ) {
     try {
-        await deps.events?.publish("source.olderPosts", {
+        await deps.events.publish("source.olderPosts", {
             rssLink: history.rssLink,
             state: history.state,
             loaded: history.loaded,

@@ -18,8 +18,8 @@ export async function subscribeToSource(
         subscriptions: SubscriptionRepository
         transaction: Transaction
         sourceLinks: SourceLinkResolver
-        /** Starts loading older Posts on a Source's first Subscription; absent means none. */
-        olderPosts?: OlderPostsHook
+        /** Starts loading older Posts on a Source's first Subscription. */
+        olderPosts: OlderPostsHook
         /** The clock the Subscription is stamped with; the system clock by default. */
         now?: () => Date
     },
@@ -34,11 +34,11 @@ export async function subscribeToSource(
         const source = await deps.sources.lockForSubscribe(rssLink)
         if (!source?.canSubscribe()) throw new SourceNotLoaded(rssLink)
         // Before the Subscription is stored, so it can tell a first one.
-        const history = await deps.olderPosts?.record(rssLink)
+        const history = await deps.olderPosts.record(rssLink)
         // Nothing else is stored: the Source's Posts start in the default state, read.
         await deps.subscriptions.create(subscription)
         return history
     })
-    if (history) await deps.olderPosts?.announce(history)
+    if (history) await deps.olderPosts.announce(history)
     return subscription
 }

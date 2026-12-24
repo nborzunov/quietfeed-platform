@@ -6,7 +6,7 @@ import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { User } from "../../domain/users/user.js"
 import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
 import {
-    deliveryWorld,
+    emailWorld,
     RSS_LINK,
     USER_ID,
 } from "../../test/support/deliveryFixtures.js"
@@ -21,6 +21,7 @@ import {
 } from "./createNotification.js"
 import { newPostsHook } from "./newPostNotifications.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const OTHER_USER = "grace"
 
@@ -38,11 +39,11 @@ function post(id: string): Post {
 }
 
 /**
- * deliveryWorld's reader (Notify + Email on) plus a second subscriber without Notify,
+ * emailWorld's reader (Notify + Email on) plus a second subscriber without Notify,
  * a Source feed the test controls, and refreshSource wired to the new-Post hook.
  */
 async function crawlWorld(options: { notifyEmail?: boolean } = {}) {
-    const world = await deliveryWorld({ ...options, empty: true })
+    const world = await emailWorld({ ...options, empty: true })
     let items: Post[] = []
     let refreshes = 0
     const feeds: FeedFetcher = {
@@ -61,6 +62,7 @@ async function crawlWorld(options: { notifyEmail?: boolean } = {}) {
         ) => announceNotifications(world.notificationDeps, record),
     }
     const deps = {
+        ...featuresOff,
         ...world.repositories,
         feeds,
         newPosts: newPostsHook({
@@ -140,7 +142,7 @@ test("a crawl delivers individual Notifications to the Notify reader only", asyn
     )
     assert.equal((await world.notifications(OTHER_USER)).length, 0)
     // Notify + Email: one delivery per notification, enqueued after commit.
-    assert.equal(world.enqueued.length, 2)
+    assert.equal((await world.enqueued()).length, 2)
 })
 
 test("a crawl delivers one email for a burst of new Posts", async () => {
@@ -155,7 +157,7 @@ test("a crawl delivers one email for a burst of new Posts", async () => {
         rssLink: RSS_LINK,
         postIds: ["p1", "p2", "p3", "p4", "p5"],
     })
-    assert.equal(world.enqueued.length, 1)
+    assert.equal((await world.enqueued()).length, 1)
 })
 
 test("crawling the same Posts again notifies nobody again", async () => {
@@ -236,6 +238,7 @@ test("subscribing never notifies: Posts that exist when a reader subscribes star
     await subscribeToSource(
         { rawRssLink: RSS_LINK, userId: OTHER_USER },
         {
+            ...featuresOff,
             ...world.repositories,
             sourceLinks: { resolve: async (link: string) => link },
         },
@@ -265,6 +268,7 @@ test("resubscription gaps never notify; Notify survives and new Posts after resu
     await unsubscribeFromSource(
         { userId: USER_ID, rawRssLink: RSS_LINK },
         {
+            ...featuresOff,
             ...world.repositories,
             sourceLinks: { resolve: async (link: string) => link },
         },
@@ -274,6 +278,7 @@ test("resubscription gaps never notify; Notify survives and new Posts after resu
     await subscribeToSource(
         { rawRssLink: RSS_LINK, userId: USER_ID },
         {
+            ...featuresOff,
             ...world.repositories,
             sourceLinks: { resolve: async (link: string) => link },
         },
@@ -308,7 +313,12 @@ test("opening a Post marks its new_post notification read and announces the new 
 
     await toggleUserPostRead(
         { userId: USER_ID, postId: "p1" },
-        { ...world.repositories, events: world.events, now: world.now },
+        {
+            ...featuresOff,
+            ...world.repositories,
+            events: world.events,
+            now: world.now,
+        },
     )
 
     const byPost = new Map(
@@ -329,7 +339,12 @@ test("opening a Post marks its new_post notification read and announces the new 
     // Marking it unread again leaves the notification read.
     await toggleUserPostRead(
         { userId: USER_ID, postId: "p1" },
-        { ...world.repositories, events: world.events, now: world.now },
+        {
+            ...featuresOff,
+            ...world.repositories,
+            events: world.events,
+            now: world.now,
+        },
     )
     assert.equal((await world.notifications()).filter((n) => n.read).length, 1)
 })
@@ -342,7 +357,12 @@ test("opening one Post of a burst does not read the burst", async () => {
 
     await toggleUserPostRead(
         { userId: USER_ID, postId: "p2" },
-        { ...world.repositories, events: world.events, now: world.now },
+        {
+            ...featuresOff,
+            ...world.repositories,
+            events: world.events,
+            now: world.now,
+        },
     )
 
     const [burst] = await world.notifications()
@@ -362,5 +382,5 @@ test("a reader without Email on the Subscription gets the in-app notification on
     world.feed("p1")
     await world.crawl()
     assert.equal((await world.notifications()).length, 1)
-    assert.equal(world.enqueued.length, 0)
+    assert.equal((await world.enqueued()).length, 0)
 })

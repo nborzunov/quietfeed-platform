@@ -1,17 +1,13 @@
 import { newestFirst, type Post } from "../../domain/posts/post.js"
-import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { SourceKind } from "../../domain/sources/source.js"
 import type { SourceLinkResolver } from "../sources/resolveSourceLink.js"
-import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { InvalidSubscription } from "../../domain/subscriptions/subscription.js"
-import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
-import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
-import { refreshSource } from "../sources/refreshSource.js"
-import type { Transaction } from "../transaction.js"
-import type { FeedFetcher } from "./feedFetcher.js"
+import {
+    refreshSource,
+    type RefreshSourceDeps,
+} from "../sources/refreshSource.js"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
 import {
-    noArchivedImages,
     withArchivedImages,
     type ArchivedImageReader,
 } from "../images/archivedImages.js"
@@ -68,15 +64,9 @@ function toPreview(
 
 export async function previewFeed(
     input: PreviewFeedInput,
-    deps: {
-        sources: SourceRepository
-        subscriptions: SubscriptionRepository
-        posts: PostRepository
-        userPosts: UserPostRepository
-        feeds: FeedFetcher
-        transaction: Transaction
+    deps: RefreshSourceDeps & {
         sourceLinks: SourceLinkResolver
-        archivedImages?: ArchivedImageReader
+        archivedImages: ArchivedImageReader
     },
 ): Promise<PreviewFeedResult> {
     const userId = input.userId.trim()
@@ -100,10 +90,9 @@ export async function previewFeed(
         )
     }
 
-    const { posts } = await withArchivedImages(
-        deps.archivedImages ?? noArchivedImages,
-        { posts: await deps.posts.listByLink(rssLink) },
-    )
+    const { posts } = await withArchivedImages(deps.archivedImages, {
+        posts: await deps.posts.listByLink(rssLink),
+    })
     return toPreview(
         rssLink,
         source.title,

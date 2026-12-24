@@ -36,9 +36,10 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
         userAgent?: string,
         spotify?: SpotifyApi,
+        fetchPage?: typeof fetch,
     ) {
         return new RssFeedFetcher(
-            createSourceFetch({ trustedHosts, userAgent }),
+            createSourceFetch({ trustedHosts, userAgent, fetchPage }),
             trustedHosts,
             spotify,
         )

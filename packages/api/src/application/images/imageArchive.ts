@@ -91,6 +91,9 @@ export interface ImageArchiveRequests {
     request(originUrls: string[], options?: ImageArchiveOptions): Promise<void>
 }
 
+/** The archive is off: nothing is archived. */
+export const noImageArchive: ImageArchiveRequests = { async request() {} }
+
 /** Content-addressed key: identical bytes from any URL share their objects. */
 export function imageObjectKey(
     contentHash: string,

@@ -9,7 +9,10 @@ import type { NotificationDeps } from "../../application/notifications/createNot
 import { unsubscribeTokens } from "../../application/notifications/unsubscribeTokens.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { Digest } from "../../domain/digests/digest.js"
-import { deliveryPolicy } from "../../domain/notifications/emailDelivery.js"
+import {
+    deliveryPolicy,
+    type DeliveryPolicy,
+} from "../../domain/notifications/emailDelivery.js"
 import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
@@ -19,6 +22,18 @@ import { User } from "../../domain/users/user.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { emailLinkBuilder } from "../../infrastructure/mail/emailLinks.js"
 import { renderEmailLayout } from "../../infrastructure/mail/templates/layout.js"
+import {
+    bullmqEmailDeliveryQueue,
+    type EmailDeliveryJobData,
+} from "../../infrastructure/delivery/bullmqEmailQueue.js"
+import { registerDeliveryJobs } from "../../infrastructure/delivery/deliveryJobs.js"
+import { featuresOff } from "./featuresOff.js"
+import {
+    quietLog,
+    testQueues,
+    withOutages,
+    type TestQueues,
+} from "./testQueues.js"
 import { testStorage } from "./testStorage.js"
 
 export const TEST_SECRET = "test-secret-that-is-at-least-32-characters"
@@ -32,8 +47,7 @@ export const POLICY = deliveryPolicy({
 
 /**
  * One user subscribed to one Source with Notify + Email on, wired to a
- * recording mailer and queue, and simple templates. The Source
- * has the Post "p1", listed in the user's Digest "d1", for Notifications to
+ * recording mailer and simple templates. The Source has the Post "p1", listed in the user's Digest "d1", for Notifications to
  * point at; `empty` leaves both out for a test that stores its own Posts.
  */
 export async function deliveryWorld(
@@ -42,6 +56,8 @@ export async function deliveryWorld(
         notifyEmail?: boolean
         digestEmail?: boolean
         empty?: boolean
+        /** Without one, emails are not queued: `emailWorld` has the real queue. */
+        emailQueue?: EmailDeliveryQueue
     } = {},
 ) {
     let clock = new Date("2026-11-23T12:00:00.000Z")
@@ -119,31 +135,6 @@ export async function deliveryWorld(
         },
     }
 
-    const enqueued: {
-        deliveryId: string
-        replaceFinished: boolean
-        replaceFailed: boolean
-    }[] = []
-    const queue = {
-        down: false as boolean,
-        /** Deliveries whose job sits in the failed (dead-letter) set. */
-        deadLettered: new Set<string>(),
-        async enqueue(deliveryId, options = {}) {
-            if (queue.down) throw new Error("Redis is down")
-            if (queue.deadLettered.has(deliveryId) && !options.replaceFailed)
-                return "dead-lettered"
-            enqueued.push({
-                deliveryId,
-                replaceFinished: options.replaceFinished ?? false,
-                replaceFailed: options.replaceFailed ?? false,
-            })
-            return "queued"
-        },
-    } satisfies EmailDeliveryQueue & {
-        down: boolean
-        deadLettered: Set<string>
-    }
-
     const logs: { message: string; details: object }[] = []
     const log: DeliveryLog = {
         info: (details, message) => logs.push({ details, message }),
@@ -185,7 +176,7 @@ export async function deliveryWorld(
     const notificationDeps: NotificationDeps = {
         ...repositories,
         events,
-        emailQueue: queue,
+        emailQueue: options.emailQueue ?? featuresOff.emailQueue,
         log,
         now,
     }
@@ -209,13 +200,43 @@ export async function deliveryWorld(
         deliverDeps,
         sent,
         mailer,
-        queue,
-        enqueued,
         events,
         logs,
         log,
         tokens,
         now,
         advance,
+    }
+}
+
+/** Deliveries whose email job waits to run, the next one first. */
+export async function waitingEmails(queues: TestQueues): Promise<string[]> {
+    const jobs = await queues.waiting<EmailDeliveryJobData>("email")
+    return jobs.map((job) => job.data.deliveryId)
+}
+
+/** `deliveryWorld` with the real email queue. */
+export async function emailWorld(
+    options: Omit<Parameters<typeof deliveryWorld>[0], "emailQueue"> = {},
+) {
+    const queues = await testQueues()
+    const { queue, redis } = withOutages(bullmqEmailDeliveryQueue(queues.jobs))
+    const world = await deliveryWorld({ ...options, emailQueue: queue })
+    return {
+        ...world,
+        queue,
+        redis,
+        queues,
+        enqueued: () => waitingEmails(queues),
+        /** Runs every queued job, retries included, with the app's handlers. */
+        sendQueued: (policy: DeliveryPolicy = POLICY) =>
+            queues.work((jobs) =>
+                registerDeliveryJobs(jobs, {
+                    ...world.deliverDeps,
+                    policy,
+                    emailQueue: queue,
+                    log: quietLog,
+                }),
+            ),
     }
 }

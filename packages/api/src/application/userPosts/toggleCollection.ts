@@ -7,8 +7,9 @@ import {
 
 export async function toggleCollection(
     input: { userId: string; postId: string; collection: "favorite" | "later" },
-    deps: { userPosts: UserPostRepository } & Partial<
-        Pick<UserPostEventDeps, "events" | "log">
+    deps: { userPosts: UserPostRepository } & Pick<
+        UserPostEventDeps,
+        "events" | "log"
     >,
 ) {
     const updated = await deps.userPosts.toggle(
@@ -17,11 +18,6 @@ export async function toggleCollection(
         input.collection,
     )
     if (!updated) throw new MissingUserPost(input.userId, input.postId)
-    if (deps.events)
-        await announceUserPostChange(
-            { events: deps.events, userPosts: deps.userPosts, log: deps.log },
-            updated,
-            { readChanged: false },
-        )
+    await announceUserPostChange(deps, updated, { readChanged: false })
     return updated
 }

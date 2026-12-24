@@ -20,7 +20,7 @@ export async function toggleUserPostRead(
     input: ToggleUserPostReadInput,
     deps: {
         userPosts: UserPostRepository
-    } & Partial<NotificationReadDeps>,
+    } & NotificationReadDeps,
 ): Promise<UserPost> {
     const toggled =
         input.read === undefined
@@ -41,30 +41,15 @@ export async function toggleUserPostRead(
  * and the unread counts hear about it.
  */
 export async function announceReadChange(
-    deps: { userPosts: UserPostRepository } & Partial<NotificationReadDeps>,
+    deps: { userPosts: UserPostRepository } & NotificationReadDeps,
     userPost: UserPost,
 ): Promise<void> {
     // Reading a Post is how the reader records opening it.
-    if (
-        userPost.readState === "read" &&
-        deps.notifications &&
-        deps.events &&
-        deps.now
-    )
+    if (userPost.readState === "read")
         await readNotificationForOpenedPost(
-            {
-                notifications: deps.notifications,
-                events: deps.events,
-                now: deps.now,
-                log: deps.log,
-            },
+            deps,
             userPost.userId,
             userPost.postId,
         )
-    if (deps.events)
-        await announceUserPostChange(
-            { events: deps.events, userPosts: deps.userPosts, log: deps.log },
-            userPost,
-            { readChanged: true },
-        )
+    await announceUserPostChange(deps, userPost, { readChanged: true })
 }

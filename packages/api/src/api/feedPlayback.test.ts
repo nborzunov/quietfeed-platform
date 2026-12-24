@@ -9,6 +9,7 @@ import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 
 const rssLink = "https://www.youtube.com/feeds/videos.xml?channel_id=c"
 
@@ -40,7 +41,9 @@ async function start(t: TestContext) {
         ],
     })
     const deps: FeedDeps = {
+        ...featuresOff,
         ...repositories,
+        now: () => new Date(),
         sourceLinks: { resolve: resolveSourceLink },
         feeds: {
             async fetch() {

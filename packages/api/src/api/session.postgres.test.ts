@@ -13,6 +13,7 @@ import { testStorage } from "../test/support/testStorage.js"
 import { postgresTestDatabase } from "../test/support/postgresTestDatabase.js"
 import { authRoutes, SESSION_COOKIE } from "./auth.js"
 import { feedRoutes } from "./feed.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 
 const queries: string[] = []
 const { connect, skip } = postgresTestDatabase((query) => queries.push(query))
@@ -56,6 +57,8 @@ test(
             authRoutes({ auth, secureCookie: false }),
             feedRoutes(
                 {
+                    ...featuresOff,
+                    now: () => now,
                     ...(await testStorage()),
                     userPosts: new PostgresUserPostRepository(handle),
                     feeds: {

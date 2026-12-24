@@ -11,6 +11,7 @@ import { testUser } from "../../test/support/testUser.js"
 import { refreshSource } from "./refreshSource.js"
 import { refreshStateView } from "./refreshEvents.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const rssLink = "https://example.com/feed"
 const now = new Date("2026-11-08T12:00:00Z")
@@ -29,6 +30,7 @@ async function world(fetch: () => Promise<never> | Promise<unknown>) {
     })
     const events = new MemoryEventBus<EventPayloads>()
     const deps = {
+        ...featuresOff,
         ...store,
         events,
         feeds: { fetch } as never,

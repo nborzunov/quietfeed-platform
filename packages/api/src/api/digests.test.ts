@@ -9,6 +9,7 @@ import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { digestRoutes } from "./digests.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 
 const now = new Date("2026-11-23T12:00:00.000Z")
 const reader = new User({ id: "u1", email: "u1@example.com", createdAt: now })
@@ -102,7 +103,7 @@ async function start(t: TestContext) {
     return createRouteTestApp(
         t,
         digestRoutes({
-            deps: repositories,
+            deps: { ...featuresOff, ...repositories },
             sessionUserId: async (token) =>
                 token === "valid" ? reader.id : undefined,
         }),

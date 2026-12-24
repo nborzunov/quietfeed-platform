@@ -29,6 +29,7 @@ export const featureSpecs = {
 		'cursor.spec.ts',
 		'errors.spec.ts',
 		'live.spec.ts',
+		'live-events.spec.ts',
 		'motion.spec.ts',
 		'tooltips.spec.ts',
 		'layout.spec.ts',
@@ -67,6 +68,12 @@ const isStorage = (file) =>
 		file,
 	) ||
 	/^packages\/api\/src\/domain\/.+Repository\.ts$/.test(file)
+/** A change to the web suites' stand-in API, or to what it is compared with. */
+const WEB_BEHAVIOUR = 'packages/api/src/test/webBehaviour/'
+const STAND_IN_TESTS = [
+	`${WEB_BEHAVIOUR}webBehaviour.test.ts`,
+	'packages/web/src/lib/reader/session.test.ts',
+]
 /** The UI projects a related run uses: one light desktop, one dark mobile. */
 export const uiProjects = ['desktop-light', 'mobile-dark']
 
@@ -220,7 +227,10 @@ export function relatedTests(changed, files, read, { depth = 1 } = {}) {
 			specs.add(file)
 			continue
 		}
-		if (file.startsWith('tests/ui/')) {
+		const standIn = file.startsWith('tests/stand-in/')
+		if (standIn || file.startsWith(WEB_BEHAVIOUR))
+			for (const test of STAND_IN_TESTS) tests.add(test)
+		if (standIn || file.startsWith('tests/ui/')) {
 			for (const list of Object.values(featureSpecs))
 				for (const spec of list) specs.add(`tests/ui/${spec}`)
 			notes.push(`${file} is shared by every spec, so all specs are related.`)
@@ -336,8 +346,8 @@ export function runCommands(plan, { pattern, ui } = {}) {
 				'--import',
 				'tsx',
 				'--test',
-				// Starts a disposable PostgreSQL when TEST_DATABASE_URL is not set.
-				'--test-global-setup=src/test/support/testPostgres.ts',
+				// Starts a disposable PostgreSQL and Redis, unless their addresses are set.
+				'--test-global-setup=src/test/support/testServers.ts',
 				...patternArgs,
 				...plan.api.map(strip('packages/api/')),
 			],
