@@ -25,7 +25,7 @@ export class MediumLinks implements PlatformLinks {
         return isMediumHost(link.hostname) && !isMediumTopicFeed(link)
     }
 
-    async resolve(link: URL): Promise<string | undefined> {
+    async resolve(link: URL): Promise<string> {
         const feed = mediumFeedFromLink(link)
         if (!feed) throw new InvalidProfileLink()
         if (link.href === feed && isMediumFeedLink(feed)) return feed
@@ -35,7 +35,7 @@ export class MediumLinks implements PlatformLinks {
         // `name.medium.com` is a writer's, or a publication's own address.
         const writer = home && mediumFeedFromLink(home)
         if (writer && isMediumFeedLink(writer)) return writer
-        if (link.pathname === "/feed") return undefined
+        if (link.pathname === "/feed") return feed
         throw new InvalidProfileLink()
     }
 

@@ -87,6 +87,21 @@ test("a publication at its own medium.com address is not taken for a writer of t
     assert.equal(await reader.resolve(feed), feed)
 })
 
+test("a publication at its own medium.com address has one feed link", async () => {
+    const { reader } = medium()
+    for (const link of [
+        "https://onezero.medium.com/feed?source=rss",
+        "http://onezero.medium.com/feed/",
+        "https://www.onezero.medium.com/feed",
+        "https://OneZero.medium.com/feed",
+    ])
+        assert.equal(
+            await reader.resolve(link),
+            "https://onezero.medium.com/feed",
+            link,
+        )
+})
+
 test("other feeds and other sites stay as they are", async () => {
     const { reader } = medium()
     for (const link of [

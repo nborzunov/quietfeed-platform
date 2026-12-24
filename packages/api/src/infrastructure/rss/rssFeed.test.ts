@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { parseRssFeed } from "./rssFeed.js"
+import { parseRssFeed, readArticle } from "./rssFeed.js"
 
 const PIXEL =
     '<img src="https://blog.example/stat?post=1" width="1" height="1" alt="">'
@@ -41,4 +41,45 @@ test("an item with a description keeps it as its text", async () => {
     )
     assert.equal(post.content, "Short")
     assert.equal(post.contentSnippet, "Short")
+})
+
+test("an article that is markup instead of text leaves the feed readable", async () => {
+    for (const body of [
+        "<content:encoded><p>Hi</p></content:encoded>",
+        '<content:encoded type="html"/>',
+    ]) {
+        const post = await item(`<title>Hello</title>${body}`)
+        assert.equal(post.title, "Hello")
+        assert.equal(post.content, "")
+        assert.equal(post.contentSnippet, "")
+    }
+})
+
+test("a counting pixel is recognised however its size is written", async () => {
+    for (const size of [
+        "width='1' height='1'",
+        "width=1 height=1",
+        'height="0" width="0"',
+        'WIDTH="1px" HEIGHT="1px"',
+    ]) {
+        const post = await item(
+            encoded(`<p>Hello</p><img src="https://blog.example/s" ${size}/>`),
+        )
+        assert.equal(post.content, "<p>Hello</p>", size)
+        assert.equal(post.imageUrl, undefined, size)
+    }
+    const picture =
+        '<img src="https://blog.example/a.png" width="1" height="10">'
+    const post = await item(encoded(picture))
+    assert.equal(post.content, picture)
+    assert.equal(post.imageUrl, "https://blog.example/a.png")
+})
+
+// Without the feed around it: rss-parser is slow on such text by itself.
+test("an article of unclosed pictures is read in reasonable time", () => {
+    for (const tag of ["<img ", '<img width="1" ', "<img src="]) {
+        const started = performance.now()
+        readArticle(tag.repeat(200_000 / tag.length))
+        assert.ok(performance.now() - started < 2_000, tag)
+    }
 })
