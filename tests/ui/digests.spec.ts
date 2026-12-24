@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import type {
 	DigestDetail,
 	DigestPost,
@@ -115,10 +115,7 @@ async function digestFixture(page: Page, options: { empty?: boolean } = {}) {
 				return route.fulfill({ json: { ok: true, ...detail } })
 			return route.fulfill({
 				status: 404,
-				json: {
-					error: 'digest-not-found',
-					message: 'This digest does not exist',
-				},
+				json: { error: 'digest-not-found' },
 			})
 		},
 	)
@@ -131,7 +128,9 @@ async function digestFixture(page: Page, options: { empty?: boolean } = {}) {
 			const item = all.find((entry) => entry.postId === body.postId)!
 			if (route.request().url().endsWith('/read')) {
 				item.read = !item.read
-				return route.fulfill({ json: { postId: item.postId, read: item.read } })
+				return route.fulfill({
+					json: { ok: true, postId: item.postId, read: item.read },
+				})
 			}
 			const key = body.collection === 'favorite' ? 'favoriteAt' : 'laterAt'
 			item[key] = item[key] ? undefined : '2026-11-19T09:00:00Z'

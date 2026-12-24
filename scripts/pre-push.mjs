@@ -118,7 +118,7 @@ export function plan(files, env = {}) {
 	else skipped.push('build and test:ui: no web files in the pushed range.')
 
 	skipped.push(
-		'PostgreSQL tests (including migrations): TEST_DATABASE_URL is not set, so they skip. Set it to a disposable database to run full pnpm verify.',
+		'PostgreSQL tests (including migrations) and test:smoke: TEST_DATABASE_URL is not set, so they skip. Set it to a disposable database to run full pnpm verify.',
 	)
 	const database = code.filter(touchesDatabase)
 	if (database.length)

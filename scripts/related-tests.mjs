@@ -34,6 +34,8 @@ export const featureSpecs = {
 		'layout.spec.ts',
 		'feedback.spec.ts',
 		'paste.spec.ts',
+		// The guard on the mocks every spec uses.
+		'mock-contracts.spec.ts',
 	],
 	digests: ['digests.spec.ts'],
 	notifications: ['notifications.spec.ts', 'notification-feed.spec.ts'],

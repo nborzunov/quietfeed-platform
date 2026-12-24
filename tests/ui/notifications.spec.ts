@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, rawServerText } from './test'
 import { readerFixture, source } from './fixtures'
 import { ANY, inOrder, m, startsWith, whole } from '../copy'
 
@@ -134,10 +134,12 @@ test('Save sends every change, Discard puts them back, and a failed write stays 
 	expect(writes).toEqual([])
 
 	await page.route('**/api/settings/channels', (route) =>
-		route.fulfill({
-			status: 500,
-			json: { error: 'internal', message: 'Email is unavailable.' },
-		}),
+		route.fulfill(
+			rawServerText({
+				status: 500,
+				json: { error: 'internal', message: 'Email is unavailable.' },
+			}),
+		),
 	)
 	await page.getByRole('switch', { name: m.notify.digestToggle }).click()
 	await page
@@ -167,16 +169,20 @@ test('when every write of a Save fails, the bar says so, with each reason once',
 	await readerFixture(page)
 	await page.goto('/settings?tab=notifications')
 	await page.route('**/api/settings/channels', (route) =>
-		route.fulfill({
-			status: 503,
-			json: { error: 'unavailable', message: 'Email is unavailable.' },
-		}),
+		route.fulfill(
+			rawServerText({
+				status: 503,
+				json: { error: 'unavailable', message: 'Email is unavailable.' },
+			}),
+		),
 	)
 	await page.route('**/api/settings/digest', (route) =>
-		route.fulfill({
-			status: 400,
-			json: { error: 'invalid-digest-settings', message: 'Bad time' },
-		}),
+		route.fulfill(
+			rawServerText({
+				status: 400,
+				json: { error: 'invalid-digest-settings', message: 'Bad time' },
+			}),
+		),
 	)
 	await page.getByRole('switch', { name: m.notify.digestToggle }).click()
 	await page
@@ -400,7 +406,7 @@ test('Settings recovers after an outage with the account’s own settings and em
 		options.down
 			? route.fulfill({
 					status: 500,
-					json: { error: 'internal', message: 'pool timeout' },
+					json: { error: 'internal' },
 				})
 			: route.fallback(),
 	)
@@ -464,7 +470,7 @@ test('an ended session leaves Settings for Sign in without asking about drafts',
 	await page.route('**/api/settings/digest', (route) =>
 		route.fulfill({
 			status: 401,
-			json: { error: 'signed-out', message: 'Sign in required' },
+			json: { error: 'signed-out' },
 		}),
 	)
 	await save(page).click()

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { readerFixture, source } from './fixtures'
 import { ANY, m, startsWith } from '../copy'
 
@@ -50,7 +50,7 @@ test('Unsubscribe confirms with a toast; a failed action says what failed until 
 	await page.route('**/api/feed/items/collection', (route) =>
 		route.fulfill({
 			status: 503,
-			json: { error: 'unavailable', message: 'Down' },
+			json: { error: 'unavailable' },
 		}),
 	)
 	await page.goto('/?source=favorite')

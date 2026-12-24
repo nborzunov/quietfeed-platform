@@ -100,15 +100,37 @@ export type Account = {
 	email: string
 }
 
+export type SignInCodeRequest = { email: string }
+
+export type SignInVerification = { email: string; code: string }
+
+/** `confirmation` is the account's email as the reader typed it. */
+export type AccountDeletion = { confirmation: string }
+
+/** Previews, follows, unfollows or refreshes the Source behind a link. */
+export type SourceLinkRequest = { userId: string; rawRssLink: string }
+
+/** Without `read`, the state toggles. */
+export type PostReadChange = { userId: string; postId: string; read?: boolean }
+
+export type CollectionToggle = {
+	userId: string
+	postId: string
+	collection: 'favorite' | 'later'
+}
+
 export type SourceKind = 'video' | 'podcast' | 'posts'
 
+/** A Source's refresh state as readers see it; times are epoch milliseconds. */
+export type RefreshState = {
+	retryAt?: number
+	error?: string
+	dueAt?: number
+	manualAt?: number
+}
+
 export type TimelineFeed = {
-	refresh?: {
-		retryAt?: number
-		error?: string
-		dueAt?: number
-		manualAt?: number
-	}
+	refresh?: RefreshState
 	latestPostAt?: string
 	subscribedAt?: string
 	rssLink: string
@@ -393,11 +415,7 @@ export function requestSignInCode(
 ): Promise<{ ok: true }> {
 	return request(
 		'/auth/sign-in/request',
-		{
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ email }),
-		},
+		jsonInit<SignInCodeRequest>('POST', { email }),
 		fetchImpl,
 	)
 }
@@ -409,11 +427,7 @@ export function verifySignInCode(
 ): Promise<Account> {
 	return request<Account>(
 		'/auth/sign-in/verify',
-		{
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ email, code }),
-		},
+		jsonInit<SignInVerification>('POST', { email, code }),
 		fetchImpl,
 	).then(accountChanged)
 }
@@ -435,11 +449,7 @@ export function previewFeed(
 ): Promise<PreviewFeed> {
 	return request(
 		'/feed/preview',
-		{
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ userId, rawRssLink }),
-		},
+		jsonInit<SourceLinkRequest>('POST', { userId, rawRssLink }),
 		fetchImpl,
 	)
 }
@@ -451,11 +461,7 @@ export function subscribeToSource(
 ): Promise<{ rssLink: string }> {
 	return request(
 		'/feed',
-		{
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ userId, rawRssLink }),
-		},
+		jsonInit<SourceLinkRequest>('POST', { userId, rawRssLink }),
 		fetchImpl,
 	)
 }
@@ -465,7 +471,10 @@ export function unsubscribeFromSource(
 	rawRssLink: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ rssLink: string }> {
-	const query = new URLSearchParams({ userId, rawRssLink })
+	const query = new URLSearchParams({
+		userId,
+		rawRssLink,
+	} satisfies SourceLinkRequest)
 	return request(`/feed?${query}`, { method: 'DELETE' }, fetchImpl)
 }
 
@@ -608,11 +617,7 @@ export function setPostRead(
 ): Promise<{ postId: string; read: boolean }> {
 	return request(
 		'/feed/items/read',
-		{
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ userId, postId, read }),
-		},
+		jsonInit<PostReadChange>('POST', { userId, postId, read }),
 		fetchImpl,
 	)
 }
@@ -624,11 +629,7 @@ export function toggleRead(
 ): Promise<{ postId: string; read: boolean }> {
 	return request(
 		'/feed/items/read',
-		{
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ userId, postId }),
-		},
+		jsonInit<PostReadChange>('POST', { userId, postId }),
 		fetchImpl,
 	)
 }
@@ -700,11 +701,7 @@ export function deleteAccount(
 ): Promise<{ ok: true }> {
 	return request<{ ok: true }>(
 		'/account',
-		{
-			method: 'DELETE',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ confirmation }),
-		},
+		jsonInit<AccountDeletion>('DELETE', { confirmation }),
 		fetchImpl,
 	).then(accountChanged)
 }
@@ -745,23 +742,19 @@ export function toggleCollection(
 ): Promise<CollectionState> {
 	return request(
 		'/feed/items/collection',
-		{
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ userId, postId, collection }),
-		},
+		jsonInit<CollectionToggle>('POST', { userId, postId, collection }),
 		fetch,
 	)
 }
 
-export function refreshFeed(userId: string, rawRssLink: string) {
+/** Refreshes a Source; the client loads its Subscriptions again instead of reading the answer. */
+export function refreshFeed(
+	userId: string,
+	rawRssLink: string,
+): Promise<unknown> {
 	return request(
 		'/feed/refresh',
-		{
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ userId, rawRssLink }),
-		},
+		jsonInit<SourceLinkRequest>('POST', { userId, rawRssLink }),
 		fetch,
 	)
 }
@@ -905,7 +898,8 @@ export type UnsubscribeResult = {
 	feedTitle?: string
 }
 
-function jsonInit(method: string, body?: unknown): RequestInit {
+/** `jsonInit<Body>` checks the body against a type `api-contracts.check.ts` compares. */
+function jsonInit<Body = unknown>(method: string, body?: Body): RequestInit {
 	if (body === undefined) return { method }
 	return {
 		method,

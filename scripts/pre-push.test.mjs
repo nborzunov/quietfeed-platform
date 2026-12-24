@@ -104,6 +104,7 @@ test('without a database the DB-free stages run and the skip is printed', () => 
 		result.log,
 		/SKIPPED PostgreSQL tests.*TEST_DATABASE_URL is not set/,
 	)
+	assert.match(result.log, /SKIPPED .*test:smoke.*TEST_DATABASE_URL is not set/)
 })
 
 test('API-only changes skip the web stages and name them', () => {

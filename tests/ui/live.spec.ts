@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test'
 import type {
 	NotificationItem,
 	PostSummary,
@@ -27,6 +27,7 @@ async function serverGetsNewPost(page: Page) {
 			json: {
 				ok: true,
 				nextCursor: null,
+				endCursor: String(base.length + 1),
 				foundBefore: now.toISOString(),
 				count: base.length + 1,
 				listCount: base.length + 1,
