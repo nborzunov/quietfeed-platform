@@ -44,7 +44,7 @@
 		onClearFilters: () => void
 	} = $props()
 
-	/** Brings the open or last opened result into view, and focuses it unless the reader is typing. */
+	/** Brings the open or last opened result into view, and focuses it unless the focus is elsewhere (the field, the Post). */
 	function reveal(target: { postId: string } | null): Attachment<HTMLElement> {
 		return (node) => {
 			if (!target) return
@@ -53,7 +53,9 @@
 			)
 			if (!row || row.offsetParent === null) return
 			row.scrollIntoView({ block: 'nearest' })
-			if (document.activeElement instanceof HTMLInputElement) return
+			const focused = document.activeElement
+			if (focused && focused !== document.body && !node.contains(focused))
+				return
 			row.querySelector<HTMLElement>('a')?.focus({ preventScroll: true })
 		}
 	}

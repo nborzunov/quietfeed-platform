@@ -17,7 +17,7 @@
 </script>
 
 <form
-	class="relative"
+	class="search-glide relative"
 	role="search"
 	onsubmit={(event) => {
 		event.preventDefault()

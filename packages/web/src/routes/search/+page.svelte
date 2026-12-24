@@ -29,10 +29,12 @@
 	import { sourceKind, sourceTitle } from '#lib/reader/text.ts'
 	import { searchHref, searchPlace, sortFromParam } from '#lib/search/place.ts'
 	import { createSearchSession, followedPlace } from '#lib/search/session.ts'
+	import { searchOverlay } from '#lib/search/overlay.ts'
 	import { searchShortcuts } from '#lib/search/shortcuts.ts'
 	import {
 		arrowsFree,
 		focusGlobalSearch,
+		focusOpenPost,
 		readerHasFocus,
 	} from '#lib/shortcuts/focus.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
@@ -65,18 +67,35 @@
 	)
 	const { results, typed, reader, live, playback, focusPost } = session
 
+	/** The reader asked for the field while a Post covered it. */
+	let wantsField = false
+	/** The shortcut and the navigation's Search focus the field here instead of opening the overlay. */
+	onMount(() =>
+		searchOverlay.onPage(() => {
+			if (focusGlobalSearch()) return
+			wantsField = true
+			session.closePost()
+		}),
+	)
 	afterNavigate((navigation) => {
 		scroll.resume()
 		const entered = navigation.from?.route.id !== '/search'
 		session.arrived()
-		// Coming here to search starts in the field; coming Back, or to a shown search on a phone, does not.
-		if (
-			entered &&
-			!place.post &&
-			navigation.type !== 'popstate' &&
-			(!place.q || get(finePointer))
+		// From the overlay, focus goes to the Post it opened; otherwise coming here
+		// to search starts in the field. Coming Back, or to a shown search on a
+		// phone, leaves the focus alone.
+		const fromOverlay = entered && navigation.type === 'goto'
+		if (fromOverlay && place.post) focusOpenPost()
+		else if (
+			wantsField ||
+			fromOverlay ||
+			(entered &&
+				!place.post &&
+				navigation.type !== 'popstate' &&
+				(!place.q || get(finePointer)))
 		)
 			focusGlobalSearch()
+		wantsField = false
 	})
 	onDestroy(session.dispose)
 

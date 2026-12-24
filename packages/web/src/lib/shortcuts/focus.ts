@@ -21,6 +21,13 @@ export function focusGlobalSearch(): boolean {
 	return true
 }
 
+/** Focuses the open Post, so its keys and scrolling work at once. */
+export function focusOpenPost(): void {
+	document
+		.querySelector<HTMLElement>('[data-reader]')
+		?.focus({ preventScroll: true })
+}
+
 /** Controls that Space presses or toggles itself. */
 const SPACE_CONTROLS =
 	'a[href], button, input, select, textarea, summary, iframe, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"]'

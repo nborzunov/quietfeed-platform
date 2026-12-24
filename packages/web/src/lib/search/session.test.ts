@@ -12,11 +12,10 @@ import type { RealtimeEventName, RealtimeEvents } from '../realtime/events.ts'
 import { applyLiveItems } from '../reader/live.ts'
 import { unreadTotal } from '../reader/unread.ts'
 import { toasts } from '../toasts/toasts.ts'
-import { searchPlace } from './place.ts'
+import { searchPlace, TYPING_PAUSE_MS } from './place.ts'
 import {
 	createSearchSession,
 	followedPlace,
-	TYPING_PAUSE_MS,
 	type SearchPage,
 } from './session.ts'
 

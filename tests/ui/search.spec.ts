@@ -36,7 +36,9 @@ test('search opens from the navigation, marks what matched and keeps the address
 }) => {
 	const { searches } = await readerFixture(page, { search: true })
 	await page.goto('/notifications')
-	await rail(page).getByRole('link', { name: m.search.nav }).click()
+	const link = rail(page).getByRole('link', { name: m.search.nav })
+	// The overlay leads to the page where there is room for one; the link always does.
+	await page.goto((await link.getAttribute('href'))!)
 	await expect(
 		page.getByRole('heading', { name: m.search.nav, level: 1 }),
 	).toBeVisible()
@@ -412,7 +414,7 @@ test('with global search off nothing mentions it and its page leads home', async
 
 test('nothing on the search page overflows', async ({ page }) => {
 	await readerFixture(page, { search: true })
-	const wide = () =>
+	const overflow = () =>
 		page.evaluate(
 			() =>
 				document.documentElement.scrollWidth -
@@ -420,11 +422,11 @@ test('nothing on the search page overflows', async ({ page }) => {
 		)
 	await page.goto(`/search?q=${'zzzz'.repeat(60)}`)
 	await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
-	expect(await wide()).toBeLessThanOrEqual(0)
+	expect(await overflow()).toBeLessThanOrEqual(0)
 	await page.setViewportSize({ width: 320, height: 640 })
 	await page.goto('/search?q=rhythm')
 	await expect(results(page)).toHaveCount(6)
-	expect(await wide()).toBeLessThanOrEqual(0)
+	expect(await overflow()).toBeLessThanOrEqual(0)
 	// Five destinations, none cut off.
 	for (const label of await rail(page).locator('a > span').all())
 		expect(
@@ -465,4 +467,217 @@ test('review the search page @visual', async ({ page }, info) => {
 		list.getByRole('link', { name: m.search.carryOver('craft') }),
 	).toBeVisible()
 	await shot('carry-over-row')
+})
+
+const overlay = (page: Page) => page.locator('[data-search-overlay]')
+const overlayField = (page: Page) =>
+	overlay(page).getByRole('combobox', { name: m.search.title })
+const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 768
+
+test('the overlay works by keyboard alone', async ({ page }) => {
+	test.skip(!wide(page), 'Phones go to the page')
+	await readerFixture(page, { search: true })
+	await page.goto('/')
+	// The shortcut works while typing in a filter, which gets the focus back.
+	const filter = page
+		.getByRole('region', { name: m.posts })
+		.getByRole('searchbox', { name: m.filterByTitle })
+	await filter.focus()
+	await page.keyboard.press('Control+k')
+	await expect(overlayField(page)).toBeFocused()
+	await expect(overlay(page).getByRole('option')).toHaveCount(0)
+	await page.keyboard.press('Escape')
+	await expect(overlay(page)).toHaveCount(0)
+	await expect(filter).toBeFocused()
+
+	await page.keyboard.press('Control+k')
+	await page.keyboard.type('tools')
+	const options = overlay(page).getByRole('option')
+	await expect(options).toHaveCount(5)
+	await expect(
+		overlay(page).getByRole('link', { name: m.search.seeAll(6) }),
+	).toBeVisible()
+	const enterHint = overlay(page).locator('[data-key-hint]')
+	await expect(enterHint).toHaveCount(1)
+	await page.keyboard.press('ArrowDown')
+	await expect(enterHint).toHaveCount(0)
+	await page.keyboard.press('ArrowDown')
+	await expect(overlayField(page)).toBeFocused()
+	await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true')
+	await expect(overlayField(page)).toHaveAttribute(
+		'aria-activedescendant',
+		(await options.nth(1).getAttribute('id'))!,
+	)
+	const chosen = await options.nth(1).getAttribute('data-post-id')
+	await page.keyboard.press('Enter')
+	await expect(page).toHaveURL(`/search?q=tools&post=${chosen}`)
+	await expect(overlay(page)).toHaveCount(0)
+	await expect(article(page)).toBeFocused()
+	await expect(results(page)).toHaveCount(6)
+
+	// On the page the same key goes to its field.
+	await page.keyboard.press('Control+k')
+	await expect(field(page)).toBeFocused()
+	await expect(overlay(page)).toHaveCount(0)
+})
+
+test('Enter without a chosen result opens the page in its field', async ({
+	page,
+}) => {
+	test.skip(!wide(page), 'Phones go to the page')
+	await readerFixture(page, { search: true })
+	await page.goto('/notifications')
+	await rail(page).getByRole('link', { name: m.search.nav }).click()
+	await expect(overlayField(page)).toBeFocused()
+	await page.keyboard.type('bridge')
+	await page.keyboard.press('Enter')
+	await expect(page).toHaveURL('/search?q=bridge')
+	await expect(field(page)).toBeFocused()
+	await expect(field(page)).toHaveValue('bridge')
+	await expect(result(page, 'bridges')).toBeVisible()
+
+	// Back leads to where the overlay opened, with the words still in it.
+	await page.goBack()
+	await expect(page).toHaveURL('/notifications')
+	await page.keyboard.press('Control+k')
+	await expect(overlayField(page)).toHaveValue('bridge')
+	await page.keyboard.type('craft')
+	await expect(overlayField(page)).toHaveValue('craft')
+	await expect(overlay(page).getByRole('option')).toHaveCount(1)
+	await overlay(page).locator('[data-post-id="craft"]').click()
+	await expect(page).toHaveURL(/\/search\?q=craft&post=craft/)
+})
+
+test('the overlay says when nothing matches or search is down', async ({
+	page,
+}) => {
+	test.skip(!wide(page), 'Phones go to the page')
+	await readerFixture(page, { search: true })
+	await page.goto('/')
+	await expect(rail(page)).toBeVisible()
+	await page.keyboard.press('Control+k')
+	await page.keyboard.type('zzzz')
+	await expect(overlay(page).getByText(m.search.nothing('zzzz'))).toBeVisible()
+	const recover = await failSearch(page, {
+		status: 503,
+		json: { error: 'search-unavailable' },
+	})
+	await overlayField(page).fill('craft')
+	await expect(overlay(page).getByText(m.search.downTitle)).toBeVisible()
+	recover()
+	await overlay(page).getByRole('button', { name: m.retry }).click()
+	await expect(overlay(page).getByRole('option').first()).toBeVisible()
+})
+
+test('a reader’s own Ctrl+K keeps its action', async ({ page }) => {
+	await readerFixture(page, {
+		search: true,
+		shortcuts: { 'go.digests': 'ctrl+k' },
+	})
+	await page.goto('/')
+	await expect(rail(page)).toBeVisible()
+	await page.keyboard.press('Control+k')
+	await expect(page).toHaveURL('/digests')
+	await expect(overlay(page)).toHaveCount(0)
+})
+
+test('the slash key still goes to the list’s filter', async ({ page }) => {
+	await readerFixture(page, { search: true })
+	await page.goto('/')
+	await expect(
+		page.getByRole('region', { name: m.posts }).getByRole('searchbox'),
+	).toBeVisible()
+	await page.keyboard.press('/')
+	await expect(
+		page
+			.getByRole('region', { name: m.posts })
+			.getByRole('searchbox', { name: m.filterByTitle }),
+	).toBeFocused()
+	await expect(overlay(page)).toHaveCount(0)
+})
+
+test('on a Mac the shortcut is Command+K', async ({ page }) => {
+	test.skip(!wide(page), 'Phones go to the page')
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })
+		Object.defineProperty(navigator, 'userAgentData', { get: () => undefined })
+	})
+	await readerFixture(page, { search: true })
+	await page.goto('/')
+	await expect(rail(page)).toBeVisible()
+	await page.keyboard.press('Control+k')
+	await expect(overlay(page)).toHaveCount(0)
+	await page.keyboard.press('Meta+k')
+	await expect(overlayField(page)).toBeFocused()
+})
+
+test('Search on a phone goes to the page, also from a Post opened there', async ({
+	page,
+}) => {
+	test.skip(wide(page), 'Phones only')
+	await readerFixture(page, { search: true })
+	await page.goto('/')
+	const link = rail(page).getByRole('link', { name: m.search.nav })
+	await link.click()
+	await expect(page).toHaveURL('/search')
+	await expect(field(page)).toBeFocused()
+	await page.goto('/search?q=rhythm&post=craft')
+	await expect(article(page)).toBeVisible()
+	await link.click()
+	await expect(article(page)).toHaveCount(0)
+	await expect(field(page)).toBeFocused()
+	await expect(field(page)).toHaveValue('rhythm')
+})
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const)
+	test(`the overlay becomes the page with motion: ${reducedMotion}`, async ({
+		page,
+	}) => {
+		test.skip(!wide(page), 'Phones go to the page')
+		await page.emulateMedia({ reducedMotion })
+		await page.addInitScript(() => {
+			const counted = window as unknown as { transitions: number }
+			counted.transitions = 0
+			const start = document.startViewTransition.bind(document)
+			document.startViewTransition = (change) => {
+				counted.transitions += 1
+				return start(change)
+			}
+		})
+		await readerFixture(page, { search: true })
+		await page.goto('/')
+		await expect(rail(page)).toBeVisible()
+		await page.keyboard.press('Control+k')
+		await page.keyboard.type('bridge')
+		await expect(overlay(page).getByRole('option')).toHaveCount(1)
+		await page.keyboard.press('Enter')
+		await expect(field(page)).toBeFocused()
+		await expect(overlay(page)).toHaveCount(0)
+		expect(
+			await page.evaluate(
+				() => (window as unknown as { transitions: number }).transitions,
+			),
+		).toBe(reducedMotion === 'reduce' ? 0 : 1)
+	})
+
+test('review the search overlay @visual', async ({ page }, info) => {
+	test.skip(!wide(page), 'Phones go to the page')
+	await readerFixture(page, { search: true })
+	await page.goto('/')
+	await expect(rail(page)).toBeVisible()
+	await page.keyboard.press('Control+k')
+	const shot = (name: string) =>
+		page.screenshot({
+			path: info.outputPath(`overlay-${name}.png`),
+			animations: 'disabled',
+		})
+	await expect(overlayField(page)).toBeFocused()
+	await shot('empty')
+	await page.keyboard.type('tools')
+	await expect(overlay(page).getByRole('option')).toHaveCount(5)
+	await page.keyboard.press('ArrowDown')
+	await shot('results')
+	await overlayField(page).fill('zzzz')
+	await expect(overlay(page).getByText(m.search.nothing('zzzz'))).toBeVisible()
+	await shot('nothing')
 })

@@ -6,6 +6,7 @@
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { unreadTotal } from '#lib/reader/unread.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
+	import { searchOverlay } from '#lib/search/overlay.ts'
 	import { createShellState } from '#lib/shell/state.ts'
 
 	/**
@@ -47,6 +48,7 @@
 		notificationUnread={$notificationFeed.unreadCount}
 		signingOut={$signingOut}
 		shortcutsAvailable={$finePointer}
+		onSearch={searchOverlay.request}
 		onAdd={() => void shell.add()}
 		onShortcuts={() => void shell.shortcuts()}
 		onSignOut={() => void shell.signOut()}

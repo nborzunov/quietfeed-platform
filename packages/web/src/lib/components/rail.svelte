@@ -18,6 +18,7 @@
 		SignOutIcon,
 	} from 'phosphor-svelte'
 	import { HELP_HREF } from '#lib/help/href.ts'
+	import { isPlainClick } from '#lib/navigation/plain-click.ts'
 	import { SEARCH_PATH } from '#lib/search/place.ts'
 	import { initials } from '#lib/reader/text.ts'
 	import { menuClass, menuItemClass } from '#lib/reader/styles.ts'
@@ -31,6 +32,7 @@
 		notificationUnread,
 		signingOut,
 		shortcutsAvailable,
+		onSearch,
 		onAdd,
 		onShortcuts,
 		onSignOut,
@@ -49,6 +51,8 @@
 		signingOut: boolean
 		/** A fine pointer that hovers: the device can use keyboard shortcuts. */
 		shortcutsAvailable: boolean
+		/** A plain click on Search: the overlay, or the page where there is no room for it. */
+		onSearch: () => void
 		onAdd: () => void
 		/** Opens the shortcut list. */
 		onShortcuts: () => void
@@ -128,6 +132,11 @@
 						aria-label={m.search.nav}
 						aria-current={view === 'search' ? 'page' : undefined}
 						data-search-link
+						onclick={(event) => {
+							if (!isPlainClick(event)) return
+							event.preventDefault()
+							onSearch()
+						}}
 					>
 						<MagnifyingGlassIcon
 							size={24}

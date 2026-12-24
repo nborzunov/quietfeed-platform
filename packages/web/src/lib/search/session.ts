@@ -12,15 +12,18 @@ import { createReaderState } from '../reader/state.ts'
 import { sourceKind } from '../reader/text.ts'
 import { unreadTotal } from '../reader/unread.ts'
 import { toasts } from '../toasts/toasts.ts'
-import { MAX_QUERY_LENGTH, searchHref, type SearchPlace } from './place.ts'
+import {
+	MAX_QUERY_LENGTH,
+	searchHref,
+	TYPING_PAUSE_MS,
+	type SearchPlace,
+} from './place.ts'
 import {
 	createSearchResults,
 	type SearchQuery,
 	type SearchResults,
 } from './results.ts'
 
-/** The search waits for a pause in typing. */
-export const TYPING_PAUSE_MS = 250
 /** Results per page of the search page. */
 const PAGE_SIZE = 50
 

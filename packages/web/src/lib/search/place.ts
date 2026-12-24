@@ -14,6 +14,8 @@ export type SearchPlace = {
 }
 
 export const SEARCH_PATH = '/search'
+/** A search waits for a pause in typing. */
+export const TYPING_PAUSE_MS = 250
 /** The longest search the API takes; a longer paste is cut. */
 export const MAX_QUERY_LENGTH = 500
 

@@ -82,6 +82,7 @@
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import { shortcuts, useShortcuts } from '#lib/shortcuts/state.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
+	import { searchOverlay } from '#lib/search/overlay.ts'
 	import { carryOver } from '#lib/search/copy.ts'
 	import type { PageProps } from './$types'
 	/**
@@ -487,6 +488,7 @@
 			signingOut={$reader.signingOut}
 			shortcutsAvailable={$finePointer}
 			onShortcuts={() => shortcuts.setListOpen(true)}
+			onSearch={searchOverlay.request}
 			onAdd={() => reader.setAddOpen(true)}
 			onSignOut={reader.signOut}
 		/>

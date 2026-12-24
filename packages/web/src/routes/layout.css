@@ -540,6 +540,34 @@ a {
 	}
 }
 
+/* The overlay grows and shrinks with its results. */
+.search-overlay-body {
+	transition: height var(--duration-control) var(--ease-control);
+}
+
+/* The overlay's field glides into the search page's field while the rest cross-fades (lib/navigation/view-transition.ts). */
+.search-glide {
+	view-transition-name: global-search;
+}
+
+::view-transition-group(global-search) {
+	animation-duration: 320ms;
+	animation-timing-function: var(--ease-control);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 220ms;
+}
+
+/* The two fields differ in width: keep the text's size instead of stretching it. */
+::view-transition-old(global-search),
+::view-transition-new(global-search) {
+	width: auto;
+	height: 100%;
+	overflow: clip;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.motion-rise,
 	.motion-breathe,
