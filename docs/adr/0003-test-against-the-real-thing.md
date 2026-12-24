@@ -20,6 +20,8 @@ On 2026-12-23 and 2026-12-24 we put deliberate bugs into the code and looked at 
 
 ## Consequences
 
-`packages/api/README.md` describes the test storage and the contracts, and `docs/agents/workflow.md` the checks that use them. Two parts still depend on review: a new repository method needs a test of what its callers rely on, and a new rule between the reader's state modules belongs in the reader session. No check fails when either is missed.
+`packages/api/README.md` describes the test storage and the contracts, and `docs/agents/workflow.md` the checks that use them. Tests start the app readers get: `buildApp` connects it, with stand-ins only for the providers, the image hosts and the mailer, and a feature's dependencies are required. Before this, six wrong connections in `index.ts` passed the type check, the API suite and the end-to-end scenarios.
+
+Three parts still depend on review: a new repository method needs a test of what its callers rely on, a job or hook newly connected in `buildApp` needs a check in `app.test.ts`, and a new rule between the reader's state modules belongs in the reader session. No check fails when one is missed.
 
 Agreed with the owner on 2026-12-24. Implemented in [PR #109](https://github.com/nborzunov/quietfeed-platform/pull/109) (storage), [PR #110](https://github.com/nborzunov/quietfeed-platform/pull/110) (contracts and CI) and [PR #111](https://github.com/nborzunov/quietfeed-platform/pull/111) (reader session).

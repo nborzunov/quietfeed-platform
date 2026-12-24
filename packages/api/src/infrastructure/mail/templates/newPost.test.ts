@@ -14,6 +14,7 @@ import {
 import { replacing } from "../../../test/support/testStorage.js"
 import { emailTemplates } from "./index.js"
 import { messages as m } from "../../i18n/en.js"
+import { featuresOff } from "../../../test/support/featuresOff.js"
 
 function post(id: string, extra: Partial<Post> = {}): Post {
     return new Post({
@@ -52,7 +53,8 @@ async function send(
                       listByIds: async () => [],
                   })
                 : world.repositories.posts,
-            archivedImages: options.archivedImages,
+            archivedImages:
+                options.archivedImages ?? featuresOff.archivedImages,
         }),
     }
     const record = await createNotification(world.notificationDeps, {

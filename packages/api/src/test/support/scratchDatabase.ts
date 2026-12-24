@@ -74,3 +74,23 @@ export async function withScratchDatabase(work: (pool: Pool) => Promise<void>) {
         await admin.end()
     }
 }
+
+/**
+ * An empty database next to TEST_DATABASE_URL, for tests that start the app:
+ * it migrates the database itself and sees no other test's rows.
+ */
+export async function createScratchDatabase() {
+    const name = `rf_app_${randomUUID().replaceAll("-", "").slice(0, 12)}`
+    const connectionString = process.env.TEST_DATABASE_URL!
+    const admin = new Pool({ connectionString, max: 1 })
+    await admin.query(`create database ${name}`)
+    const url = new URL(connectionString)
+    url.pathname = `/${name}`
+    return {
+        url: url.toString(),
+        async drop() {
+            await admin.query(`drop database if exists ${name} with (force)`)
+            await admin.end()
+        },
+    }
+}

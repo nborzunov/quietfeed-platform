@@ -7,6 +7,7 @@ import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import { toggleCollection } from "./toggleCollection.js"
 import { listPosts, openPost } from "../posts/postLists.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const collection = (
     deps: Parameters<typeof listPosts>[1],
@@ -18,7 +19,7 @@ const collection = (
     )
 
 test("collections retain readable posts after unsubscribe and isolate personal marks", async () => {
-    const deps = await testStorage({
+    const store = await testStorage({
         users: [testUser("owner"), testUser("other")],
         sources: [
             new Source({
@@ -46,6 +47,7 @@ test("collections retain readable posts after unsubscribe and isolate personal m
             }),
         ],
     })
+    const deps = { ...featuresOff, ...store }
     await toggleCollection(
         { userId: "owner", postId: "p", collection: "later" },
         deps,

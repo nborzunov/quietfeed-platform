@@ -25,6 +25,7 @@ import { PostgresSubscriptionRepository } from "../subscriptions/postgresSubscri
 import { PostgresUserPostRepository } from "../userPosts/postgresUserPostRepository.js"
 import { PostgresSourceHistoryRepository } from "./postgresSourceHistoryRepository.js"
 import { PostgresSourceRepository } from "./postgresSourceRepository.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 /*
  * The PostgreSQL side of loading a Source's older Posts: the first
@@ -104,6 +105,8 @@ async function world(historyLength = 120) {
             },
         },
         transaction: repositories.transaction,
+        images: featuresOff.images,
+        events: featuresOff.events,
         log: { info() {}, warn() {} },
         now: () => clock.now,
     }
@@ -203,6 +206,7 @@ test(
         await refreshSource(
             w.rssLink,
             {
+                ...featuresOff,
                 ...w.repositories,
                 feeds: {
                     fetch: async () => ({

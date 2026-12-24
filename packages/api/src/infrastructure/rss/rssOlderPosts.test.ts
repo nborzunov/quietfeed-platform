@@ -1118,7 +1118,11 @@ test("a WordPress blog loads its older Posts page by page, and what polling stor
 })
 
 test("every RSS Source other than a YouTube channel or Spotify show, a Substack too, is read through its feed", () => {
-    const readers = olderPostsReaders({ log: { warn() {} } })
+    const readers = olderPostsReaders({
+        youtubeApiKey: undefined,
+        spotify: undefined,
+        log: { warn() {} },
+    })
     assert.ok(readers.readerFor(WORDPRESS_FEED) instanceof RssOlderPosts)
     assert.ok(readers.readerFor(PODCAST_FEED) instanceof RssOlderPosts)
     assert.ok(

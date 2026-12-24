@@ -11,6 +11,7 @@ import { testStorage } from "../../test/support/testStorage.js"
 import { testUser } from "../../test/support/testUser.js"
 import { toggleCollection } from "./toggleCollection.js"
 import { toggleUserPostRead } from "./toggleUserPostRead.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const rssLink = "https://example.com/feed"
 
@@ -43,7 +44,10 @@ async function world() {
         ),
     })
     const events = new MemoryEventBus<EventPayloads>()
-    return { deps: { ...store, events }, events }
+    return {
+        deps: { ...featuresOff, ...store, events, now: () => new Date() },
+        events,
+    }
 }
 
 test("marking a Post read publishes userPost.changed and the new Post unread counts", async () => {

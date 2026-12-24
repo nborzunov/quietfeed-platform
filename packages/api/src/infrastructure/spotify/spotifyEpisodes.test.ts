@@ -23,6 +23,7 @@ import { olderPostsReaders } from "../history/olderPostsReaders.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
 import { SpotifyApi, SpotifyApiError } from "./spotifyApi.js"
 import { SpotifyOlderPosts } from "./spotifyEpisodes.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 type RecordedEpisode = {
     id: string
@@ -323,6 +324,8 @@ test("a cursor that is not an offset is refused, not retried as a provider failu
 test("without credentials a show loads nothing older, and that is logged once", () => {
     const warnings: string[] = []
     const readers = olderPostsReaders({
+        youtubeApiKey: undefined,
+        spotify: undefined,
         log: { warn: (_details, message) => warnings.push(message) },
     })
     assert.equal(readers.readerFor(SHOW_LINK), undefined)
@@ -332,6 +335,7 @@ test("without credentials a show loads nothing older, and that is logged once", 
     ])
 
     const configured = olderPostsReaders({
+        youtubeApiKey: undefined,
         spotify: new SpotifyApi(CREDENTIALS, recordedShow()),
         log: { warn: (_details, message) => warnings.push(message) },
     })
@@ -353,6 +357,7 @@ async function load(fetchApi: typeof fetch) {
         histories: store.sourceHistories,
         posts: store.posts,
         readers: olderPostsReaders({
+            youtubeApiKey: undefined,
             spotify: new SpotifyApi(CREDENTIALS, fetchApi),
             log: quiet,
         }),
@@ -366,6 +371,8 @@ async function load(fetchApi: typeof fetch) {
             },
         },
         transaction: store.transaction,
+        images: featuresOff.images,
+        events: featuresOff.events,
         log: quiet,
         now: () => startedAt,
     }

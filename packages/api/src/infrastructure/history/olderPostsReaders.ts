@@ -13,10 +13,11 @@ import { SpotifyOlderPosts } from "../spotify/spotifyEpisodes.js"
 import { YouTubeOlderPosts } from "../youtube/youtubeOlderPosts.js"
 
 export interface OlderPostsReadersOptions {
-    /** The YouTube Data API key; without it YouTube channels load nothing older. */
-    youtubeApiKey?: string
-    /** The Spotify Web API with the owner's app; without it Spotify shows load nothing older. */
-    spotify?: SpotifyApi
+    /** The YouTube Data API key; undefined: YouTube channels load nothing older. */
+    youtubeApiKey: string | undefined
+    /** The Spotify Web API with the owner's app; undefined: Spotify shows load nothing older. */
+    spotify: SpotifyApi | undefined
+    /** Reads the YouTube Data API; the global `fetch` by default. */
     fetchApi?: typeof fetch
     /** The guarded Source transport RSS feeds and WordPress blogs are read through. */
     fetchSource?: typeof fetch

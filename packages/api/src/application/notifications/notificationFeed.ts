@@ -18,7 +18,6 @@ import {
     type LiveEvents,
 } from "../events/liveEvents.js"
 import {
-    noArchivedImages,
     withArchivedImages,
     type ArchivedImageReader,
 } from "../images/archivedImages.js"
@@ -29,15 +28,15 @@ export interface NotificationReadDeps {
     events: LiveEvents
     now: () => Date
     /** Warnings for best-effort work: unread-count events and the count after Mark all read. */
-    log?: LiveEventLog
+    log: LiveEventLog
 }
 
 export interface NotificationFeedDeps extends NotificationReadDeps {
     digests: Pick<DigestRepository, "listPreviews">
     posts: PostRepository
     sources: SourceRepository
-    /** Ready archives for images; absent means provider URLs. */
-    archivedImages?: ArchivedImageReader
+    /** Ready archives for images; `noArchivedImages` when the archive is off. */
+    archivedImages: ArchivedImageReader
 }
 
 /** A notification with what its feed item shows, loaded in batches. */
@@ -106,10 +105,10 @@ export async function listNotificationFeed(
             ? deps.digests.listPreviews(userId, digestIds)
             : [],
     ])
-    const archived = await withArchivedImages(
-        deps.archivedImages ?? noArchivedImages,
-        { posts, sources },
-    )
+    const archived = await withArchivedImages(deps.archivedImages, {
+        posts,
+        sources,
+    })
     const postById = new Map(archived.posts.map((post) => [post.id, post]))
     const sourceByLink = new Map(
         archived.sources.map((source) => [source.rssLink, source]),
@@ -205,7 +204,7 @@ export async function markAllNotificationsRead(
     try {
         unreadCount = await deps.notifications.countUnread(userId)
     } catch (error) {
-        deps.log?.warn(
+        deps.log.warn(
             { err: error, userId },
             "Counting unread Notifications after Mark all read failed",
         )

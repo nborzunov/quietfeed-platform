@@ -11,6 +11,7 @@ import { Source } from "../../domain/sources/source.js"
 import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { olderPostsReaders } from "../../infrastructure/history/olderPostsReaders.js"
 import { testStorage } from "./testStorage.js"
+import { featuresOff } from "./featuresOff.js"
 
 /** A first Subscription's load of a recorded feed, through the older-Posts machinery. */
 export async function loadRecorded(rssLink: string, sources: typeof fetch) {
@@ -26,7 +27,12 @@ export async function loadRecorded(rssLink: string, sources: typeof fetch) {
     const deps: OlderPostsDeps = {
         histories: store.sourceHistories,
         posts: store.posts,
-        readers: olderPostsReaders({ fetchSource: sources, log: quiet }),
+        readers: olderPostsReaders({
+            youtubeApiKey: undefined,
+            spotify: undefined,
+            fetchSource: sources,
+            log: quiet,
+        }),
         queue: {
             async enqueuePage(page) {
                 queued.push(page)
@@ -37,6 +43,8 @@ export async function loadRecorded(rssLink: string, sources: typeof fetch) {
             },
         },
         transaction: store.transaction,
+        images: featuresOff.images,
+        events: featuresOff.events,
         log: quiet,
         now: () => startedAt,
     }

@@ -21,6 +21,7 @@ import {
 } from "./createNotification.js"
 import { newPostsHook } from "./newPostNotifications.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const OTHER_USER = "grace"
 
@@ -61,6 +62,7 @@ async function crawlWorld(options: { notifyEmail?: boolean } = {}) {
         ) => announceNotifications(world.notificationDeps, record),
     }
     const deps = {
+        ...featuresOff,
         ...world.repositories,
         feeds,
         newPosts: newPostsHook({
@@ -236,6 +238,7 @@ test("subscribing never notifies: Posts that exist when a reader subscribes star
     await subscribeToSource(
         { rawRssLink: RSS_LINK, userId: OTHER_USER },
         {
+            ...featuresOff,
             ...world.repositories,
             sourceLinks: { resolve: async (link: string) => link },
         },
@@ -265,6 +268,7 @@ test("resubscription gaps never notify; Notify survives and new Posts after resu
     await unsubscribeFromSource(
         { userId: USER_ID, rawRssLink: RSS_LINK },
         {
+            ...featuresOff,
             ...world.repositories,
             sourceLinks: { resolve: async (link: string) => link },
         },
@@ -274,6 +278,7 @@ test("resubscription gaps never notify; Notify survives and new Posts after resu
     await subscribeToSource(
         { rawRssLink: RSS_LINK, userId: USER_ID },
         {
+            ...featuresOff,
             ...world.repositories,
             sourceLinks: { resolve: async (link: string) => link },
         },
@@ -308,7 +313,12 @@ test("opening a Post marks its new_post notification read and announces the new 
 
     await toggleUserPostRead(
         { userId: USER_ID, postId: "p1" },
-        { ...world.repositories, events: world.events, now: world.now },
+        {
+            ...featuresOff,
+            ...world.repositories,
+            events: world.events,
+            now: world.now,
+        },
     )
 
     const byPost = new Map(
@@ -329,7 +339,12 @@ test("opening a Post marks its new_post notification read and announces the new 
     // Marking it unread again leaves the notification read.
     await toggleUserPostRead(
         { userId: USER_ID, postId: "p1" },
-        { ...world.repositories, events: world.events, now: world.now },
+        {
+            ...featuresOff,
+            ...world.repositories,
+            events: world.events,
+            now: world.now,
+        },
     )
     assert.equal((await world.notifications()).filter((n) => n.read).length, 1)
 })
@@ -342,7 +357,12 @@ test("opening one Post of a burst does not read the burst", async () => {
 
     await toggleUserPostRead(
         { userId: USER_ID, postId: "p2" },
-        { ...world.repositories, events: world.events, now: world.now },
+        {
+            ...featuresOff,
+            ...world.repositories,
+            events: world.events,
+            now: world.now,
+        },
     )
 
     const [burst] = await world.notifications()

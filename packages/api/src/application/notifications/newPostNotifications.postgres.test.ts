@@ -27,6 +27,7 @@ import {
 } from "./createNotification.js"
 import { newPostsHook } from "./newPostNotifications.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 if (
     process.env.REQUIRE_DATABASE_TESTS === "1" &&
@@ -116,6 +117,7 @@ test(
                     now: () => new Date(),
                 }
                 return {
+                    ...featuresOff,
                     ...repositories,
                     feeds,
                     events,
@@ -283,6 +285,7 @@ test(
             const crawl = refreshSource(
                 rssLink,
                 {
+                    ...featuresOff,
                     ...crawlRepositories,
                     events,
                     feeds: {
@@ -328,6 +331,7 @@ test(
             const subscribing = subscribeToSource(
                 { rawRssLink: rssLink, userId },
                 {
+                    ...featuresOff,
                     sources: new PostgresSourceRepository(subscribeHandle),
                     subscriptions: new PostgresSubscriptionRepository(
                         subscribeHandle,

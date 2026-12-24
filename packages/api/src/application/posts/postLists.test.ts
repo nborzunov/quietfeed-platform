@@ -21,6 +21,7 @@ import {
     openPost,
     reachListEnd,
 } from "./postLists.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const articles = "https://example.com/articles.xml"
 const videos = "https://example.com/videos.xml"
@@ -97,7 +98,10 @@ async function world(extraPosts = 0) {
                 }),
         ),
     })
-    return { deps: { ...repositories, events, now: () => now }, events }
+    return {
+        deps: { ...featuresOff, ...repositories, events, now: () => now },
+        events,
+    }
 }
 
 test("New posts pages unread Posts of active Subscriptions, newest first, without content", async () => {

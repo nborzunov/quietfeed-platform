@@ -14,17 +14,13 @@ import type { Playback } from "../../domain/userPosts/playback.js"
 import { NotSubscribed } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { TopicRepository } from "../../domain/topics/topicRepository.js"
-import {
-    MissingUserPost,
-    type UserPost,
-} from "../../domain/userPosts/userPost.js"
+import { MissingUserPost } from "../../domain/userPosts/userPost.js"
 import type {
     ListedPost,
     UserPostRepository,
 } from "../../domain/userPosts/userPostRepository.js"
 import type { LiveEventLog, LiveEvents } from "../events/liveEvents.js"
 import {
-    noArchivedImages,
     withArchivedImages,
     type ArchivedImageReader,
 } from "../images/archivedImages.js"
@@ -36,7 +32,7 @@ export interface PostListDeps {
     subscriptions: Pick<SubscriptionRepository, "find">
     /** Resolves a Topic's Sources. */
     topics: Pick<TopicRepository, "load">
-    archivedImages?: ArchivedImageReader
+    archivedImages: ArchivedImageReader
 }
 
 /** A list as a request names it: a Topic by its id. */
@@ -168,10 +164,9 @@ export async function listPosts(
                   ),
               ]),
     ])
-    const { posts } = await withArchivedImages(
-        deps.archivedImages ?? noArchivedImages,
-        { posts: page.items.map((row) => ({ ...toItem(row), content: "" })) },
-    )
+    const { posts } = await withArchivedImages(deps.archivedImages, {
+        posts: page.items.map((row) => ({ ...toItem(row), content: "" })),
+    })
     return {
         items: posts.map(({ content: _content, ...item }) => item),
         nextCursor: page.nextCursor,
@@ -199,7 +194,7 @@ export async function reachListEnd(
         scope: Extract<PostListRequestScope, { list: "subscription" | "topic" }>
     },
     deps: Pick<PostListDeps, "subscriptions" | "topics"> & {
-        olderPosts?: Pick<OlderPostsHook, "hurry">
+        olderPosts: Pick<OlderPostsHook, "hurry">
     },
 ): Promise<string[]> {
     const scope = await resolveScope(deps, input.userId, input.scope)
@@ -209,7 +204,7 @@ export async function reachListEnd(
             : scope.list === "topic"
               ? scope.rssLinks
               : []
-    if (!deps.olderPosts || rssLinks.length === 0) return []
+    if (rssLinks.length === 0) return []
     return deps.olderPosts.hurry(rssLinks)
 }
 
@@ -220,17 +215,14 @@ export async function openPost(
 ): Promise<OpenedPost> {
     const found = await deps.userPosts.findWithPost(input.userId, input.postId)
     if (!found) throw new MissingUserPost(input.userId, input.postId)
-    const { posts } = await withArchivedImages(
-        deps.archivedImages ?? noArchivedImages,
-        {
-            posts: [
-                {
-                    ...toItem({ ...found, post: postSummary(found.post) }),
-                    content: found.post.content,
-                },
-            ],
-        },
-    )
+    const { posts } = await withArchivedImages(deps.archivedImages, {
+        posts: [
+            {
+                ...toItem({ ...found, post: postSummary(found.post) }),
+                content: found.post.content,
+            },
+        ],
+    })
     return posts[0]!
 }
 
@@ -238,21 +230,8 @@ export type ReadChangeDeps = {
     userPosts: UserPostRepository
     subscriptions: Pick<SubscriptionRepository, "find">
     topics: Pick<TopicRepository, "load">
-    events?: LiveEvents
-    log?: LiveEventLog
-}
-
-async function announce(
-    deps: ReadChangeDeps,
-    userId: string,
-    changed: UserPost[],
-) {
-    if (deps.events)
-        await announceReadChanges(
-            { events: deps.events, userPosts: deps.userPosts, log: deps.log },
-            userId,
-            changed,
-        )
+    events: LiveEvents
+    log: LiveEventLog
 }
 
 /**
@@ -271,7 +250,7 @@ export async function markListRead(
     )
     const batchId = randomUUID()
     const changed = await deps.userPosts.markAllRead(marking, batchId)
-    await announce(deps, input.userId, changed)
+    await announceReadChanges(deps, input.userId, changed)
     return { batchId, count: changed.length }
 }
 
@@ -281,6 +260,6 @@ export async function markPostsUnread(
     deps: ReadChangeDeps,
 ): Promise<{ count: number }> {
     const changed = await deps.userPosts.markUnread(input.userId, input.batchId)
-    await announce(deps, input.userId, changed)
+    await announceReadChanges(deps, input.userId, changed)
     return { count: changed.length }
 }

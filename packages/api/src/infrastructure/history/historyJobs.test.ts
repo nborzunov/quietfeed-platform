@@ -31,6 +31,7 @@ import {
     pageRate,
     registerHistoryJobs,
 } from "./historyJobs.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} }
 
@@ -133,6 +134,8 @@ async function loads(
                 readers,
                 queue,
                 transaction: store.transaction,
+                images: featuresOff.images,
+                events: featuresOff.events,
                 log: quiet,
                 now: () => control.now,
             }

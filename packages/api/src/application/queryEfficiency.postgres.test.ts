@@ -41,6 +41,7 @@ import {
     markNotificationRead,
     readNotificationForOpenedPost,
 } from "./notifications/notificationFeed.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 
 const queries: string[] = []
 const { connect, skip } = postgresTestDatabase((query) => queries.push(query))
@@ -71,6 +72,7 @@ async function seed() {
         summary: "",
     })
     return {
+        ...featuresOff,
         db,
         handle,
         userId,

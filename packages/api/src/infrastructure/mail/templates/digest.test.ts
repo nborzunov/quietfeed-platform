@@ -12,6 +12,7 @@ import { testUser } from "../../../test/support/testUser.js"
 import { emailLinkTo } from "../../../test/support/emailLinks.js"
 import { messages as m } from "../../i18n/en.js"
 import { DIGEST_EMAIL_POST_LIMIT, digestEmailTemplate } from "./digest.js"
+import { featuresOff } from "../../../test/support/featuresOff.js"
 
 const now = new Date("2026-11-23T12:02:00.000Z")
 const FEED = "https://example.com/feed.xml"
@@ -226,7 +227,10 @@ test("a weekly single-Post Digest reads naturally", async () => {
             }),
         ],
     })
-    const body = await digestEmailTemplate(repositories).render({
+    const body = await digestEmailTemplate({
+        ...featuresOff,
+        ...repositories,
+    }).render({
         kind: "digest",
         subject: { digestId: "w1" },
         recipient: { userId: "u1", email: "u1@example.com", timezone: "UTC" },

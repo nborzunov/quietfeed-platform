@@ -19,6 +19,7 @@ import { memoryImageBucket } from "../test/support/memoryImageArchive.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 
 /*
  * Ingest → archive → API, with the real sharp pipeline and an in-memory
@@ -78,7 +79,9 @@ test("ingested Post, inline and Source images are archived and returned by the A
         },
     }
     const deps: FeedDeps = {
+        ...featuresOff,
         ...repositories,
+        now: () => now,
         sourceLinks: { resolve: resolveSourceLink },
         feeds: {
             fetch: async () => ({

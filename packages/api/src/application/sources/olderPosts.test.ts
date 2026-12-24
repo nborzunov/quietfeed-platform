@@ -37,6 +37,7 @@ import {
     type OlderPostsQueue,
 } from "./olderPosts.js"
 import { refreshSource } from "./refreshSource.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const CHANNEL = "https://www.youtube.com/feeds/videos.xml?channel_id=UC1"
 const OTHER_SOURCE = "https://example.com/other.xml"
@@ -205,6 +206,7 @@ async function world(options: { history?: Post[]; reader?: boolean } = {}) {
         ) => announceNotifications(base.notificationDeps, record),
     }
     const refreshDeps = {
+        ...featuresOff,
         ...repositories,
         feeds,
         images,
@@ -349,6 +351,7 @@ test("loaded Posts are read, write no per-user rows, notify no one and are never
         await getTimeline(
             { userId: USER_ID },
             {
+                ...featuresOff,
                 ...w.repositories,
                 sourceHistories: w.repositories.sourceHistories,
             },
@@ -395,6 +398,7 @@ test("the preview before subscribing stays latest-only", async () => {
     await refreshSource(
         CHANNEL,
         {
+            ...featuresOff,
             ...w.repositories,
             feeds: {
                 fetch: async () => ({
@@ -1043,6 +1047,7 @@ test("a load that fails never backs off or marks the Source's polling", async ()
         await getTimeline(
             { userId: USER_ID },
             {
+                ...featuresOff,
                 ...w.repositories,
                 sourceHistories: w.repositories.sourceHistories,
             },

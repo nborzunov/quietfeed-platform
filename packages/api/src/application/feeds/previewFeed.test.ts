@@ -5,6 +5,7 @@ import { Source } from "../../domain/sources/source.js"
 import { resolveSourceLink } from "../sources/resolveSourceLink.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import { previewFeed } from "./previewFeed.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const rssLink = "https://example.com/feed"
 const now = new Date("2026-11-08T12:00:00Z")
@@ -24,6 +25,7 @@ test("a stored feed is previewed newest first", async () => {
     const preview = await previewFeed(
         { userId: "user", rawRssLink: rssLink, now },
         {
+            ...featuresOff,
             ...(await testStorage({
                 sources: [
                     new Source({ rssLink, title: "Example", lastFetchAt: now }),
