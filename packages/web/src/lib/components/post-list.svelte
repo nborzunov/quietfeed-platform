@@ -24,8 +24,13 @@
 		topicIdOf,
 		type KindFilter,
 	} from '#lib/reader/href.ts'
+	import { integrationHref } from '#lib/help/href.ts'
 	import { NEW_POSTS, type OlderPostsNote } from '#lib/reader/post-list.ts'
-	import { iconButtonClass, quietButtonClass } from '#lib/reader/styles.ts'
+	import {
+		iconButtonClass,
+		textButtonClass,
+		quietButtonClass,
+	} from '#lib/reader/styles.ts'
 	import { kindLabel, postCountLabel } from '#lib/reader/text.ts'
 	import { listHasArtwork } from '#lib/reader/media.ts'
 
@@ -122,6 +127,7 @@
 
 	/** A Topic's note names its Sources; a Subscription's is about itself. */
 	function noteText(note: OlderPostsNote): string {
+		if (note.kind === 'partial') return m.partialHistory[note.platform]
 		if (note.kind === 'unreachable')
 			return note.sources.length > 0
 				? m.olderPostsUnreachableFrom(note.sources)
@@ -414,6 +420,16 @@
 								role="status"
 							>
 								{noteText(note)}
+								{#if note.kind === 'partial'}
+									<a
+										href={integrationHref(note.platform)}
+										class={textButtonClass}
+									>
+										{m.help.integrations.about(
+											m.help.integrations.pages[note.platform].title,
+										)}
+									</a>
+								{/if}
 							</p>
 						</li>
 					{/each}

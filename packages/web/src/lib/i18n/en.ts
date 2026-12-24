@@ -54,6 +54,196 @@ export const messages = {
 		yourShortcuts: 'Your shortcuts',
 		shortcutsNeedKeyboard:
 			'Open this page on a device with a keyboard and a mouse or trackpad to see your keys.',
+		/** One page per platform (`/help/integrations`): what it allows, and its limits. */
+		integrations: {
+			title: 'Integrations',
+			summary: 'What you can follow on each platform, and the limits.',
+			back: 'Back to Integrations',
+			about: (platform: string) => `More about ${platform}`,
+			unreachable:
+				'If a Source fails for about three days, we stop checking it. Choose Refresh in its list to try again.',
+			headings: {
+				links: 'Links that work',
+				posts: 'What you get',
+				older: 'Older posts',
+				reading: 'In the app',
+				limits: 'Limits',
+			},
+			pages: {
+				youtube: {
+					title: 'YouTube',
+					summary: 'Channels, with every public video.',
+					links: [
+						'A channel’s page: youtube.com/@name, or an older /channel, /c or /user link.',
+						'Links to a video or a playlist don’t work. Open the channel and copy its link.',
+					],
+					posts: [
+						'Every public video, Shorts included. You can’t hide Shorts yet.',
+					],
+					older: ['All of the channel’s public videos.'],
+					reading: [
+						'Videos play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'Private and deleted videos don’t arrive.',
+						'Some creators don’t allow their videos to play outside YouTube. Open the original to watch those.',
+					],
+				},
+				vimeo: {
+					title: 'Vimeo',
+					summary: 'Creators, with every public video.',
+					links: [
+						'A creator’s page: vimeo.com/name.',
+						'Links to a video, an album or a channel don’t work.',
+					],
+					posts: ['Every public video of the creator.'],
+					older: ['All of the creator’s public videos.'],
+					reading: [
+						'Videos play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'Videos after the newest 60 have no description. Some company accounts give only those 60.',
+						'Private videos don’t arrive.',
+					],
+				},
+				spotify: {
+					title: 'Spotify',
+					summary: 'Podcasts, with every episode.',
+					links: [
+						'A show’s page: open.spotify.com/show/…',
+						'Links to an episode, a music artist, an album or a playlist don’t work.',
+					],
+					posts: ['Every episode of the show.'],
+					older: ['All episodes Spotify lists.'],
+					reading: [
+						'Episodes play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'Spotify’s player may play only a preview if you’re not signed in to Spotify in the same browser.',
+						'An episode that Spotify doesn’t offer in our region can be missing.',
+					],
+				},
+				soundcloud: {
+					title: 'SoundCloud',
+					summary: 'Artists, with every public track.',
+					links: [
+						'An artist’s page: soundcloud.com/name.',
+						'Links to a track or a playlist don’t work.',
+					],
+					posts: ['Every public track. Reposts and likes don’t arrive.'],
+					older: ['All of the artist’s public tracks.'],
+					reading: [
+						'Tracks play in the app, and you can continue where you stopped.',
+					],
+					limits: [
+						'Some tracks play only a preview without a SoundCloud subscription.',
+					],
+				},
+				bandcamp: {
+					title: 'Bandcamp',
+					summary: 'Artists and labels, with every release.',
+					links: [
+						'The artist’s or label’s address: name.bandcamp.com.',
+						'An address of their own doesn’t work. Use the bandcamp.com one.',
+					],
+					posts: ['Every album and single track, once it’s out.'],
+					older: ['All releases.'],
+					reading: [
+						'Releases play in the app. Bandcamp’s player doesn’t say where you stopped, so a release always starts from the beginning.',
+					],
+					limits: [
+						'If you follow both a label and one of its artists, you see the releases they share twice.',
+						'If the artist changes their bandcamp.com address, follow the new one.',
+					],
+				},
+				bluesky: {
+					title: 'Bluesky',
+					summary: 'Accounts, without reposts.',
+					links: ['An account’s profile: bsky.app/profile/name.'],
+					posts: [
+						'The account’s own posts, threads and quotes.',
+						'Reposts and replies to other people are left out.',
+					],
+					older: ['All of the account’s posts.'],
+					reading: ['The whole text and its images show in the app.'],
+					limits: [
+						'Sensitive images open on Bluesky. A post behind a warning shows only a link.',
+						'Accounts that hide their posts from signed-out visitors can’t be followed.',
+					],
+				},
+				mastodon: {
+					title: 'Mastodon',
+					summary: 'Accounts on any server, without boosts.',
+					links: [
+						'An account’s profile on its own server, such as mastodon.social/@name.',
+					],
+					posts: [
+						'The account’s own public posts and threads.',
+						'Boosts and replies to other people are left out.',
+					],
+					older: ['All public posts the server gives.'],
+					reading: [
+						'The whole text and its images show in the app. A content warning stays on the post.',
+					],
+					limits: [
+						'Sensitive images open on Mastodon.',
+						'Posts for followers only don’t arrive.',
+						'Some servers don’t show posts to signed-out visitors. Their accounts can’t be followed.',
+					],
+				},
+				telegram: {
+					title: 'Telegram',
+					summary: 'Public channels.',
+					links: [
+						'A public channel’s link: t.me/name.',
+						'Private channels, groups, bots and people can’t be followed.',
+					],
+					posts: [
+						'The channel’s own messages.',
+						'Messages forwarded from elsewhere are left out.',
+					],
+					older: ['All of the channel’s own messages.'],
+					reading: ['The whole text and its images show in the app.'],
+					limits: [
+						'If a channel changes its name, follow the new link.',
+						'If a channel posts more than about 100 messages in a short time, some of them can be missing.',
+						'Some channels turn off their public preview. Those can’t be followed.',
+					],
+				},
+				medium: {
+					title: 'Medium',
+					summary: 'Writers and publications, with their newest articles.',
+					links: [
+						'A writer’s feed: medium.com/feed/@name, or a publication’s: medium.com/feed/name.',
+					],
+					posts: [
+						'New articles. Replies to other people’s articles can be among them.',
+					],
+					older: [
+						'Only about the newest 10 articles. Medium’s feeds hold no more.',
+					],
+					reading: ['Articles open in the app.'],
+					limits: ['Member-only articles show only their beginning.'],
+				},
+				rss: {
+					title: 'RSS feeds',
+					summary: 'Blogs, news sites, newsletters and podcasts.',
+					links: [
+						'The address of an RSS or Atom feed. A site’s own address works only if it’s the feed itself.',
+						'For a Substack, add /feed to its address.',
+					],
+					posts: ['Everything the feed lists.'],
+					older: [
+						'All posts for Substack and most WordPress blogs. Other feeds often hold only their newest ones.',
+					],
+					reading: [
+						'Articles open in the app, with as much text as the feed gives.',
+						'Podcast episodes show their notes. Open the original to listen.',
+					],
+					limits: ['Paid Substack posts show only their preview.'],
+				},
+			},
+		},
 		guides: {
 			'getting-started': {
 				title: 'Getting started',
@@ -586,6 +776,10 @@ export const messages = {
 	/** The end of a Topic's list, where each Source has its own Refresh. */
 	olderPostsUnreachableFrom: (sources: string[]) =>
 		`Couldn’t load older posts from ${listOf(sources)}, so we stopped trying. Open the Subscription and refresh to try again.`,
+	/** The end of a Subscription's list whose platform has no older Posts. */
+	partialHistory: {
+		medium: 'Medium gives only the newest articles.',
+	},
 	morePostsFailed: 'Couldn’t load more Posts.',
 	unfollowedSourceDescription: 'Subscribe to follow this source again.',
 	subscribe: 'Subscribe',
