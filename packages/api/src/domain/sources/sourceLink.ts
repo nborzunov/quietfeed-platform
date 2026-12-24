@@ -261,6 +261,55 @@ export function mediumFeedFromLink(link: URL): string | undefined {
         : MEDIUM_FEEDS + name.toLowerCase()
 }
 
+export function isTwitchHost(hostname: string): boolean {
+    const host = plainHost(hostname)
+    return host === "twitch.tv" || host === "clips.twitch.tv"
+}
+
+/**
+ * A Twitch channel's Source link, by its permanent number, which only an
+ * address of Twitch's API can name.
+ */
+export function twitchChannelLink(id: string): string {
+    return `https://api.twitch.tv/helix/users?id=${id}`
+}
+
+export function twitchChannelFromLink(link: string): string | undefined {
+    return link.match(
+        /^https:\/\/api\.twitch\.tv\/helix\/users\?id=(\d+)$/,
+    )?.[1]
+}
+
+/** Pages of Twitch's own where a channel's name would stand. */
+const TWITCH_OWN = new Set([
+    "directory",
+    "downloads",
+    "drops",
+    "following",
+    "friends",
+    "inventory",
+    "jobs",
+    "login",
+    "prime",
+    "search",
+    "settings",
+    "signup",
+    "store",
+    "subscriptions",
+    "turbo",
+    "videos",
+    "wallet",
+])
+
+/** The name a link to a channel or one of its tabs gives; not to a video. */
+export function twitchNameFromLink(link: URL): string | undefined {
+    if (plainHost(link.hostname) !== "twitch.tv") return undefined
+    const name = link.pathname
+        .match(/^\/(\w+)(?:\/(?:about|clips|home|schedule|videos))?\/?$/)?.[1]
+        ?.toLowerCase()
+    return name && !TWITCH_OWN.has(name) ? name : undefined
+}
+
 /** Any Medium feed, also as followed before links were put in one spelling. */
 function isMediumFeed(link: string): boolean {
     const { hostname, pathname } = new URL(link)
@@ -268,7 +317,7 @@ function isMediumFeed(link: string): boolean {
 }
 
 /** The platforms that keep, or list, only the newest part of a Source's Posts. */
-export const PARTIAL_HISTORIES = ["medium"] as const
+export const PARTIAL_HISTORIES = ["medium", "twitch"] as const
 export type PartialHistory = (typeof PARTIAL_HISTORIES)[number]
 
 /** What the rest of the app needs to know about one platform's Sources. */
@@ -318,6 +367,11 @@ const PLATFORM_SOURCES: readonly PlatformSources[] = [
         owns: isMediumFeed,
         shortPosts: false,
         partialHistory: "medium",
+    },
+    {
+        owns: (link) => twitchChannelFromLink(link) !== undefined,
+        shortPosts: false,
+        partialHistory: "twitch",
     },
 ]
 

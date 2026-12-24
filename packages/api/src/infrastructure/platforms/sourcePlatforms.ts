@@ -12,6 +12,7 @@ import {
     type SpotifyShowsOptions,
 } from "../spotify/spotifyShows.js"
 import { TelegramChannels } from "../telegram/telegramChannels.js"
+import { TwitchChannels } from "../twitch/twitchChannels.js"
 import { VimeoCreators } from "../vimeo/vimeoCreators.js"
 import {
     YouTubeChannels,
@@ -32,6 +33,7 @@ function platformsByName(options: SourcePlatformsOptions) {
         soundcloud: new SoundCloudArtists(options.fetchSource),
         bandcamp: new BandcampSites(options.fetchSource),
         vimeo: new VimeoCreators(options.fetchSource),
+        twitch: new TwitchChannels(options.fetchSource),
         // Last: any site may be an instance, so it asks the site itself.
         mastodon: new MastodonAccounts(options.fetchSource),
     } satisfies Record<string, SourcePlatform>

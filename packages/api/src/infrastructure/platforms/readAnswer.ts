@@ -46,12 +46,21 @@ async function readAnswer<T>(
     accept: string,
     read: (response: Response) => Promise<T>,
     signal?: AbortSignal,
+    post?: JsonPost,
 ): Promise<T> {
     signal?.throwIfAborted()
     try {
         const timeout = AbortSignal.timeout(15_000)
         const response = await fetchSource(url, {
-            headers: { accept },
+            ...(post
+                ? { method: "POST", body: JSON.stringify(post.body) }
+                : {}),
+            headers: {
+                accept,
+                ...(post
+                    ? { "content-type": "application/json", ...post.headers }
+                    : {}),
+            },
             signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         })
         return await read(response)
@@ -63,11 +72,15 @@ async function readAnswer<T>(
     }
 }
 
-/** An answer of a platform's API. */
+/** A question sent to an API that takes it as JSON rather than in the address. */
+type JsonPost = { body: unknown; headers?: Record<string, string> }
+
+/** An answer of a platform's API; to `post` when given. */
 export function readJson<T>(
     fetchSource: typeof fetch,
     url: URL,
     signal?: AbortSignal,
+    post?: JsonPost,
 ): Promise<T> {
     return readAnswer(
         fetchSource,
@@ -75,6 +88,7 @@ export function readJson<T>(
         "application/json",
         async (response) => (await response.json()) as T,
         signal,
+        post,
     )
 }
 

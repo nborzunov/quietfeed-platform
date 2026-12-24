@@ -1,0 +1,18 @@
+{
+  "errors": [
+    {
+      "message": "failed integrity check",
+      "path": ["user", "videos"],
+      "extensions": {
+        "code": "IntegrityCheckFailed"
+      }
+    }
+  ],
+  "data": {
+    "user": {
+      "displayName": "Twitch",
+      "profileImageURL": "https://static-cdn.jtvnw.net/jtv_user_pictures/af7f1cbd-d1a8-4688-bc45-b0758e932e18-profile_image-300x300.png",
+      "videos": null
+    }
+  }
+}

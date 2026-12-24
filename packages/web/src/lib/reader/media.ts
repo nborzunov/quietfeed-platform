@@ -53,6 +53,13 @@ export function vimeoId(link: string): string | null {
 	return url.pathname.match(/^\/(\d{1,12})\/?$/)?.[1] ?? null
 }
 
+/** The number of a Twitch broadcast. */
+export function twitchVideoId(link: string): string | null {
+	const url = httpUrl(link)
+	if (!url || !/^(?:www\.|m\.)?twitch\.tv$/.test(hostname(url))) return null
+	return url.pathname.match(/^\/videos\/(\d{1,20})\/?$/)?.[1] ?? null
+}
+
 /** The parts of an artist's page: `/artist/sets` is no track. */
 const soundcloudTabs = new Set([
 	'albums',
@@ -89,7 +96,8 @@ export function bandcampRelease(postId: string): string | null {
 
 /** The player a Post opens with, and what it plays there. */
 export type PostMedia = {
-	provider: 'youtube' | 'vimeo' | 'spotify' | 'soundcloud' | 'bandcamp'
+	provider:
+		'youtube' | 'vimeo' | 'twitch' | 'spotify' | 'soundcloud' | 'bandcamp'
 	id: string
 }
 
@@ -97,6 +105,7 @@ export function postMedia(link: string, postId: string): PostMedia | null {
 	const ids: Record<PostMedia['provider'], string | null> = {
 		youtube: youtubeId(link),
 		vimeo: vimeoId(link),
+		twitch: twitchVideoId(link),
 		spotify: spotifyEpisodeId(link),
 		soundcloud: soundcloudTrack(link),
 		bandcamp: bandcampRelease(postId),

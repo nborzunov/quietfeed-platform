@@ -207,7 +207,10 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 			const wasPlaying = target.playing
 			target.playing = report.playing
 			if (!report.playing) {
-				if (target.played && (wasPlaying || target.sent === null))
+				// A place moved to while paused waits, but not the end: some players
+				// pause before they finish, and the end reads the Post.
+				const ended = secondsLeft(playback) <= 1
+				if (target.played && (wasPlaying || target.sent === null || ended))
 					send(target, false)
 				return
 			}

@@ -8,7 +8,10 @@ import {
     type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
 import type { SourcePlatform } from "../../application/feeds/sourcePlatform.js"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    faultOf,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 import {
     InvalidProfileLink,
     UnreadableProfile,
@@ -25,6 +28,7 @@ import {
     sharedAnswer,
     UnreadableAnswer,
 } from "../platforms/readAnswer.js"
+import { SiteClientId } from "../platforms/siteClientId.js"
 
 const API = "https://api-v2.soundcloud.com"
 /** A small page of the site: any of them names the site's client id. */
@@ -55,7 +59,13 @@ type Tracks = { collection?: Track[]; next_href?: string | null }
  */
 export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
     readonly olderPosts = this
-    #clientId?: Promise<string>
+    readonly #clientId = new SiteClientId(async () => {
+        const page = await readPageHtml(this.fetchSource, new URL(ANY_PAGE))
+        const { id } = (pageData(page).get("apiClient") ?? {}) as {
+            id?: unknown
+        }
+        return id
+    }, refused)
 
     constructor(private readonly fetchSource: typeof fetch) {}
 
@@ -138,27 +148,22 @@ export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
         }
     }
 
-    /** One answer; a client id SoundCloud retired is replaced once. */
     async #read<T>(url: URL, signal?: AbortSignal): Promise<T> {
-        const asked = this.#clientId ?? this.#findClientId()
         try {
-            return await this.#readWith<T>(url, await asked, signal)
+            return await this.#clientId.use((clientId) =>
+                this.#readWith<T>(url, clientId, signal),
+            )
         } catch (error) {
-            if (!refused(error)) throw error
-            // Another read may have replaced it already.
-            if (this.#clientId === asked) this.#clientId = undefined
-            const fresh = this.#clientId ?? this.#findClientId()
-            const clientId = await fresh
-            try {
-                return await this.#readWith<T>(url, clientId, signal)
-            } catch (error) {
-                // Refused again: does SoundCloud refuse us, or this artist?
-                if (refused(error))
-                    await sharedAnswer(
-                        this.#readWith(new URL(ANY_ARTIST), clientId, signal),
-                    )
-                throw error
-            }
+            // Does SoundCloud refuse us, or this artist? A refused page is us.
+            if (refused(error) && faultOf(error) !== "ours")
+                await sharedAnswer(
+                    this.#readWith(
+                        new URL(ANY_ARTIST),
+                        await this.#clientId.current(),
+                        signal,
+                    ),
+                )
+            throw error
         }
     }
 
@@ -166,23 +171,6 @@ export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
         const address = new URL(url)
         address.searchParams.set("client_id", clientId)
         return readJson<T>(this.fetchSource, address, signal)
-    }
-
-    #findClientId(): Promise<string> {
-        const id = readPageHtml(this.fetchSource, new URL(ANY_PAGE)).then(
-            (page) => {
-                const client = pageData(page).get("apiClient")
-                const { id } = (client ?? {}) as { id?: unknown }
-                if (typeof id !== "string" || !id) throw new UnreadableAnswer()
-                return id
-            },
-        )
-        const found = sharedAnswer(id)
-        this.#clientId = found
-        found.catch(() => {
-            if (this.#clientId === found) this.#clientId = undefined
-        })
-        return found
     }
 }
 
