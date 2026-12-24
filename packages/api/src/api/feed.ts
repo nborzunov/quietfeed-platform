@@ -47,6 +47,7 @@ import type { Transaction } from "../application/transaction.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
+import { PARTIAL_HISTORIES } from "../domain/sources/sourceLink.js"
 import type { OlderPostsHook } from "../application/sources/olderPosts.js"
 import type { SourceHistoryRepository } from "../domain/sources/sourceHistoryRepository.js"
 import { SOURCE_HISTORY_STATES } from "../domain/sources/sourceHistory.js"
@@ -386,6 +387,10 @@ export function feedRoutes(
                                     olderPosts: z
                                         .enum(SOURCE_HISTORY_STATES)
                                         .optional(),
+                                    /** The platform keeps only part of the Source's history. */
+                                    partialHistory: z
+                                        .enum(PARTIAL_HISTORIES)
+                                        .optional(),
                                 }),
                             ),
                         }),
@@ -416,6 +421,7 @@ export function feedRoutes(
                         notify: item.notify,
                         notifyEmail: item.notifyEmail,
                         olderPosts: item.olderPosts,
+                        partialHistory: item.partialHistory,
                     })),
                 }
             },

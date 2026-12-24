@@ -238,10 +238,8 @@ export function isMediumTopicFeed(link: URL): boolean {
     return /^\/feed\/[^/]+\/./.test(link.pathname)
 }
 
-/** Whether a link is the feed of a writer (`@name`) or a publication. */
-export function isMediumFeedLink(link: string): boolean {
-    return /^https:\/\/medium\.com\/feed\/@?[\w.-]+$/.test(link)
-}
+/** Where medium.com keeps the feeds of its writers and publications. */
+export const MEDIUM_FEEDS = "https://medium.com/feed/"
 
 /**
  * The feed of the writer or publication a Medium link leads to, in one
@@ -256,11 +254,22 @@ export function mediumFeedFromLink(link: URL): string | undefined {
             ? undefined
             : `https://${host}/feed`
     const [name = "", ...more] = parts[0] === "feed" ? parts.slice(1) : parts
-    if (MEDIUM_OWN.has(name.toLowerCase())) return undefined
-    if (more.some((part) => MEDIUM_ARTICLE.test(part))) return undefined
-    const feed = `https://medium.com/feed/${name.toLowerCase()}`
-    return isMediumFeedLink(feed) ? feed : undefined
+    if (!/^@?[\w.-]+$/.test(name) || MEDIUM_OWN.has(name.toLowerCase()))
+        return undefined
+    return more.some((part) => MEDIUM_ARTICLE.test(part))
+        ? undefined
+        : MEDIUM_FEEDS + name.toLowerCase()
 }
+
+/** Any Medium feed, also as followed before links were put in one spelling. */
+function isMediumFeed(link: string): boolean {
+    const { hostname, pathname } = new URL(link)
+    return isMediumHost(hostname) && /^\/feed(?:\/|$)/.test(pathname)
+}
+
+/** The platforms that keep, or list, only the newest part of a Source's Posts. */
+export const PARTIAL_HISTORIES = ["medium"] as const
+export type PartialHistory = (typeof PARTIAL_HISTORIES)[number]
 
 /** What the rest of the app needs to know about one platform's Sources. */
 type PlatformSources = {
@@ -270,6 +279,8 @@ type PlatformSources = {
     shortPosts: boolean
     /** The Source's own RSS feed, when the platform has one. */
     ownFeed?(rssLink: string): string
+    /** Its older Posts end before the Source's first one; readers are told so. */
+    partialHistory?: PartialHistory
 }
 
 /** The platforms whose Sources differ from an RSS feed's in one of these. */
@@ -302,6 +313,12 @@ const PLATFORM_SOURCES: readonly PlatformSources[] = [
         shortPosts: false,
         ownFeed: (link) => `${link}/videos/rss`,
     },
+    {
+        // Read as RSS: the feed holds the newest ten or so articles.
+        owns: isMediumFeed,
+        shortPosts: false,
+        partialHistory: "medium",
+    },
 ]
 
 function platformSources(rssLink: string): PlatformSources | undefined {
@@ -323,4 +340,9 @@ export function exportedFeedLink(rssLink: string): string {
  */
 export function carriesShortPosts(rssLink: string): boolean {
     return platformSources(rssLink)?.shortPosts ?? false
+}
+
+/** The platform that keeps this Source's older Posts only in part. */
+export function partialHistoryOf(rssLink: string): PartialHistory | undefined {
+    return platformSources(rssLink)?.partialHistory
 }

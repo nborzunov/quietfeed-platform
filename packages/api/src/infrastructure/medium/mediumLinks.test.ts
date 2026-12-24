@@ -77,19 +77,12 @@ test("articles and Medium's own pages are not followed", async () => {
     assert.deepEqual(sources.calls, [])
 })
 
-test("a publication at its own medium.com address is not taken for a writer of that name", async () => {
-    const { reader } = medium()
-    await assert.rejects(
-        reader.resolve("https://onezero.medium.com"),
-        InvalidProfileLink,
-    )
-    const feed = "https://onezero.medium.com/feed"
-    assert.equal(await reader.resolve(feed), feed)
-})
-
-test("a publication at its own medium.com address has one feed link", async () => {
+test("a publication at its own medium.com address is one Source, not the writer of that name", async () => {
     const { reader } = medium()
     for (const link of [
+        "https://onezero.medium.com",
+        "https://onezero.medium.com/about?source=x",
+        "https://onezero.medium.com/feed",
         "https://onezero.medium.com/feed?source=rss",
         "http://onezero.medium.com/feed/",
         "https://www.onezero.medium.com/feed",
