@@ -1,0 +1,48 @@
+{
+  "data": {
+    "user": {
+      "displayName": "Twitch",
+      "profileImageURL": "https://static-cdn.jtvnw.net/jtv_user_pictures/af7f1cbd-d1a8-4688-bc45-b0758e932e18-profile_image-300x300.png",
+      "videos": {
+        "edges": [
+          {
+            "node": {
+              "id": "2960555530",
+              "title": "Patch Notes Ep51 (Dec 2026) | Legendary Emotes, VOD Producer, and more! w/ @merrykish and @djclancy",
+              "status": "RECORDED",
+              "publishedAt": "2026-12-16T18:55:20Z",
+              "previewThumbnailURL": "https://static-cdn.jtvnw.net/cf_vods/d2nvs31859zcd8/b9fa332357ea997792cc_twitch_320291336407_1797447315//thumb/thumb0-640x360.jpg"
+            }
+          },
+          {
+            "node": {
+              "id": "2955843011",
+              "title": "Gifting subs and donating to charity! #Twitchmas",
+              "status": "RECORDED",
+              "publishedAt": "2026-12-11T18:55:18Z",
+              "previewThumbnailURL": "https://static-cdn.jtvnw.net/cf_vods/d2nvs31859zcd8/ca4e1afeb106de88282c_twitch_318069527671_1797015313//thumb/thumb0-640x360.jpg"
+            }
+          },
+          {
+            "node": {
+              "id": "2947296751",
+              "title": "GTAVI Countdown",
+              "status": "RECORDED",
+              "publishedAt": "2026-12-02T18:55:29Z",
+              "previewThumbnailURL": "https://static-cdn.jtvnw.net/cf_vods/d2nvs31859zcd8/2ef8c73dc5829d42af38_twitch_318012191095_1796237725//thumb/thumb0-640x360.jpg"
+            }
+          },
+          {
+            "node": {
+              "id": "2931942986",
+              "title": "GTAVI Countdown",
+              "status": "RECORDED",
+              "publishedAt": "2026-11-18T01:45:09Z",
+              "previewThumbnailURL": "https://static-cdn.jtvnw.net/cf_vods/d2nvs31859zcd8/c192e9f640b52749881a_twitch_319945735639_1794966305//thumb/thumb0-640x360.jpg"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

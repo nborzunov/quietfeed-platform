@@ -8,6 +8,7 @@ import {
     type SpotifyShowsOptions,
 } from "../spotify/spotifyShows.js"
 import { TelegramChannels } from "../telegram/telegramChannels.js"
+import { TwitchChannels } from "../twitch/twitchChannels.js"
 import { VimeoCreators } from "../vimeo/vimeoCreators.js"
 import {
     YouTubeChannels,
@@ -33,6 +34,7 @@ export function sourcePlatforms(
         new SoundCloudArtists(options.fetchSource),
         new BandcampSites(options.fetchSource),
         new VimeoCreators(options.fetchSource),
+        new TwitchChannels(options.fetchSource),
         // Last: any site may be an instance, so it asks the site itself.
         new MastodonAccounts(options.fetchSource),
     ]
