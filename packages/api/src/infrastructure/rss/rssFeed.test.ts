@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { parseRssFeed, readArticle } from "./rssFeed.js"
+import { imageFromHtml, parseRssFeed, readArticle } from "./rssFeed.js"
 
 const PIXEL =
     '<img src="https://blog.example/stat?post=1" width="1" height="1" alt="">'
@@ -82,4 +82,52 @@ test("an article of unclosed pictures is read in reasonable time", () => {
         readArticle(tag.repeat(200_000 / tag.length))
         assert.ok(performance.now() - started < 2_000, tag)
     }
+})
+
+test("text of any shape is searched for pictures in reasonable time", () => {
+    const shapes = [
+        "<img ",
+        "<img src=",
+        '<img width="1" ',
+        "<img < ",
+        "<b>",
+        "<b></i>",
+        "<",
+    ].map((part) => part.repeat(1_000_000 / part.length))
+    const inOneTag = [" ", "< ", "src ", "width ", 'src="'].map(
+        (part) => `<img width=${part.repeat(200_000 / part.length)}>`,
+    )
+    for (const html of [...shapes, ...inOneTag])
+        for (const read of [readArticle, imageFromHtml]) {
+            const started = performance.now()
+            read(html)
+            const label = `${read.name} ${html.slice(0, 24)}`
+            assert.ok(performance.now() - started < 2_000, label)
+        }
+})
+
+test("an article with unescaped markup is left out, not given with words missing", async () => {
+    const post = await item(
+        '<content:encoded>Read <a href="https://blog.example">this</a> now</content:encoded>',
+    )
+    assert.equal(post.content, "")
+    assert.equal(post.contentSnippet, "")
+})
+
+test("an article may be escaped text, and its element may have attributes", async () => {
+    for (const body of [
+        "<content:encoded>&lt;p&gt;Hi&lt;/p&gt;</content:encoded>",
+        '<content:encoded type="html"><![CDATA[<p>Hi</p>]]></content:encoded>',
+    ]) {
+        const post = await item(body)
+        assert.equal(post.content, "<p>Hi</p>", body)
+        assert.equal(post.contentSnippet, "Hi", body)
+    }
+})
+
+test("a picture is found whatever its description says", () => {
+    assert.equal(
+        imageFromHtml('<img alt="1 < 2" src="https://blog.example/a.png">'),
+        "https://blog.example/a.png",
+    )
 })

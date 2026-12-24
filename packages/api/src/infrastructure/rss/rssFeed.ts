@@ -1,4 +1,3 @@
-import { Parser as HtmlParser } from "htmlparser2"
 import Parser from "rss-parser"
 import { feedText } from "./feedText.js"
 import type {
@@ -16,7 +15,7 @@ type ImageValue =
           $?: { url?: string; href?: string; type?: string; medium?: string }
       }
 type RssItem = {
-    "content:encoded"?: unknown
+    articles?: unknown[]
     "content:encodedSnippet"?: string
     mediaThumbnail?: ImageValue | ImageValue[]
     mediaContent?: ImageValue | ImageValue[]
@@ -54,6 +53,7 @@ const parser = new Parser<RssChannel, RssItem>({
             ["media:thumbnail", "mediaThumbnail", { keepArray: true }],
             ["media:content", "mediaContent", { keepArray: true }],
             ["itunes:image", "itunesImage", { keepArray: false }],
+            ["content:encoded", "articles", { keepArray: true }],
         ],
     },
 })
@@ -94,7 +94,7 @@ export async function parseRssFeed(
     for (const item of feed.items) {
         const id = item.guid ?? item.link
         if (!id) continue
-        const { content, contentSnippet, image } = itemText(item)
+        const { content, contentSnippet } = itemText(item)
         const itemImage =
             imageUrl(item.mediaThumbnail) ??
             imageUrl(item.mediaContent) ??
@@ -104,7 +104,7 @@ export async function parseRssFeed(
                     ? item.enclosure.url
                     : undefined,
             ) ??
-            image ??
+            imageFromHtml(content) ??
             imageFromHtml(item.summary ?? "")
         items.push({
             id,
@@ -140,42 +140,38 @@ export async function parseRssFeed(
     }
 }
 
-/** An item's text and first picture; an article stands in for a description. */
+/** An item's text: its description, or the article a feed gives instead. */
 function itemText(
     item: RssItem & { content?: string; contentSnippet?: string },
-): { content: string; contentSnippet: string; image?: string } {
-    const article = item["content:encoded"]
-    // The parser gives an article written as markup, not text, as an object.
-    if (item.content || typeof article !== "string")
+) {
+    const article = plainText(item.articles?.[0])
+    if (item.content || !article)
         return {
             content: item.content ?? "",
             contentSnippet: item.contentSnippet ?? "",
-            image: imageFromHtml(item.content ?? ""),
         }
     const { contentSnippet } = feedText(item["content:encodedSnippet"] ?? "")
-    return { ...readArticle(article), contentSnippet }
+    return { content: readArticle(article), contentSnippet }
 }
 
-/** An article without its counting pixels, and its first picture. */
-export function readArticle(html: string): { content: string; image?: string } {
-    let content = ""
-    let from = 0
-    let image: string | undefined
-    const parser = new HtmlParser({
-        onopentag(name, { src, width, height }) {
-            if (name !== "img") return
-            if (isPixelSize(width) && isPixelSize(height)) {
-                content += html.slice(from, parser.startIndex)
-                from = parser.endIndex + 1
-            } else image ??= imageUrl(src)
-        },
-    })
-    parser.end(html)
-    return { content: content + html.slice(from), image }
+/** An element's text; none when it holds elements, whose place in it is lost. */
+function plainText(node: unknown): string {
+    if (!isRecord(node)) return typeof node === "string" ? node : ""
+    const { _: text, $: _attributes, ...elements } = node
+    return Object.keys(elements).length === 0 ? plainText(text) : ""
 }
 
-/** Read as a browser does: the number a size starts with. */
-const isPixelSize = (size = "") => Number.parseFloat(size) <= 1
+/** An article without the invisible pictures that count its readers. */
+export function readArticle(html: string): string {
+    return html.replace(/<img\b[^<>]*>/gi, (tag) =>
+        PIXEL_SIZES.every((size) => size.test(tag)) ? "" : tag,
+    )
+}
+
+const PIXEL_SIZES = [
+    /\swidth\s*=\s*["']?[01](?:px)?["'\s/>]/i,
+    /\sheight\s*=\s*["']?[01](?:px)?["'\s/>]/i,
+]
 
 /**
  * An Atom document: its root is `<feed>`, not `<rss>` or RDF. Skips the
@@ -282,10 +278,13 @@ function imageUrl(value: unknown): string | undefined {
     return undefined
 }
 
-/** The first https image in an HTML fragment, as polling picks an item's artwork. */
+/**
+ * The first https image in an HTML fragment, as polling picks an item's
+ * artwork. The pattern stops at the next tag, so its time stays linear.
+ */
 export function imageFromHtml(value: string): string | undefined {
     const match = value.match(
-        /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
+        /<img\b(?:[^<>]|<\s)*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
     )
     const source = match?.[1] ?? match?.[2] ?? match?.[3]
     return imageUrl(source?.replaceAll("&amp;", "&"))
