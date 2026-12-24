@@ -306,7 +306,7 @@ test(
 		await subscribe(page, quietSource)
 		await openHelp(page, isMobile)
 		const main = page.getByRole('main')
-		await expect(main.getByRole('listitem')).toHaveCount(6)
+		await expect(main.getByRole('listitem')).toHaveCount(7)
 		await page.screenshot({ path: info.outputPath('help.png') })
 
 		await main
@@ -374,6 +374,45 @@ test(
 				main.locator('[data-shortcut-row="post.next"]'),
 			).toContainText('x')
 		await page.screenshot({ path: info.outputPath('help-shortcuts.png') })
+	},
+)
+
+test(
+	'Help lists every integration, with a page about its limits',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		const { title, back, headings, pages } = m.help.integrations
+		await readerFixture(page, { signedOut: true })
+		await page.goto('/help')
+		const main = page.getByRole('main')
+		await main.getByRole('link', { name: startsWith(title) }).click()
+		for (const platform of Object.values(pages)) {
+			await main.getByRole('link', { name: startsWith(platform.title) }).click()
+			await expect(
+				main.getByRole('heading', { name: platform.title, level: 1 }),
+			).toBeVisible()
+			await expect(
+				main.getByRole('heading', { name: headings.limits }),
+			).toBeVisible()
+			await expect(main).toContainText(platform.limits[0])
+			if (platform === pages.telegram)
+				await page.screenshot({
+					path: info.outputPath('integration.png'),
+					fullPage: true,
+				})
+			await main.getByRole('link', { name: back }).click()
+			await expect(
+				main.getByRole('heading', { name: title, level: 1 }),
+			).toBeVisible()
+		}
+		await page.screenshot({
+			path: info.outputPath('integrations.png'),
+			fullPage: true,
+		})
+		await page.goto('/help/integrations/nothing-here')
+		await expect(
+			page.getByRole('heading', { name: m.errors.pageNotFoundTitle }),
+		).toBeVisible()
 	},
 )
 

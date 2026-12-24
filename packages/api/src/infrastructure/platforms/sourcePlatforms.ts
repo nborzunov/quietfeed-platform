@@ -18,6 +18,23 @@ import {
 export type SourcePlatformsOptions = YouTubeChannelsOptions &
     SpotifyShowsOptions
 
+/** Each platform by the name of its Help page (`lib/help/integrations.ts`). */
+function platformsByName(options: SourcePlatformsOptions) {
+    return {
+        youtube: new YouTubeChannels(options),
+        spotify: new SpotifyShows(options),
+        bluesky: new BlueskyAccounts(options.fetchSource),
+        telegram: new TelegramChannels(options.fetchSource),
+        soundcloud: new SoundCloudArtists(options.fetchSource),
+        bandcamp: new BandcampSites(options.fetchSource),
+        vimeo: new VimeoCreators(options.fetchSource),
+        // Last: any site may be an instance, so it asks the site itself.
+        mastodon: new MastodonAccounts(options.fetchSource),
+    } satisfies Record<string, SourcePlatform>
+}
+
+export type PlatformName = keyof ReturnType<typeof platformsByName>
+
 /**
  * Every platform with its own adapter, asked in order. A link none of them
  * handles is read as RSS.
@@ -25,15 +42,5 @@ export type SourcePlatformsOptions = YouTubeChannelsOptions &
 export function sourcePlatforms(
     options: SourcePlatformsOptions,
 ): SourcePlatform[] {
-    return [
-        new YouTubeChannels(options),
-        new SpotifyShows(options),
-        new BlueskyAccounts(options.fetchSource),
-        new TelegramChannels(options.fetchSource),
-        new SoundCloudArtists(options.fetchSource),
-        new BandcampSites(options.fetchSource),
-        new VimeoCreators(options.fetchSource),
-        // Last: any site may be an instance, so it asks the site itself.
-        new MastodonAccounts(options.fetchSource),
-    ]
+    return Object.values(platformsByName(options))
 }

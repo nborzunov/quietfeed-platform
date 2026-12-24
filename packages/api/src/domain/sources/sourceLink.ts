@@ -206,6 +206,10 @@ export function vimeoNameFromLink(link: URL): string | undefined {
     return name && !/^\d+$/.test(name) ? name : undefined
 }
 
+/** The platforms that keep, or list, only the newest part of a Source's Posts. */
+export const PARTIAL_HISTORIES = ["medium"] as const
+export type PartialHistory = (typeof PARTIAL_HISTORIES)[number]
+
 /** What the rest of the app needs to know about one platform's Sources. */
 type PlatformSources = {
     /** Whether a Source link is this platform's; the link always parses. */
@@ -214,6 +218,8 @@ type PlatformSources = {
     shortPosts: boolean
     /** The Source's own RSS feed, when the platform has one. */
     ownFeed?(rssLink: string): string
+    /** Its older Posts end before the Source's first one; readers are told so. */
+    partialHistory?: PartialHistory
 }
 
 /** The platforms whose Sources differ from an RSS feed's in one of these. */
@@ -246,6 +252,12 @@ const PLATFORM_SOURCES: readonly PlatformSources[] = [
         shortPosts: false,
         ownFeed: (link) => `${link}/videos/rss`,
     },
+    {
+        // Read as RSS: the feed holds the newest ten or so articles.
+        owns: (link) => link.startsWith("https://medium.com/feed/"),
+        shortPosts: false,
+        partialHistory: "medium",
+    },
 ]
 
 function platformSources(rssLink: string): PlatformSources | undefined {
@@ -267,4 +279,9 @@ export function exportedFeedLink(rssLink: string): string {
  */
 export function carriesShortPosts(rssLink: string): boolean {
     return platformSources(rssLink)?.shortPosts ?? false
+}
+
+/** The platform that keeps this Source's older Posts only in part. */
+export function partialHistoryOf(rssLink: string): PartialHistory | undefined {
+    return platformSources(rssLink)?.partialHistory
 }

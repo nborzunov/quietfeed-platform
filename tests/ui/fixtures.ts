@@ -4,6 +4,7 @@ import type {
 	NotificationItem,
 	PostListOrder,
 	SourceKind,
+	PartialHistory,
 	TimelineFeed,
 } from '../../packages/web/src/lib/api.ts'
 import {
@@ -93,6 +94,8 @@ export async function readerFixture(
 		loadingOlderPosts?: string[]
 		/** Source links whose older Posts failed or loaded the whole history. */
 		olderPostsStates?: Record<string, 'failed' | 'complete' | 'unreachable'>
+		/** Source links whose platform keeps only part of their history. */
+		partialHistories?: Record<string, PartialHistory>
 		/**
 		 * A new reader: no Subscriptions until they add one of the fixture Sources
 		 * (or `quietSource`). Its existing Posts then start read, in no collection.
@@ -173,6 +176,7 @@ export async function readerFixture(
 		...(options.olderPostsStates?.[feed.rssLink]
 			? { olderPosts: options.olderPostsStates[feed.rssLink] }
 			: {}),
+		partialHistory: options.partialHistories?.[feed.rssLink],
 	}))
 	const posts: OpenedPost[] = [
 		{
