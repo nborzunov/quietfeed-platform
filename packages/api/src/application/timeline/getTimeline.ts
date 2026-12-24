@@ -3,6 +3,10 @@ import { MissingSource, type SourceKind } from "../../domain/sources/source.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
+import {
+    partialHistoryOf,
+    type PartialHistory,
+} from "../../domain/sources/sourceLink.js"
 import type { SourceHistoryState } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import {
@@ -38,6 +42,8 @@ export interface TimelineItem {
     notifyEmail: boolean
     /** Where loading the Source's older Posts stands; absent when it never loaded any. */
     olderPosts?: SourceHistoryState
+    /** The platform whose limit ends the Source's history early. */
+    partialHistory?: PartialHistory
 }
 
 export async function getTimeline(
@@ -90,6 +96,7 @@ export async function getTimeline(
             unreadCount: unreadCounts.get(subscription.rssLink) ?? 0,
             notify: subscription.notify,
             notifyEmail: subscription.notifyEmail,
+            partialHistory: partialHistoryOf(subscription.rssLink),
             ...(histories.has(subscription.rssLink)
                 ? { olderPosts: histories.get(subscription.rssLink) }
                 : {}),

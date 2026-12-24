@@ -124,7 +124,11 @@ export type TimelineFeed = {
 	notifyEmail: boolean
 	/** Loading the Source's older Posts; while `loading` it shows as refreshing. */
 	olderPosts?: OlderPostsState
+	/** The platform keeps only part of the Source's history. */
+	partialHistory?: PartialHistory
 }
+
+export type PartialHistory = 'medium' | 'twitch'
 
 /** Where loading a Source's older Posts stands, as `source.olderPosts` reports it. */
 export type OlderPostsState = 'loading' | 'complete' | 'failed' | 'unreachable'

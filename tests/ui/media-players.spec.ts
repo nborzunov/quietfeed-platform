@@ -1,3 +1,4 @@
+import { m } from '../copy.ts'
 import { test, expect, type Page } from '@playwright/test'
 import { readerFixture } from './fixtures'
 
@@ -154,9 +155,9 @@ test('a SoundCloud track continues from its saved position and saves on pause', 
 })
 
 for (const [name, url, start, video] of [
-	['Vimeo', videoPost, 300, undefined],
-	['SoundCloud', soundcloudPost, 120, undefined],
-	['Twitch', videoPost, 300, twitchLink],
+	[m.help.integrations.pages.vimeo.title, videoPost, 300, undefined],
+	[m.help.integrations.pages.soundcloud.title, soundcloudPost, 120, undefined],
+	[m.help.integrations.pages.twitch.title, videoPost, 300, twitchLink],
 ] as const)
 	test(`the player keys play, pause and move a ${name} Post`, async ({
 		page,
