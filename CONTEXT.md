@@ -86,7 +86,8 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 ## Global search handoff (#30)
 
 - **Working branch** is `nborzunov/full-text-search-30`, [PR #119](https://github.com/nborzunov/quietfeed-platform/pull/119) for [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30). It holds slices S1–S7: the index and its sync, the rebuild, the search API and setting, the filters' new wording, the search page, the overlay and the docs. Checks and the reviewed range are recorded on the PR.
-- **Next action** is slice S8 on #30: Elasticsearch on Railway. It starts a cost of roughly $10 a month and needs the owner's explicit go-ahead. Until then `SEARCH_ENABLED` stays unset in production and readers see no search. [Deployment](docs/deployment.md#global-search) has the order of steps, the rollback and what to check first.
+- **Next action** is the owner's decision on the seven open findings of the third review round, listed on PR #119. All are races on the search page; readers can't meet them while search is off.
+- **After that** comes slice S8 on #30: Elasticsearch on Railway. It starts a cost of roughly $10 a month and needs the owner's explicit go-ahead. Until then `SEARCH_ENABLED` stays unset in production and readers see no search. [Deployment](docs/deployment.md#global-search) has the order of steps, the rollback and what to check first.
 - **Known limits**: a Post id over 512 bytes can be read but not found; middle-of-word matching works only in the title filters; transcripts aren't searched.
 
 ## Phase and iteration
