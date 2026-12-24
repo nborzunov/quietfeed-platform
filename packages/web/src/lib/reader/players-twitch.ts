@@ -93,6 +93,7 @@ export function connectTwitch(
 		created.addEventListener('ended', () => {
 			playing = false
 			clearInterval(poll)
+			seek.ended()
 			tell(created.getDuration())
 		})
 		// Paused, it names a new place only here.

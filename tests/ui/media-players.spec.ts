@@ -339,3 +339,26 @@ test('a Twitch broadcast that ends before it answers a key is saved as finished'
 	)
 	await expect.poll(() => playbackRequests).toEqual(['bridges 1000/1000'])
 })
+
+test('a Twitch broadcast that ended on a key follows the reader back', async ({
+	page,
+}) => {
+	test.skip(isMobile(page), 'Player keys are for keyboards')
+	await players(page, 'stub', twitchLink)
+	await page.goto(videoPost)
+	await expect(page.locator('[data-player-keys]')).toBeVisible()
+	await inPlayer(
+		page,
+		'player.play(); player.time = 995; player.pause(); player.seek = (to) => { player.next = to }',
+	)
+	await page.locator('article h1').click()
+	await page.keyboard.press('ArrowRight')
+	await played(page, 'next').toBe(1000)
+	// It ends before it answers the key; then the reader drags it back.
+	await inPlayer(
+		page,
+		"player.emit('ended', {}); player.emit('seek', { position: 300 })",
+	)
+	await page.keyboard.press('ArrowRight')
+	await played(page, 'next').toBe(310)
+})
