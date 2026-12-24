@@ -225,7 +225,10 @@ export const messages = {
 						'Only about the newest 10 articles. Medium’s feeds hold no more.',
 					],
 					reading: ['Articles open in the app.'],
-					limits: ['Member-only articles show only their beginning.'],
+					limits: [
+						'Member-only articles show only their beginning.',
+						'If you follow both a writer and a publication, an article they share shows under only one of them.',
+					],
 				},
 				rss: {
 					title: 'RSS feeds',
