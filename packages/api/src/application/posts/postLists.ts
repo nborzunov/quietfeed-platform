@@ -143,6 +143,17 @@ function toItem({ userPost, post, source, subscribed }: ListedPost) {
     }
 }
 
+/** Rows as the reader shows them, with their images' archived copies. */
+export async function listedItems(
+    rows: ListedPost[],
+    archivedImages: ArchivedImageReader = noArchivedImages,
+): Promise<PostListItem[]> {
+    const { posts } = await withArchivedImages(archivedImages, {
+        posts: rows.map((row) => ({ ...toItem(row), content: "" })),
+    })
+    return posts.map(({ content: _content, ...item }) => item)
+}
+
 /**
  * One page of a Post list, without Post content. The first page also says
  * when the list loaded (for Mark all as read) and how many Posts it holds.
@@ -168,12 +179,8 @@ export async function listPosts(
                   ),
               ]),
     ])
-    const { posts } = await withArchivedImages(
-        deps.archivedImages ?? noArchivedImages,
-        { posts: page.items.map((row) => ({ ...toItem(row), content: "" })) },
-    )
     return {
-        items: posts.map(({ content: _content, ...item }) => item),
+        items: await listedItems(page.items, deps.archivedImages),
         nextCursor: page.nextCursor,
         endCursor: page.endCursor,
         ...(counts

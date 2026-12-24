@@ -65,6 +65,14 @@ const schema = Type.Object({
         default: 2,
         exclusiveMinimum: 0,
     }),
+    /** Elasticsearch for global search; without it nothing is indexed or searched. */
+    ELASTICSEARCH_URL: Type.Optional(Type.String()),
+    ELASTICSEARCH_USERNAME: Type.Optional(Type.String()),
+    ELASTICSEARCH_PASSWORD: Type.Optional(Type.String()),
+    /** Shows global search to readers. Turn it on once the first index is built (`search:rebuild`). */
+    SEARCH_ENABLED: Type.Union([Type.Literal("true"), Type.Literal("false")], {
+        default: "false",
+    }),
     RESEND_API_KEY: Type.Optional(Type.String()),
     /** Dev/test only (ignored in production): writes every email as JSON into this directory. */
     MAIL_SINK_DIR: Type.Optional(Type.String()),
@@ -110,6 +118,12 @@ const REQUIRED_IN_PRODUCTION = [
     "SPOTIFY_CLIENT_SECRET",
 ] as const
 
+/** What `SEARCH_ENABLED=true` needs in production. */
+const REQUIRED_FOR_SEARCH = [
+    "ELASTICSEARCH_URL",
+    "ELASTICSEARCH_PASSWORD",
+] as const
+
 /** Defaults (and the `.env.example` secret) that only suit development. */
 const DEVELOPMENT_VALUES = {
     REDIS_URL: "redis://localhost:6379",
@@ -129,12 +143,15 @@ export function assertProductionSettings(
         | "NODE_ENV"
         | (typeof REQUIRED_IN_PRODUCTION)[number]
         | keyof typeof DEVELOPMENT_VALUES
+        | "SEARCH_ENABLED"
+        | (typeof REQUIRED_FOR_SEARCH)[number]
     >,
 ): void {
     if (config.NODE_ENV !== "production") return
-    const missing = REQUIRED_IN_PRODUCTION.filter(
-        (name) => !config[name]?.trim(),
-    )
+    const missing = [
+        ...REQUIRED_IN_PRODUCTION,
+        ...(config.SEARCH_ENABLED === "true" ? REQUIRED_FOR_SEARCH : []),
+    ].filter((name) => !config[name]?.trim())
     const development = (
         Object.keys(DEVELOPMENT_VALUES) as (keyof typeof DEVELOPMENT_VALUES)[]
     ).filter((name) => config[name] === DEVELOPMENT_VALUES[name])

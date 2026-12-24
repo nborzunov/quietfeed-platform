@@ -10,6 +10,10 @@ import { failure } from "./common.js"
 export const account = z.object({
     id: z.string(),
     email: z.string(),
+    /** Global search is switched on for readers. */
+    searchEnabled: z.boolean(),
+    /** This reader's global search also looks in the text of Posts. */
+    searchText: z.boolean(),
 })
 
 export type AccountView = z.infer<typeof account>

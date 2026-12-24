@@ -26,8 +26,9 @@ async function start(t: TestContext, secureCookie = false): Promise<Harness> {
     let current = new Date("2026-11-08T16:00:00.000Z")
     let failMail = false
 
+    const storage = await testStorage()
     const auth: AuthDeps = {
-        ...(await testStorage()),
+        ...storage,
         mailer: {
             async sendSignInCode(email, code) {
                 attemptedDelivery.push({ email, code })
@@ -41,7 +42,12 @@ async function start(t: TestContext, secureCookie = false): Promise<Harness> {
 
     const app = await createRouteTestApp(
         t,
-        authRoutes({ auth, secureCookie, rateLimitMax: 1000 }),
+        authRoutes({
+            auth,
+            secureCookie,
+            rateLimitMax: 1000,
+            search: { enabled: true, settings: storage.searchSettings },
+        }),
     )
 
     return {

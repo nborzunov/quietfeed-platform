@@ -29,6 +29,8 @@ export const notificationSettings = z.object({
     /** Global channels. In-app is always on and not listed. */
     channels: z.object({ email: z.boolean() }),
     digest: digestSettings,
+    /** Global search. `text`: also look in the text of Posts, not only their titles. */
+    search: z.object({ text: z.boolean() }),
 })
 
 export type DigestFrequency = z.infer<typeof digestFrequency>
@@ -64,6 +66,16 @@ export const updateChannelsContract = {
     url: "/settings/channels",
     schema: {
         body: z.object({ email: z.boolean() }),
+        response: { 200: settingsResponse, 401: failure },
+    },
+} as const
+
+/** Turns searching the text of Posts on or off; it applies to the next search. */
+export const updateSearchSettingsContract = {
+    method: "PUT",
+    url: "/settings/search",
+    schema: {
+        body: z.object({ text: z.boolean() }),
         response: { 200: settingsResponse, 401: failure },
     },
 } as const
