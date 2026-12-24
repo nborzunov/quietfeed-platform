@@ -7,7 +7,7 @@ import { Subscription } from "../domain/subscriptions/subscription.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import { feedRoutes } from "./feed.js"
 
 /*
@@ -23,7 +23,7 @@ async function start(t: TestContext) {
         t,
         feedRoutes(
             {
-                ...memoryRepositories({
+                ...(await testStorage({
                     users: [
                         new User({
                             id: "ada",
@@ -56,7 +56,7 @@ async function start(t: TestContext) {
                             readState: "unread",
                         }),
                     ],
-                }),
+                })),
                 sourceLinks: { resolve: resolveSourceLink },
                 feeds: {
                     fetch: async () => ({

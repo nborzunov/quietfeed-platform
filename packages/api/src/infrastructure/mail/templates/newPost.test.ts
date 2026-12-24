@@ -11,6 +11,7 @@ import {
     RSS_LINK,
     USER_ID,
 } from "../../../test/support/deliveryFixtures.js"
+import { replacing } from "../../../test/support/testStorage.js"
 import { emailTemplates } from "./index.js"
 import { messages as m } from "../../i18n/en.js"
 
@@ -39,7 +40,7 @@ async function send(
         gone?: boolean
     },
 ) {
-    const world = deliveryWorld({ empty: true })
+    const world = await deliveryWorld({ empty: true })
     await world.repositories.posts.saveAll(options.posts)
     if (options.source) await world.repositories.sources.save(options.source)
     const deps = {
@@ -47,7 +48,9 @@ async function send(
         templates: emailTemplates({
             ...world.repositories,
             posts: options.gone
-                ? { ...world.repositories.posts, listByIds: async () => [] }
+                ? replacing(world.repositories.posts, {
+                      listByIds: async () => [],
+                  })
                 : world.repositories.posts,
             archivedImages: options.archivedImages,
         }),

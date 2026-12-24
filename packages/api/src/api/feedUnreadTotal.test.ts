@@ -6,7 +6,7 @@ import { Post } from "../domain/posts/post.js"
 import { Source } from "../domain/sources/source.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
 
@@ -25,8 +25,8 @@ function post(id: string, rssLink: string) {
     })
 }
 
-function start(t: TestContext) {
-    const repositories = memoryRepositories({
+async function start(t: TestContext) {
+    const repositories = await testStorage({
         users: [testUser("u1"), testUser("u2")],
         sources: [active, removed].map(
             (rssLink) => new Source({ rssLink, lastFetchAt: new Date(0) }),

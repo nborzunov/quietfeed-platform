@@ -5,7 +5,7 @@ import { Source } from "../domain/sources/source.js"
 import { SourceHistory } from "../domain/sources/sourceHistory.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
 
@@ -25,7 +25,7 @@ async function start(t: TestContext) {
         startedAt,
         updatedAt: startedAt,
     })
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
         users: [testUser("u1")],
         sources: [failed, complete, never].map(
             (rssLink) =>

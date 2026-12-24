@@ -7,7 +7,7 @@ import { Post } from "../domain/posts/post.js"
 import { Source } from "../domain/sources/source.js"
 import { MemoryEventBus } from "../infrastructure/events/memoryEventBus.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { replacing, testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { listNotificationsContract } from "./contracts/index.js"
 import { notificationRoutes } from "./notifications.js"
@@ -23,7 +23,7 @@ function seed() {
         target: Notification["target"],
         userId = "u1",
     ) => new Notification({ id, userId, target, createdAt: at(minute) })
-    return memoryRepositories({
+    return testStorage({
         users: [testUser("u1"), testUser("u2")],
         sources: [
             new Source({
@@ -86,7 +86,7 @@ function seed() {
 }
 
 async function start(t: TestContext) {
-    const repositories = seed()
+    const repositories = await seed()
     const events = new MemoryEventBus<EventPayloads>()
     t.after(() => events.close())
     const unreadChanges: EventPayloads["unread.changed"][] = []
@@ -360,16 +360,15 @@ test("opening a Post reads its new_post notification, idempotently, and never a 
 })
 
 test("mark all read answers and publishes the unread count left after marking", async (t) => {
-    const repositories = seed()
+    const repositories = await seed()
     const events = new MemoryEventBus<EventPayloads>()
     t.after(() => events.close())
     const unreadChanges: EventPayloads["unread.changed"][] = []
     events.subscribe("unread.changed", (payload) => unreadChanges.push(payload))
     // A Notification created just after the marking committed stays unread.
-    const notifications = {
-        ...repositories.notifications,
+    const notifications = replacing(repositories.notifications, {
         countUnread: async () => 1,
-    }
+    })
     const app = await createRouteTestApp(
         t,
         notificationRoutes({
@@ -394,15 +393,14 @@ test("mark all read answers and publishes the unread count left after marking", 
 })
 
 test("mark all read still succeeds when counting afterwards fails, leaving the count out", async (t) => {
-    const repositories = seed()
+    const repositories = await seed()
     const events = new MemoryEventBus<EventPayloads>()
     t.after(() => events.close())
-    const notifications = {
-        ...repositories.notifications,
+    const notifications = replacing(repositories.notifications, {
         countUnread: async () => {
             throw new Error("pool timeout")
         },
-    }
+    })
     const app = await createRouteTestApp(
         t,
         notificationRoutes({
@@ -425,21 +423,20 @@ test("mark all read still succeeds when counting afterwards fails, leaving the c
 })
 
 test("mark all read with a failed count still tells the reader's other tabs", async (t) => {
-    const repositories = seed()
+    const repositories = await seed()
     const events = new MemoryEventBus<EventPayloads>()
     t.after(() => events.close())
     const unreadChanges: EventPayloads["unread.changed"][] = []
     events.subscribe("unread.changed", (payload) => unreadChanges.push(payload))
     let counts = 0
-    const notifications = {
-        ...repositories.notifications,
+    const notifications = replacing(repositories.notifications, {
         // The count right after marking fails; the event's own recount works.
         countUnread: async (userId: string) => {
             counts++
             if (counts === 1) throw new Error("pool timeout")
             return repositories.notifications.countUnread(userId)
         },
-    }
+    })
     const app = await createRouteTestApp(
         t,
         notificationRoutes({

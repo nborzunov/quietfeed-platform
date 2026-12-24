@@ -276,7 +276,7 @@ test("an answer that is no archive page finishes a custom domain with its feed a
 })
 
 test("a load stores each post once, including what polling stored, up to the archive's end", async () => {
-    const { store, run } = loadRecorded(
+    const { store, run } = await loadRecorded(
         SUBSTACK_FEED,
         recordedSources(LAST_AFTER(pageOne.nextCursor!)),
     )

@@ -13,7 +13,7 @@ export function preflight(
 		)
 	if (mode === 'verify' && !env.TEST_DATABASE_URL)
 		errors.push(
-			'Full verification requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database; migrations run against it. Use pnpm test for tests without PostgreSQL.',
+			'Full verification requires TEST_DATABASE_URL pointing to a disposable PostgreSQL database; migrations run against it. pnpm test alone starts its own in Docker.',
 		)
 	if (mode === 'build' && !env.DATABASE_URL)
 		errors.push(

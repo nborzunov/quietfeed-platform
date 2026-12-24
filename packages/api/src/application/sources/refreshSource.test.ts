@@ -5,7 +5,7 @@ import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import { User } from "../../domain/users/user.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { replacing, testStorage } from "../../test/support/testStorage.js"
 import { testUser } from "../../test/support/testUser.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
 import type { ImageArchiveOptions } from "../images/imageArchive.js"
@@ -46,7 +46,7 @@ function fetched(posts: Post[]): FeedFetcher {
 }
 
 test("a failed refresh leaves the Source stale and exposes no partially distributed Posts; retry completes it", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [
             new Source({
                 rssLink,
@@ -62,13 +62,12 @@ test("a failed refresh leaves the Source stale and exposes no partially distribu
     const failing = {
         ...store,
         feeds,
-        userPosts: {
-            ...store.userPosts,
+        userPosts: replacing(store.userPosts, {
             async addMissing(input: UserPost[]) {
                 await store.userPosts.addMissing(input)
                 throw failure
             },
-        },
+        }),
     }
 
     await assert.rejects(refreshSource(rssLink, failing), failure)
@@ -107,7 +106,7 @@ test("a failed refresh leaves the Source stale and exposes no partially distribu
 })
 
 test("refresh distributes new Posts to every subscriber and repeated refresh preserves each reader's state", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: before })],
         posts: [post("older")],
         users: [testUser("ada"), testUser("grace")],
@@ -158,7 +157,7 @@ test("refresh distributes new Posts to every subscriber and repeated refresh pre
 })
 
 test("a failed fetch does not advance Source freshness or remove existing Posts", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: before })],
         posts: [post("older")],
     })
@@ -182,7 +181,7 @@ test("a failed fetch does not advance Source freshness or remove existing Posts"
 })
 
 test("a first refresh stores a Source even when it has no subscribers", async () => {
-    const store = memoryRepositories()
+    const store = await testStorage()
     await refreshSource(rssLink, { ...store, feeds: fetched([post("first")]) })
 
     assert.equal(
@@ -196,7 +195,7 @@ test("a first refresh stores a Source even when it has no subscribers", async ()
 })
 
 test("a scheduled refresh of a missing (erased) Source stores and fetches nothing", async () => {
-    const store = memoryRepositories()
+    const store = await testStorage()
     let fetches = 0
     const feeds = fetched([post("first")])
     await refreshSource(
@@ -218,7 +217,7 @@ test("a scheduled refresh of a missing (erased) Source stores and fetches nothin
 })
 
 test("a new subscription starts caught up and subsequently discovered Posts start unread", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: before })],
         posts: [post("historical")],
         users: [
@@ -256,7 +255,7 @@ test("a new subscription starts caught up and subsequently discovered Posts star
 })
 
 test("resubscribing retains prior unread and collections; posts discovered while away start read", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: before })],
         posts: [post("old")],
         subscriptions: [following("ada")],
@@ -305,7 +304,7 @@ test("resubscribing retains prior unread and collections; posts discovered while
 })
 
 test("a refresh says how each image is shown, so it is stored only in the sizes it needs (#80)", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: before })],
         users: [testUser("ada")],
         subscriptions: [following("ada")],
@@ -351,7 +350,7 @@ test("a refresh says how each image is shown, so it is stored only in the sizes 
 })
 
 test("a refresh asks to archive the Source image and images of newly stored Posts only", async () => {
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: before })],
         users: [testUser("ada")],
         subscriptions: [following("ada")],

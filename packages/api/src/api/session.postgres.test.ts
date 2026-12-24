@@ -9,10 +9,7 @@ import { PostgresSessionRepository } from "../infrastructure/auth/postgresSessio
 import { PostgresUserPostRepository } from "../infrastructure/userPosts/postgresUserPostRepository.js"
 import { PostgresUserRepository } from "../infrastructure/users/postgresUserRepository.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import {
-    memoryAuthRepositories,
-    memoryRepositories,
-} from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import { postgresTestDatabase } from "../test/support/postgresTestDatabase.js"
 import { authRoutes, SESSION_COOKIE } from "./auth.js"
 import { feedRoutes } from "./feed.js"
@@ -33,7 +30,7 @@ test(
         await users.save(new User({ id, email, createdAt: now }))
 
         const auth: AuthDeps = {
-            ...memoryAuthRepositories(),
+            ...(await testStorage()),
             users,
             sessions,
             now: () => now,
@@ -59,7 +56,7 @@ test(
             authRoutes({ auth, secureCookie: false }),
             feedRoutes(
                 {
-                    ...memoryRepositories(),
+                    ...(await testStorage()),
                     userPosts: new PostgresUserPostRepository(handle),
                     feeds: {
                         async fetch() {

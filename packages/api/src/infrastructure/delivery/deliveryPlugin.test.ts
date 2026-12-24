@@ -71,9 +71,9 @@ describe("email delivery on BullMQ", { skip: skipWithoutDocker() }, () => {
         })
     }
 
-    /** One API instance: shared in-memory repositories, its own job runtime on a shared Redis prefix. */
+    /** One API instance: shared repositories, its own job runtime on a shared Redis prefix. */
     async function instance(
-        world: ReturnType<typeof deliveryWorld>,
+        world: Awaited<ReturnType<typeof deliveryWorld>>,
         prefix: string,
         options: { reconcileEveryMs?: number } = {},
     ) {
@@ -140,7 +140,7 @@ describe("email delivery on BullMQ", { skip: skipWithoutDocker() }, () => {
 
     test("enqueueing one delivery twice from two instances sends one email", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = deliveryWorld()
+        const world = await deliveryWorld()
         const first = await instance(world, prefix)
         const second = await instance(world, prefix)
 
@@ -167,7 +167,7 @@ describe("email delivery on BullMQ", { skip: skipWithoutDocker() }, () => {
 
     test("a crash between commit and enqueue is repaired by the reconciler sweep, once", async () => {
         const prefix = `t-${randomUUID()}`
-        const world = deliveryWorld()
+        const world = await deliveryWorld()
         // Committed without its after-commit effects, as if the process died there.
         const record = await world.repositories.transaction(() =>
             recordNotification(world.notificationDeps, {

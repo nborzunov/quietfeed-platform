@@ -6,7 +6,7 @@ import { Source } from "../domain/sources/source.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { digestRoutes } from "./digests.js"
 
@@ -47,8 +47,8 @@ function digest(
     })
 }
 
-function start(t: TestContext) {
-    const repositories = memoryRepositories({
+async function start(t: TestContext) {
+    const repositories = await testStorage({
         users: [reader, testUser("u2")],
         sources: [
             new Source({ rssLink: FEED, title: "Feed", lastFetchAt: now }),

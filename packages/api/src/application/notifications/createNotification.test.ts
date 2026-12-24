@@ -20,7 +20,7 @@ const newPost = {
 }
 
 test("creating a notification stores it with its delivery, then announces and enqueues", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const record = await createNotification(world.notificationDeps, newPost)
 
     assert.equal(record.created, true)
@@ -48,7 +48,7 @@ test("creating a notification stores it with its delivery, then announces and en
 })
 
 test("creating the same notification twice keeps one row, one delivery and one set of events", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const first = await createNotification(world.notificationDeps, newPost)
     const second = await createNotification(world.notificationDeps, newPost)
 
@@ -61,7 +61,7 @@ test("creating the same notification twice keeps one row, one delivery and one s
 
 test("no delivery is created while the channels do not allow email", async () => {
     for (const options of [{ emailEnabled: false }, { notifyEmail: false }]) {
-        const world = deliveryWorld(options)
+        const world = await deliveryWorld(options)
         const record = await createNotification(world.notificationDeps, newPost)
         assert.equal(record.created, true)
         assert.equal(record.delivery, null)
@@ -80,14 +80,14 @@ test("a Digest notification gets one delivery for its Digest, governed by Digest
             titles: ["a", "b", "c"],
         },
     }
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const record = await createNotification(world.notificationDeps, digest)
     assert.deepEqual(record.delivery?.target, {
         kind: "digest",
         digestId: "d1",
     })
 
-    const quiet = deliveryWorld({ digestEmail: false })
+    const quiet = await deliveryWorld({ digestEmail: false })
     assert.equal(
         (await createNotification(quiet.notificationDeps, digest)).delivery,
         null,
@@ -95,7 +95,7 @@ test("a Digest notification gets one delivery for its Digest, governed by Digest
 })
 
 test("Redis being down after commit loses nothing: the reconciler sends the email once", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     world.queue.down = true
     world.events.close()
 
@@ -141,7 +141,7 @@ test("Redis being down after commit loses nothing: the reconciler sends the emai
 })
 
 test("a caller's transaction rolls back the notification and its delivery together", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     await assert.rejects(
         world.repositories.transaction(async () => {
             await recordNotification(world.notificationDeps, newPost)
@@ -160,7 +160,7 @@ test("a caller's transaction rolls back the notification and its delivery togeth
 })
 
 test("record then announce lets a caller commit first", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const record = await world.repositories.transaction(() =>
         recordNotification(world.notificationDeps, newPost),
     )

@@ -6,7 +6,7 @@ import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { testUser } from "../../test/support/testUser.js"
 import { refreshSource } from "./refreshSource.js"
 import { refreshStateView } from "./refreshEvents.js"
@@ -15,8 +15,8 @@ import { fetchedItems } from "../../test/support/fetchedItems.js"
 const rssLink = "https://example.com/feed"
 const now = new Date("2026-11-08T12:00:00Z")
 
-function world(fetch: () => Promise<never> | Promise<unknown>) {
-    const store = memoryRepositories({
+async function world(fetch: () => Promise<never> | Promise<unknown>) {
+    const store = await testStorage({
         users: [testUser("ada")],
         sources: [
             new Source({
@@ -37,7 +37,7 @@ function world(fetch: () => Promise<never> | Promise<unknown>) {
 }
 
 test("a refresh announces refreshing, then succeeded with the stored state, to the Source's subscribers", async () => {
-    const { deps, events } = world(async () => ({
+    const { deps, events } = await world(async () => ({
         title: "Source",
         fetchedAt: now,
         items: fetchedItems([
@@ -70,7 +70,7 @@ test("a refresh announces refreshing, then succeeded with the stored state, to t
 })
 
 test("a failed refresh announces failed with its error code; a refresh in cooldown announces nothing", async () => {
-    const { deps, events } = world(async () => {
+    const { deps, events } = await world(async () => {
         throw new Error("getaddrinfo ENOTFOUND internal.example")
     })
     await assert.rejects(refreshSource(rssLink, deps, "manual", now))

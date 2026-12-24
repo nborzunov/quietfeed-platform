@@ -19,7 +19,7 @@ import { User } from "../../domain/users/user.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { emailLinkBuilder } from "../../infrastructure/mail/emailLinks.js"
 import { renderEmailLayout } from "../../infrastructure/mail/templates/layout.js"
-import { memoryRepositories } from "./memoryRepositories.js"
+import { testStorage } from "./testStorage.js"
 
 export const TEST_SECRET = "test-secret-that-is-at-least-32-characters"
 export const RSS_LINK = "https://example.com/feed.xml"
@@ -31,12 +31,12 @@ export const POLICY = deliveryPolicy({
 })
 
 /**
- * One user subscribed to one Source with Notify + Email on, wired to in-memory
- * repositories, a recording mailer and queue, and simple templates. The Source
+ * One user subscribed to one Source with Notify + Email on, wired to a
+ * recording mailer and queue, and simple templates. The Source
  * has the Post "p1", listed in the user's Digest "d1", for Notifications to
  * point at; `empty` leaves both out for a test that stores its own Posts.
  */
-export function deliveryWorld(
+export async function deliveryWorld(
     options: {
         emailEnabled?: boolean
         notifyEmail?: boolean
@@ -52,7 +52,7 @@ export function deliveryWorld(
     const settings = NotificationSettings.defaults(USER_ID)
         .changeChannels({ email: options.emailEnabled ?? true })
         .changeDigest({ enabled: true, email: options.digestEmail ?? true })
-    const repositories = memoryRepositories(
+    const repositories = await testStorage(
         {
             users: [
                 new User({

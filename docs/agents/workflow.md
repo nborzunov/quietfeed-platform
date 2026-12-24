@@ -57,6 +57,8 @@ Run from the repository root.
 ```bash
 # one API test file / one web test file / one tooling test
 pnpm --filter api exec node --import tsx --test src/domain/digests/digest.test.ts
+# an API test that stores something: this also starts a PostgreSQL when TEST_DATABASE_URL is not set
+pnpm test:related packages/api/src/api/digests.test.ts
 pnpm --filter web exec node --experimental-strip-types --test src/lib/digests/state.test.ts
 node --test scripts/verify.test.mjs
 
@@ -75,7 +77,7 @@ Playwright projects are `desktop-light`, `desktop-dark`, `mobile-light` and `mob
 The installed `pre-push` hook (`pnpm hooks:install`, also run by `pnpm install`) is the verify gate:
 
 - With `TEST_DATABASE_URL` set it runs full `pnpm verify` (documentation-only pushes run only `check:changed`).
-- Without it, it runs every stage that needs no database for the pushed range, prints each skipped stage and why, and blocks a push that touches migrations or PostgreSQL tests, because nothing could verify them.
+- Without it, it runs every stage but the smoke test for the pushed range (`pnpm test` starts its own PostgreSQL in Docker), prints each skipped stage and why, and blocks a push that touches migrations or PostgreSQL tests, because nothing could verify them.
 - Branch deletions and tag-only pushes run nothing.
 - `SKIP_PRE_PUSH=1 git push` or `git push --no-verify` skips the gate in an emergency; the hook says so, and CI still runs everything.
 
@@ -84,7 +86,7 @@ The installed `pre-push` hook (`pnpm hooks:install`, also run by `pnpm install`)
 ## Checks
 
 - `pnpm check`: typechecks API, web, and browser tooling.
-- `pnpm test`: discovers package unit/service tests plus tooling tests. The PostgreSQL test skips without `TEST_DATABASE_URL`. Redis tests start disposable `redis:7` containers on free ports and the bucket test a disposable MinIO container; both skip when Docker is unavailable; the two-instance failure test (`packages/api/src/test/twoInstances.test.ts`) also needs `TEST_DATABASE_URL`.
+- `pnpm test`: discovers package unit/service tests plus tooling tests. API tests run on PostgreSQL: without `TEST_DATABASE_URL` the run starts a disposable `postgres:17` container and removes it afterwards; without Docker too, tests that store something fail. Redis tests start disposable `redis:7` containers on free ports and the bucket test a disposable MinIO container; both skip when Docker is unavailable; the two-instance failure test (`packages/api/src/test/twoInstances.test.ts`) also needs `TEST_DATABASE_URL`.
 - `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: the pre-push and CI gate, not a working check. It runs both typechecks, all tests with PostgreSQL required, the production web build, browser tests against that build (`vite preview`), and the end-to-end smoke test. The PostgreSQL test applies migrations; use a disposable database.
 - `pnpm exec playwright install chromium`: installs the browser used by the UI suite; CI installs Linux system dependencies too.
 - `pnpm test:ui`: reader interaction contracts on light desktop and dark mobile using per-test API fixtures. Cases tagged `@visual` also run on dark desktop and light mobile, so screenshot coverage spans both viewport sizes and themes. On its own it uses the Vite dev server; `UI_SERVER=preview pnpm test:ui` serves an existing build instead, which is several times faster. Set `UI_TEST_PORT` when another checkout is using port 5187. Specs take `test` and `expect` from `tests/ui/test.ts`, never from `@playwright/test` (`scripts/ui-fixtures.test.mjs` checks): it compares every `/api` answer a test mocks, in `readerFixture` or in the spec's own `page.route`, with the API contracts, and fails the test when a field is missing, renamed or extra, or a failure is anything but the API's code. For an answer the API would never give, wrap that one answer: `rawServerText({...})` for server text the reader must never see, `offContract('why', {...})` for a proxy's page or a malformed body.

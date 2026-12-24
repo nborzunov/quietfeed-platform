@@ -6,14 +6,14 @@ import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
 
 const rssLink = "https://www.youtube.com/feeds/videos.xml?channel_id=c"
 
 async function start(t: TestContext) {
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
         users: [testUser("u1")],
         sources: [
             new Source({ rssLink, kind: "video", lastFetchAt: new Date() }),

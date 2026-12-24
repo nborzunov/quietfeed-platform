@@ -14,8 +14,7 @@ import { PostgresUserRepository } from "../users/postgresUserRepository.js"
 import { PostgresUserPostRepository } from "./postgresUserPostRepository.js"
 
 /*
- * Concurrent writes, which the in-memory adapter does not model. What both
- * adapters do is in src/test/storage.
+ * Concurrent writes. What callers rely on otherwise is in src/test/storage.
  */
 
 const { skip, connect } = postgresTestDatabase()

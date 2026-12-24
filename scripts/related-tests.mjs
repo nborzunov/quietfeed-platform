@@ -59,14 +59,10 @@ const featureAlias = {
 	realtime: 'reader',
 	components: 'reader',
 }
-/**
- * Storage scenarios hold the in-memory and PostgreSQL adapters to the same
- * behaviour, so a change to either, or to the interface, runs all of them.
- */
+/** A change to a repository, or to its interface, runs every storage scenario. */
 const STORAGE_SCENARIOS = 'packages/api/src/test/storage/'
 const isStorage = (file) =>
 	file.startsWith(STORAGE_SCENARIOS) ||
-	file === 'packages/api/src/test/support/memoryRepositories.ts' ||
 	/^packages\/api\/src\/infrastructure\/.+\/postgres\w+Repository\.ts$/.test(
 		file,
 	) ||
@@ -340,6 +336,8 @@ export function runCommands(plan, { pattern, ui } = {}) {
 				'--import',
 				'tsx',
 				'--test',
+				// Starts a disposable PostgreSQL when TEST_DATABASE_URL is not set.
+				'--test-global-setup=src/test/support/testPostgres.ts',
 				...patternArgs,
 				...plan.api.map(strip('packages/api/')),
 			],
