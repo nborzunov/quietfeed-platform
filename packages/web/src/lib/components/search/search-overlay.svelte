@@ -49,14 +49,19 @@
 	const id = $props.id()
 	const listId = `${id}-results`
 	const optionId = (index: number) => `${id}-result-${index}`
-	let field = $state<HTMLInputElement | null>(null)
+	let field: HTMLInputElement | undefined
+	const holdField: Attachment<HTMLInputElement> = (node) => {
+		field = node
+	}
 	let bodyHeight = $state(0)
 	let words = $derived(view.typed.trim())
 	let found = $derived(words ? results.results : [])
 
-	function onkeydown(event: KeyboardEvent) {
+	function onkeydown(
+		event: KeyboardEvent & { currentTarget: HTMLInputElement },
+	) {
 		if (event.isComposing) return
-		if (isOpenKey(event)) field?.select()
+		if (isOpenKey(event)) event.currentTarget.select()
 		else if (event.key === 'ArrowDown') onMove(1)
 		else if (event.key === 'ArrowUp') onMove(-1)
 		else if (event.key === 'Enter') onEnter()
@@ -181,7 +186,7 @@
 					aria-hidden="true"
 				/>
 				<input
-					bind:this={field}
+					{@attach holdField}
 					type="text"
 					role="combobox"
 					enterkeyhint="search"

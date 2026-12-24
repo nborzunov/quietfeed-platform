@@ -2,6 +2,7 @@
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { MagnifyingGlassIcon, XIcon } from 'phosphor-svelte'
 	import { fieldClass, iconButtonClass } from '#lib/reader/styles.ts'
+	import { focusGlobalSearch } from '#lib/shortcuts/focus.ts'
 
 	/** The search page's large field. */
 	let {
@@ -13,7 +14,6 @@
 		onType: (text: string) => void
 		onSubmit: () => void
 	} = $props()
-	let input = $state<HTMLInputElement | null>(null)
 </script>
 
 <form
@@ -31,7 +31,6 @@
 		aria-hidden="true"
 	/>
 	<input
-		bind:this={input}
 		type="text"
 		enterkeyhint="search"
 		autocomplete="off"
@@ -49,7 +48,7 @@
 			aria-label={m.search.clear}
 			onclick={() => {
 				onType('')
-				input?.focus()
+				focusGlobalSearch()
 			}}
 		>
 			<XIcon size={18} aria-hidden="true" />
