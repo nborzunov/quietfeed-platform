@@ -21,7 +21,7 @@
 
 	# Spotify currently ships an eval-based iframe API bundle from its embed CDN.
 	header {
-		Content-Security-Policy "default-src 'none'; script-src 'self' __SPA_SCRIPT_HASHES__ 'unsafe-eval' https://www.youtube.com https://s.ytimg.com https://open.spotify.com https://embed-cdn.spotifycdn.com https://w.soundcloud.com https://player.vimeo.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://open.spotify.com https://o4512570889666560.ingest.de.sentry.io; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://open.spotify.com https://w.soundcloud.com https://player.vimeo.com https://bandcamp.com; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self' __SPA_SCRIPT_HASHES__ 'unsafe-eval' https://www.youtube.com https://s.ytimg.com https://open.spotify.com https://embed-cdn.spotifycdn.com https://w.soundcloud.com https://player.vimeo.com https://player.twitch.tv; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://open.spotify.com https://o4512570889666560.ingest.de.sentry.io; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://open.spotify.com https://w.soundcloud.com https://player.vimeo.com https://player.twitch.tv https://bandcamp.com; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
 		Strict-Transport-Security "max-age=31536000"
 		X-Frame-Options DENY
 		X-Content-Type-Options nosniff

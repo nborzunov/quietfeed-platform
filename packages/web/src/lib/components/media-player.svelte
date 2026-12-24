@@ -25,6 +25,7 @@
 		connectSoundCloud,
 		soundcloudEmbedSrc,
 	} from '#lib/reader/players-soundcloud.ts'
+	import { connectTwitch, twitchEmbedSrc } from '#lib/reader/players-twitch.ts'
 	import { connectVimeo, vimeoEmbedSrc } from '#lib/reader/players-vimeo.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
 
@@ -52,12 +53,12 @@
 	} & Partial<MediaPlayerEvents> = $props()
 
 	let media = $derived(postMedia(link, postId))
-	let label = $derived(
-		title.trim() ||
-			(media?.provider === 'youtube' || media?.provider === 'vimeo'
-				? m.video
-				: m.episode),
+	let isVideo = $derived(
+		media?.provider === 'youtube' ||
+			media?.provider === 'vimeo' ||
+			media?.provider === 'twitch',
 	)
+	let label = $derived(title.trim() || (isVideo ? m.video : m.episode))
 	// The Spotify API's embed keeps the theme it opened with; reopening the Post follows a change.
 	let spotifyTheme = $derived(theme.dark ? '0' : '1')
 	/**
@@ -87,11 +88,23 @@
 					? { src: soundcloudEmbedSrc(media.id), connect: connectSoundCloud }
 					: null,
 	)
+	/** Twitch's script is blocked: its plain embed plays. */
+	let twitchPlain = $state(false)
 	/** The Spotify API's own embed took over from the plain one. */
 	let spotifyApi = $state(false)
 
 	const connected: Attachment<HTMLIFrameElement> = (iframe) =>
 		untrack(() => embed?.connect(iframe, startAt, events))
+
+	const twitch: Attachment<HTMLElement> = (host) =>
+		untrack(() => {
+			if (media?.provider !== 'twitch') return
+			return connectTwitch(
+				host,
+				{ videoId: media.id, title: label, start: startAt },
+				{ ...events, onBlocked: () => (twitchPlain = true) },
+			)
+		})
 
 	const spotify: Attachment<HTMLElement> = (host) =>
 		untrack(() => {
@@ -124,12 +137,20 @@
 		})
 </script>
 
-{#if media?.provider === 'youtube' || media?.provider === 'vimeo'}
+{#if media?.provider === 'twitch' && !twitchPlain}
+	<!-- Twitch's script puts its player here. -->
+	<div
+		class="grid aspect-video w-full overflow-hidden rounded-2xl bg-black scheme-light"
+		{@attach twitch}
+	></div>
+{:else if isVideo}
 	<!-- In its own light scheme an embed keeps the black behind it, not white. -->
 	<div class="aspect-video w-full overflow-hidden rounded-2xl bg-black">
 		<iframe
 			class="block aspect-video w-full border-0 scheme-light"
-			src={embed?.src}
+			src={media?.provider === 'twitch'
+				? twitchEmbedSrc(media.id, startAt)
+				: embed?.src}
 			title={label}
 			allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 			allowfullscreen
