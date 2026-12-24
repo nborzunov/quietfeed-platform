@@ -10,12 +10,12 @@ import {
 import { Source } from "../../domain/sources/source.js"
 import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { olderPostsReaders } from "../../infrastructure/history/olderPostsReaders.js"
-import { memoryRepositories } from "./memoryRepositories.js"
+import { testStorage } from "./testStorage.js"
 
 /** A first Subscription's load of a recorded feed, through the older-Posts machinery. */
-export function loadRecorded(rssLink: string, sources: typeof fetch) {
+export async function loadRecorded(rssLink: string, sources: typeof fetch) {
     const startedAt = new Date("2026-12-31T12:00:00Z")
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink, lastFetchAt: startedAt })],
         sourceHistories: [SourceHistory.start(rssLink, startedAt)],
     })

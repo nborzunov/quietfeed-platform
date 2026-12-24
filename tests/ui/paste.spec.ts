@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 import { paste } from './clipboard'
 import { readerFixture, source } from './fixtures'
 import { m } from '../copy'
@@ -13,7 +13,7 @@ test('a pasted sign-in code keeps its six digits and signs in', async ({
 }) => {
 	let verified = ''
 	await page.route('**/api/auth/me', (route) =>
-		route.fulfill({ status: 401, json: {} }),
+		route.fulfill({ status: 401, json: { error: 'signed-out' } }),
 	)
 	await page.route('**/api/auth/sign-in/request', (route) =>
 		route.fulfill({ json: { ok: true } }),
@@ -56,6 +56,7 @@ test('a pasted link with surrounding space previews like a typed one', async ({
 		previewed = route.request().postDataJSON().rawRssLink
 		return route.fulfill({
 			json: {
+				ok: true,
 				rssLink: source,
 				feedTitle: 'Increment',
 				kind: 'posts',
@@ -108,6 +109,7 @@ test('a pasted link that leads nowhere stays quiet and editable until Continue',
 		return link === source
 			? route.fulfill({
 					json: {
+						ok: true,
 						rssLink: source,
 						feedTitle: 'Increment',
 						kind: 'posts',
@@ -116,7 +118,7 @@ test('a pasted link that leads nowhere stays quiet and editable until Continue',
 				})
 			: route.fulfill({
 					status: 422,
-					json: { error: 'not-a-feed', message: 'Not a feed.' },
+					json: { error: 'not-a-feed' },
 				})
 	})
 	await page.goto('/')
@@ -163,7 +165,7 @@ test('Enter during the check of a pasted link asks for its answer', async ({
 		await asked
 		return route.fulfill({
 			status: 422,
-			json: { error: 'not-a-feed', message: 'Not a feed.' },
+			json: { error: 'not-a-feed' },
 		})
 	})
 	await page.goto('/')

@@ -6,7 +6,7 @@ import { PrivateProfile } from "../../domain/sources/source.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { Source } from "../../domain/sources/source.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import {
     ACCOUNT_LINK,
     blueskySources,
@@ -163,7 +163,7 @@ test("a picture Bluesky marks as sensitive is a link, not a picture", async () =
 })
 
 test("a picture marked as sensitive after it was stored goes away", async () => {
-    const store = memoryRepositories()
+    const store = await testStorage()
     const poll = async (labels: object[], now: string) => {
         const post = {
             ...plain,
@@ -339,7 +339,7 @@ test("a thread reply whose start is on another page still arrives", async () => 
 })
 
 test("a post Bluesky hides after it was stored loses its words and picture", async () => {
-    const store = memoryRepositories()
+    const store = await testStorage()
     const poll = async (labels: object[], now: string) => {
         const post = { ...plain, labels, embed: PHOTO }
         const feeds = new RssFeedFetcher(
@@ -418,7 +418,7 @@ test("a rate limit on the list of replies keeps the Posts and is waited out", as
             throw new SourceUnavailable("busy", retryAt, false, 429)
         return sources(input, init)
     }
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [
             new Source({ rssLink: ACCOUNT_LINK, lastFetchAt: new Date(0) }),
         ],

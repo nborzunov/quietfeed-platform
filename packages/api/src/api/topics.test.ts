@@ -4,7 +4,7 @@ import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import type { TopicTreeView } from "./contracts/index.js"
 import { topicRoutes } from "./topics.js"
 
@@ -15,7 +15,7 @@ const a = "https://example.com/a.xml"
 const b = "https://example.com/b.xml"
 
 async function start(t: TestContext) {
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
         users: [user],
         sources: [a, b].map(
             (rssLink) => new Source({ rssLink, lastFetchAt: now }),

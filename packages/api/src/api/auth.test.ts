@@ -6,7 +6,7 @@ import type { AuthDeps } from "../application/auth/authDeps.js"
 import { InvalidEmail } from "../domain/users/user.js"
 import { authRoutes } from "./auth.js"
 import { domainFailure } from "./errors.js"
-import { memoryAuthRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 
 const SECRET = "test-session-secret-at-least-32-chars"
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
@@ -27,7 +27,7 @@ async function start(t: TestContext, secureCookie = false): Promise<Harness> {
     let failMail = false
 
     const auth: AuthDeps = {
-        ...memoryAuthRepositories(),
+        ...(await testStorage()),
         mailer: {
             async sendSignInCode(email, code) {
                 attemptedDelivery.push({ email, code })

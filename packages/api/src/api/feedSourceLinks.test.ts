@@ -4,13 +4,15 @@ import { storedSourceLinks } from "../application/sources/storedSourceLinks.js"
 import { PrivateProfile, Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
+import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
 
 const account = "https://bsky.app/profile/did:plc:hidden"
 
 test("an account that hid itself can be read and left, but not newly followed", async (t) => {
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
+        users: [testUser("follower"), testUser("newcomer")],
         sources: [new Source({ rssLink: account, lastFetchAt: new Date() })],
         subscriptions: [
             new Subscription({ userId: "follower", rssLink: account }),

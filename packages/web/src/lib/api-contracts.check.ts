@@ -8,14 +8,138 @@ import type { PartialHistory } from '../../../api/src/domain/sources/sourceLink.
 import type * as api from './api.ts'
 import type { IntegrationSlug } from './help/integrations.ts'
 
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+/** `T` with intersections and `Omit`s written out, so equal shapes compare equal. */
+type Plain<T> = T extends object ? { [K in keyof T]: Plain<T[K]> } : T
+/**
+ * True only for identical shapes. Assignability both ways is not enough: a renamed
+ * optional field (`feedTitle?` → `title?`) stays assignable in both directions.
+ */
+type Same<A, B> =
+	(<T>() => T extends Plain<A> ? 1 : 2) extends <T>() => T extends Plain<B>
+		? 1
+		: 2
+		? true
+		: false
 type Expect<T extends true> = T
 type Ok<T> = Omit<T, 'ok'>
+/** What a client function resolves to. */
+type Result<F extends (...args: never[]) => Promise<unknown>> = Awaited<
+	ReturnType<F>
+>
 
 export type ContractChecks = [
 	/** Every platform the API reads has a page in Help, and so has every notice's. */
 	Expect<PlatformName | PartialHistory extends IntegrationSlug ? true : false>,
 	Expect<Same<api.PartialHistory, PartialHistory>>,
+	// Sign-in and the account
+	Expect<Same<api.Account, C.AccountView>>,
+	Expect<Same<api.Account, C.ContractResponse<typeof C.getAccountContract>>>,
+	Expect<
+		Same<
+			Result<typeof api.requestSignInCode>,
+			C.ContractResponse<typeof C.requestSignInCodeContract>
+		>
+	>,
+	Expect<
+		Same<
+			api.SignInCodeRequest,
+			C.ContractBody<typeof C.requestSignInCodeContract>
+		>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.verifySignInCode>,
+			C.ContractResponse<typeof C.verifySignInCodeContract>
+		>
+	>,
+	Expect<
+		Same<
+			api.SignInVerification,
+			C.ContractBody<typeof C.verifySignInCodeContract>
+		>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.signOut>,
+			C.ContractResponse<typeof C.signOutContract>
+		>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.deleteAccount>,
+			C.ContractResponse<typeof C.deleteAccountContract>
+		>
+	>,
+	Expect<
+		Same<api.AccountDeletion, C.ContractBody<typeof C.deleteAccountContract>>
+	>,
+	// Subscriptions
+	Expect<
+		Same<
+			{ feeds: api.TimelineFeed[] },
+			Ok<C.ContractResponse<typeof C.getTimelineContract>>
+		>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.previewFeed>,
+			Ok<C.ContractResponse<typeof C.previewFeedContract>>
+		>
+	>,
+	Expect<
+		Same<api.SourceLinkRequest, C.ContractBody<typeof C.previewFeedContract>>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.subscribeToSource>,
+			Ok<C.ContractResponse<typeof C.subscribeContract>>
+		>
+	>,
+	Expect<
+		Same<api.SourceLinkRequest, C.ContractBody<typeof C.subscribeContract>>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.unsubscribeFromSource>,
+			Ok<C.ContractResponse<typeof C.unsubscribeContract>>
+		>
+	>,
+	Expect<
+		Same<api.SourceLinkRequest, C.ContractQuery<typeof C.unsubscribeContract>>
+	>,
+	// `refreshFeed` answers `unknown`: nothing in the client reads the response.
+	Expect<
+		Same<api.SourceLinkRequest, C.ContractBody<typeof C.refreshFeedContract>>
+	>,
+	// A Post's state
+	Expect<
+		Same<
+			Result<typeof api.setPostRead>,
+			Ok<C.ContractResponse<typeof C.setPostReadContract>>
+		>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.toggleRead>,
+			Ok<C.ContractResponse<typeof C.setPostReadContract>>
+		>
+	>,
+	Expect<
+		Same<api.PostReadChange, C.ContractBody<typeof C.setPostReadContract>>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.toggleCollection>,
+			Ok<C.ContractResponse<typeof C.toggleCollectionContract>>
+		>
+	>,
+	Expect<
+		Same<
+			api.CollectionToggle,
+			C.ContractBody<typeof C.toggleCollectionContract>
+		>
+	>,
+	// Settings, Post lists, Topics, notifications and Digests
 	Expect<Same<api.NotificationSettings, C.NotificationSettingsView>>,
 	Expect<Same<api.DigestSettings, C.DigestSettings>>,
 	Expect<Same<api.SubscriptionNotify, C.SubscriptionNotifyView>>,

@@ -105,6 +105,23 @@ test('an application file brings its PostgreSQL sibling test', () => {
 	)
 })
 
+test('a repository or its interface runs the storage scenarios', () => {
+	const scenarios = [
+		'packages/api/src/test/storage/posts.test.ts',
+		'packages/api/src/test/storage/userPosts.test.ts',
+	]
+	for (const changed of [
+		'packages/api/src/infrastructure/posts/postgresPostRepository.ts',
+		'packages/api/src/domain/posts/postRepository.ts',
+		'packages/api/src/test/storage/storageScenario.ts',
+	])
+		assert.deepEqual(
+			relatedTests([changed], [...files, ...scenarios, changed], read).api,
+			scenarios,
+			changed,
+		)
+})
+
 test('a web state module runs its unit tests and a Svelte file its feature specs', () => {
 	const state = plan(['packages/web/src/lib/digests/state.svelte.ts'])
 	assert.deepEqual(state.web, ['packages/web/src/lib/digests/state.test.ts'])

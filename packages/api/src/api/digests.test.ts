@@ -6,7 +6,8 @@ import { Source } from "../domain/sources/source.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
+import { testUser } from "../test/support/testUser.js"
 import { digestRoutes } from "./digests.js"
 
 const now = new Date("2026-11-23T12:00:00.000Z")
@@ -46,9 +47,9 @@ function digest(
     })
 }
 
-function start(t: TestContext) {
-    const repositories = memoryRepositories({
-        users: [reader],
+async function start(t: TestContext) {
+    const repositories = await testStorage({
+        users: [reader, testUser("u2")],
         sources: [
             new Source({ rssLink: FEED, title: "Feed", lastFetchAt: now }),
             new Source({
@@ -223,8 +224,9 @@ test("a Digest row says when it is a short social Post", async (t) => {
     const app = await createRouteTestApp(
         t,
         digestRoutes({
-            deps: memoryRepositories({
+            deps: await testStorage({
                 users: [reader],
+                sources: [new Source({ rssLink: account, lastFetchAt: now })],
                 posts: [post("s", account)],
                 digests: [
                     digest("d", "2026-11-23", [

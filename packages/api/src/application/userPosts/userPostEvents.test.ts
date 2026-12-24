@@ -3,16 +3,18 @@ import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { parseEventPayload } from "../../domain/events/payloads.js"
 import { Post } from "../../domain/posts/post.js"
+import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { UserPost } from "../../domain/userPosts/userPost.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
+import { testUser } from "../../test/support/testUser.js"
 import { toggleCollection } from "./toggleCollection.js"
 import { toggleUserPostRead } from "./toggleUserPostRead.js"
 
 const rssLink = "https://example.com/feed"
 
-function world() {
+async function world() {
     const posts = ["a", "b"].map(
         (id) =>
             new Post({
@@ -25,7 +27,9 @@ function world() {
                 summary: "",
             }),
     )
-    const store = memoryRepositories({
+    const store = await testStorage({
+        users: [testUser("ada")],
+        sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
         posts,
         subscriptions: [new Subscription({ userId: "ada", rssLink })],
         userPosts: posts.map(
@@ -43,7 +47,7 @@ function world() {
 }
 
 test("marking a Post read publishes userPost.changed and the new Post unread counts", async () => {
-    const { deps, events } = world()
+    const { deps, events } = await world()
     await toggleUserPostRead({ userId: "ada", postId: "a" }, deps)
     const changed = events.published.find((e) => e.name === "userPost.changed")
     assert.deepEqual(parseEventPayload("userPost.changed", changed!.payload), {
@@ -64,7 +68,7 @@ test("marking a Post read publishes userPost.changed and the new Post unread cou
 })
 
 test("Favorite and Later publish userPost.changed with their times and leave unread counts alone", async () => {
-    const { deps, events } = world()
+    const { deps, events } = await world()
     await toggleCollection(
         { userId: "ada", postId: "b", collection: "favorite" },
         deps,
@@ -87,7 +91,7 @@ test("Favorite and Later publish userPost.changed with their times and leave unr
 })
 
 test("a failing event bus never fails the read or collection change", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     const broken = {
         ...deps,
         events: {

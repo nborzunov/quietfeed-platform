@@ -17,29 +17,19 @@
 		VideoCameraIcon,
 	} from 'phosphor-svelte'
 	import { onDestroy, onMount } from 'svelte'
-	import { get } from 'svelte/store'
 	import type { Attachment } from 'svelte/attachments'
-	import {
-		createFilters,
-		ORGANIZED_SORT,
-		showTopicsChange,
-		type Filters,
-	} from '#lib/reader/filters.ts'
-	import { createTopicState } from '#lib/topics/state.ts'
-	import { createStructureDialog } from '#lib/topics/structure.ts'
+	import { ORGANIZED_SORT, showTopicsChange } from '#lib/reader/filters.ts'
 	import { topicShortcuts } from '#lib/topics/shortcuts.ts'
-	import {
-		columnView,
-		shownFeeds,
-		subscriptionsUnder,
-		type ColumnView,
-	} from '#lib/topics/tree.ts'
+	import { columnView, shownFeeds, type ColumnView } from '#lib/topics/tree.ts'
 	import StructureDialog from '#lib/components/topics/structure-dialog.svelte'
-	import { createReaderState } from '#lib/reader/state.ts'
+	import {
+		createReaderSession,
+		latestOpenedPost,
+		listViewOf,
+	} from '#lib/reader/session.ts'
 	import {
 		awaitsOlderPosts,
 		olderPostsNotes,
-		createPostList,
 		listSummary,
 		NEW_POSTS,
 		UNDO_MS,
@@ -56,14 +46,12 @@
 	import SourceColumn from '#lib/components/source-column.svelte'
 	import FirstPostCue from '#lib/components/onboarding/first-post-cue.svelte'
 	import FirstRunWelcome from '#lib/components/onboarding/first-run-welcome.svelte'
-	import { createOnboarding } from '#lib/onboarding/state.ts'
 	import UndoToast from '#lib/components/undo-toast.svelte'
 	import LoadError from '#lib/components/load-error.svelte'
 	import { unreadTotal } from '#lib/reader/unread.ts'
 	import {
 		applyLiveFeeds,
 		applyLiveItems,
-		createReaderLive,
 		isRefreshing,
 		listShowsSources,
 		olderPostsLoading,
@@ -72,13 +60,10 @@
 	import NewPostsBar from '#lib/components/new-posts-bar.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import {
-		ADD_PARAM,
 		readerHref,
 		routeKey,
 		SUBSCRIPTIONS_VIEW,
 		topicIdOf,
-		UNREAD_PARAM,
-		unreadFromParam,
 	} from '#lib/reader/href.ts'
 	import {
 		primaryButtonClass,
@@ -87,22 +72,16 @@
 		textButtonClass,
 	} from '#lib/reader/styles.ts'
 	import { sourceHost, sourceKind, sourceTitle } from '#lib/reader/text.ts'
-	import type { OpenedPost } from '#lib/api.ts'
 	import { readerShortcuts } from '#lib/reader/shortcuts.ts'
 	import {
 		arrowsFree,
 		focusVisibleSearch,
 		readerHasFocus,
 	} from '#lib/shortcuts/focus.ts'
-	import {
-		createPlaybackSession,
-		keepsPlayback,
-		type PlayerControls,
-	} from '#lib/reader/playback.ts'
+	import type { PlayerControls } from '#lib/reader/playback.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import { shortcuts, useShortcuts } from '#lib/shortcuts/state.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
-	import type { TopicTree } from '#lib/api.ts'
 	import type { PageProps } from './$types'
 	/**
 	 * Back and Forward bring back where each pane was scrolled (DESIGN.md →
@@ -119,122 +98,32 @@
 	afterNavigate(() => scroll.resume())
 
 	let { data }: PageProps = $props()
-	const reload = async () => {
-		await invalidateAll()
-		// Fresh page data holds the server's state; drop what it supersedes.
-		live.loaded()
-		void unreadTotal.refresh()
-	}
-	/** The open Post list: pages, New posts' leave rules, Mark all as read. */
-	const postList = createPostList({
-		onChanged: () => {
-			void reload()
-		},
+	/**
+	 * The reader's state and the rules between its parts (`session.ts`): this
+	 * page renders the stores, passes actions on and reports its lifecycle.
+	 */
+	const session = createReaderSession(() => data, {
+		navigate: goto,
+		reloadPage: invalidateAll,
+		replaceUrl: (url) => replaceState(url, page.state),
 	})
+	const {
+		reader,
+		postList,
+		topics,
+		structure,
+		filters,
+		sourceFilters,
+		onboarding,
+		live,
+		playback,
+		scopeFeeds,
+		selectKind,
+	} = session
 	/** The Post list the page shows; the mobile Subscriptions list keeps New posts beside it. */
-	let listView = $derived(
-		data.source === SUBSCRIPTIONS_VIEW ? NEW_POSTS : data.source,
-	)
+	let listView = $derived(listViewOf(data.source))
 	/** The open Topic's id, when the list is a Topic's. */
 	let openTopicId = $derived(topicIdOf(listView))
-	/** The reader's Topics: the tree, collapsed rows and every change to them. */
-	const topics = createTopicState({
-		onChanged: (tree) => onTopicsChanged(tree),
-	})
-	/** The structure dialog's draft; Save goes through the Topic state. */
-	const structure = createStructureDialog({
-		save: async (draft) => {
-			const saved = await topics.saveStructure(draft)
-			if (saved) structure.reset()
-			return saved
-		},
-		close: () => {
-			topics.closeStructure()
-			structure.reset()
-		},
-	})
-	const trackTopics: Attachment = () => {
-		if (topics.open(data.account?.id ?? null)) structure.reset()
-		topics.load(data.topics)
-	}
-	const releaseTopics: Attachment = () => () => {
-		topics.open(null)
-		structure.reset()
-	}
-	function openStructure(topicId: string | null) {
-		// A draft of a tree that failed to load would misplace every Subscription.
-		if (data.topicsError) return
-		topics.openStructure(topicId)
-		structure.start(get(topics).tree, data.feeds, topicId)
-	}
-	/** Column actions; Edit structure… and Organize… also start the dialog's draft. */
-	const topicActions = {
-		toggle: topics.toggle,
-		startCreate: topics.startCreate,
-		startRename: topics.startRename,
-		submitName: topics.submitName,
-		cancelEdit: topics.cancelEdit,
-		moveTopic: topics.moveTopic,
-		moveSubscription: topics.moveSubscription,
-		requestDelete: topics.requestDelete,
-		cancelDelete: topics.cancelDelete,
-		confirmDelete: topics.confirmDelete,
-		openStructure,
-	}
-	/** A Topic change can alter the open Topic's list, or delete that Topic. */
-	function onTopicsChanged(tree: TopicTree) {
-		const topicId = openTopicId
-		if (!topicId) return
-		if (!tree.topics.some((topic) => topic.id === topicId)) {
-			void goto(readerHref({ kind: data.kind }))
-			return
-		}
-		void postList.reload()
-	}
-	/** A new reader's way to their first Post. */
-	const onboarding = createOnboarding()
-	const trackOnboarding: Attachment = () => {
-		if (!accountId) return
-		onboarding.open(accountId)
-		// Subscriptions that failed to load are not gone.
-		if (!data.error)
-			onboarding.library(
-				data.feeds.map((feed) => feed.rssLink),
-				data.feedsAskedAt,
-			)
-	}
-	const reader = createReaderState(() => data, {
-		navigate: goto,
-		reload,
-		onSubscribed: (rssLink) =>
-			onboarding.subscribed(rssLink, {
-				// Subscriptions that failed to load are not an empty library.
-				libraryWasEmpty: data.feeds.length === 0 && !data.error,
-			}),
-		onUserPost: (postId, change) => {
-			postList.patch(postId, change)
-			if ('read' in change) postList.touch(postId)
-		},
-		onUnsubscribed: (rssLink) => {
-			if (
-				listView === NEW_POSTS ||
-				(openTopicId &&
-					subscriptionsUnder(get(topics).tree, openTopicId).includes(rssLink))
-			)
-				void postList.reload()
-		},
-		// Without the event stream nothing else says what the refresh found, so
-		// the New-Posts bar would wait for the next poll.
-		onRefreshed: () => void live.refetch(),
-	})
-	/** The open video or podcast: saves where the reader is and takes the player keys. */
-	const playback = createPlaybackSession({
-		onSaved: (postId, { finished, playback: position }) => {
-			if (!finished) return postList.patch(postId, { playback: position })
-			postList.finished(postId, position)
-			void unreadTotal.refresh()
-		},
-	})
 	/** The player's API answered, so the reader shows the player keys. */
 	let playerKeys = $state(false)
 	function attachPlayer(controls: PlayerControls, postId: string) {
@@ -262,42 +151,15 @@
 			document.removeEventListener('visibilitychange', flush)
 		}
 	}
-	/** Live counts, refresh status, new Posts and read/Favorite/Later sync. */
-	/** Loads the open list again when it can show Posts of these Sources. */
-	function reloadListShowing(rssLinks: string[]) {
-		if (listShowsSources(listView, scopeFeeds(data.feeds), data.kind, rssLinks))
-			void postList.reload()
-	}
-	const live = createReaderLive({
-		context: () => ({
-			account: data.account,
-			source: listView,
-			items: get(postList).items,
-			feeds: scopeFeeds(data.feeds),
-			kind: data.kind,
-			request: postList.request,
-		}),
-		onBulkRead: reloadListShowing,
-		// A page of older Posts was stored: a list showing that Source continues.
-		onOlderPosts: (rssLinks, finished) => {
-			if (
-				listShowsSources(listView, scopeFeeds(data.feeds), data.kind, rssLinks)
-			)
-				void postList.olderPostsArrived(finished)
-		},
-	})
 	let accountId = $derived(data.account?.id)
 	/** Keeps the Subscriptions badge and the reader live while signed in. */
 	const trackUnread: Attachment = () => {
 		const id = accountId
-		if (!id) return
-		unreadTotal.start(id)
-		const stopLive = live.start()
-		return () => {
-			stopLive()
-			unreadTotal.stop()
-		}
+		if (id) return session.connect(id)
 	}
+	/** Gives the session the page's data, now and whenever it changes. */
+	const trackData: Attachment = () => session.received()
+	const releaseSession: Attachment = () => session.release
 	let liveFeeds = $derived(applyLiveFeeds(data.feeds, $live))
 	let liveItems = $derived(applyLiveItems($postList.items, $live))
 	let newPostCount = $derived(
@@ -309,74 +171,7 @@
 			data.kind,
 		),
 	)
-	const filters = createFilters()
-	const sourceFilters = createFilters()
-	/** Shows the open view's list with its saved filters and the Kind tab. */
-	async function showList() {
-		const account = data.account
-		if (!account || data.itemsError) return
-		const view = listView
-		await postList.show({
-			userId: account.id,
-			view,
-			filters: get(filters),
-			kind: data.kind,
-		})
-		// Podcast artwork for a Source whose Posts have none, once per view.
-		if (view !== listView || artworkView === view) return
-		artworkView = view
-		void reader.loadArtwork(view, selectedFeed?.kind, get(postList).items)
-	}
-	let artworkView: string | null = null
-	/** Opening and leaving Posts: an article becomes read on leave, and a read Post leaves New posts. */
-	let openedId = ''
-	function followOpenedPost() {
-		const opened = data.openedPost
-		const id = data.post && opened ? opened.postId : ''
-		if (id === openedId) return
-		const left = openedId
-		openedId = id
-		if (left) void postList.leave(get(live).userPosts[left]?.read)
-		if (opened && id && data.account) {
-			postList.open(opened)
-			onboarding.openedPost(opened.rssLink)
-			// Only videos and podcasts keep a position (not a video linked from an article).
-			if (keepsPlayback(opened.kind)) playback.open(id, data.account.id)
-			else playback.leave()
-		} else playback.leave()
-	}
-	afterNavigate(() => {
-		live.loaded()
-		if (data.account) {
-			onboarding.open(data.account.id)
-			sourceFilters.open(data.account.id, 'sources')
-			if (
-				data.kind !== $sourceFilters.kind &&
-				!page.url.searchParams.has('kind')
-			)
-				void reader.selectKind($sourceFilters.kind)
-			filters.open(data.account.id, listView === NEW_POSTS ? 'new' : listView, {
-				unread: unreadFromParam(page.url.searchParams.get(UNREAD_PARAM)),
-			})
-			void showList()
-			// The rail's Add on pages outside the reader arrives here with `?add=1`.
-			if (page.url.searchParams.has(ADD_PARAM)) {
-				const url = new URL(page.url.href)
-				url.searchParams.delete(ADD_PARAM)
-				replaceState(url, page.state)
-				reader.setAddOpen(true)
-			}
-		}
-		followOpenedPost()
-		// Opening a Post reads its single-Post Notification, every time.
-		if (data.account && data.openedPost)
-			void notificationFeed.openedPost(data.openedPost.postId)
-	})
-	/** A filter, sort or search change asks for the list again. */
-	function changeFilters(patch: Partial<Filters>) {
-		filters.set(patch)
-		void showList()
-	}
+	afterNavigate(() => session.arrived(page.url))
 	/** The column's rows for each Kind tab: the Topic tree or the flat list. */
 	let columnsByKind = $derived.by(() => {
 		const input = {
@@ -392,13 +187,6 @@
 	})
 	/** The Subscriptions in the column's order, for the next and previous keys. */
 	let visibleFeeds = $derived(shownFeeds(columnsByKind[data.kind].rows))
-	/** A Topic's list covers the Subscriptions under it; any other list, all of them. */
-	function scopeFeeds<T extends { rssLink: string }>(feeds: T[]): T[] {
-		const topicId = openTopicId
-		if (!topicId) return feeds
-		const under = new Set(subscriptionsUnder(get(topics).tree, topicId))
-		return feeds.filter((feed) => under.has(feed.rssLink))
-	}
 	/**
 	 * Why Topics can't be changed now: their load failed. A failed action is a
 	 * toast instead (DESIGN.md → Toasts), so this line only states a condition.
@@ -411,15 +199,7 @@
 			? ($topics.tree.topics.find((topic) => topic.id === openTopicId) ?? null)
 			: null,
 	)
-	onDestroy(() => {
-		playback.leave()
-		reader.dispose()
-		postList.dispose()
-	})
-	const selectKind = (kind: string) => {
-		sourceFilters.set({ kind })
-		void reader.selectKind(kind)
-	}
+	onDestroy(session.dispose)
 	/** The reader's keyboard shortcuts; each reads the view when its key is pressed. */
 	const readerKeys: Attachment = () =>
 		useShortcuts({
@@ -441,7 +221,7 @@
 					toggle: topics.toggle,
 					setShowTopics: (showTopics) =>
 						sourceFilters.set(showTopicsChange($sourceFilters, showTopics)),
-					openStructure,
+					openStructure: topics.openStructure,
 				},
 			),
 			...readerShortcuts(
@@ -510,22 +290,7 @@
 			: null,
 	)
 	/** The open Post with the list's and other tabs' latest read, Favorite and Later. */
-	let selectedPost = $derived.by((): OpenedPost | null => {
-		const opened = data.openedPost
-		if (!opened || opened.postId !== data.post) return null
-		const listed = liveItems.find((item) => item.postId === opened.postId)
-		const merged: OpenedPost = { ...opened }
-		if (listed) {
-			merged.read = listed.read
-			if (listed.favoriteAt) merged.favoriteAt = listed.favoriteAt
-			else delete merged.favoriteAt
-			if (listed.laterAt) merged.laterAt = listed.laterAt
-			else delete merged.laterAt
-			if (listed.playback) merged.playback = listed.playback
-			return merged
-		}
-		return applyLiveItems([merged], $live)[0] ?? merged
-	})
+	let selectedPost = $derived(latestOpenedPost(data, liveItems, $live))
 	let openTitle = $derived(
 		openTopicId
 			? (openTopic?.name ?? m.topics.topicUnavailable)
@@ -707,9 +472,8 @@
 		{@attach trackUnread}
 		{@attach readerKeys}
 		{@attach trackPlayback}
-		{@attach trackTopics}
-		{@attach trackOnboarding}
-		{@attach releaseTopics}
+		{@attach trackData}
+		{@attach releaseSession}
 		class="app-shell mobile-app-shell"
 	>
 		<Rail
@@ -765,7 +529,7 @@
 						<SourceColumn
 							{columnsByKind}
 							topics={$topics}
-							{topicActions}
+							topicActions={topics}
 							ordered={$sourceFilters.showTopics &&
 								$sourceFilters.sort === ORGANIZED_SORT}
 							showTopics={$sourceFilters.showTopics}
@@ -791,7 +555,7 @@
 									value={$sourceFilters}
 									onChange={sourceFilters.set}
 									scope="sources"
-									onOrganize={() => openStructure(null)}
+									onOrganize={() => topics.openStructure(null)}
 									organizeDisabled={!!data.topicsError}
 								/>
 							{/snippet}
@@ -919,7 +683,7 @@
 									{#snippet toolbar()}
 										<ReaderToolbar
 											value={$filters}
-											onChange={changeFilters}
+											onChange={session.changeFilters}
 											scope="posts"
 											view={listView}
 											sources={Array.from(
@@ -951,10 +715,7 @@
 											/>{/if}{#if selectedFeed || listView === NEW_POSTS || openTopic}<NewPostsBar
 												count={summary.offersNewPosts ? newPostCount : 0}
 												busy={$reader.busy || $postList.loading}
-												onShow={async () => {
-													await postList.reload()
-													live.listReloaded()
-												}}
+												onShow={session.showNewPosts}
 											/>{/if}
 										{#if guidedFeed && $postList.view === listView && liveItems.length > 0}
 											<FirstPostCue />

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test'
 import type { NotificationItem } from '../../packages/web/src/lib/api.ts'
 import { readerFixture, source, now } from './fixtures'
 import { ANY, m, whole } from '../copy'

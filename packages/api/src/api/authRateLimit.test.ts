@@ -14,7 +14,7 @@ import {
     createRedisConnection,
     waitForRedis,
 } from "../infrastructure/redis/redisConnection.js"
-import { memoryAuthRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage, type TestStorage } from "../test/support/testStorage.js"
 import {
     skipWithoutDocker,
     startRedisContainer,
@@ -23,9 +23,14 @@ import {
 import { authRoutes } from "./auth.js"
 import { registerErrorHandling } from "./errors.js"
 
-async function signInApp(redis: Redis, max: number, mail: string[]) {
+async function signInApp(
+    storage: TestStorage,
+    redis: Redis,
+    max: number,
+    mail: string[],
+) {
     const auth: AuthDeps = {
-        ...memoryAuthRepositories(),
+        ...storage,
         mailer: {
             async sendSignInCode(email) {
                 mail.push(email)
@@ -67,7 +72,7 @@ test("sign-in code endpoints refuse requests when the rate limit store is unreac
     const redis = createRedisConnection("redis://127.0.0.1:1", "command")
     redis.on("error", () => {})
     const mail: string[] = []
-    const app = await signInApp(redis, 10, mail)
+    const app = await signInApp(await testStorage(), redis, 10, mail)
     try {
         const request = await requestCode(app, "reader@example.com")
         assert.equal(request.statusCode, 503)
@@ -101,12 +106,13 @@ describe("shared sign-in rate limit", { skip: skipWithoutDocker() }, () => {
 
     test("two instances count requests against one limit", async () => {
         const mail: string[] = []
+        const storage = await testStorage()
         const apps = await Promise.all(
             [0, 1].map(async () => {
                 const redis = createRedisConnection(container.url, "command")
                 connections.push(redis)
                 assert.ok(await waitForRedis(redis))
-                return signInApp(redis, 2, mail)
+                return signInApp(storage, redis, 2, mail)
             }),
         )
         try {

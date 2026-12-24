@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test'
 import { readerFixture } from './fixtures'
 import { inOrder, m } from '../copy'
 

@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
+import { testUser } from "../../test/support/testUser.js"
 import { getTimeline } from "./getTimeline.js"
 
 test("a Subscription names the platform that keeps only part of its history", async () => {
@@ -21,7 +22,8 @@ test("a Subscription names the platform that keeps only part of its history", as
     const rssLinks = Object.keys(links)
     const timeline = await getTimeline(
         { userId: "ada" },
-        memoryRepositories({
+        await testStorage({
+            users: [testUser("ada")],
             sources: rssLinks.map(
                 (rssLink) => new Source({ rssLink, lastFetchAt: new Date() }),
             ),

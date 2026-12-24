@@ -124,7 +124,7 @@ test("a poll gives the channel's name, picture and messages as short Posts", asy
 })
 
 test("the first Subscription loads the channel to its first message, each Post once", async () => {
-    const { store, run } = loadRecorded(CHANNEL_LINK, telegramSources())
+    const { store, run } = await loadRecorded(CHANNEL_LINK, telegramSources())
     assert.equal(await run(), 3)
     const stored = async () =>
         (await store.posts.listByLink(CHANNEL_LINK)).map((post) => post.id)

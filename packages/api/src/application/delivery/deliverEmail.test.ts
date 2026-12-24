@@ -11,10 +11,13 @@ import {
     RSS_LINK,
     USER_ID,
 } from "../../test/support/deliveryFixtures.js"
+import { replacing } from "../../test/support/testStorage.js"
 import { createNotification } from "../notifications/createNotification.js"
 import { deliverEmail } from "./deliverEmail.js"
 
-async function pendingNewPost(world: ReturnType<typeof deliveryWorld>) {
+async function pendingNewPost(
+    world: Awaited<ReturnType<typeof deliveryWorld>>,
+) {
     const record = await createNotification(world.notificationDeps, {
         userId: USER_ID,
         target: { type: "new_post", postId: "p1", rssLink: RSS_LINK },
@@ -24,13 +27,13 @@ async function pendingNewPost(world: ReturnType<typeof deliveryWorld>) {
 }
 
 const run = (
-    world: ReturnType<typeof deliveryWorld>,
+    world: Awaited<ReturnType<typeof deliveryWorld>>,
     deliveryId: string,
     attempt = 1,
 ) => deliverEmail(world.deliverDeps, { deliveryId, attempt })
 
 test("a delivery is sent once in the shared layout with List-Unsubscribe headers", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
 
     assert.equal(await run(world, id), "sent")
@@ -81,7 +84,7 @@ test("a delivery is sent once in the shared layout with List-Unsubscribe headers
 })
 
 test("global Email off at send time: nothing is sent and no saved choice changes", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     const settings = await world.repositories.notificationSettings.find(USER_ID)
     await world.repositories.notificationSettings.save(
@@ -108,7 +111,7 @@ test("global Email off at send time: nothing is sent and no saved choice changes
 })
 
 test("unchecking the Source's Email or unsubscribing before sending skips the email", async () => {
-    const unchecked = deliveryWorld()
+    const unchecked = await deliveryWorld()
     const first = await pendingNewPost(unchecked)
     await unchecked.repositories.subscriptions.saveNotify(USER_ID, RSS_LINK, {
         notify: true,
@@ -116,7 +119,7 @@ test("unchecking the Source's Email or unsubscribing before sending skips the em
     })
     assert.equal(await run(unchecked, first), "skipped")
 
-    const removed = deliveryWorld()
+    const removed = await deliveryWorld()
     const second = await pendingNewPost(removed)
     await removed.repositories.subscriptions.delete(USER_ID, RSS_LINK)
     assert.equal(await run(removed, second), "skipped")
@@ -124,7 +127,7 @@ test("unchecking the Source's Email or unsubscribing before sending skips the em
 })
 
 test("a send failure is recorded and rethrown for retry; the last attempt marks it failed", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     world.mailer.failures = 3
 
@@ -143,7 +146,7 @@ test("a send failure is recorded and rethrown for retry; the last attempt marks 
 })
 
 test("a retry after a failure sends once", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     world.mailer.failures = 1
     await assert.rejects(run(world, id, 1))
@@ -152,7 +155,7 @@ test("a retry after a failure sends once", async () => {
 })
 
 test("a kind without a template fails visibly instead of retrying", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     world.deliverDeps.templates = {}
     assert.equal(await run(world, id), "failed")
@@ -162,7 +165,7 @@ test("a kind without a template fails visibly instead of retrying", async () => 
 })
 
 test("a Digest email uses the Digest template and the Stop digest emails link", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const record = await createNotification(world.notificationDeps, {
         userId: USER_ID,
         target: {
@@ -183,7 +186,7 @@ test("a Digest email uses the Digest template and the Stop digest emails link", 
 })
 
 test("a template returning nothing skips the delivery", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     world.deliverDeps.templates = { new_post: { render: async () => null } }
     assert.equal(await run(world, id), "skipped")
@@ -191,20 +194,19 @@ test("a template returning nothing skips the delivery", async () => {
 })
 
 test("an unknown delivery id is ignored", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     assert.equal(await run(world, "nope"), "missing")
 })
 
 test("any failure on the last attempt dead-letters the delivery, not only a send failure", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     const notifications = world.deliverDeps.notifications
-    world.deliverDeps.notifications = {
-        ...notifications,
+    world.deliverDeps.notifications = replacing(notifications, {
         async findById() {
             throw new Error("database unavailable")
         },
-    }
+    })
 
     await assert.rejects(run(world, id, 1), /database unavailable/)
     let stored = await world.repositories.emailDeliveries.findById(id)
@@ -218,16 +220,15 @@ test("any failure on the last attempt dead-letters the delivery, not only a send
 })
 
 test("an email sent but not recorded is re-sent through the same idempotency key", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     const deliveries = world.deliverDeps.emailDeliveries
-    world.deliverDeps.emailDeliveries = {
-        ...deliveries,
+    world.deliverDeps.emailDeliveries = replacing(deliveries, {
         async transition(from, to) {
             if (to.status === "sent") throw new Error("database unavailable")
             return deliveries.transition(from, to)
         },
-    }
+    })
     await assert.rejects(run(world, id, 1), /database unavailable/)
     assert.equal(
         (await deliveries.findById(id))?.status,
@@ -249,7 +250,7 @@ test("an email sent but not recorded is re-sent through the same idempotency key
 })
 
 test("a delivery whose attempts are used up fails without sending, even on a fresh job", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     world.mailer.failures = 3
     for (const attempt of [1, 2, 3])
@@ -262,7 +263,7 @@ test("a delivery whose attempts are used up fails without sending, even on a fre
 })
 
 test("a pending delivery that already used its attempts on the row fails on a fresh job", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     const deliveries = world.repositories.emailDeliveries
     let row = (await deliveries.findById(id))!
@@ -284,7 +285,7 @@ test("a pending delivery that already used its attempts on the row fails on a fr
 })
 
 test("a worker never overwrites a status another run set while it was sending", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     const deliveries = world.repositories.emailDeliveries
     const send = world.deliverDeps.mailer.sendEmail
@@ -304,7 +305,7 @@ test("a worker never overwrites a status another run set while it was sending", 
 })
 
 test("two runs of one delivery at the same time send one email", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     const outcomes = await Promise.all([run(world, id), run(world, id)])
     assert.deepEqual(outcomes.sort(), ["in-progress", "sent"])
@@ -313,7 +314,7 @@ test("two runs of one delivery at the same time send one email", async () => {
 
 /** Claims the delivery as a run that then dies would. */
 async function claimAndDie(
-    world: ReturnType<typeof deliveryWorld>,
+    world: Awaited<ReturnType<typeof deliveryWorld>>,
     id: string,
 ) {
     const deliveries = world.repositories.emailDeliveries
@@ -322,7 +323,7 @@ async function claimAndDie(
 }
 
 test("a crash on the last attempt does not lose the email: it is re-sent through the key", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     world.mailer.failures = 2
     await assert.rejects(run(world, id, 1))
@@ -337,7 +338,7 @@ test("a crash on the last attempt does not lose the email: it is re-sent through
 })
 
 test("a delivery another run claimed within its lease is left to that run", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     await claimAndDie(world, id)
     world.advance(POLICY.claimLeaseMs - 1)
@@ -351,7 +352,7 @@ test("a delivery another run claimed within its lease is left to that run", asyn
 })
 
 test("a claim older than the provider's idempotency window is failed, not re-sent", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     await claimAndDie(world, id)
     world.advance(IDEMPOTENCY_WINDOW_MS)
@@ -364,14 +365,14 @@ test("a claim older than the provider's idempotency window is failed, not re-sen
 })
 
 test("a delivery never handed to the provider may still be sent after the window", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     world.advance(IDEMPOTENCY_WINDOW_MS)
     assert.equal(await run(world, id, 1), "sent")
 })
 
 test("a claim inside its lease survives another instance whose clock runs ahead", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     await claimAndDie(world, id)
     world.advance(1_000)
@@ -392,7 +393,7 @@ test("a claim inside its lease survives another instance whose clock runs ahead"
 })
 
 test("a claim past the idempotency window fails even when this clock still sees it held", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     world.advance(IDEMPOTENCY_WINDOW_MS + 5 * 60_000)
     await claimAndDie(world, id)
@@ -412,7 +413,7 @@ test("a claim past the idempotency window fails even when this clock still sees 
 })
 
 test("past the window, a run never fails a delivery another run is sending under a live lease", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await pendingNewPost(world)
     // Never handed to the mailer: it may be sent at any age.
     world.advance(IDEMPOTENCY_WINDOW_MS + 60_000)

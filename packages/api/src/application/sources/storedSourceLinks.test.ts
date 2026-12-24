@@ -6,7 +6,7 @@ import {
     Subscription,
 } from "../../domain/subscriptions/subscription.js"
 import { User } from "../../domain/users/user.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { unsubscribeFromSource } from "../subscriptions/unsubscribeFromSource.js"
 import { storedSourceLinks } from "./storedSourceLinks.js"
 
@@ -14,9 +14,9 @@ const account = "https://bsky.app/profile/did:plc:gone"
 const feed = `${account}/rss`
 const loaded = new Date("2026-12-23T12:00:00Z")
 
-function world(sources: Source[]) {
+async function world(sources: Source[]) {
     const asked: string[] = []
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources,
         users: [
             new User({
@@ -36,7 +36,7 @@ function world(sources: Source[]) {
 }
 
 test("a stored Source's link is known without asking its platform", async () => {
-    const { links, asked } = world([
+    const { links, asked } = await world([
         new Source({ rssLink: account, lastFetchAt: loaded }),
         new Source({ rssLink: feed, lastFetchAt: loaded }),
     ])
@@ -46,7 +46,7 @@ test("a stored Source's link is known without asking its platform", async () => 
 })
 
 test("a link that never loaded, or is not stored, is resolved again", async () => {
-    const { links, asked } = world([
+    const { links, asked } = await world([
         new Source({ rssLink: account, lastFetchAt: new Date(0) }),
     ])
     await assert.rejects(links.resolve(account), /platform is down/)
@@ -56,7 +56,7 @@ test("a link that never loaded, or is not stored, is resolved again", async () =
 })
 
 test("a reader can unsubscribe from an account that is gone", async () => {
-    const { store, links } = world([
+    const { store, links } = await world([
         new Source({ rssLink: account, lastFetchAt: loaded }),
     ])
     await store.subscriptions.create(

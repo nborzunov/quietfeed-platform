@@ -3,7 +3,7 @@ import { test } from "node:test"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import { resolveSourceLink } from "../sources/resolveSourceLink.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { previewFeed } from "./previewFeed.js"
 
 const rssLink = "https://example.com/feed"
@@ -24,7 +24,7 @@ test("a stored feed is previewed newest first", async () => {
     const preview = await previewFeed(
         { userId: "user", rawRssLink: rssLink, now },
         {
-            ...memoryRepositories({
+            ...(await testStorage({
                 sources: [
                     new Source({ rssLink, title: "Example", lastFetchAt: now }),
                 ],
@@ -32,7 +32,7 @@ test("a stored feed is previewed newest first", async () => {
                     post("aaa", "2026-01-01T00:00:00Z", "january"),
                     post("zzz", "2026-11-08T12:00:00Z", "november"),
                 ],
-            }),
+            })),
             sourceLinks: { resolve: resolveSourceLink },
             feeds: {
                 fetch: async () => ({

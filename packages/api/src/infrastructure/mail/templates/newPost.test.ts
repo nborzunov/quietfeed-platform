@@ -11,6 +11,7 @@ import {
     RSS_LINK,
     USER_ID,
 } from "../../../test/support/deliveryFixtures.js"
+import { replacing } from "../../../test/support/testStorage.js"
 import { emailTemplates } from "./index.js"
 import { messages as m } from "../../i18n/en.js"
 
@@ -35,15 +36,22 @@ async function send(
         posts: Post[]
         source?: Source
         archivedImages?: ArchivedImageReader
+        /** The Posts are gone by the time the email is written. */
+        gone?: boolean
     },
 ) {
-    const world = deliveryWorld()
+    const world = await deliveryWorld({ empty: true })
     await world.repositories.posts.saveAll(options.posts)
     if (options.source) await world.repositories.sources.save(options.source)
     const deps = {
         ...world.deliverDeps,
         templates: emailTemplates({
             ...world.repositories,
+            posts: options.gone
+                ? replacing(world.repositories.posts, {
+                      listByIds: async () => [],
+                  })
+                : world.repositories.posts,
             archivedImages: options.archivedImages,
         }),
     }
@@ -139,7 +147,7 @@ test("archived images win over provider URLs in emails", async () => {
 test("a new Post email is skipped when the Post no longer exists", async () => {
     const { outcome, email } = await send(
         { type: "new_post", postId: "gone", rssLink: RSS_LINK },
-        { posts: [] },
+        { posts: [post("gone")], gone: true },
     )
     assert.equal(outcome, "skipped")
     assert.equal(email, undefined)

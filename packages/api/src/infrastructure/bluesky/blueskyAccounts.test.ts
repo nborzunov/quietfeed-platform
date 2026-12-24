@@ -18,7 +18,7 @@ import {
     SECOND,
     type Reply,
 } from "../../test/support/blueskyReplay.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { loadRecorded } from "../../test/support/olderPostsLoad.js"
 import { olderPostsReaders } from "../history/olderPostsReaders.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
@@ -219,7 +219,7 @@ test("a Post without words is titled by its picture's description", async () => 
 })
 
 test("the whole history loads once: read, and with the ids polling gives", async () => {
-    const { store, run } = loadRecorded(ACCOUNT_LINK, blueskySources())
+    const { store, run } = await loadRecorded(ACCOUNT_LINK, blueskySources())
     assert.equal(await run(), 3)
     const stored = await store.posts.listByLink(ACCOUNT_LINK)
     const ids = [...FIRST.feed, ...SECOND.feed].map((item) => item.post.uri)
@@ -260,7 +260,7 @@ test("an unreadable cursor fails at once, and a gone account is a failure", asyn
 
 test("a gone account, a rate limit and unreadable data are that Source's refresh error", async () => {
     const failure = async (extra: Record<string, Reply>) => {
-        const store = memoryRepositories()
+        const store = await testStorage()
         await assert.rejects(
             refreshSource(ACCOUNT_LINK, {
                 ...store,
