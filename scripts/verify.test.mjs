@@ -48,7 +48,13 @@ test('CI runs each stage after static in a job the required check waits for', ()
 	)
 	const names = Object.keys(stages).filter((name) => name !== 'static')
 	const needs = /\n {2}verify:\n[\s\S]*?needs: \[([^\]]*)\]/.exec(workflow)
-	assert.deepEqual(needs?.[1].split(', '), names)
+	// `e2e` is no stage of `pnpm verify`: it takes too long for a push.
+	assert.deepEqual(needs?.[1].split(', '), [...names, 'e2e'])
+	assert.match(
+		workflow,
+		/\n {2}e2e:\n(?:(?: {4}.*)?\n)*? +- run: pnpm test:e2e --grep-invert @smoke\n/,
+	)
+	assert.ok(workflow.includes("needs.e2e.result != 'success'"))
 	for (const name of names) {
 		assert.equal(scripts[`verify:${name}`], `node scripts/verify.mjs ${name}`)
 		assert.match(

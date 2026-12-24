@@ -4,8 +4,8 @@ import { defineConfig } from '@playwright/test'
  * End-to-end suite against the real stack (`tests/e2e/support/stack.ts`): two API
  * instances behind a proxy, Redis in Docker and a disposable PostgreSQL database
  * next to TEST_DATABASE_URL. It skips when Docker or the database is unavailable,
- * except in CI, where that fails. The whole suite takes minutes, so `pnpm verify`
- * and CI run only the cases tagged `@smoke` (`pnpm test:smoke`).
+ * except in CI, where that fails. CI runs all of it. The whole suite takes minutes,
+ * so `pnpm verify` runs only the cases tagged `@smoke` (`pnpm test:smoke`).
  */
 export default defineConfig({
 	testDir: './tests/e2e',

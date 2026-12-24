@@ -149,12 +149,49 @@ jobs:
           name: smoke-evidence
           path: test-results/
 
+  # Every other end-to-end scenario, on the same real stack. It takes minutes, so
+  # it runs only here and is no stage of `pnpm verify`.
+  e2e:
+    name: End-to-end scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: reader_test
+          POSTGRES_PASSWORD: reader_test
+          POSTGRES_DB: reader_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U reader_test -d reader_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://reader_test:reader_test@localhost:5432/reader_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:e2e --grep-invert @smoke
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-evidence
+          path: test-results/
+
   # Keeps the existing required-check name: passes only when every stage passes.
   verify:
     runs-on: ubuntu-latest
-    needs: [checks, ui, smoke]
+    needs: [checks, ui, smoke, e2e]
     if: always()
     steps:
-      - if: needs.checks.result != 'success' || needs.ui.result != 'success' || needs.smoke.result != 'success'
+      - if: needs.checks.result != 'success' || needs.ui.result != 'success' || needs.smoke.result != 'success' || needs.e2e.result != 'success'
         run: exit 1
-      - run: echo "checks, ui and smoke passed"
+      - run: echo "checks, ui, smoke and e2e passed"
