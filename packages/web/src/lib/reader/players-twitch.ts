@@ -68,20 +68,32 @@ export function connectTwitch(
 	let release: (() => void) | undefined
 	let position = options.start
 	let playing = false
+	/** When `place` was last asked. */
+	let askedAt = 0
 	const seek = seekWatch()
 
 	const follow = (created: TwitchPlayer) => {
-		const report = (now = created.getCurrentTime()) => {
+		/**
+		 * Where it is. To a reader who reduces motion Twitch always names 0: the
+		 * clock then counts on from the last known place.
+		 */
+		const place = () => {
+			const played = playing ? (performance.now() - askedAt) / 1000 : 0
+			askedAt = performance.now()
+			return created.getCurrentTime() || position + played
+		}
+		const report = (now = place()) => {
 			if (stopped || seek.isOld(now)) return
 			position = now
 			events.onReport({ position, duration: created.getDuration(), playing })
 		}
 		const plays = (now: boolean) => () => {
+			const at = place()
 			playing = now
 			clearInterval(poll)
 			if (stopped) return
 			if (playing) poll = setInterval(report, POLL_MS)
-			report()
+			report(at)
 		}
 		created.addEventListener('play', plays(true))
 		created.addEventListener('playing', plays(true))

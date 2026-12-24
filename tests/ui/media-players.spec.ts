@@ -69,7 +69,7 @@ window.Twitch = { Player: class {
 	}
 	addEventListener(event, listener) { this.listeners[event] = listener }
 	emit(event, data) { this.listeners[event]?.(data) }
-	getCurrentTime() { return this.time }
+	getCurrentTime() { return this.silent ? 0 : this.time }
 	getDuration() { return 1000 }
 	play() { this.time = this.next; this.playing = true; this.emit('play', {}); this.emit('playing', {}) }
 	pause() { this.playing = false; this.emit('pause', {}) }
@@ -256,6 +256,21 @@ test('the player keys move a paused Twitch broadcast from its new place', async 
 	await played(page, 'next').toBe(610)
 	await page.keyboard.press('Space')
 	await played(page, 'time').toBe(610)
+})
+
+test('a Twitch player that names no time is followed by the clock', async ({
+	page,
+}) => {
+	const { playbackRequests } = await players(page, 'stub', twitchLink)
+	await page.goto(videoPost)
+	await played(page, 'next').toBe(300)
+	// Twitch does this to readers who reduce motion.
+	await inPlayer(page, 'player.silent = true; player.play()')
+	await page.waitForTimeout(3000)
+	await inPlayer(page, 'player.pause()')
+	await expect
+		.poll(() => playbackRequests.join())
+		.toMatch(/^bridges 30[2-6]\/1000$/)
 })
 
 test('a blocked Twitch script leaves its plain player', async ({ page }) => {
