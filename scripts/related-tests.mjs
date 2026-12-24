@@ -336,8 +336,8 @@ export function runCommands(plan, { pattern, ui } = {}) {
 				'--import',
 				'tsx',
 				'--test',
-				// Starts a disposable PostgreSQL when TEST_DATABASE_URL is not set.
-				'--test-global-setup=src/test/support/testPostgres.ts',
+				// Starts a disposable PostgreSQL and Redis, unless their addresses are set.
+				'--test-global-setup=src/test/support/testServers.ts',
 				...patternArgs,
 				...plan.api.map(strip('packages/api/')),
 			],

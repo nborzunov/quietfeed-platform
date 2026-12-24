@@ -1,8 +1,6 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
-import { after, before, describe, test } from "node:test"
+import { describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
-import type { Redis } from "ioredis"
 import type { OlderPostsReaders } from "../../application/feeds/olderPostsReader.js"
 import type { OlderPostsDeps } from "../../application/sources/olderPosts.js"
 import { Source } from "../../domain/sources/source.js"
@@ -12,19 +10,14 @@ import {
 } from "../../domain/sources/sourceHistory.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import {
-    skipWithoutDocker,
-    startRedisContainer,
-    type RedisContainer,
-} from "../../test/support/redisContainer.js"
+    quietLog,
+    testQueues,
+    type TestQueues,
+} from "../../test/support/testQueues.js"
 import {
     reconcileOlderPosts,
     type OlderPostsPageJob,
 } from "../../application/sources/olderPosts.js"
-import { JobRuntime } from "../queue/jobRuntime.js"
-import {
-    closeRedisConnection,
-    createRedisConnection,
-} from "../redis/redisConnection.js"
 import {
     bullmqOlderPostsQueue,
     historyPageJobId,
@@ -32,8 +25,6 @@ import {
     registerHistoryJobs,
 } from "./historyJobs.js"
 import { featuresOff } from "../../test/support/featuresOff.js"
-
-const quiet = { debug() {}, info() {}, warn() {}, error() {} }
 
 async function eventually(
     check: () => void | Promise<void>,
@@ -136,67 +127,48 @@ async function loads(
                 transaction: store.transaction,
                 images: featuresOff.images,
                 events: featuresOff.events,
-                log: quiet,
+                log: quietLog,
                 now: () => control.now,
             }
         },
     }
 }
 
-describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
-    let redis: RedisContainer
-    const connections: Redis[] = []
-    const runtimes: JobRuntime[] = []
+/**
+ * BullMQ's limit counts pages in windows of a second, each opened by a page,
+ * so `count` pages take a new window for every two. The times are Redis's own,
+ * so a slow test process or query cannot move them.
+ */
+async function assertPaced(queues: TestQueues, count: number) {
+    const starts = await queues.startTimes("history")
+    assert.equal(starts.length, count)
+    for (const [index, start] of starts.entries())
+        assert.ok(
+            start - starts[0]! >= Math.floor(index / 2) * 1_000,
+            `more than two pages started within a second: ${starts.join(", ")}`,
+        )
+}
 
-    function runtime(prefix: string): JobRuntime {
-        const producer = createRedisConnection(redis.url, "producer")
-        const worker = createRedisConnection(redis.url, "worker")
-        connections.push(producer, worker)
-        const jobs = new JobRuntime({
-            producer,
-            worker,
-            prefix,
-            log: quiet,
-            retryDelayMs: 100,
-        })
-        runtimes.push(jobs)
-        return jobs
-    }
-
-    before(async () => {
-        redis = await startRedisContainer()
-    })
-
-    after(async () => {
-        await Promise.all(runtimes.map((jobs) => jobs.close()))
-        await Promise.all(connections.map(closeRedisConnection))
-        redis?.remove()
-    })
-
+describe("older-Posts queue", () => {
     test("two instances run one page at a time, at most two pages a second", async () => {
-        const prefix = `t-${randomUUID()}`
+        const queues = await testQueues()
         const world = await loads(6)
         for (const _ of [0, 1]) {
-            const jobs = runtime(prefix)
+            const jobs = queues.instance()
             registerHistoryJobs(jobs, world.deps(bullmqOlderPostsQueue(jobs)), {
-                log: quiet,
+                log: quietLog,
                 pagesPerSecond: 2,
             })
             jobs.start()
             await jobs.schedulersReady()
         }
-        const queue = bullmqOlderPostsQueue(runtimes.at(-1)!)
+        const queue = bullmqOlderPostsQueue(queues.jobs)
         for (const rssLink of world.links)
             await queue.enqueuePage(pageOf(rssLink))
 
         await eventually(() => assert.equal(world.runs.length, 6))
         assert.equal(world.maxActive(), 1)
-        const starts = world.runs.map((run) => run.start).sort((a, b) => a - b)
-        for (let index = 2; index < starts.length; index++)
-            assert.ok(
-                starts[index]! - starts[index - 2]! >= 950,
-                `three pages started within a second: ${starts.join(", ")}`,
-            )
+        await assertPaced(queues, 6)
         for (const rssLink of world.links)
             assert.equal(
                 (await world.store.sourceHistories.find(rssLink))?.state,
@@ -204,17 +176,19 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
             )
     })
 
-    test("a hurried page runs before the other waiting pages, at most two pages a second", async () => {
-        const prefix = `t-${randomUUID()}`
+    test("a hurried page runs before the other waiting pages, at most two pages a second", async (t) => {
+        const queues = await testQueues()
         const world = await loads(5)
         let release!: () => void
         world.gate.open = new Promise<void>((resolve) => {
             release = resolve
         })
-        const jobs = runtime(prefix)
+        // A failed check must not leave the page, and so the run, waiting.
+        t.after(() => release())
+        const jobs = queues.instance()
         const queue = bullmqOlderPostsQueue(jobs)
         registerHistoryJobs(jobs, world.deps(queue), {
-            log: quiet,
+            log: quietLog,
             pagesPerSecond: 2,
         })
         jobs.start()
@@ -235,18 +209,13 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
             waiting.at(-1),
             ...waiting.slice(0, -1),
         ])
-        const starts = world.runs.map((run) => run.start).sort((a, b) => a - b)
-        for (let index = 2; index < starts.length; index++)
-            assert.ok(
-                starts[index]! - starts[index - 2]! >= 950,
-                `three pages started within a second: ${starts.join(", ")}`,
-            )
+        await assertPaced(queues, 5)
     })
 
     test("a hurried page whose job was lost is queued again at the front", async () => {
-        const prefix = `t-${randomUUID()}`
+        const queues = await testQueues()
         const world = await loads(1)
-        const jobs = runtime(prefix)
+        const jobs = queues.instance()
         const queue = bullmqOlderPostsQueue(jobs)
         const [link] = world.links
 
@@ -258,16 +227,41 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
         assert.equal(await job?.isWaiting(), true)
     })
 
-    test("a page that waits on its provider does not delay the crawl", async () => {
-        const prefix = `t-${randomUUID()}`
+    test("a hurried page that waits for its retry keeps waiting", async () => {
+        const queues = await testQueues()
+        const world = await loads(1, { fail: true })
+        const queue = bullmqOlderPostsQueue(queues.jobs, {
+            attempts: 2,
+            backoffMs: 60_000,
+        })
+        const page = pageOf(world.links[0]!)
+        await queue.enqueuePage(page)
+        await queues.work(
+            (jobs) =>
+                registerHistoryJobs(jobs, world.deps(queue), { log: quietLog }),
+            { runs: 1 },
+        )
+
+        await queue.hurryPage(page)
+
+        const job = await queues.jobs
+            .queue("history")
+            .getJob(historyPageJobId(page))
+        assert.equal(await job?.getState(), "delayed")
+    })
+
+    test("a page that waits on its provider does not delay the crawl", async (t) => {
+        const queues = await testQueues()
         const world = await loads(1)
         let release!: () => void
         world.gate.open = new Promise<void>((resolve) => {
             release = resolve
         })
-        const jobs = runtime(prefix)
+        // A failed check must not leave the page, and so the run, waiting.
+        t.after(() => release())
+        const jobs = queues.instance()
         registerHistoryJobs(jobs, world.deps(bullmqOlderPostsQueue(jobs)), {
-            log: quiet,
+            log: quietLog,
         })
         let crawled = 0
         jobs.handle("crawl.run", async () => {
@@ -286,11 +280,11 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
     })
 
     test("a page that fails its last attempt ends the load as failed", async () => {
-        const prefix = `t-${randomUUID()}`
+        const queues = await testQueues()
         const world = await loads(1, { fail: true })
-        const jobs = runtime(prefix)
+        const jobs = queues.instance()
         registerHistoryJobs(jobs, world.deps(bullmqOlderPostsQueue(jobs)), {
-            log: quiet,
+            log: quietLog,
         })
         jobs.start()
         await jobs.schedulersReady()
@@ -310,9 +304,9 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
     })
 
     test("a page that died without recording its failure ends as failed at the next reconcile", async () => {
-        const prefix = `t-${randomUUID()}`
+        const queues = await testQueues()
         const world = await loads(1, { fail: true })
-        const jobs = runtime(prefix)
+        const jobs = queues.instance()
         const queue = bullmqOlderPostsQueue(jobs, {
             attempts: 1,
             backoffMs: 10,
@@ -325,7 +319,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
                 throw new Error("database unavailable")
             },
         }
-        registerHistoryJobs(jobs, failing, { log: quiet })
+        registerHistoryJobs(jobs, failing, { log: quietLog })
         jobs.start()
         await jobs.schedulersReady()
         const [rssLink] = world.links
@@ -349,15 +343,15 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
     })
 
     test("a failed load is retried a day later by a job of its own, though the failed job stays", async () => {
-        const prefix = `t-${randomUUID()}`
+        const queues = await testQueues()
         const world = await loads(1, { fail: true })
-        const jobs = runtime(prefix)
+        const jobs = queues.instance()
         const queue = bullmqOlderPostsQueue(jobs, {
             attempts: 1,
             backoffMs: 10,
         })
         const deps = world.deps(queue)
-        registerHistoryJobs(jobs, deps, { log: quiet })
+        registerHistoryJobs(jobs, deps, { log: quietLog })
         jobs.start()
         await jobs.schedulersReady()
         const [rssLink] = world.links
@@ -395,11 +389,11 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
     })
 
     test("a finished job of an earlier load of the Source never blocks the current load", async () => {
-        const prefix = `t-${randomUUID()}`
+        const queues = await testQueues()
         const world = await loads(1)
-        const jobs = runtime(prefix)
+        const jobs = queues.instance()
         const queue = bullmqOlderPostsQueue(jobs)
-        registerHistoryJobs(jobs, world.deps(queue), { log: quiet })
+        registerHistoryJobs(jobs, world.deps(queue), { log: quietLog })
         jobs.start()
         await jobs.schedulersReady()
         const [rssLink] = world.links
@@ -426,14 +420,14 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
     })
 
     test("a shutdown puts the running page back without spending an attempt", async () => {
-        const prefix = `t-${randomUUID()}`
+        const queues = await testQueues()
         const world = await loads(1, { abortable: true })
-        const jobs = runtime(prefix)
+        const jobs = queues.instance()
         const queue = bullmqOlderPostsQueue(jobs, {
             attempts: 1,
             backoffMs: 10,
         })
-        registerHistoryJobs(jobs, world.deps(queue), { log: quiet })
+        registerHistoryJobs(jobs, world.deps(queue), { log: quietLog })
         jobs.start()
         await jobs.schedulersReady()
         const [rssLink] = world.links
@@ -442,7 +436,7 @@ describe("older-Posts queue", { skip: skipWithoutDocker() }, () => {
 
         await jobs.close()
 
-        const other = runtime(prefix)
+        const other = queues.instance()
         const job = await other
             .queue("history")
             .getJob(historyPageJobId(pageOf(rssLink!)))

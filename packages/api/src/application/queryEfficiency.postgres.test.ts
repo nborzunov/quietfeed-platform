@@ -41,6 +41,9 @@ import {
     markNotificationRead,
     readNotificationForOpenedPost,
 } from "./notifications/notificationFeed.js"
+import { waitingEmails } from "../test/support/deliveryFixtures.js"
+import { bullmqEmailDeliveryQueue } from "../infrastructure/delivery/bullmqEmailQueue.js"
+import { testQueues } from "../test/support/testQueues.js"
 import { featuresOff } from "../test/support/featuresOff.js"
 
 const queries: string[] = []
@@ -361,7 +364,7 @@ test(
                 }),
         )
         let unreadEvents = 0
-        const enqueued: string[] = []
+        const queues = await testQueues()
         const deps = {
             ...w,
             transaction: w.handle.transaction.bind(w.handle),
@@ -370,12 +373,7 @@ test(
                     if (name === "unread.changed") unreadEvents++
                 },
             },
-            emailQueue: {
-                async enqueue(id: string) {
-                    enqueued.push(id)
-                    return "queued" as const
-                },
-            },
+            emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
             log: { warn() {}, info() {} },
             now: () => now,
         }
@@ -406,6 +404,7 @@ test(
         await announceNotifications(deps, records)
         assert.equal(queries.length, 1)
         assert.equal(unreadEvents, 2)
+        const enqueued = await waitingEmails(queues)
         assert.equal(enqueued.length, 2)
 
         const retry = await deps.transaction(() =>

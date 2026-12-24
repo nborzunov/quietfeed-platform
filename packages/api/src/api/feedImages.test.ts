@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import sharp from "sharp"
-import { archiveImage } from "../application/images/archiveImage.js"
 import { archivedImageReader } from "../application/images/archivedImages.js"
 import {
     ImageRejected,
@@ -14,8 +13,13 @@ import { refreshSource } from "../application/sources/refreshSource.js"
 import { resolveSourceLink } from "../application/sources/resolveSourceLink.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
+import {
+    bullmqImageArchiveQueue,
+    registerImageJobs,
+} from "../infrastructure/images/imageJobs.js"
 import { createSharpImageProcessor } from "../infrastructure/images/sharpImageProcessor.js"
 import { memoryImageBucket } from "../test/support/memoryImageArchive.js"
+import { quietLog, testQueues } from "../test/support/testQueues.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
@@ -23,7 +27,7 @@ import { featuresOff } from "../test/support/featuresOff.js"
 
 /*
  * Ingest → archive → API, with the real sharp pipeline and an in-memory
- * bucket. The queue runs each archive job inline, as a worker would.
+ * bucket.
  */
 
 const rssLink = "https://news.example/feed"
@@ -64,17 +68,14 @@ test("ingested Post, inline and Source images are archived and returned by the A
         bucket,
         now: () => now,
     }
+    const queues = await testQueues()
+    const queue = bullmqImageArchiveQueue(queues.jobs)
     const images: ImageArchiveRequests = {
         async request(originUrls) {
             await requestImageArchive(originUrls, {
                 imageAssets: repositories.imageAssets,
                 now: () => now,
-                queue: {
-                    async enqueue(urls) {
-                        for (const url of urls)
-                            await archiveImage(url, archiveDeps)
-                    },
-                },
+                queue,
             })
         },
     }
@@ -111,6 +112,13 @@ test("ingested Post, inline and Source images are archived and returned by the A
     }
 
     await refreshSource(rssLink, deps)
+    await queues.work((jobs) =>
+        registerImageJobs(
+            jobs,
+            { ...repositories, ...archiveDeps, queue },
+            { log: quietLog },
+        ),
+    )
 
     const app = await createRouteTestApp(
         t,

@@ -8,13 +8,15 @@ import type { EventPayloads } from "../../domain/events/payloads.js"
 import { DatabaseHandle } from "../../infrastructure/db/databaseHandle.js"
 import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
 import * as schema from "../../infrastructure/db/schema.js"
+import { bullmqEmailDeliveryQueue } from "../../infrastructure/delivery/bullmqEmailQueue.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { PostgresEmailDeliveryRepository } from "../../infrastructure/notifications/postgresEmailDeliveryRepository.js"
 import { PostgresNotificationRepository } from "../../infrastructure/notifications/postgresNotificationRepository.js"
 import { PostgresNotificationSettingsRepository } from "../../infrastructure/notifications/postgresNotificationSettingsRepository.js"
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { reconcileDeliveries } from "../delivery/reconcileDeliveries.js"
-import { POLICY } from "../../test/support/deliveryFixtures.js"
+import { POLICY, waitingEmails } from "../../test/support/deliveryFixtures.js"
+import { testQueues } from "../../test/support/testQueues.js"
 import {
     createNotification,
     type NotificationDeps,
@@ -66,7 +68,7 @@ test(
                 notifyEmail: true,
             })
 
-            const enqueued: string[] = []
+            const queues = await testQueues()
             const instance = (): NotificationDeps => {
                 const handle = new DatabaseHandle(db, pool)
                 return {
@@ -79,12 +81,7 @@ test(
                     subscriptions: new PostgresSubscriptionRepository(handle),
                     transaction: handle.transaction.bind(handle),
                     events: new MemoryEventBus<EventPayloads>(),
-                    emailQueue: {
-                        async enqueue(deliveryId) {
-                            enqueued.push(deliveryId)
-                            return "queued" as const
-                        },
-                    },
+                    emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
                     log: { info() {}, warn() {} },
                     now: () => now,
                 }
@@ -108,26 +105,22 @@ test(
                 .where(eq(schema.emailDeliveries.userId, userId))
             assert.equal(stored.length, 1)
             assert.equal(stored[0]!.status, "pending")
-            // Every enqueue names the one delivery; the job ID collapses them.
-            assert.deepEqual(new Set(enqueued), new Set([stored[0]!.id]))
+            // All three queued the one delivery, as one job.
+            assert.deepEqual(await waitingEmails(queues), [stored[0]!.id])
 
-            const swept: string[] = []
+            // Redis lost its data: the sweep queues what PostgreSQL has pending.
+            const swept = await testQueues()
             const deps = instance()
             await reconcileDeliveries(
                 {
                     ...deps,
                     policy: POLICY,
-                    emailQueue: {
-                        async enqueue(id) {
-                            swept.push(id)
-                            return "queued" as const
-                        },
-                    },
+                    emailQueue: bullmqEmailDeliveryQueue(swept.jobs),
                     now: () => new Date(now.getTime() + 10 * 60 * 1000),
                 },
                 { limit: 1000 },
             )
-            assert.ok(swept.includes(stored[0]!.id))
+            assert.ok((await waitingEmails(swept)).includes(stored[0]!.id))
         } finally {
             await pool.end()
         }

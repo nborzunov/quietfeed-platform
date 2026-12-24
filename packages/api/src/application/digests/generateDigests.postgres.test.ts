@@ -9,6 +9,7 @@ import { PostgresDigestRepository } from "../../infrastructure/digests/postgresD
 import { DatabaseHandle } from "../../infrastructure/db/databaseHandle.js"
 import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
 import * as schema from "../../infrastructure/db/schema.js"
+import { bullmqEmailDeliveryQueue } from "../../infrastructure/delivery/bullmqEmailQueue.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { PostgresEmailDeliveryRepository } from "../../infrastructure/notifications/postgresEmailDeliveryRepository.js"
 import { PostgresNotificationRepository } from "../../infrastructure/notifications/postgresNotificationRepository.js"
@@ -21,6 +22,8 @@ import {
     recordNotification,
     type NotificationDeps,
 } from "../notifications/createNotification.js"
+import { waitingEmails } from "../../test/support/deliveryFixtures.js"
+import { testQueues } from "../../test/support/testQueues.js"
 import {
     generateDueDigest,
     type DigestGenerationDeps,
@@ -112,7 +115,7 @@ test(
             })
 
             const now = at("2026-11-23T11:03:00Z")
-            const enqueued: string[] = []
+            const queues = await testQueues()
             const instance = (): DigestGenerationDeps & {
                 settings: PostgresNotificationSettingsRepository
             } => {
@@ -129,12 +132,7 @@ test(
                     subscriptions: new PostgresSubscriptionRepository(handle),
                     transaction: handle.transaction.bind(handle),
                     events: new MemoryEventBus<EventPayloads>(),
-                    emailQueue: {
-                        async enqueue(deliveryId) {
-                            enqueued.push(deliveryId)
-                            return "queued" as const
-                        },
-                    },
+                    emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
                     log: { info() {}, warn() {} },
                     now: () => now,
                 }
@@ -199,7 +197,7 @@ test(
                 .where(eq(schema.emailDeliveries.userId, userId))
             assert.equal(deliveries.length, 1)
             assert.equal(deliveries[0]!.digestId, digests[0]!.id)
-            assert.deepEqual(enqueued, [deliveries[0]!.id])
+            assert.deepEqual(await waitingEmails(queues), [deliveries[0]!.id])
 
             // A later tick for the same period stores nothing.
             assert.equal(await generateDueDigest(instance(), settings), null)

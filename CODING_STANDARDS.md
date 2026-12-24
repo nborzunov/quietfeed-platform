@@ -18,6 +18,7 @@ Judge boundaries across files: business decisions should remain discoverable in 
 The reasons are in [ADR 0003](docs/adr/0003-test-against-the-real-thing.md). In review, check that:
 
 - **Storage is PostgreSQL.** Tests get their repositories from `testStorage`; nobody writes an in-memory version. A new or changed repository method has a scenario in `packages/api/src/test/storage/`. No check fails when the scenario is missing.
+- **Job queues are BullMQ on Redis.** Tests get them from `testQueues` and run jobs with the app's own `register…Jobs`; nobody writes a queue or a copy of its retries. `queueStandIns.test.ts` finds a stand-in by the names of the queue methods. A new queue interface adds its methods to that list; no check fails when that is missed.
 - **The app is connected in one place, `packages/api/src/app.ts`.** A feature's dependencies are required; one that can be off has a value that says so, never a missing field. A new job, hook or feature connected there has a check in `app.test.ts`. No check fails when that one is missing.
 - **A mocked API answer follows the route's contract.** Browser specs import `test` from `tests/ui/test.ts`, which checks this. `offContract` and `rawServerText` are only for answers the API itself would never give.
 - **Rules that connect state modules are in a tested module, not in a page or component.** For the reader that is `packages/web/src/lib/reader/session.ts`. Its tests run the real modules; only the API, the event stream, navigation, storage and timers are fake.

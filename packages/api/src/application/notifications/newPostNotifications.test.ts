@@ -6,7 +6,7 @@ import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { User } from "../../domain/users/user.js"
 import { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
 import {
-    deliveryWorld,
+    emailWorld,
     RSS_LINK,
     USER_ID,
 } from "../../test/support/deliveryFixtures.js"
@@ -39,11 +39,11 @@ function post(id: string): Post {
 }
 
 /**
- * deliveryWorld's reader (Notify + Email on) plus a second subscriber without Notify,
+ * emailWorld's reader (Notify + Email on) plus a second subscriber without Notify,
  * a Source feed the test controls, and refreshSource wired to the new-Post hook.
  */
 async function crawlWorld(options: { notifyEmail?: boolean } = {}) {
-    const world = await deliveryWorld({ ...options, empty: true })
+    const world = await emailWorld({ ...options, empty: true })
     let items: Post[] = []
     let refreshes = 0
     const feeds: FeedFetcher = {
@@ -142,7 +142,7 @@ test("a crawl delivers individual Notifications to the Notify reader only", asyn
     )
     assert.equal((await world.notifications(OTHER_USER)).length, 0)
     // Notify + Email: one delivery per notification, enqueued after commit.
-    assert.equal(world.enqueued.length, 2)
+    assert.equal((await world.enqueued()).length, 2)
 })
 
 test("a crawl delivers one email for a burst of new Posts", async () => {
@@ -157,7 +157,7 @@ test("a crawl delivers one email for a burst of new Posts", async () => {
         rssLink: RSS_LINK,
         postIds: ["p1", "p2", "p3", "p4", "p5"],
     })
-    assert.equal(world.enqueued.length, 1)
+    assert.equal((await world.enqueued()).length, 1)
 })
 
 test("crawling the same Posts again notifies nobody again", async () => {
@@ -382,5 +382,5 @@ test("a reader without Email on the Subscription gets the in-app notification on
     world.feed("p1")
     await world.crawl()
     assert.equal((await world.notifications()).length, 1)
-    assert.equal(world.enqueued.length, 0)
+    assert.equal((await world.enqueued()).length, 0)
 })

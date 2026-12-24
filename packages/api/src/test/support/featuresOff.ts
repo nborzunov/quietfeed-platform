@@ -1,7 +1,10 @@
 import { noArchivedImages } from "../../application/images/archivedImages.js"
 import { noImageArchive } from "../../application/images/imageArchive.js"
 import type { NewPostsHook } from "../../application/notifications/newPostNotifications.js"
-import type { OlderPostsHook } from "../../application/sources/olderPosts.js"
+import type {
+    OlderPostsHook,
+    OlderPostsQueue,
+} from "../../application/sources/olderPosts.js"
 import type { SourceHistoryState } from "../../domain/sources/sourceHistory.js"
 
 const newPosts: NewPostsHook = {
@@ -18,6 +21,14 @@ const olderPosts: OlderPostsHook = {
     async announce() {},
     async hurry() {
         return []
+    },
+}
+
+const olderPostsQueue: OlderPostsQueue = {
+    async enqueuePage() {},
+    async hurryPage() {},
+    async pageFailed() {
+        return false
     },
 }
 
@@ -38,5 +49,11 @@ export const featuresOff = {
         },
     },
     events: { async publish() {} },
+    emailQueue: {
+        async enqueue() {
+            return "queued" as const
+        },
+    },
+    olderPostsQueue,
     log: { info() {}, warn() {} },
 }

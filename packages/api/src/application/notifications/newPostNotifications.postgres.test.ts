@@ -10,6 +10,7 @@ import { Post } from "../../domain/posts/post.js"
 import { DatabaseHandle } from "../../infrastructure/db/databaseHandle.js"
 import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
 import * as schema from "../../infrastructure/db/schema.js"
+import { bullmqEmailDeliveryQueue } from "../../infrastructure/delivery/bullmqEmailQueue.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { PostgresEmailDeliveryRepository } from "../../infrastructure/notifications/postgresEmailDeliveryRepository.js"
 import { PostgresNotificationRepository } from "../../infrastructure/notifications/postgresNotificationRepository.js"
@@ -27,6 +28,8 @@ import {
 } from "./createNotification.js"
 import { newPostsHook } from "./newPostNotifications.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
+import { waitingEmails } from "../../test/support/deliveryFixtures.js"
+import { testQueues } from "../../test/support/testQueues.js"
 import { featuresOff } from "../../test/support/featuresOff.js"
 
 if (
@@ -85,7 +88,7 @@ test(
                     items: fetchedItems(items),
                 }),
             }
-            const enqueued: string[] = []
+            const queues = await testQueues()
             /** One API instance: its own connection handle, repositories and refresh coalescing. */
             const instance = () => {
                 const handle = new DatabaseHandle(db, pool)
@@ -107,12 +110,7 @@ test(
                     subscriptions: repositories.subscriptions,
                     transaction: repositories.transaction,
                     events,
-                    emailQueue: {
-                        async enqueue(deliveryId) {
-                            enqueued.push(deliveryId)
-                            return "queued" as const
-                        },
-                    },
+                    emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
                     log: { info() {}, warn() {} },
                     now: () => new Date(),
                 }
@@ -187,9 +185,10 @@ test(
             )
             const sent = await deliveries()
             assert.equal(sent.length, 3)
+            // One job each, however many instances queued it.
             assert.deepEqual(
-                new Set(enqueued),
-                new Set(sent.map((row) => row.id)),
+                (await waitingEmails(queues)).sort(),
+                sent.map((row) => row.id).sort(),
             )
             const unread = await db
                 .select()
@@ -274,11 +273,7 @@ test(
                 subscriptions: crawlRepositories.subscriptions,
                 transaction: crawlRepositories.transaction,
                 events,
-                emailQueue: {
-                    async enqueue() {
-                        return "queued" as const
-                    },
-                },
+                emailQueue: featuresOff.emailQueue,
                 log: { info() {}, warn() {} },
                 now: () => new Date(),
             }

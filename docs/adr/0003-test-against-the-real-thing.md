@@ -1,14 +1,15 @@
 # Test against the real thing
 
-API tests run on PostgreSQL, with the repositories the app uses; there is no in-memory version of them. A stand-in is only used where something automatic compares it with what it replaces: every API answer that a browser test mocks is checked against the route's contract. CI also runs the end-to-end scenarios against the real API, PostgreSQL and Redis on each pull request. The rules between the reader's state modules live in one module, the reader session, so a test can run the real modules together instead of copying how the page connects them.
+API tests run on PostgreSQL, with the repositories the app uses; there is no in-memory version of them. Job queues in tests are BullMQ on Redis, and jobs run through the app's own handlers. A stand-in is only used where something automatic compares it with what it replaces: every API answer that a browser test mocks is checked against the route's contract. CI also runs the end-to-end scenarios against the real API, PostgreSQL and Redis on each pull request. The rules between the reader's state modules live in one module, the reader session, so a test can run the real modules together instead of copying how the page connects them.
 
-This costs CI time, and API tests now need PostgreSQL. `pnpm test` starts one in Docker, so nobody has to set it up. We accept the cost because green tests had stopped meaning that the app works.
+This costs CI time, and API tests now need PostgreSQL and Redis. `pnpm test` starts both in Docker, so nobody has to set them up. We accept the cost because green tests had stopped meaning that the app works.
 
 On 2026-12-23 and 2026-12-24 we put deliberate bugs into the code and looked at what CI runs:
 
 - **Storage:** 7 of 14 wrong SQL queries passed the whole API test suite, because half of the tests ran on in-memory repositories that nothing compared with PostgreSQL.
 - **API answers:** renaming a field of `GET /feed` in the API failed no API or web unit test, and `pnpm check` passed too. The web app's types and the mocks were separate copies of the answer.
 - **Reader page:** four of five wrong connections between state modules passed the browser suites. The rules were in `+page.svelte`, where no unit test loaded them.
+- **Job queues:** 15 hand-written queues stood in for BullMQ, and none was compared with it. They ran a hurried page twice where BullMQ runs it once, queued one email twice, and refused a dead-lettered email that BullMQ silently drops. One test file also had its own copy of the retry and give-up logic.
 - **End-to-end scenarios:** they did not run in CI, and broken ones went unnoticed twice.
 
 ## Considered options
