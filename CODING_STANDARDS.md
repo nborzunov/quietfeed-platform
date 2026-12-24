@@ -12,3 +12,11 @@ For each changed area, review against these sources:
 - `docs/agents/issue-tracker.md`: originating spec, confirmation, and handoff evidence.
 
 Judge boundaries across files: business decisions should remain discoverable in their owning domain, and equivalent UI actions should share the surrounding interaction and visual treatment. Passing typechecks does not establish either property. Report automated failures separately from these judgement calls.
+
+## Tests
+
+The reasons are in [ADR 0003](docs/adr/0003-hold-test-doubles-to-the-real-thing.md). In review, check that:
+
+- **A fake passes the same tests as the real thing.** A new or changed repository method has a scenario in `packages/api/src/test/storage/`, which runs on the in-memory adapter and on PostgreSQL. No check fails when the scenario is missing.
+- **A mocked API answer follows the route's contract.** Browser specs import `test` from `tests/ui/test.ts`, which checks this. `offContract` and `rawServerText` are only for answers the API itself would never give.
+- **Rules that connect state modules are in a tested module, not in a page or component.** For the reader that is `packages/web/src/lib/reader/session.ts`. Its tests run the real modules; only the API, the event stream, navigation, storage and timers are fake.
