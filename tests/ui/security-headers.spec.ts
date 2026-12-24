@@ -124,48 +124,71 @@ test('Caddy protects the built reader and public pages without CSP violations', 
 	}
 })
 
-test('Caddy lets every embedded player and its script load', async ({
-	page,
-}) => {
-	const violations: string[] = []
-	page.on('console', (message) => {
-		if (/Content Security Policy/.test(message.text()))
-			violations.push(message.text())
-	})
-	await readerFixture(page, {
-		media: {},
-		mediaLinks: {
-			bridges: 'https://vimeo.com/76979871',
-			material: 'https://soundcloud.com/flume/all-of-the-worlds',
-		},
-	})
-	const scripts: string[] = []
-	for (const host of ['https://player.vimeo.com/', 'https://w.soundcloud.com/'])
-		await page.route(`${host}**`, (route) => {
-			if (route.request().resourceType() === 'script') {
-				scripts.push(host)
-				return route.fulfill({ contentType: 'text/javascript', body: '' })
-			}
-			return route.fulfill({
-				contentType: 'text/html',
-				body: '<p>Provider player fixture</p>',
-			})
-		})
-	for (const post of ['bridges', 'material']) {
-		const response = await page.goto(`/?source=later&post=${post}`)
-		// Bandcamp's player has no script of its own.
-		expect(response?.headers()['content-security-policy']).toMatch(
-			/frame-src [^;]*https:\/\/bandcamp\.com/,
-		)
-		await expect(
-			page
-				.locator('article iframe')
-				.contentFrame()
-				.getByText('Provider player fixture'),
-		).toBeVisible()
+/** Twitch's script makes its player's frame itself. */
+const twitchScript = `
+window.Twitch = { Player: class {
+	constructor(host, { video }) {
+		const frame = document.createElement('iframe')
+		frame.src = 'https://player.twitch.tv/?video=' + video
+		host.append(frame)
 	}
-	await expect
-		.poll(() => scripts)
-		.toEqual(['https://player.vimeo.com/', 'https://w.soundcloud.com/'])
-	expect(violations).toEqual([])
-})
+	addEventListener() {}
+	destroy() {}
+} }
+`
+
+for (const [video, videoHost, videoScript] of [
+	['https://vimeo.com/76979871', 'https://player.vimeo.com/', ''],
+	[
+		'https://www.twitch.tv/videos/2960555530',
+		'https://player.twitch.tv/',
+		twitchScript,
+	],
+] as const)
+	test(`Caddy lets ${videoHost}, SoundCloud and Bandcamp players load`, async ({
+		page,
+	}) => {
+		const violations: string[] = []
+		page.on('console', (message) => {
+			if (/Content Security Policy/.test(message.text()))
+				violations.push(message.text())
+		})
+		await readerFixture(page, {
+			media: {},
+			mediaLinks: {
+				bridges: video,
+				material: 'https://soundcloud.com/flume/all-of-the-worlds',
+			},
+		})
+		const scripts: string[] = []
+		const hosts = [videoHost, 'https://w.soundcloud.com/']
+		for (const host of hosts)
+			await page.route(`${host}**`, (route) => {
+				if (route.request().resourceType() === 'script') {
+					scripts.push(host)
+					return route.fulfill({
+						contentType: 'text/javascript',
+						body: host === videoHost ? videoScript : '',
+					})
+				}
+				return route.fulfill({
+					contentType: 'text/html',
+					body: '<p>Provider player fixture</p>',
+				})
+			})
+		for (const post of ['bridges', 'material']) {
+			const response = await page.goto(`/?source=later&post=${post}`)
+			// Bandcamp's player has no script of its own.
+			expect(response?.headers()['content-security-policy']).toMatch(
+				/frame-src [^;]*https:\/\/bandcamp\.com/,
+			)
+			await expect(
+				page
+					.locator('article iframe')
+					.contentFrame()
+					.getByText('Provider player fixture'),
+			).toBeVisible()
+		}
+		await expect.poll(() => scripts).toEqual(hosts)
+		expect(violations).toEqual([])
+	})

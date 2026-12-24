@@ -167,6 +167,10 @@ export function seekWatch() {
 			jump = undefined
 			return false
 		},
+		/** The player finished: whatever it names from now on is a new place. */
+		ended() {
+			jump = undefined
+		},
 	}
 }
 

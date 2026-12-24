@@ -128,7 +128,7 @@ export type TimelineFeed = {
 	partialHistory?: PartialHistory
 }
 
-export type PartialHistory = 'medium'
+export type PartialHistory = 'medium' | 'twitch'
 
 /** Where loading a Source's older Posts stands, as `source.olderPosts` reports it. */
 export type OlderPostsState = 'loading' | 'complete' | 'failed' | 'unreachable'

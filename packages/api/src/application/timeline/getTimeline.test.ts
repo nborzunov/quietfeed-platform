@@ -15,6 +15,7 @@ test("a Subscription names the platform that keeps only part of its history", as
         "https://writer.medium.com/": undefined,
         "https://notmedium.com/feed/@writer": undefined,
         "https://writer.example/feed": undefined,
+        "https://api.twitch.tv/helix/users?id=12826": "twitch",
         "https://ghostly.bandcamp.com/music": undefined,
     }
     const rssLinks = Object.keys(links)

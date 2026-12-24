@@ -70,6 +70,10 @@ test('a Post opens with the player of its provider', () => {
 		['https://soundcloud.com/flume/sets', null, ''],
 		['https://soundcloud.com/flume/sets/skin', null, ''],
 		['https://notvimeo.com/76979871', null, ''],
+		['https://www.twitch.tv/videos/2960555530', 'twitch', '2960555530'],
+		['https://m.twitch.tv/videos/2960555530?t=1h', 'twitch', '2960555530'],
+		['https://www.twitch.tv/twitch', null, ''],
+		['https://www.twitch.tv/twitch/videos', null, ''],
 	] as const
 	for (const [link, provider, id] of cases)
 		assert.deepEqual(postMedia(link, 'p'), provider && { provider, id }, link)

@@ -19,16 +19,19 @@ export function recorded(path: string): string {
 
 /**
  * The guarded Source transport over `answer`; an address without one is
- * missing. Records every address asked for.
+ * missing. Records every address asked for. `answer` also gets the request, for
+ * a site that is asked in its body.
  */
-export function siteSources(answer: (address: URL) => Answer | undefined) {
+export function siteSources(
+    answer: (address: URL, request?: RequestInit) => Answer | undefined,
+) {
     const calls: string[] = []
     const fetchSource = createSourceFetch({
         resolveHost: async () => ["8.8.8.8"],
-        fetchPage: async (input) => {
+        fetchPage: async (input, init) => {
             const address = String(input instanceof Request ? input.url : input)
             calls.push(address)
-            const found = answer(new URL(address)) ?? { status: 404 }
+            const found = answer(new URL(address), init) ?? { status: 404 }
             return typeof found === "string"
                 ? new Response(found)
                 : new Response(found.body, found)

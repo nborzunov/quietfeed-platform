@@ -221,3 +221,26 @@ test("a block of every artist's address is ours, though the rest of SoundCloud a
             (error: SourceUnavailable) => faultOf(error) === "ours",
         )
 })
+
+test("a refused search for the client id is repeated once", async () => {
+    for (const status of [401, 403]) {
+        let refusals = 1
+        const { artists } = soundCloud((address) =>
+            address.pathname === "/discover" && refusals-- > 0
+                ? { status }
+                : undefined,
+        )
+        assert.ok((await artists.latest(ARTIST)).items.length > 0)
+    }
+})
+
+test("a search for the client id refused again is not tried a third time", async () => {
+    const { sources, artists } = soundCloud((address) =>
+        address.pathname === "/discover" ? { status: 403 } : undefined,
+    )
+    await assert.rejects(
+        artists.readPage(ARTIST, undefined),
+        (error: SourceUnavailable) => faultOf(error) === "ours",
+    )
+    assert.equal(sources.calls.length, 2)
+})

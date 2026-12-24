@@ -331,3 +331,26 @@ test('reopening a Post continues from the position this page sent last', async (
 	// The page still holds the older position; the one sent is newer.
 	assert.equal(session.resumeAt('v', loaded), 240)
 })
+
+test('the end is saved though the player paused before it', async () => {
+	const { session, saves, at, play, pause, settle } = setup()
+	session.open('v', 'ada')
+	at(0)
+	play(300)
+	pause(310)
+	// Dragged while paused: only the end is saved at once.
+	pause(600)
+	pause(1000)
+	pause(1000)
+	await settle()
+	assert.deepEqual(positions(saves), [310, 1000])
+})
+
+test('an end reported without playing first saves nothing', async () => {
+	const { session, saves, pause, settle } = setup()
+	session.open('v', 'ada')
+	pause(1000)
+	session.leave()
+	await settle()
+	assert.deepEqual(saves, [])
+})
