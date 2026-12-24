@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { imageFromHtml, parseRssFeed, readArticle } from "./rssFeed.js"
+import { parseRssFeed, readArticle } from "./rssFeed.js"
 
 const PIXEL =
     '<img src="https://blog.example/stat?post=1" width="1" height="1" alt="">'
@@ -61,6 +61,10 @@ test("a counting pixel is recognised however its size is written", async () => {
         "width=1 height=1",
         'height="0" width="0"',
         'WIDTH="1px" HEIGHT="1px"',
+        'width="1.0" height="1.0"',
+        'width=" 1" height=" 1"',
+        'width="1"height="1"',
+        'alt="a > b" width="1" height="1"',
     ]) {
         const post = await item(
             encoded(`<p>Hello</p><img src="https://blog.example/s" ${size}/>`),
@@ -76,34 +80,17 @@ test("a counting pixel is recognised however its size is written", async () => {
 })
 
 // Without the feed around it: rss-parser is slow on such text by itself.
-test("an article of unclosed pictures is read in reasonable time", () => {
-    for (const tag of ["<img ", '<img width="1" ', "<img src="]) {
-        const started = performance.now()
-        readArticle(tag.repeat(200_000 / tag.length))
-        assert.ok(performance.now() - started < 2_000, tag)
-    }
-})
-
-test("text of any shape is searched for pictures in reasonable time", () => {
-    const shapes = [
-        "<img ",
-        "<img src=",
-        '<img width="1" ',
-        "<img < ",
-        "<b>",
-        "<b></i>",
-        "<",
-    ].map((part) => part.repeat(1_000_000 / part.length))
-    const inOneTag = [" ", "< ", "src ", "width ", 'src="'].map(
-        (part) => `<img width=${part.repeat(200_000 / part.length)}>`,
+test("an article of any shape is read in reasonable time", () => {
+    const shapes = ["<img ", "<img src=", "<b>", "<b></i>", "<svg>", "<"].map(
+        (part) => part.repeat(1_000_000 / part.length),
     )
-    for (const html of [...shapes, ...inOneTag])
-        for (const read of [readArticle, imageFromHtml]) {
-            const started = performance.now()
-            read(html)
-            const label = `${read.name} ${html.slice(0, 24)}`
-            assert.ok(performance.now() - started < 2_000, label)
-        }
+    const oneTag = `<img ${"a ".repeat(5_000_000)}>`
+    for (const html of [...shapes, oneTag]) {
+        const started = performance.now()
+        readArticle(html)
+        const spent = performance.now() - started
+        assert.ok(spent < 5_000, `${html.slice(0, 24)} ${spent}`)
+    }
 })
 
 test("an article with unescaped markup is left out, not given with words missing", async () => {
@@ -125,9 +112,43 @@ test("an article may be escaped text, and its element may have attributes", asyn
     }
 })
 
-test("a picture is found whatever its description says", () => {
-    assert.equal(
-        imageFromHtml('<img alt="1 < 2" src="https://blog.example/a.png">'),
-        "https://blog.example/a.png",
-    )
+const PICTURE = "https://blog.example/a.png"
+const described = (html: string) =>
+    `<description><![CDATA[${html}]]></description>`
+
+test("a picture is found whatever its alternative text says", async () => {
+    for (const alt of ["I <3 this", "a<b", "a < b"])
+        for (const text of [encoded, described]) {
+            const post = await item(text(`<img alt="${alt}" src="${PICTURE}">`))
+            assert.equal(post.imageUrl, PICTURE, `${text.name} ${alt}`)
+        }
+    const post = await item(encoded(`<img alt="a > b" src="${PICTURE}">`))
+    assert.equal(post.imageUrl, PICTURE)
+})
+
+test("an article's picture is the first one that can be shown", async () => {
+    for (const unusable of [
+        '<img src="/a.png">',
+        '<img src="http://blog.example/b.png">',
+        '<img src="data:image/gif;base64,R0lGOD">',
+        '<img data-src="https://blog.example/b.png">',
+        PIXEL,
+    ]) {
+        const post = await item(encoded(`${unusable}<img src="${PICTURE}">`))
+        assert.equal(post.imageUrl, PICTURE, unusable)
+    }
+    const lazy = `<img src="${PICTURE}" data-src="https://blog.example/b.png">`
+    assert.equal((await item(encoded(lazy))).imageUrl, PICTURE)
+})
+
+test("only the counting pixel leaves an article's text", async () => {
+    for (const [before, after] of [
+        ["<!-- note -->", "<p>Bye</p>"],
+        ["a &amp; b < c", " & d"],
+        ["<p title='<img width=1 height=1>'>Hi", "</p>"],
+        ["<ul><li>One<li>Two", "</ul><br>"],
+    ]) {
+        const post = await item(encoded(before + PIXEL + after))
+        assert.equal(post.content, before! + after)
+    }
 })

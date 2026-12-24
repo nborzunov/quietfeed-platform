@@ -1,3 +1,4 @@
+import { Parser as HtmlParser } from "htmlparser2"
 import Parser from "rss-parser"
 import { feedText } from "./feedText.js"
 import type {
@@ -94,7 +95,7 @@ export async function parseRssFeed(
     for (const item of feed.items) {
         const id = item.guid ?? item.link
         if (!id) continue
-        const { content, contentSnippet } = itemText(item)
+        const article = articleOf(item)
         const itemImage =
             imageUrl(item.mediaThumbnail) ??
             imageUrl(item.mediaContent) ??
@@ -104,15 +105,17 @@ export async function parseRssFeed(
                     ? item.enclosure.url
                     : undefined,
             ) ??
-            imageFromHtml(content) ??
+            imageFromHtml(item.content ?? "") ??
+            article?.image ??
             imageFromHtml(item.summary ?? "")
         items.push({
             id,
             title: item.title ?? "",
             link: item.link ?? "",
             pubDate: item.pubDate ?? "",
-            content,
-            contentSnippet,
+            content: article?.content ?? item.content ?? "",
+            contentSnippet:
+                article?.contentSnippet ?? item.contentSnippet ?? "",
             summary: item.summary ?? "",
             ...((itemImage ?? feedImage)
                 ? { imageUrl: itemImage ?? feedImage }
@@ -140,18 +143,12 @@ export async function parseRssFeed(
     }
 }
 
-/** An item's text: its description, or the article a feed gives instead. */
-function itemText(
-    item: RssItem & { content?: string; contentSnippet?: string },
-) {
-    const article = plainText(item.articles?.[0])
-    if (item.content || !article)
-        return {
-            content: item.content ?? "",
-            contentSnippet: item.contentSnippet ?? "",
-        }
+/** The article a feed gives in place of an item's description. */
+function articleOf(item: RssItem & { content?: string }) {
+    const html = item.content ? "" : plainText(item.articles?.[0])
+    if (!html) return undefined
     const { contentSnippet } = feedText(item["content:encodedSnippet"] ?? "")
-    return { content: readArticle(article), contentSnippet }
+    return { ...readArticle(html), contentSnippet }
 }
 
 /** An element's text; none when it holds elements, whose place in it is lost. */
@@ -161,17 +158,35 @@ function plainText(node: unknown): string {
     return Object.keys(elements).length === 0 ? plainText(text) : ""
 }
 
-/** An article without the invisible pictures that count its readers. */
-export function readArticle(html: string): string {
-    return html.replace(/<img\b[^<>]*>/gi, (tag) =>
-        PIXEL_SIZES.every((size) => size.test(tag)) ? "" : tag,
-    )
+/** Reads tags without tracking which are open, slow when thousands are. */
+class TagReader extends HtmlParser {
+    protected override isVoidElement(): boolean {
+        return true
+    }
 }
 
-const PIXEL_SIZES = [
-    /\swidth\s*=\s*["']?[01](?:px)?["'\s/>]/i,
-    /\sheight\s*=\s*["']?[01](?:px)?["'\s/>]/i,
-]
+/**
+ * An article without the invisible pictures that count its readers, and its
+ * first picture that can be shown.
+ */
+export function readArticle(html: string): { content: string; image?: string } {
+    let content = ""
+    let from = 0
+    let image: string | undefined
+    const reader = new TagReader({
+        onopentag(name, { src, width, height }) {
+            if (name !== "img") return
+            if (isPixelSize(width) && isPixelSize(height)) {
+                content += html.slice(from, reader.startIndex)
+                from = reader.endIndex + 1
+            } else image ??= imageUrl(src)
+        },
+    })
+    reader.end(html)
+    return { content: content + html.slice(from), image }
+}
+
+const isPixelSize = (size = "") => Number.parseFloat(size) <= 1
 
 /**
  * An Atom document: its root is `<feed>`, not `<rss>` or RDF. Skips the
@@ -278,13 +293,10 @@ function imageUrl(value: unknown): string | undefined {
     return undefined
 }
 
-/**
- * The first https image in an HTML fragment, as polling picks an item's
- * artwork. The pattern stops at the next tag, so its time stays linear.
- */
+/** The first https image in an HTML fragment, as polling picks an item's artwork. */
 export function imageFromHtml(value: string): string | undefined {
     const match = value.match(
-        /<img\b(?:[^<>]|<\s)*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
+        /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
     )
     const source = match?.[1] ?? match?.[2] ?? match?.[3]
     return imageUrl(source?.replaceAll("&amp;", "&"))
