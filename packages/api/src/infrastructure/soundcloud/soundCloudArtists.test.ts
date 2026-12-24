@@ -200,11 +200,24 @@ test("an artist SoundCloud keeps from everyone is that Source's failure", async 
     for (const status of [401, 403])
         await assert.rejects(
             soundCloud((address) => {
-                if (address.pathname === "/search/queries") return "{}"
-                return address.hostname.startsWith("api")
+                return address.pathname.startsWith("/users/2976616")
                     ? { status }
                     : undefined
             }).artists.latest(ARTIST),
             (error: SourceUnavailable) => faultOf(error) === "source",
+        )
+})
+
+test("a block of every artist's address is ours, though the rest of SoundCloud answers", async () => {
+    for (const status of [401, 403])
+        await assert.rejects(
+            soundCloud((address) =>
+                address.pathname.startsWith("/users/")
+                    ? { status }
+                    : address.hostname.startsWith("api")
+                      ? "{}"
+                      : undefined,
+            ).artists.latest(ARTIST),
+            (error: SourceUnavailable) => faultOf(error) === "ours",
         )
 })

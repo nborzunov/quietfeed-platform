@@ -31,10 +31,11 @@ export interface FetchedFeedItem {
 export interface FeedFetchOptions {
     existingSourceImageUrl?: string
     /**
-     * Someone only looks at the Source: its newest Posts are enough, also
-     * where the platform answers with the whole history at once.
+     * Give the whole history where the platform answers with it at once: every
+     * older Post is stored, so one that is not was added later, whatever its
+     * date. Without it, the newest Posts only: older ones would pass for new.
      */
-    newestOnly?: boolean
+    wholeHistory?: boolean
 }
 
 export interface FeedFetcher {

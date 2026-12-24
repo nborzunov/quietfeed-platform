@@ -97,8 +97,7 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
             kind: "podcast",
             ...(imageUrl ? { imageUrl } : {}),
             fetchedAt: new Date(this.now()),
-            // Followers get all: one added today may carry a date from long ago.
-            items: options?.newestOnly ? items.slice(0, PAGE_SIZE) : items,
+            items: options?.wholeHistory ? items : items.slice(0, PAGE_SIZE),
         }
     }
 

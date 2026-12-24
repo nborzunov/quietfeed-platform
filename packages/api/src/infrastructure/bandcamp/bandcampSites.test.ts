@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { FeedFetchOptions } from "../../application/feeds/feedFetcher.js"
+import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { memoryRepositories } from "../../test/support/memoryRepositories.js"
@@ -10,6 +11,7 @@ import {
 } from "../../domain/sources/refreshPolicy.js"
 import {
     InvalidProfileLink,
+    Source,
     UnreadableProfile,
 } from "../../domain/sources/source.js"
 import {
@@ -147,7 +149,9 @@ test("older Posts reach the first release, with the ids polls give", async () =>
     assert.equal(new Set(pages.flat()).size, 120)
     // A poll has them all: a reissue added today may carry a date from 2007.
     assert.deepEqual(
-        (await sites.latest(SITE)).items.map((item) => item.id),
+        (await sites.latest(SITE, { wholeHistory: true })).items.map(
+            (item) => item.id,
+        ),
         pages.flat(),
     )
     await assert.rejects(sites.readPage(SITE, "-1"), InvalidOlderPostsCursor)
@@ -206,17 +210,36 @@ test("a retired list of Bandcamp's is no failure of the Source", async () => {
         )
 })
 
-test("a preview reads only the newest releases, not the whole catalogue", async () => {
+test("refreshes read the whole catalogue only once the Source's history is loaded", async () => {
     const all = Array.from({ length: 120 }, (_, index) => release(index + 1))
-    const { sites } = bandcamp({ details: catalogue(...all) })
-    const store = memoryRepositories()
-    const feeds = {
-        fetch: (link: string, options?: FeedFetchOptions) =>
-            sites.latest(link, options),
+    const history = SourceHistory.start(SITE, new Date(NOW))
+    const complete = history.takePage([], undefined, new Date(NOW)).history
+    const stored = async (
+        mode: "preview" | "automatic" | "manual",
+        sourceHistories: SourceHistory[],
+    ) => {
+        const { sites } = bandcamp({ details: catalogue(...all) })
+        const store = memoryRepositories({
+            sources: [new Source({ rssLink: SITE, lastFetchAt: new Date(0) })],
+            sourceHistories,
+        })
+        const feeds = {
+            fetch: (link: string, options?: FeedFetchOptions) =>
+                sites.latest(link, options),
+        }
+        const deps = { ...store, feeds }
+        return (await refreshSource(SITE, deps, mode, new Date(NOW))).length
     }
-    const refreshed = async (mode: "preview" | "automatic", at: number) =>
-        (await refreshSource(SITE, { ...store, feeds }, mode, new Date(at)))
-            .length
-    assert.equal(await refreshed("preview", NOW), 50)
-    assert.equal(await refreshed("automatic", NOW + 86_400_000), 120)
+    for (const mode of ["preview", "automatic", "manual"] as const) {
+        // Until then, an old release would arrive as a new Post.
+        assert.equal(await stored(mode, []), 50, mode)
+        assert.equal(await stored(mode, [history]), 50, mode)
+        assert.equal(
+            await stored(mode, [history.fail("gone", new Date(NOW))]),
+            50,
+            mode,
+        )
+        // From then on, one that is not stored was added later.
+        assert.equal(await stored(mode, [complete]), 120, mode)
+    }
 })

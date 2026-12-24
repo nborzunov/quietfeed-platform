@@ -2,6 +2,7 @@ import { newestFirst, type Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { SourceKind } from "../../domain/sources/source.js"
 import type { SourceLinkResolver } from "../sources/resolveSourceLink.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import { InvalidSubscription } from "../../domain/subscriptions/subscription.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
@@ -70,6 +71,7 @@ export async function previewFeed(
     input: PreviewFeedInput,
     deps: {
         sources: SourceRepository
+        sourceHistories: Pick<SourceHistoryRepository, "find">
         subscriptions: SubscriptionRepository
         posts: PostRepository
         userPosts: UserPostRepository

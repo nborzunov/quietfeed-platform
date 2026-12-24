@@ -13,6 +13,7 @@ import {
     UnreadableSpotifyShow,
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import { postsForSubscribers } from "../../domain/userPosts/postDistribution.js"
@@ -37,6 +38,7 @@ export class InvalidRssLink extends Error {
 
 export interface RefreshSourceDeps {
     sources: SourceRepository
+    sourceHistories: Pick<SourceHistoryRepository, "find">
     posts: PostRepository
     subscriptions: SubscriptionRepository
     userPosts: UserPostRepository
@@ -81,14 +83,14 @@ async function countsAgainst(
 async function fetchAndStoreSource(
     attemptedSource: Source,
     deps: RefreshSourceDeps,
-    mode: RefreshMode,
 ) {
     const { rssLink } = attemptedSource
+    const history = await deps.sourceHistories.find(rssLink)
     let fetched
     try {
         fetched = await deps.feeds.fetch(rssLink, {
             existingSourceImageUrl: attemptedSource.imageUrl,
-            newestOnly: mode === "preview",
+            wholeHistory: history?.state === "complete",
         })
     } catch (error) {
         if (
@@ -237,7 +239,7 @@ export async function refreshPostsAndSource(
         )
         try {
             const { posts, newPosts, storedSource, discovery, retryAt } =
-                await fetchAndStoreSource(attemptedSource, deps, mode)
+                await fetchAndStoreSource(attemptedSource, deps)
             const policy = attempted
                 .succeeded(now, newPosts.length > 0, mode, retryAt)
                 .completed(performance.timeOrigin + performance.now())
