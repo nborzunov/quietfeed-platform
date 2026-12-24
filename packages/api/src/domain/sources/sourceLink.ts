@@ -206,6 +206,62 @@ export function vimeoNameFromLink(link: URL): string | undefined {
     return name && !/^\d+$/.test(name) ? name : undefined
 }
 
+/** Parts of medium.com that are neither a writer nor a publication. */
+const MEDIUM_OWN = new Set([
+    "about",
+    "business",
+    "creators",
+    "explore-topics",
+    "feed",
+    "jobs-at-medium",
+    "m",
+    "me",
+    "membership",
+    "new-story",
+    "p",
+    "plans",
+    "search",
+    "tag",
+    "topic",
+    "topics",
+])
+/** An article's address ends with its id; so does a reading list's. */
+const MEDIUM_ARTICLE = /(?:^|-)[0-9a-f]{8,12}$/
+
+/** Medium's site and `<name>.medium.com`; not a publication's own domain. */
+export function isMediumHost(hostname: string): boolean {
+    return /^(?:[\w-]+\.)?medium\.com$/.test(plainHost(hostname))
+}
+
+/** A feed of one topic, on all of Medium or in a publication. */
+export function isMediumTopicFeed(link: URL): boolean {
+    return /^\/feed\/[^/]+\/./.test(link.pathname)
+}
+
+/** Whether a link is the feed of a writer (`@name`) or a publication. */
+export function isMediumFeedLink(link: string): boolean {
+    return /^https:\/\/medium\.com\/feed\/@?[\w.-]+$/.test(link)
+}
+
+/**
+ * The feed of the writer or publication a Medium link leads to, in one
+ * spelling: Medium reads names in any case. `<name>.medium.com` has its own.
+ */
+export function mediumFeedFromLink(link: URL): string | undefined {
+    if (!isMediumHost(link.hostname)) return undefined
+    const host = plainHost(link.hostname)
+    const parts = link.pathname.split("/").filter(Boolean)
+    if (host !== "medium.com")
+        return parts.some((part) => MEDIUM_ARTICLE.test(part))
+            ? undefined
+            : `https://${host}/feed`
+    const [name = "", ...more] = parts[0] === "feed" ? parts.slice(1) : parts
+    if (MEDIUM_OWN.has(name.toLowerCase())) return undefined
+    if (more.some((part) => MEDIUM_ARTICLE.test(part))) return undefined
+    const feed = `https://medium.com/feed/${name.toLowerCase()}`
+    return isMediumFeedLink(feed) ? feed : undefined
+}
+
 /** What the rest of the app needs to know about one platform's Sources. */
 type PlatformSources = {
     /** Whether a Source link is this platform's; the link always parses. */

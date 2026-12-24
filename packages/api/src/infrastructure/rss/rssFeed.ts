@@ -1,4 +1,5 @@
 import Parser from "rss-parser"
+import { feedText } from "./feedText.js"
 import type {
     FetchedFeed,
     FetchedFeedItem,
@@ -14,6 +15,8 @@ type ImageValue =
           $?: { url?: string; href?: string; type?: string; medium?: string }
       }
 type RssItem = {
+    "content:encoded"?: string
+    "content:encodedSnippet"?: string
     mediaThumbnail?: ImageValue | ImageValue[]
     mediaContent?: ImageValue | ImageValue[]
     itunesImage?: ImageValue
@@ -90,6 +93,7 @@ export async function parseRssFeed(
     for (const item of feed.items) {
         const id = item.guid ?? item.link
         if (!id) continue
+        const { content, contentSnippet } = itemText(item)
         const itemImage =
             imageUrl(item.mediaThumbnail) ??
             imageUrl(item.mediaContent) ??
@@ -99,15 +103,15 @@ export async function parseRssFeed(
                     ? item.enclosure.url
                     : undefined,
             ) ??
-            imageFromHtml(item.content ?? "") ??
+            imageFromHtml(content) ??
             imageFromHtml(item.summary ?? "")
         items.push({
             id,
             title: item.title ?? "",
             link: item.link ?? "",
             pubDate: item.pubDate ?? "",
-            content: item.content ?? "",
-            contentSnippet: item.contentSnippet ?? "",
+            content,
+            contentSnippet,
             summary: item.summary ?? "",
             ...((itemImage ?? feedImage)
                 ? { imageUrl: itemImage ?? feedImage }
@@ -134,6 +138,25 @@ export async function parseRssFeed(
             : {}),
     }
 }
+
+/** An item's text: its description, or the article a feed gives instead. */
+function itemText(
+    item: RssItem & { content?: string; contentSnippet?: string },
+) {
+    if (item.content)
+        return {
+            content: item.content,
+            contentSnippet: item.contentSnippet ?? "",
+        }
+    return {
+        content: (item["content:encoded"] ?? "").replace(COUNTING_PIXEL, ""),
+        contentSnippet: feedText(item["content:encodedSnippet"] ?? "")
+            .contentSnippet,
+    }
+}
+
+/** An invisible picture that tells a site its article was opened. */
+const COUNTING_PIXEL = /<img\b(?=[^>]*\swidth="1")(?=[^>]*\sheight="1")[^>]*>/gi
 
 /**
  * An Atom document: its root is `<feed>`, not `<rss>` or RDF. Skips the

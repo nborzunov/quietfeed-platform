@@ -27,7 +27,7 @@ export const messages = {
 	onboarding: {
 		title: 'Start with one Source you already follow',
 		description:
-			'A channel, show, artist or account on YouTube, Vimeo, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon or Telegram, or an RSS feed.',
+			'A channel, show, artist or account on YouTube, Vimeo, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
 		suggestedLabel: 'Try one of these:',
 		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
 		suggestedNames: {
@@ -63,7 +63,7 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon or Telegram, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
+							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
 							'Choose Subscribe.',
 						],
 						paragraphs: [
@@ -943,7 +943,7 @@ export const messages = {
 	tryAnotherSearchOrClearYourFilters:
 		'Try another search or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
-		'Add a channel, show, artist or account on YouTube, Vimeo, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon or Telegram, or an RSS link.',
+		'Add a channel, show, artist or account on YouTube, Vimeo, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS link.',
 	all: 'All',
 	noSubscriptionsYet: 'No subscriptions yet',
 	noPostSubscriptions: 'No post subscriptions',
@@ -989,7 +989,7 @@ export const messages = {
 	subscriptionPreviewEmptyDescription:
 		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
-		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon or Telegram, or an RSS feed.',
+		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,
