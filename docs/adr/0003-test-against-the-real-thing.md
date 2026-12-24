@@ -1,0 +1,25 @@
+# Test against the real thing
+
+API tests run on PostgreSQL, with the repositories the app uses; there is no in-memory version of them. A stand-in is only used where something automatic compares it with what it replaces: every API answer that a browser test mocks is checked against the route's contract. CI also runs the end-to-end scenarios against the real API, PostgreSQL and Redis on each pull request. The rules between the reader's state modules live in one module, the reader session, so a test can run the real modules together instead of copying how the page connects them.
+
+This costs CI time, and API tests now need PostgreSQL. `pnpm test` starts one in Docker, so nobody has to set it up. We accept the cost because green tests had stopped meaning that the app works.
+
+On 2026-12-23 and 2026-12-24 we put deliberate bugs into the code and looked at what CI runs:
+
+- **Storage:** 7 of 14 wrong SQL queries passed the whole API test suite, because half of the tests ran on in-memory repositories that nothing compared with PostgreSQL.
+- **API answers:** renaming a field of `GET /feed` in the API failed no API or web unit test, and `pnpm check` passed too. The web app's types and the mocks were separate copies of the answer.
+- **Reader page:** four of five wrong connections between state modules passed the browser suites. The rules were in `+page.svelte`, where no unit test loaded them.
+- **End-to-end scenarios:** they did not run in CI, and broken ones went unnoticed twice.
+
+## Considered options
+
+- **Keep the in-memory repositories and run shared scenarios on both.** Built first, then dropped. It found the differences, but left 1,396 lines of storage logic to change with every repository. Its speed was not worth that: with everything on PostgreSQL the API suite takes about 33 seconds instead of 23.
+- **Generate the web client from the API.** Not needed for now: comparing the client's types with the contracts in `pnpm check` finds the same renames without a build step.
+- **Test the reader's rules only in the browser.** Rejected: those suites passed with the bugs in place, and a failure there does not point to the rule that broke.
+- **Run the end-to-end scenarios in the pre-push hook as well.** Rejected: they take minutes. The hook runs only the smoke test.
+
+## Consequences
+
+`packages/api/README.md` describes the test storage and the contracts, and `docs/agents/workflow.md` the checks that use them. Two parts still depend on review: a new repository method needs a test of what its callers rely on, and a new rule between the reader's state modules belongs in the reader session. No check fails when either is missed.
+
+Agreed with the owner on 2026-12-24. Implemented in [PR #109](https://github.com/nborzunov/quietfeed-platform/pull/109) (storage), [PR #110](https://github.com/nborzunov/quietfeed-platform/pull/110) (contracts and CI) and [PR #111](https://github.com/nborzunov/quietfeed-platform/pull/111) (reader session).
