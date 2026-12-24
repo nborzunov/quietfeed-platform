@@ -44,6 +44,9 @@ const same = (a: SearchQuery | null, b: SearchQuery) =>
 const hasCode = (error: unknown, code: string) =>
 	error instanceof api.ApiError && error.code === code
 
+/** How long a failed refresh waits before it tries again. */
+export const REFRESH_RETRY_MS = 5_000
+
 export type SearchResults = ReturnType<typeof createSearchResults>
 
 /**
@@ -67,9 +70,14 @@ export function createSearchResults(options: {
 	let query: SearchQuery | null = null
 	let cursor: string | null = null
 	let request: AbortController | null = null
-	/** Counts changes made here, so an older answer never replaces a newer one. */
-	let changes = 0
-	const changedAt = new Map<string, number>()
+	/** Counts first pages asked for: their answers replace every result. */
+	let loads = 0
+	/** Counts read states set here, so a refresh never replaces a newer one. */
+	let reads = 0
+	const readAt = new Map<string, number>()
+	/** Counts changes elsewhere that `refresh` was told of. */
+	let changesElsewhere = 0
+	let refreshing = false
 
 	/** Cancels what is under way and starts a request of its own. */
 	function begin(): AbortController {
@@ -79,6 +87,7 @@ export function createSearchResults(options: {
 	}
 
 	async function load(next: SearchQuery) {
+		loads += 1
 		const mine = begin()
 		update({ loading: true, error: null, loadingMore: false, moreError: null })
 		try {
@@ -109,7 +118,77 @@ export function createSearchResults(options: {
 		}
 	}
 
+	/**
+	 * Asks for the shown results again and takes over only their read state, so
+	 * they stay where they are. `stale`: they were replaced meanwhile.
+	 */
+	async function reread(
+		asked: SearchQuery,
+	): Promise<'done' | 'stale' | 'failed'> {
+		const mine = loads
+		const since = reads
+		const missing = new Set(current.results.map(({ post }) => post.postId))
+		const read = new Map<string, boolean>()
+		// Newer matches may have pushed the last ones further down.
+		let pages = Math.ceil(missing.size / options.limit) + 2
+		let next: string | null = null
+		let failed = false
+		try {
+			while (missing.size > 0 && pages-- > 0) {
+				const page: api.SearchResultPage = await search({
+					...asked,
+					limit: options.limit,
+					...(next ? { cursor: next } : {}),
+				})
+				if (mine !== loads) return 'stale'
+				for (const { post } of page.results) {
+					read.set(post.postId, post.read)
+					missing.delete(post.postId)
+				}
+				next = page.nextCursor
+				if (!next) break
+			}
+		} catch {
+			failed = true
+		}
+		if (mine !== loads) return 'stale'
+		update({
+			results: current.results.map((result) => {
+				const { postId } = result.post
+				const fresh = read.get(postId)
+				if (fresh === undefined || (readAt.get(postId) ?? 0) > since)
+					return result
+				return { ...result, post: { ...result.post, read: fresh } }
+			}),
+		})
+		return failed ? 'failed' : 'done'
+	}
+
+	/**
+	 * Many Posts were read or unread elsewhere. One refresh runs at a time, and
+	 * starts over when another change came meanwhile. A failed one is quiet: it
+	 * tries twice more.
+	 */
+	async function refresh() {
+		changesElsewhere += 1
+		// An answer on its way may be from before the change.
+		if (current.loading && query) return void load(query)
+		if (refreshing) return
+		refreshing = true
+		let failures = 0
+		for (let done = 0; query && done !== changesElsewhere;) {
+			const target = changesElsewhere
+			const outcome = await reread(query)
+			if (outcome === 'done') done = target
+			if (outcome !== 'failed') continue
+			if (++failures === 3) break
+			await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_MS))
+		}
+		refreshing = false
+	}
+
 	function clear() {
+		loads += 1
 		request?.abort()
 		request = null
 		query = null
@@ -130,46 +209,13 @@ export function createSearchResults(options: {
 		retry() {
 			if (query) void load(query)
 		},
-		/**
-		 * Many Posts changed elsewhere: the loaded results take their new state
-		 * and stay where they are. Nothing changes when that fails.
-		 */
-		async refresh() {
-			// An answer on its way may be from before the change.
-			if (current.loading) return void load(query!)
-			const asked = query
-			const since = changes
-			let next: string | null = null
-			const fresh = new Map<string, PostSummary>()
-			try {
-				for (let seen = 0; asked && seen < current.results.length;) {
-					const page: api.SearchResultPage = await search({
-						...asked,
-						limit: options.limit,
-						...(next ? { cursor: next } : {}),
-					})
-					for (const { post } of page.results) fresh.set(post.postId, post)
-					seen += page.results.length
-					next = page.nextCursor
-					if (!next) break
-				}
-			} catch {
-				return
-			}
-			if (query !== asked) return
-			update({
-				results: current.results.map((result) => {
-					const post = fresh.get(result.post.postId)
-					const older = (changedAt.get(result.post.postId) ?? 0) > since
-					return post && !older ? { ...result, post } : result
-				}),
-			})
-		},
+		refresh,
 		/** The next page. After a failed one only the reader's own Try again asks. */
 		async loadMore({ retry = false }: { retry?: boolean } = {}) {
 			if (!query || !cursor || current.loading || current.loadingMore) return
 			if (current.moreError && !retry) return
 			const asked = query
+			const before = changesElsewhere
 			const mine = begin()
 			update({ loadingMore: true, moreError: null })
 			try {
@@ -189,6 +235,8 @@ export function createSearchResults(options: {
 					hasMore: page.nextCursor !== null,
 					loadingMore: false,
 				})
+				// This page may be from before that change.
+				if (before !== changesElsewhere) void refresh()
 			} catch (error) {
 				if (mine !== request) return
 				// Where search looks was changed since: these pages can't continue.
@@ -203,7 +251,7 @@ export function createSearchResults(options: {
 				Pick<PostSummary, 'read' | 'favoriteAt' | 'laterAt' | 'playback'>
 			>,
 		) {
-			changedAt.set(postId, ++changes)
+			if ('read' in change) readAt.set(postId, ++reads)
 			update({
 				results: current.results.map((result) => {
 					if (result.post.postId !== postId) return result

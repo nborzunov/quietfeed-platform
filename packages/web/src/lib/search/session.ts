@@ -28,6 +28,19 @@ type PostChange = Partial<
 	Pick<PostSummary, 'read' | 'favoriteAt' | 'laterAt' | 'playback'>
 >
 
+/** What changed on one open Post since the page loaded it. */
+type OpenChange = { postId: string; change: PostChange }
+
+/** The open Post with what changed on it; a change to an earlier one is not its. */
+export function withOpenChange(
+	openedPost: OpenedPost | null,
+	{ postId, change }: OpenChange,
+): OpenedPost | null {
+	return openedPost?.postId === postId
+		? { ...openedPost, ...change }
+		: openedPost
+}
+
 /** What the search page shows for the current address. */
 export type SearchPage = {
 	account: Account
@@ -76,21 +89,34 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	/** The field's words, ahead of the address while the reader types. */
 	const typed = writable('')
 	let typing: ReturnType<typeof setTimeout> | undefined
-	/** A navigation is loading: another one now would cancel it. */
-	let navigating = false
-	/** The pause after typing ended meanwhile, so the words still have to go into the address. */
-	let wordsWait = false
+	/** The navigation that is loading: another one now would cancel it. */
+	let navigating: symbol | null = null
+	/** What the reader changed meanwhile, to go into the address after it. */
+	let waiting: Partial<SearchPlace> | null = null
 	/** The words this page last put in the address; others came with Back or a link. */
 	let written: string | null = null
 	let account = ''
 	let disposed = false
 
-	/** What changed on the open Post since it loaded; it may not be among the results. */
-	const openChange = writable<PostChange>({})
+	/** It may not be among the results, so they can't hold its state. */
+	const openChange = writable<OpenChange>({ postId: '', change: {} })
+	/** What changed on it during a reload, which may have read it before that. */
+	let duringReload: PostChange | null = null
+	/** Counts its read states, so an older answer never replaces a newer one. */
+	let openReads = 0
 	function keep(postId: string, change: PostChange) {
 		results.patch(postId, change)
-		if (postId === opened?.postId)
-			openChange.update((earlier) => ({ ...earlier, ...change }))
+		if (postId === opened?.postId) {
+			openChange.update((earlier) => ({
+				postId,
+				change: {
+					...(earlier.postId === postId ? earlier.change : {}),
+					...change,
+				},
+			}))
+			if ('read' in change) openReads += 1
+			if (duringReload) duringReload = { ...duringReload, ...change }
+		}
 	}
 	/** The page takes over what the live stream said, so a newer change can replace it. */
 	function settle() {
@@ -120,11 +146,16 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		{
 			navigate: (href) => seams.navigate(href, { replace: false }),
 			reload: async () => {
+				settle()
+				duringReload = {}
 				await seams.reloadPage()
 				settle()
+				const change = duringReload ?? {}
+				duringReload = null
 				// The open Post is as fresh as the page; one that failed to load is not left.
-				if (page().openedPost) {
-					openChange.set({})
+				const { openedPost } = page()
+				if (openedPost) {
+					openChange.set({ postId: openedPost.postId, change })
 					followOpenedPost()
 				}
 				void unreadTotal.refresh()
@@ -157,6 +188,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		realtime: seams.realtime,
 		// Mark all as read elsewhere: only the server knows which Posts it reached.
 		onBulkRead: (rssLinks) => {
+			void rereadOpenPost(rssLinks)
 			const { results: shown, loading } = get(results)
 			if (loading || shown.some(({ post }) => rssLinks.includes(post.rssLink)))
 				void results.refresh()
@@ -178,9 +210,10 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	let behind: string | null = null
 
 	/** An article becomes read when the reader leaves it, and stays listed. */
-	async function readOnLeave(left: NonNullable<typeof opened>) {
-		const { read: since } = get(openChange)
-		openChange.set({})
+	async function readOnLeave(
+		left: NonNullable<typeof opened>,
+		since: boolean | undefined,
+	) {
 		if (!left.article || !left.wasUnread || left.touched) return
 		const known =
 			get(live).userPosts[left.postId]?.read ??
@@ -202,6 +235,19 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		}
 	}
 
+	/** Mark all as read elsewhere may have reached the open Post. */
+	async function rereadOpenPost(rssLinks: string[]) {
+		const { account, openedPost } = page()
+		if (!openedPost || openedPost.postId !== opened?.postId) return
+		if (!rssLinks.includes(openedPost.rssLink)) return
+		const { postId } = openedPost
+		const mine = ++openReads
+		// Without an answer it keeps the state it shows.
+		const fresh = await api.getPost(account.id, postId).catch(() => null)
+		if (disposed || !fresh || mine !== openReads) return
+		if (opened?.postId === postId) keep(postId, { read: fresh.read })
+	}
+
 	function followOpenedPost() {
 		const { account, openedPost, place } = page()
 		const next = place.post ? openedPost : null
@@ -214,7 +260,9 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			touched: false,
 		}
 		focusPost.set({ postId: next?.postId ?? left!.postId })
-		if (left) void readOnLeave(left)
+		const { postId, change } = get(openChange)
+		if (left)
+			void readOnLeave(left, postId === left.postId ? change.read : undefined)
 		if (next && keepsPlayback(next.kind)) playback.open(next.postId, account.id)
 		else playback.leave()
 		if (!next) return
@@ -231,7 +279,6 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		if (!changed) return false
 		results.clear()
 		opened = null
-		openChange.set({})
 		playback.leave()
 		return true
 	}
@@ -240,11 +287,22 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	function write(change: Partial<SearchPlace> = {}) {
 		clearTimeout(typing)
 		typing = undefined
-		wordsWait = false
+		if (navigating) {
+			waiting = { ...waiting, ...change }
+			return
+		}
 		const { place } = page()
 		written = get(typed)
 		const href = searchHref({ ...place, q: written, ...change })
 		if (href !== searchHref(place)) void seams.navigate(href, { replace: true })
+	}
+	/** The navigation ended, so what waited for it can go into the address. */
+	function navigated() {
+		navigating = null
+		if (!waiting) return
+		const change = waiting
+		waiting = null
+		write(change)
 	}
 
 	return {
@@ -270,10 +328,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			typed.set(text.slice(0, MAX_QUERY_LENGTH))
 			clearTimeout(typing)
 			if (!text.trim()) return write()
-			typing = setTimeout(() => {
-				if (navigating) wordsWait = true
-				else write()
-			}, TYPING_PAUSE_MS)
+			typing = setTimeout(write, TYPING_PAUSE_MS)
 		},
 		/** Enter: no need to wait for the pause. */
 		submit: () => write(),
@@ -305,9 +360,13 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		},
 		/** Signed in: keeps results live until the returned function is called. */
 		connect: () => live.start(),
-		/** A navigation started; `arrived` ends it. */
-		leaving() {
-			navigating = true
+		/** A navigation started; it ends when `arrived` is called, or `done` fails. */
+		leaving(done: Promise<void>) {
+			const mine = Symbol()
+			navigating = mine
+			void done.catch(() => {
+				if (navigating === mine && !disposed) navigated()
+			})
 		},
 		/** The page's data loaded again, maybe without a navigation. */
 		received() {
@@ -318,18 +377,17 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		/** A navigation to the page, or within it, finished. */
 		arrived() {
 			const { place } = page()
-			navigating = false
 			followAccount()
 			if (place.q !== written) {
 				clearTimeout(typing)
 				written = place.q
 				typed.set(place.q)
-				wordsWait = false
+				waiting = null
 			}
 			if (!place.post) behind = searchHref(place)
 			results.show(placeQuery(place))
 			followOpenedPost()
-			if (wordsWait) write()
+			navigated()
 		},
 		/** The page closed: the open video's position is saved, later answers are dropped. */
 		dispose() {

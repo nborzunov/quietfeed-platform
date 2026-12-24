@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import { get } from 'svelte/store'
 import { ApiError, type PostSummary, type SearchRequest } from '../api.ts'
-import { createSearchResults } from './results.ts'
+import { createSearchResults, REFRESH_RETRY_MS } from './results.ts'
 
 const post = (postId: string): PostSummary => ({
 	postId,
@@ -175,4 +175,88 @@ test('a Post read or marked meanwhile changes in place', async () => {
 	assert.equal(second!.post.read, false)
 	results.patch('a', { favoriteAt: undefined })
 	assert.equal('favoriteAt' in get(results).results[0]!.post, false)
+})
+
+/** A page whose Posts are all read. */
+const readPage = (...args: Parameters<typeof page>) => {
+	const found = page(...args)
+	for (const { post } of found.results) post.read = true
+	return found
+}
+/** Two pages of results, and how to see which are read. */
+async function loadedPages() {
+	const world = setup()
+	const { results, asked } = world
+	results.show({ q: 'bat' })
+	await asked[0]!.answer(page(['a', 'b'], { nextCursor: '2' }))
+	void results.loadMore()
+	await asked[1]!.answer(page(['c', 'd'], { nextCursor: '4' }))
+	const read = () =>
+		get(results)
+			.results.filter(({ post }) => post.read)
+			.map(({ post }) => post.postId)
+	return { ...world, read }
+}
+
+test('a second change during a refresh asks again, so the last one wins', async () => {
+	const { results, asked, read } = await loadedPages()
+	void results.refresh()
+	void results.refresh()
+	assert.equal(asked.length, 3)
+	await asked[2]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
+	await asked[3]!.answer(readPage(['c', 'd']))
+	await asked[4]!.answer(page(['a', 'b'], { nextCursor: '2' }))
+	await asked[5]!.answer(page(['c', 'd']))
+	assert.deepEqual(read(), [])
+	assert.equal(asked.length, 6)
+})
+
+test('a page asked for before the change is refreshed too', async () => {
+	const { results, asked, read } = await loadedPages()
+	void results.loadMore()
+	void results.refresh()
+	await asked[3]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
+	await asked[4]!.answer(readPage(['c', 'd'], { nextCursor: '4' }))
+	await asked[2]!.answer(page(['e']))
+	await asked[5]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
+	await asked[6]!.answer(readPage(['c', 'd'], { nextCursor: '4' }))
+	await asked[7]!.answer(readPage(['e']))
+	assert.deepEqual(read(), ['a', 'b', 'c', 'd', 'e'])
+})
+
+test('a refresh takes only the read state, and not over a newer one', async () => {
+	const { results, asked, read } = await loadedPages()
+	void results.refresh()
+	results.patch('a', { playback: { position: 5, duration: 10 } })
+	results.patch('b', { read: false })
+	await asked[2]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
+	await asked[3]!.answer(readPage(['c', 'd']))
+	assert.deepEqual(read(), ['a', 'c', 'd'])
+	assert.equal(get(results).results[0]!.post.playback?.position, 5)
+})
+
+test('a refresh looks for results that newer matches pushed down', async () => {
+	const { results, asked, read } = await loadedPages()
+	void results.refresh()
+	await asked[2]!.answer(readPage(['new', 'a'], { nextCursor: '2' }))
+	await asked[3]!.answer(readPage(['b', 'c'], { nextCursor: '4' }))
+	await asked[4]!.answer(readPage(['d', 'e'], { nextCursor: '6' }))
+	assert.deepEqual(read(), ['a', 'b', 'c', 'd'])
+	assert.equal(asked.length, 5)
+})
+
+test('a failed refresh keeps what it learned and tries again', async (t) => {
+	mock.timers.enable({ apis: ['setTimeout'] })
+	t.after(() => mock.timers.reset())
+	const { results, asked, read } = await loadedPages()
+	void results.refresh()
+	await asked[2]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
+	await asked[3]!.fail(new ApiError(503, 'search-unavailable'))
+	assert.deepEqual(read(), ['a', 'b'])
+	assert.equal(get(results).error, null)
+	mock.timers.tick(REFRESH_RETRY_MS)
+	await new Promise((done) => setImmediate(done))
+	await asked[4]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
+	await asked[5]!.answer(readPage(['c', 'd']))
+	assert.deepEqual(read(), ['a', 'b', 'c', 'd'])
 })

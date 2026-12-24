@@ -9,8 +9,14 @@ import { HIT_END, HIT_START } from "./postDocument.js"
 /** Elasticsearch accepts 65,536 values in one list. */
 const VALUES_PER_LIST = 10_000
 const EXCERPT_LENGTH = 180
-/** Similar spellings tried per word and field; with more, Elasticsearch refuses the longest searches. */
-const SIMILAR_PER_WORD = 20
+/**
+ * Similar spellings tried in one search, over all its words and fields.
+ * Elasticsearch refuses a search with too many clauses: how many depends on
+ * its memory and processors, and is never below 1,024.
+ */
+const SIMILAR_SPELLINGS = 700
+/** Per word and field, as Elasticsearch does by default. */
+const MAX_SPELLINGS_PER_WORD = 50
 /** Matches further into a text than this are found but not highlighted. */
 const MAX_HIGHLIGHTED_LENGTH = 500_000
 
@@ -49,13 +55,27 @@ export function postSearchRequest(
     ): Clause => ({ multi_match: { query, fields, ...options } })
     const word = (text: string) => match(text, forms)
     const phrase = (text: string) => match(text, exact, { type: "phrase" })
+    // "a-b-c" is one word to the reader and three to Elasticsearch.
+    const wordCount = [...terms.words, terms.beginning ?? ""]
+        .join(" ")
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter(Boolean).length
+    const spellings = Math.max(
+        1,
+        Math.min(
+            MAX_SPELLINGS_PER_WORD,
+            Math.floor(
+                SIMILAR_SPELLINGS / (wordCount * (forms.length + exact.length)),
+            ),
+        ),
+    )
     const similarTo = (text: string) =>
         [forms, exact].map((fields) =>
             match(text, fields, {
                 operator: "and",
                 fuzziness: "AUTO:4,8",
                 prefix_length: 1,
-                max_expansions: SIMILAR_PER_WORD,
+                max_expansions: spellings,
             }),
         )
     const looked = (text: string, isBeginning = false) => {

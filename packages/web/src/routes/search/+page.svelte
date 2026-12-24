@@ -28,7 +28,11 @@
 	import { textButtonClass } from '#lib/reader/styles.ts'
 	import { sourceKind, sourceTitle } from '#lib/reader/text.ts'
 	import { searchHref, searchPlace, sortFromParam } from '#lib/search/place.ts'
-	import { createSearchSession, followedPlace } from '#lib/search/session.ts'
+	import {
+		createSearchSession,
+		followedPlace,
+		withOpenChange,
+	} from '#lib/search/session.ts'
 	import { searchOverlay } from '#lib/search/overlay.ts'
 	import { searchShortcuts } from '#lib/search/shortcuts.ts'
 	import {
@@ -47,9 +51,9 @@
 	})
 	export const snapshot = { capture: scroll.capture, restore: scroll.restore }
 	onMount(() => scroll.track())
-	beforeNavigate(({ willUnload }) => {
+	beforeNavigate(({ willUnload, complete }) => {
 		scroll.freeze()
-		if (!willUnload) session.leaving()
+		if (!willUnload) session.leaving(complete)
 	})
 
 	let { data }: PageProps = $props()
@@ -113,7 +117,7 @@
 	let openPost = $derived(
 		latestOpenedPost(
 			{
-				openedPost: data.openedPost && { ...data.openedPost, ...$openChange },
+				openedPost: withOpenChange(data.openedPost, $openChange),
 				post: place.post,
 			},
 			posts,

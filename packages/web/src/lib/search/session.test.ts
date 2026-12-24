@@ -17,6 +17,7 @@ import { searchPlace, TYPING_PAUSE_MS } from './place.ts'
 import {
 	createSearchSession,
 	followedPlace,
+	withOpenChange,
 	type SearchPage,
 } from './session.ts'
 
@@ -53,7 +54,11 @@ function post(postId: string, patch: Partial<PostSummary> = {}): PostSummary {
 	}
 }
 
-function answer(route: string, body: Record<string, never>) {
+function answer(
+	route: string,
+	body: Record<string, never>,
+	asked: string | null,
+) {
 	const change = (patch: Partial<PostSummary>) => {
 		posts = posts.map((p) =>
 			p.postId === body.postId ? { ...p, ...patch } : p,
@@ -87,6 +92,12 @@ function answer(route: string, body: Record<string, never>) {
 			change({ playback, ...(finished ? { read: true } : {}) })
 			return { postId: body.postId, finished, playback }
 		}
+		case 'GET /feed/post':
+			return { post: { ...posts.find((p) => p.postId === asked), content: '' } }
+		case 'POST /feed/items/later': {
+			change({ laterAt: '2026-12-24T09:00:00.000Z' })
+			return { postId: body.postId, laterAt: '2026-12-24T09:00:00.000Z' }
+		}
 		case 'GET /feed/unread-total':
 			return { unreadTotal: posts.filter((p) => !p.read).length }
 		case 'POST /notifications/read-by-post':
@@ -114,16 +125,18 @@ beforeEach(() => {
 		globalThis,
 		'fetch',
 		async (input: string | URL | Request, init?: RequestInit) => {
-			const path = new URL(String(input), 'https://app.test').pathname.replace(
-				/^\/api/,
-				'',
-			)
+			const url = new URL(String(input), 'https://app.test')
+			const path = url.pathname.replace(/^\/api/, '')
 			const route = `${init?.method ?? 'GET'} ${path}`
 			requests.push(route)
 			if (fails.has(route))
 				return Response.json({ error: 'unavailable' }, { status: 503 })
 			return Response.json(
-				answer(route, init?.body ? JSON.parse(String(init.body)) : {}),
+				answer(
+					route,
+					init?.body ? JSON.parse(String(init.body)) : {},
+					url.searchParams.get('postId'),
+				),
 			)
 		},
 	)
@@ -156,6 +169,8 @@ async function openSearch(href: string) {
 	/** Holds the next navigation back, as loading a Post does. */
 	let gate: Promise<void> | null = null
 	let latest = 0
+	/** Runs after a reload read the data, before it finished. */
+	let duringReload: (() => Promise<void>) | undefined
 	let userId = 'reader-1'
 	let data: SearchPage
 	const feeds = [
@@ -178,33 +193,47 @@ async function openSearch(href: string) {
 			openedPost: found ? ({ ...found, content: '' } as OpenedPost) : null,
 		}
 	}
+	/** The open Post as the page first renders it, before the arrival is reported. */
+	let firstRendered: OpenedPost | null = null
 	async function land() {
 		load()
+		firstRendered = withOpenChange(data.openedPost, get(session.openChange))
 		session.arrived()
 		await settle()
 	}
 	const back = async () => {
-		session.leaving()
+		session.leaving(Promise.resolve())
 		history.pop()
 		await land()
 	}
 	/** Like the router: a newer navigation cancels one that is still loading. */
 	const go = async (to: string, replace: boolean) => {
 		const mine = ++latest
-		session.leaving()
+		let finish = () => {}
+		let abort = () => {}
+		session.leaving(
+			new Promise<void>((done, fail) => {
+				finish = done
+				abort = () => fail(new Error('aborted'))
+			}),
+		)
 		const waiting = gate
 		gate = null
 		if (waiting) await waiting
-		if (mine !== latest) return
+		if (mine !== latest) return abort()
 		if (replace) history.pop()
 		history.push(to)
 		await land()
+		finish()
 	}
 	load()
 	const session = createSearchSession(() => data, {
 		navigate: (to, { replace }) => go(to, replace),
 		back: () => void back(),
-		reloadPage: async () => load(),
+		reloadPage: async () => {
+			load()
+			await duringReload?.()
+		},
 		realtime,
 	})
 	const stop = session.connect()
@@ -218,6 +247,7 @@ async function openSearch(href: string) {
 		session,
 		history,
 		back,
+		duringReload: (work: () => Promise<void>) => void (duringReload = work),
 		/** A click on a result's link. */
 		follow: (to: string) => go(to, false),
 		/** The next navigation waits until the returned function is called. */
@@ -229,14 +259,12 @@ async function openSearch(href: string) {
 				await settle()
 			}
 		},
+		firstRendered: () => firstRendered,
 		/** The open Post as the page shows it. */
 		openPost: () =>
 			latestOpenedPost(
 				{
-					openedPost: data.openedPost && {
-						...data.openedPost,
-						...get(session.openChange),
-					},
+					openedPost: withOpenChange(data.openedPost, get(session.openChange)),
 					post: data.place.post,
 				},
 				rows(),
@@ -554,6 +582,80 @@ test('the open Post stays current when it is not among the results', async () =>
 	await settle()
 	assert.equal(page.openPost()?.read, true)
 	assert.equal(page.openPost()?.favoriteAt, '2026-12-24T10:00:00.000Z')
+})
+
+test('a Post never starts with what changed on the one before', async () => {
+	posts = [post('v', { kind: 'video' }), post('w', { kind: 'video' })]
+	const page = await openSearch('/search?q=a')
+	page.session.openPost('v')
+	await settle()
+	page.session.playback.report(
+		{ position: 10, duration: 100, playing: true },
+		'v',
+	)
+	page.session.playback.report(
+		{ position: 20, duration: 100, playing: false },
+		'v',
+	)
+	await settle()
+	page.session.openPost('w')
+	await settle()
+	assert.equal(page.firstRendered()?.postId, 'w')
+	assert.equal(page.firstRendered()?.playback, undefined)
+})
+
+test('filters and Enter wait for a Post that is still loading', async () => {
+	const page = await openSearch('/search?q=bat')
+	const loaded = page.hold()
+	void page.follow('/search?q=bat&post=a')
+	page.session.setSort('newest')
+	page.session.type('batt')
+	page.session.submit()
+	await settle()
+	await loaded()
+	assert.equal(page.history.at(-1), '/search?q=batt&sort=newest&post=a')
+	assert.equal(page.openPost()?.postId, 'a')
+})
+
+test('a navigation that fails holds nothing back', async () => {
+	const page = await openSearch('/search?q=bat')
+	page.session.leaving(Promise.reject(new Error('offline')))
+	page.session.setSort('newest')
+	await settle()
+	assert.equal(page.history.at(-1), '/search?q=bat&sort=newest')
+})
+
+test('a change that arrives while the page reloads is kept on the open Post', async () => {
+	const page = await openSearch('/search?q=a')
+	page.session.openPost('a')
+	await settle()
+	unmatched.add('a')
+	page.session.results.retry()
+	await settle()
+	page.duringReload(() =>
+		page.push('userPost.changed', {
+			postId: 'a',
+			rssLink: news,
+			read: false,
+			favoriteAt: '2026-12-24T10:00:00.000Z',
+			laterAt: null,
+		} as RealtimeEvents['userPost.changed']),
+	)
+	await page.session.reader.retryPosts()
+	await settle()
+	assert.equal(page.openPost()?.favoriteAt, '2026-12-24T10:00:00.000Z')
+})
+
+test('Mark all as read elsewhere reaches an open Post outside the results', async () => {
+	const page = await openSearch('/search?q=a')
+	page.session.openPost('a')
+	await settle()
+	unmatched.add('a')
+	page.session.results.retry()
+	await settle()
+	posts = posts.map((p) => ({ ...p, read: true }))
+	await page.push('userPosts.readChanged', readAll(news))
+	assert.equal(page.openPost()?.read, true)
 })
 
 const readAll = (rssLink: string) => ({

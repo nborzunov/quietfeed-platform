@@ -277,11 +277,11 @@ describe("global search", { skip: skipWithoutElasticsearch() }, () => {
 
     test("a long search with many similar words is answered, not refused", async (t) => {
         const world = await searchWorld(t, elastic)
-        // 33 words, each with 75 others one letter away.
+        // As many words as fit, each with 75 others one letter away.
         const letters = [..."abcdefghijklmnopqrstuvwxyz"]
-        const typed = letters.concat(letters.slice(0, 7)).map(
+        const typed = letters.concat(letters.slice(0, 14)).map(
             // Two different endings for the letters used twice.
-            (letter, index) => `${letter}${index < 26 ? "qzxw" : "wvkj"}`,
+            (letter, index) => `${letter}${index < 26 ? "qzx" : "wvk"}`,
         )
         const similar = typed.flatMap((word) =>
             [1, 2, 3].flatMap((at) =>
@@ -294,12 +294,34 @@ describe("global search", { skip: skipWithoutElasticsearch() }, () => {
             ),
         )
         await world.save("a", {
-            dictionary: { title: "Words", content: similar.join(" ") },
+            dictionary: {
+                title: similar.join(" "),
+                content: similar.join(" "),
+            },
         })
         await world.sync()
-        const found = await world.search("anna", typed.join(" "))
-        assert.deepEqual(found.ids, ["dictionary"])
-        assert.equal(found.approximate, true)
+        // Joined by hyphens they are still that many words.
+        for (const between of [" ", "-"]) {
+            const found = await world.search("anna", typed.join(between))
+            assert.equal(found.status, 200)
+            assert.deepEqual(found.ids, ["dictionary"])
+            assert.equal(found.approximate, true)
+        }
+    })
+
+    test("a short typo is found among many similar words", async (t) => {
+        const world = await searchWorld(t, elastic)
+        const others = [..."abcdefghijklmnopqrstuvwxyz"].flatMap((letter) => [
+            `k${letter}ln`,
+            `ki${letter}n`,
+        ])
+        await world.save("a", {
+            wanted: { title: "Pottery kizz" },
+            others: { title: others.slice(0, 40).join(" ") },
+        })
+        await world.sync()
+        const found = await world.search("anna", "pottery kizn ")
+        assert.deepEqual(found.ids, ["wanted"])
     })
 
     test("a match in the title comes before one in the text (AC13)", async (t) => {
