@@ -889,7 +889,7 @@ export const messages = {
 					heading: 'Providers and content',
 					paragraphs: [
 						'The app and its data are hosted on Railway in EU West. Resend receives your address and email contents to deliver sign-in codes, account deletion notices and optional Digests and Notifications.',
-						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies.',
+						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies. Twitch’s player also receives the address of the page it’s opened on, which names the Post and the list you opened it from.',
 						'TODO: Confirm Resend’s processing locations, retention and any safeguards for transfers outside the European Economic Area.',
 					],
 				},

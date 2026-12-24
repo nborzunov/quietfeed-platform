@@ -68,42 +68,30 @@ export function connectTwitch(
 	let release: (() => void) | undefined
 	let position = options.start
 	let playing = false
-	/** When `place` was last asked. */
-	let askedAt = 0
 	const seek = seekWatch()
 
 	const follow = (created: TwitchPlayer) => {
-		/**
-		 * Where it is. A player that names 0 while it plays has not told its place:
-		 * the clock then counts on from the last known one. Twitch documents no
-		 * event for ads or buffering and no speed, so it counts through them.
-		 */
-		const place = () => {
-			const played = playing ? (performance.now() - askedAt) / 1000 : 0
-			askedAt = performance.now()
-			return created.getCurrentTime() || position + played
-		}
-		const report = (now = place()) => {
+		const report = (now = created.getCurrentTime()) => {
 			if (stopped || seek.isOld(now)) return
 			position = now
 			events.onReport({ position, duration: created.getDuration(), playing })
 		}
-		const plays = (now: boolean, end?: () => number) => () => {
-			const at = end?.() ?? place()
+		const plays = (now: boolean) => () => {
 			playing = now
 			clearInterval(poll)
 			if (stopped) return
 			if (playing) poll = setInterval(report, POLL_MS)
-			report(at)
+			report()
 		}
 		created.addEventListener('play', plays(true))
 		created.addEventListener('playing', plays(true))
 		created.addEventListener('pause', plays(false))
 		// A finished broadcast becomes read, wherever its last report was.
-		created.addEventListener(
-			'ended',
-			plays(false, () => created.getDuration()),
-		)
+		created.addEventListener('ended', () => {
+			playing = false
+			clearInterval(poll)
+			report(created.getDuration())
+		})
 		// Paused, it names a new place only here.
 		created.addEventListener('seek', (data) => report(data?.position))
 		created.addEventListener('ready', () => {
