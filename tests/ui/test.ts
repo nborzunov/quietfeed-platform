@@ -5,17 +5,13 @@ import {
 	type Page,
 	type Route,
 } from '@playwright/test'
-import { failure } from '../../packages/api/src/api/contracts/common.ts'
-import {
-	routeContracts,
-	type RouteContract,
-} from '../../packages/api/src/api/contracts/registry.ts'
+import { answerProblems } from '../stand-in/contracts.ts'
 import { isOffContract } from './off-contract.ts'
 
 /*
- * The `test` every browser spec uses. The specs run against a hand-written mock
- * API; this module keeps the mocks honest: every `/api` answer given through
- * `route.fulfill`, by `readerFixture` or by a spec's own `page.route`, is
+ * The `test` every browser spec uses. The specs run against a stand-in for the
+ * API (`tests/stand-in/server.ts`) and answers of their own; this module keeps
+ * the shape of both honest: every `/api` answer given through `route.fulfill` is
  * compared with the API's shared contracts, and a test whose mocks break one
  * fails. `offContract` and `rawServerText` excuse a single answer, on purpose
  * and in sight.
@@ -99,66 +95,9 @@ export function mockProblems(
 	path: string,
 	answer: Answer,
 ): string[] {
-	const contract = contractOf(method, path)
-	if (!contract) return ['no contract describes this route']
-	const status = answer.status ?? 200
-	// Any route can fail with the shared body; a contract lists its special ones.
-	const schema =
-		contract.schema.response[status] ?? (status >= 400 ? failure : undefined)
-	if (!schema) return [`the contract has no ${status} answer`]
-
 	const text =
 		answer.json === undefined
 			? String(answer.body ?? '')
 			: JSON.stringify(answer.json)
-	// The contract of a file download is its text.
-	if (schema.safeParse(text).success) return []
-	let body: unknown
-	try {
-		body = JSON.parse(text)
-	} catch {
-		return ['the body is not JSON']
-	}
-	const parsed = schema.safeParse(body)
-	if (!parsed.success)
-		return parsed.error.issues.map(
-			(issue) => `${issue.path.join('.')}: ${issue.message}`,
-		)
-	return unknownFields(body, parsed.data).map(
-		(field) => `${field}: not in the contract`,
-	)
-}
-
-function contractOf(method: string, path: string): RouteContract | undefined {
-	const segments = path.split('/')
-	const fits = ({ url }: RouteContract, exact: boolean) => {
-		const parts = url.split('/')
-		return (
-			parts.length === segments.length &&
-			parts.every(
-				(part, index) =>
-					part === segments[index] || (!exact && part.startsWith(':')),
-			)
-		)
-	}
-	const candidates = routeContracts.filter(
-		(contract) => contract.method === method,
-	)
-	// As the API's router does, a literal path wins over a parameter.
-	return (
-		candidates.find((contract) => fits(contract, true)) ??
-		candidates.find((contract) => fits(contract, false))
-	)
-}
-
-/** Paths in `sent` that parsing dropped: the API would never send them. */
-function unknownFields(sent: unknown, parsed: unknown, at = ''): string[] {
-	if (typeof sent !== 'object' || sent === null) return []
-	const known = parsed as Record<string, unknown>
-	return Object.entries(sent).flatMap(([key, value]) => {
-		const path = at ? `${at}.${key}` : key
-		return Object.hasOwn(known, key)
-			? unknownFields(value, known[key], path)
-			: [path]
-	})
+	return answerProblems(method, path, { status: answer.status ?? 200, text })
 }

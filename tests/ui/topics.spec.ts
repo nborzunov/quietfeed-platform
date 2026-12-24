@@ -128,14 +128,14 @@ test('the tree shows Topics with their unread totals, and the chevron is remembe
 }) => {
 	await readerFixture(page, { topics })
 	await openColumn(page)
-	// No Post dates in the fixture: Newest posts ties fall back to the link.
+	// Newest posts first, by each Source's latest Post.
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
 		'Writing',
 		'Increment',
 		'Practical Engineering',
-		'Material Matters',
 		'Works in Progress',
+		'Material Matters',
 	])
 	await expect(
 		column(page).getByRole('link', {
@@ -152,8 +152,8 @@ test('the tree shows Topics with their unread totals, and the chevron is remembe
 	).toBeVisible()
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
-		'Material Matters',
 		'Works in Progress',
+		'Material Matters',
 	])
 	await page.reload()
 	await expect(
@@ -161,8 +161,8 @@ test('the tree shows Topics with their unread totals, and the chevron is remembe
 	).toHaveAttribute('aria-expanded', 'false')
 	expect(await columnNames(page)).toEqual([
 		'Engineering',
-		'Material Matters',
 		'Works in Progress',
+		'Material Matters',
 	])
 })
 

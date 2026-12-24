@@ -122,6 +122,20 @@ test('a repository or its interface runs the storage scenarios', () => {
 		)
 })
 
+test('the stand-in API runs its comparison with the real one, the session tests and every spec', () => {
+	const compared = [
+		'packages/api/src/test/webBehaviour/webBehaviour.test.ts',
+		'packages/web/src/lib/reader/session.test.ts',
+	]
+	const changed = plan(['tests/stand-in/server.ts'])
+	assert.deepEqual([...changed.api, ...changed.web], compared)
+	assert.ok(changed.specs.includes('tests/ui/live-events.spec.ts'))
+	assert.ok(changed.specs.includes('tests/ui/topics.spec.ts'))
+	const scenario = plan(['packages/api/src/test/webBehaviour/scenarios.ts'])
+	assert.deepEqual([...scenario.api, ...scenario.web], compared)
+	assert.deepEqual(scenario.specs, [])
+})
+
 test('a web state module runs its unit tests and a Svelte file its feature specs', () => {
 	const state = plan(['packages/web/src/lib/digests/state.svelte.ts'])
 	assert.deepEqual(state.web, ['packages/web/src/lib/digests/state.test.ts'])

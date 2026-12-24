@@ -25,7 +25,8 @@ Tests exercise supported module interfaces on PostgreSQL, with the repositories 
 - Storage scenarios (`src/test/storage/*.test.ts`) cover what callers rely on each repository to do. When you change a repository, add that behaviour here.
 - PostgreSQL tests (`*.postgres.test.ts`) cover what only PostgreSQL has: migrations, query plans, rollback and concurrent writes, including Notify surviving resubscription and concurrent runs creating one Digest. Redis tests cover event transport, schedules and pacing across instances, and recovery after an outage.
 - The account and schema suites use `postgresTestDatabase` for one migrated pool per file. Each test seeds distinct rows. The migration upgrade test owns a separate scratch database so it can apply migrations in stages.
-- Browser fixture tests cover interaction and rendering against a mock API whose every answer is compared with the contracts below. The smoke test joins the web app to the real API on every pull request. Real-stack browser scenarios exercise the full path through a crawl or Digest tick, delivery, and the reader.
+- Web behaviour scenarios (`src/test/webBehaviour/scenarios.ts`) cover what the web app relies on across routes, such as what unsubscribing does to the unread total, Favorites and Later. Each runs on the real routes and on the stand-in API of the web suites (`tests/stand-in/server.ts`), and every answer and live event must match, up to generated ids and times. When a route the web app calls changes what it does, change its scenario first, then the stand-in. When the two differ, the real API is right.
+- Browser fixture tests cover interaction and rendering against that stand-in; its answers, and those a spec gives itself, are compared with the contracts below. The smoke test joins the web app to the real API on every pull request. Real-stack browser scenarios exercise the full path through a crawl or Digest tick, delivery, and the reader.
 
 Account export and erasure (ADR 0002) both run from one user data inventory, `src/infrastructure/accounts/userDataInventory.ts`. To add a table that holds user data, add its inventory entry (export section or exclusion reason, plus erasure) and its seed rows in `src/test/support/accountDataFixtures.ts`. The guard tests fail until both exist. If the change alters an existing section's shape, update `EXPORT_COLUMNS` in the PostgreSQL test and bump `ACCOUNT_EXPORT_FORMAT_VERSION`.
 
@@ -36,7 +37,7 @@ A contract is one route's method, path and Zod schemas, exported from `src/api/c
 Three checks read the contracts, so a field renamed or dropped in the API can't go unnoticed:
 
 - `packages/web/src/lib/api-contracts.check.ts` compares the client's types and request bodies with them in `pnpm check`. Shapes must be identical, so renaming an optional field fails too. Add a line there for each new contract.
-- The browser specs in `tests/ui` fail when a mocked answer breaks its contract (`docs/agents/workflow.md` → Checks).
+- The browser specs in `tests/ui` and the reader session's tests fail when a mocked answer breaks its contract (`docs/agents/workflow.md` → Checks).
 - `pnpm test:smoke` runs the web app against the real API.
 
 ## Errors
