@@ -4,7 +4,7 @@ import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { User } from "../domain/users/user.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import { accountRoutes } from "./account.js"
 
 const now = new Date("2026-11-23T12:00:00.000Z")
@@ -13,7 +13,8 @@ const user = new User({ id: "u1", email: "reader@example.com", createdAt: now })
 async function start(t: TestContext, options: { rateLimitMax?: number } = {}) {
     const erased: string[] = []
     const mailed: string[] = []
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
+        users: [user],
         sources: [
             new Source({
                 rssLink: "https://example.com/feed.xml",

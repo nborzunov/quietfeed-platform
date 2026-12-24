@@ -41,8 +41,8 @@ function post(id: string): Post {
  * deliveryWorld's reader (Notify + Email on) plus a second subscriber without Notify,
  * a Source feed the test controls, and refreshSource wired to the new-Post hook.
  */
-function crawlWorld(options: { notifyEmail?: boolean } = {}) {
-    const world = deliveryWorld(options)
+async function crawlWorld(options: { notifyEmail?: boolean } = {}) {
+    const world = await deliveryWorld({ ...options, empty: true })
     let items: Post[] = []
     let refreshes = 0
     const feeds: FeedFetcher = {
@@ -106,7 +106,9 @@ function crawlWorld(options: { notifyEmail?: boolean } = {}) {
     }
 }
 
-async function addOtherSubscriber(world: ReturnType<typeof crawlWorld>) {
+async function addOtherSubscriber(
+    world: Awaited<ReturnType<typeof crawlWorld>>,
+) {
     await world.repositories.users.save(
         new User({
             id: OTHER_USER,
@@ -120,7 +122,7 @@ async function addOtherSubscriber(world: ReturnType<typeof crawlWorld>) {
 }
 
 test("a crawl delivers individual Notifications to the Notify reader only", async () => {
-    const world = crawlWorld()
+    const world = await crawlWorld()
     await addOtherSubscriber(world)
     world.feed("p1", "p2")
     await world.crawl()
@@ -142,7 +144,7 @@ test("a crawl delivers individual Notifications to the Notify reader only", asyn
 })
 
 test("a crawl delivers one email for a burst of new Posts", async () => {
-    const world = crawlWorld()
+    const world = await crawlWorld()
     world.feed("p1", "p2", "p3", "p4", "p5")
     await world.crawl()
 
@@ -157,7 +159,7 @@ test("a crawl delivers one email for a burst of new Posts", async () => {
 })
 
 test("crawling the same Posts again notifies nobody again", async () => {
-    const world = crawlWorld()
+    const world = await crawlWorld()
     world.feed("p1")
     await world.crawl()
     await world.crawl()
@@ -175,7 +177,7 @@ test("crawling the same Posts again notifies nobody again", async () => {
 })
 
 test("posts.discovered and unread.changed reach every reader with new unread Posts, Notify or not", async () => {
-    const world = crawlWorld()
+    const world = await crawlWorld()
     await addOtherSubscriber(world)
     world.feed("p1", "p2")
     await world.crawl()
@@ -216,7 +218,7 @@ test("posts.discovered and unread.changed reach every reader with new unread Pos
 })
 
 test("subscribing never notifies: Posts that exist when a reader subscribes start read", async () => {
-    const world = crawlWorld()
+    const world = await crawlWorld()
     world.feed("p1", "p2")
     await world.crawl()
     const before = (await world.notifications()).length
@@ -255,7 +257,7 @@ test("subscribing never notifies: Posts that exist when a reader subscribes star
 })
 
 test("resubscription gaps never notify; Notify survives and new Posts after resubscribing do", async () => {
-    const world = crawlWorld()
+    const world = await crawlWorld()
     world.feed("p1")
     await world.crawl()
     assert.equal((await world.notifications()).length, 1)
@@ -299,7 +301,7 @@ test("resubscription gaps never notify; Notify survives and new Posts after resu
 })
 
 test("opening a Post marks its new_post notification read and announces the new count", async () => {
-    const world = crawlWorld()
+    const world = await crawlWorld()
     world.feed("p1", "p2")
     await world.crawl()
     world.events.published.length = 0
@@ -333,7 +335,7 @@ test("opening a Post marks its new_post notification read and announces the new 
 })
 
 test("opening one Post of a burst does not read the burst", async () => {
-    const world = crawlWorld()
+    const world = await crawlWorld()
     world.feed("p1", "p2", "p3", "p4")
     await world.crawl()
     world.events.published.length = 0
@@ -356,7 +358,7 @@ test("opening one Post of a burst does not read the burst", async () => {
 })
 
 test("a reader without Email on the Subscription gets the in-app notification only", async () => {
-    const world = crawlWorld({ notifyEmail: false })
+    const world = await crawlWorld({ notifyEmail: false })
     world.feed("p1")
     await world.crawl()
     assert.equal((await world.notifications()).length, 1)

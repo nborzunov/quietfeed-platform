@@ -10,7 +10,7 @@ import {
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { Source, UnreadableSpotifyShow } from "../../domain/sources/source.js"
 import { SourceHistory } from "../../domain/sources/sourceHistory.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import {
     CREDENTIALS,
     recorded,
@@ -339,9 +339,9 @@ test("without credentials a show loads nothing older, and that is logged once", 
 })
 
 /** A first Subscription's load of the recorded show, through the older-Posts machinery. */
-function load(fetchApi: typeof fetch) {
+async function load(fetchApi: typeof fetch) {
     const startedAt = new Date("2026-12-08T12:00:00Z")
-    const store = memoryRepositories({
+    const store = await testStorage({
         sources: [new Source({ rssLink: SHOW_LINK, lastFetchAt: startedAt })],
         sourceHistories: [SourceHistory.start(SHOW_LINK, startedAt)],
     })
@@ -373,7 +373,7 @@ function load(fetchApi: typeof fetch) {
 }
 
 test("subscribing loads the whole show page by page, as read Posts of the show", async () => {
-    const { store, queued, deps } = load(recordedShow())
+    const { store, queued, deps } = await load(recordedShow())
     while (queued.length > 0) await loadOlderPostsPage(queued.shift()!, deps)
 
     const history = await store.sourceHistories.find(SHOW_LINK)
@@ -387,7 +387,7 @@ test("subscribing loads the whole show page by page, as read Posts of the show",
 })
 
 test("a rate limit goes through the page job's retries, then the load's failed state", async () => {
-    const { store, queued, deps } = load(
+    const { store, queued, deps } = await load(
         recordedShow({
             "episodes:50": {
                 status: 429,

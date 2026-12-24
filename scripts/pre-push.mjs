@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
  * bundles. Day-to-day work uses narrow checks (docs/agents/workflow.md).
  *
  * - TEST_DATABASE_URL set: full `pnpm verify` (unless only docs changed).
- * - Otherwise: every stage that needs no database, then a loud list of what was
- *   skipped. A push that touches migrations or PostgreSQL tests is blocked,
+ * - Otherwise: every stage but the smoke test, then a loud list of what was
+ *   skipped. `pnpm test` starts its own PostgreSQL in Docker. A push that touches migrations or PostgreSQL tests is blocked,
  *   because nothing here could have exercised them.
  * - Deleting a branch or pushing only tags runs nothing.
  * - SKIP_PRE_PUSH=1 (or true; `git push --no-verify`) is the emergency escape
@@ -117,7 +117,7 @@ export function plan(files, env = {}) {
 	else skipped.push('build and test:ui: no web files in the pushed range.')
 
 	skipped.push(
-		'PostgreSQL tests (including migrations) and test:smoke: TEST_DATABASE_URL is not set, so they skip. Set it to a disposable database to run full pnpm verify.',
+		'test:smoke: TEST_DATABASE_URL is not set, so it does not run. Set it to a disposable database to run full pnpm verify.',
 	)
 	const database = code.filter(touchesDatabase)
 	if (database.length)

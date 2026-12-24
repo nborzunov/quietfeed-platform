@@ -11,7 +11,7 @@ import { ImageAsset } from "../../domain/images/imageAsset.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import { memoryImageBucket } from "../../test/support/memoryImageArchive.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import {
     skipWithoutDocker,
     startRedisContainer,
@@ -114,7 +114,7 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
                     imageUrl: `https://e.com/p${index}.png`,
                 }),
         )
-        const repositories = memoryRepositories({
+        const repositories = await testStorage({
             sources: [
                 new Source({
                     rssLink,
@@ -209,7 +209,7 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
     })
 
     test("an archive job keeps the uses it was asked for; a job without uses keeps every size (#80)", async () => {
-        const repositories = memoryRepositories()
+        const repositories = await testStorage()
         const fetcher: ImageFetcher = {
             async fetch(url) {
                 return { bytes: Buffer.from(url), contentType: "image/png" }

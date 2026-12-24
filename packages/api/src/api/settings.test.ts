@@ -4,7 +4,7 @@ import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import type { SubscriptionNotifyView } from "./contracts/index.js"
 import { settingsRoutes } from "./settings.js"
 
@@ -17,8 +17,8 @@ const links = {
     removed: "https://example.com/removed.xml",
 }
 
-function start(t: TestContext, sessionUser = user.id) {
-    const repositories = memoryRepositories({
+async function start(t: TestContext, sessionUser = user.id) {
+    const repositories = await testStorage({
         users: [user],
         sources: [
             new Source({

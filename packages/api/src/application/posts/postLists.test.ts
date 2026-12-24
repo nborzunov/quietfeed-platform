@@ -12,7 +12,8 @@ import {
 import { TopicNotFound } from "../../domain/topics/topicTree.js"
 import { MissingUserPost, UserPost } from "../../domain/userPosts/userPost.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
+import { testUser } from "../../test/support/testUser.js"
 import {
     listPosts,
     markListRead,
@@ -46,7 +47,7 @@ function post(
     })
 }
 
-function world(extraPosts = 0) {
+async function world(extraPosts = 0) {
     const posts = [
         post("a1", articles, 1),
         post("a2", articles, 2),
@@ -57,7 +58,8 @@ function world(extraPosts = 0) {
         ),
     ]
     const events = new MemoryEventBus<EventPayloads>()
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
+        users: [testUser("ada")],
         sources: [
             new Source({
                 rssLink: articles,
@@ -99,7 +101,7 @@ function world(extraPosts = 0) {
 }
 
 test("New posts pages unread Posts of active Subscriptions, newest first, without content", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     const page = await listPosts(
         { userId: "ada", scope: { list: "new" }, page: { limit: 50 } },
         deps,
@@ -118,7 +120,7 @@ test("New posts pages unread Posts of active Subscriptions, newest first, withou
 })
 
 test("pages follow the cursor and only the first page counts", async () => {
-    const { deps } = world(60)
+    const { deps } = await world(60)
     const first = await listPosts(
         {
             userId: "ada",
@@ -157,7 +159,7 @@ test("pages follow the cursor and only the first page counts", async () => {
 })
 
 test("filters narrow a list and the first page counts both", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     const page = await listPosts(
         {
             userId: "ada",
@@ -189,7 +191,7 @@ test("filters narrow a list and the first page counts both", async () => {
 })
 
 test("a Subscription list needs an active Subscription; Later keeps unfollowed Posts", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     await assert.rejects(
         listPosts(
             {
@@ -213,7 +215,7 @@ test("a Subscription list needs an active Subscription; Later keeps unfollowed P
 })
 
 test("opening a Post loads its content", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     const opened = await openPost({ userId: "ada", postId: "a1" }, deps)
     assert.equal(opened.content, "<p>Content a1</p>")
     assert.equal(opened.read, false)
@@ -224,7 +226,7 @@ test("opening a Post loads its content", async () => {
 })
 
 test("Mark all as read marks the filtered list found before it loaded, and Undo restores exactly those", async () => {
-    const { deps, events } = world()
+    const { deps, events } = await world()
     const fresh = post("a3", articles, 0, new Date(now.getTime() + 1))
     await deps.posts.saveAll([fresh])
     await deps.userPosts.addMissing([
@@ -290,7 +292,7 @@ test("Mark all as read marks the filtered list found before it loaded, and Undo 
 })
 
 test("Mark all as read works for a Subscription, never for a collection, and publishes nothing when nothing changed", async () => {
-    const { deps, events } = world()
+    const { deps, events } = await world()
     const marked = await markListRead(
         {
             userId: "ada",
@@ -320,7 +322,7 @@ test("Mark all as read works for a Subscription, never for a collection, and pub
 })
 
 test("a row without a feed image shows the first image of its content", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     await deps.posts.saveAll([
         new Post({
             id: "pic",
@@ -353,7 +355,7 @@ test("a row without a feed image shows the first image of its content", async ()
 })
 
 test("Undo leaves a Post the reader changed since Mark all as read", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     const marked = await markListRead(
         { userId: "ada", scope: { list: "new" }, foundBefore: now },
         deps,
@@ -372,7 +374,7 @@ test("Undo leaves a Post the reader changed since Mark all as read", async () =>
 })
 
 test("a Topic lists the Posts of every Subscription under it, read ones too; Mark all as read covers its unread ones", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     const tree = await deps.topics.load("ada")
     const next = tree
         .createTopic({ id: "tech", name: "Tech" })
@@ -435,7 +437,7 @@ test("a Topic lists the Posts of every Subscription under it, read ones too; Mar
 })
 
 test("a list at its end continues from its end cursor with Posts stored after it since", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     const first = await listPosts(
         {
             userId: "ada",
@@ -474,7 +476,7 @@ test("a list at its end continues from its end cursor with Posts stored after it
 })
 
 test("reaching the end of a list hurries the Sources it covers, and only a subscriber's", async () => {
-    const { deps } = world()
+    const { deps } = await world()
     const hurried: string[][] = []
     const olderPosts = {
         async hurry(rssLinks: readonly string[]) {

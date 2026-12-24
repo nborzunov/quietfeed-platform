@@ -151,8 +151,8 @@ function memoryQueue() {
     return queue
 }
 
-function world(options: { history?: Post[]; reader?: boolean } = {}) {
-    const base = deliveryWorld()
+async function world(options: { history?: Post[]; reader?: boolean } = {}) {
+    const base = await deliveryWorld()
     const { repositories } = base
     const startedAt = base.now()
     const reader = fakeReader(options.history ?? videos(120, startedAt))
@@ -298,7 +298,7 @@ function world(options: { history?: Post[]; reader?: boolean } = {}) {
 }
 
 test("a Source's first Subscription loads its older Posts page by page until the oldest", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
 
@@ -322,7 +322,7 @@ test("a Source's first Subscription loads its older Posts page by page until the
 })
 
 test("loaded Posts are read, write no per-user rows, notify no one and are never discovered", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.repositories.subscriptions.saveNotify(USER_ID, CHANNEL, {
@@ -360,7 +360,7 @@ test("loaded Posts are read, write no per-user rows, notify no one and are never
 })
 
 test("a second subscriber, or a resubscription, never starts another load", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.drain()
@@ -380,7 +380,7 @@ test("a second subscriber, or a resubscription, never starts another load", asyn
 })
 
 test("a Source whose platform has no reader (no API key) loads nothing older", async () => {
-    const w = world({ reader: false })
+    const w = await world({ reader: false })
     await w.setUp()
     await w.subscribe(USER_ID)
 
@@ -389,7 +389,7 @@ test("a Source whose platform has no reader (no API key) loads nothing older", a
 })
 
 test("the preview before subscribing stays latest-only", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     w.feed(videos(15, w.startedAt))
     await refreshSource(
@@ -412,7 +412,7 @@ test("the preview before subscribing stays latest-only", async () => {
 })
 
 test("a load over more than 20 pages (more than 1,000 Posts) loads the whole history: complete, every Post stored and read, no per-user rows, no Notifications", async () => {
-    const w = world()
+    const w = await world()
     w.reader.history = videos(1_250, w.startedAt)
     await w.setUp()
     await w.subscribe(USER_ID)
@@ -449,7 +449,7 @@ test("a load over more than 20 pages (more than 1,000 Posts) loads the whole his
 })
 
 test("a quota error in the middle of a long load keeps what was stored, and the next day's retry continues from the stored cursor", async () => {
-    const w = world()
+    const w = await world()
     w.reader.history = videos(1_250, w.startedAt)
     await w.setUp()
     await w.subscribe(USER_ID)
@@ -485,7 +485,7 @@ test("a quota error in the middle of a long load keeps what was stored, and the 
 })
 
 test("a Post polling already stored is not stored twice and keeps its reader state", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     // Polling finds the latest 15 before the first page runs; the second is new.
@@ -506,7 +506,7 @@ test("a Post polling already stored is not stored twice and keeps its reader sta
 })
 
 test("a video published after the load started is left to polling, which notifies it", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.repositories.subscriptions.saveNotify(USER_ID, CHANNEL, {
@@ -537,7 +537,7 @@ test("a video published after the load started is left to polling, which notifie
 })
 
 test("a restart resumes from the stored cursor, and a page that ran twice is stored once", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     const first = w.queue.pending.shift()!
@@ -561,7 +561,7 @@ test("a restart resumes from the stored cursor, and a page that ran twice is sto
 })
 
 test("the reconciler queues loads whose next page was lost, and only those", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     w.queue.down = true
     await w.subscribe(USER_ID)
@@ -583,7 +583,7 @@ test("the reconciler queues loads whose next page was lost, and only those", asy
 })
 
 test("provider errors are retried; a page that keeps failing ends the load as failed and keeps what loaded", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.drain()
@@ -592,7 +592,7 @@ test("provider errors are retried; a page that keeps failing ends the load as fa
         "complete",
     )
 
-    const v = world()
+    const v = await world()
     await v.setUp()
     await v.subscribe(USER_ID)
     v.reader.failures = 2
@@ -602,7 +602,7 @@ test("provider errors are retried; a page that keeps failing ends the load as fa
         "complete",
     )
 
-    const u = world()
+    const u = await world()
     await u.setUp()
     await u.subscribe(USER_ID)
     await loadOlderPostsPage(u.queue.pending.shift()!, u.deps)
@@ -620,7 +620,7 @@ test("provider errors are retried; a page that keeps failing ends the load as fa
 })
 
 test("images of loaded Posts are archived at low priority, only after loading ends", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     const first = w.queue.pending.shift()!
@@ -635,7 +635,7 @@ test("images of loaded Posts are archived at low priority, only after loading en
 })
 
 test("loaded Posts' thumbnails are archived as artwork only (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.drain()
@@ -658,7 +658,7 @@ test("an older Post's image that is also in its text is archived for both uses (
                   })
                 : post,
     )
-    const w = world({ history })
+    const w = await world({ history })
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.drain()
@@ -673,7 +673,7 @@ test("an older Post's image that is also in its text is archived for both uses (
 })
 
 test("a page that waits on its provider does not hold up polling of other Sources", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.subscribe(USER_ID, OTHER_SOURCE)
@@ -693,7 +693,7 @@ test("a page that waits on its provider does not hold up polling of other Source
 })
 
 test("a stored cursor the reader cannot read fails the load at once", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
@@ -711,7 +711,7 @@ test("a stored cursor the reader cannot read fails the load at once", async () =
 })
 
 test("the reconciler ends as failed a load whose page job died without recording it", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
@@ -729,7 +729,7 @@ test("the reconciler ends as failed a load whose page job died without recording
 })
 
 test("a page job from an earlier load of the Source neither stores nor fails the current load", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     const current = w.queue.pending.shift()!
@@ -749,7 +749,7 @@ test("a page job from an earlier load of the Source neither stores nor fails the
 })
 
 test("one load the reconciler cannot handle does not hold up the others", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     const loading = await w.repositories.sourceHistories.find(CHANNEL)
@@ -782,7 +782,7 @@ test("one load the reconciler cannot handle does not hold up the others", async 
 })
 
 test("a reconcile where every load fails throws, so the outage shows", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     const loading = await w.repositories.sourceHistories.find(CHANNEL)
@@ -799,7 +799,7 @@ test("a reconcile where every load fails throws, so the outage shows", async () 
 })
 
 test("a reader at the end of a list moves each loading Source's next page ahead of other waiting pages", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.repositories.sourceHistories.start(
         SourceHistory.start(OTHER_SOURCE, w.startedAt),
@@ -835,7 +835,7 @@ test("a reader at the end of a list moves each loading Source's next page ahead 
 })
 
 test("Sources that finished, or never loaded older Posts, are not hurried", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.drain()
@@ -849,7 +849,7 @@ test("Sources that finished, or never loaded older Posts, are not hurried", asyn
 })
 
 test("every stored page tells subscribers, so a list at its end continues", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await w.drain()
@@ -863,7 +863,7 @@ test("every stored page tells subscribers, so a list at its end continues", asyn
 })
 
 test("a page the queue cannot move ahead still loads in the background; the error is logged", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     w.queue.down = true
@@ -890,7 +890,7 @@ test("a page the queue cannot move ahead still loads in the background; the erro
 
 /** A world whose load stored page 0, then failed on page 1 (the cursor "50"). */
 async function failedWorld() {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)
@@ -1071,7 +1071,7 @@ test("a retry that fails again announces nothing and archives no images again", 
 })
 
 test("a stored cursor still unreadable on its retry makes the next retry start from the newest page", async () => {
-    const w = world()
+    const w = await world()
     await w.setUp()
     await w.subscribe(USER_ID)
     await loadOlderPostsPage(w.queue.pending.shift()!, w.deps)

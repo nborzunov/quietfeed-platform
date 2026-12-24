@@ -84,7 +84,7 @@ test('documentation-only pushes run only the changed-file checks and say what wa
 	assert.match(result.log, /SKIPPED check, test, build and test:ui/)
 })
 
-test('without a database the DB-free stages run and the skip is printed', () => {
+test('without a database every stage but the smoke test runs, and the skip is printed', () => {
 	const result = exercise(branch, ['packages/web/src/lib/a.ts'])
 	assert.equal(result.status, 0)
 	assert.deepEqual(
@@ -99,10 +99,6 @@ test('without a database the DB-free stages run and the skip is printed', () => 
 			'build',
 			'test:ui',
 		],
-	)
-	assert.match(
-		result.log,
-		/SKIPPED PostgreSQL tests.*TEST_DATABASE_URL is not set/,
 	)
 	assert.match(result.log, /SKIPPED .*test:smoke.*TEST_DATABASE_URL is not set/)
 })

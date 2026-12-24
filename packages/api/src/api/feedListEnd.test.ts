@@ -7,7 +7,8 @@ import { Source } from "../domain/sources/source.js"
 import { SourceHistory } from "../domain/sources/sourceHistory.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
+import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
 
 const loading =
@@ -17,7 +18,8 @@ const done =
 const startedAt = new Date("2026-12-08T10:00:00Z")
 
 async function start(t: TestContext) {
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
+        users: [testUser("u1")],
         sources: [loading, done].map(
             (rssLink) =>
                 new Source({ rssLink, kind: "video", lastFetchAt: startedAt }),
@@ -87,7 +89,7 @@ test("the end of a Topic's list moves ahead each of its Sources still loading", 
     const { reachEnd, hurried, repositories } = await start(t)
     const tree = await repositories.topics.load("u1")
     await repositories.topics.save(
-        tree.createTopic({ id: "watch", name: "Watch" }),
+        tree,
         tree
             .createTopic({ id: "watch", name: "Watch" })
             .moveSubscription(loading, { parentId: "watch" })

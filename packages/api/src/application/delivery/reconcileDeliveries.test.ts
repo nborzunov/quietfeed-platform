@@ -11,6 +11,7 @@ import {
     RSS_LINK,
     USER_ID,
 } from "../../test/support/deliveryFixtures.js"
+import { replacing } from "../../test/support/testStorage.js"
 import { createNotification } from "../notifications/createNotification.js"
 import {
     reconcileDeliveries,
@@ -23,7 +24,7 @@ const RECONCILE_POLICY = deliveryPolicy({
     stuckAfterMs: STUCK_DELIVERY_AFTER_MS,
 })
 
-async function stuckDelivery(world: ReturnType<typeof deliveryWorld>) {
+async function stuckDelivery(world: Awaited<ReturnType<typeof deliveryWorld>>) {
     const record = await createNotification(world.notificationDeps, {
         userId: USER_ID,
         target: { type: "new_post", postId: "p1", rssLink: RSS_LINK },
@@ -34,7 +35,7 @@ async function stuckDelivery(world: ReturnType<typeof deliveryWorld>) {
 }
 
 const sweep = (
-    world: ReturnType<typeof deliveryWorld>,
+    world: Awaited<ReturnType<typeof deliveryWorld>>,
     options: { stuckAfterMs?: number } = {},
 ) =>
     reconcileDeliveries(
@@ -49,7 +50,7 @@ const sweep = (
     )
 
 async function claimAndDie(
-    world: ReturnType<typeof deliveryWorld>,
+    world: Awaited<ReturnType<typeof deliveryWorld>>,
     id: string,
 ) {
     const deliveries = world.repositories.emailDeliveries
@@ -58,7 +59,7 @@ async function claimAndDie(
 }
 
 test("a pending delivery that lost its job is re-added", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await stuckDelivery(world)
     assert.deepEqual(await sweep(world), { requeued: 1, failed: 0 })
     assert.deepEqual(world.enqueued, [
@@ -67,7 +68,7 @@ test("a pending delivery that lost its job is re-added", async () => {
 })
 
 test("a delivery whose job is dead-lettered ends failed and is never re-added", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await stuckDelivery(world)
     world.queue.deadLettered.add(id)
 
@@ -82,7 +83,7 @@ test("a delivery whose job is dead-lettered ends failed and is never re-added", 
 })
 
 test("a delivery left mid-send is re-added after its lease, even if its job died of stalling", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await stuckDelivery(world)
     await claimAndDie(world, id)
     // BullMQ failed the job for stalling; the row is still recoverable.
@@ -100,7 +101,7 @@ test("a delivery left mid-send is re-added after its lease, even if its job died
 })
 
 test("a delivery claimed within its lease is left to the run holding it", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await stuckDelivery(world)
     await claimAndDie(world, id)
     world.advance(2_000)
@@ -113,7 +114,7 @@ test("a delivery claimed within its lease is left to the run holding it", async 
 })
 
 test("a claim older than the idempotency window is failed, not re-sent", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await stuckDelivery(world)
     await claimAndDie(world, id)
     world.advance(IDEMPOTENCY_WINDOW_MS)
@@ -125,7 +126,7 @@ test("a claim older than the idempotency window is failed, not re-sent", async (
 })
 
 test("a delivery that used up its attempts is failed even when its job is gone", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await stuckDelivery(world)
     const deliveries = world.repositories.emailDeliveries
     let row = (await deliveries.findById(id))!
@@ -150,14 +151,13 @@ test("a delivery that used up its attempts is failed even when its job is gone",
 })
 
 test("the sweep never overwrites a delivery that was sent after it looked", async () => {
-    const world = deliveryWorld()
+    const world = await deliveryWorld()
     const id = await stuckDelivery(world)
     const deliveries = world.repositories.emailDeliveries
     world.queue.deadLettered.add(id)
     // The worker finishes between the sweep's read and its write.
     const listStuck = deliveries.listStuck.bind(deliveries)
-    const racing = {
-        ...deliveries,
+    const racing = replacing(deliveries, {
         async listStuck(input: Parameters<typeof listStuck>[0]) {
             const stale = await listStuck(input)
             for (const row of stale) {
@@ -170,7 +170,7 @@ test("the sweep never overwrites a delivery that was sent after it looked", asyn
             }
             return stale
         },
-    }
+    })
     await reconcileDeliveries({
         emailDeliveries: racing,
         emailQueue: world.queue,

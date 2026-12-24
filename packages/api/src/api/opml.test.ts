@@ -6,14 +6,16 @@ import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { TopicTree } from "../domain/topics/topicTree.js"
 import { User } from "../domain/users/user.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
+import { testUser } from "../test/support/testUser.js"
 import { subscriptionsOpml } from "./opml.js"
 
 const now = new Date("2026-11-23T12:00:00.000Z")
 const user = new User({ id: "u1", email: "reader@example.com", createdAt: now })
 
 test("the OPML export lists active Subscriptions only, escaped, with title fallback", async () => {
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
+        users: [user, testUser("u2")],
         sources: [
             new Source({
                 rssLink: "https://example.com/a.xml?x=1&y=2",
@@ -22,6 +24,14 @@ test("the OPML export lists active Subscriptions only, escaped, with title fallb
             }),
             new Source({
                 rssLink: "https://example.com/gone.xml",
+                lastFetchAt: now,
+            }),
+            new Source({
+                rssLink: "https://example.com/untitled.xml",
+                lastFetchAt: now,
+            }),
+            new Source({
+                rssLink: "https://example.com/theirs.xml",
                 lastFetchAt: now,
             }),
         ],
@@ -70,7 +80,8 @@ test("the OPML export lists active Subscriptions only, escaped, with title fallb
 
 test("the OPML export writes Topics as nested outline groups in their organized order", async () => {
     const link = (name: string) => `https://example.com/${name}.xml`
-    const repositories = memoryRepositories({
+    const repositories = await testStorage({
+        users: [user],
         sources: ["a", "b", "c"].map(
             (name) =>
                 new Source({

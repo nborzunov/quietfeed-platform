@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { ImageAsset } from "../../domain/images/imageAsset.js"
 import { memoryImageBucket } from "../../test/support/memoryImageArchive.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { pruneImageArchive } from "./pruneImageArchive.js"
 
 const now = new Date("2026-12-10T10:00:00Z")
@@ -18,8 +18,8 @@ function ready(name: string, variants: ImageAsset["variants"]) {
 }
 
 /** A legacy archive after migration 0015: originals queued, copies as written before #80. */
-function world() {
-    const repositories = memoryRepositories({
+async function world() {
+    const repositories = await testStorage({
         imageAssets: [
             // A 320 px YouTube thumbnail: its 480 and 1200 copies are the same picture.
             ready("thumb", {
@@ -45,6 +45,14 @@ function world() {
     return {
         repositories,
         bucket,
+        /** Registers an image and saves its archive, as the app does. */
+        async archive(asset: ImageAsset) {
+            const { originUrl, createdAt } = asset
+            await repositories.imageAssets.register(
+                new ImageAsset({ originUrl, createdAt }),
+            )
+            await repositories.imageAssets.save(asset)
+        },
         async seed() {
             await put("images/th/thumb/original.jpg", "jpeg")
             await put("images/th/thumb/160.webp", "160 wide")
@@ -68,7 +76,7 @@ function world() {
 }
 
 test("pruning points duplicate copies at the kept one and deletes only originals (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
 
     const result = await pruneImageArchive(w.deps, { pageSize: 1 })
@@ -93,7 +101,7 @@ test("pruning points duplicate copies at the kept one and deletes only originals
 })
 
 test("a folded duplicate's URL was handed out, so its object stays (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
 
     await pruneImageArchive(w.deps)
@@ -109,7 +117,7 @@ test("a folded duplicate's URL was handed out, so its object stays (#80)", async
 })
 
 test("an original written after migration 0015 (a rolling deploy) is stripped and deleted too (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
     const late = new ImageAsset({
         originUrl: "https://e.com/late.jpg",
@@ -121,7 +129,7 @@ test("an original written after migration 0015 (a rolling deploy) is stripped an
         } as ImageAsset["variants"],
         createdAt: now,
     })
-    await w.repositories.imageAssets.save(late)
+    await w.archive(late)
     await w.bucket.put(
         "images/la/late/original.jpg",
         Buffer.from("jpeg"),
@@ -148,7 +156,7 @@ test("an original written after migration 0015 (a rolling deploy) is stripped an
 })
 
 test("pruning again changes nothing (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
     await pruneImageArchive(w.deps)
     const objects = [...w.bucket.objects.keys()]
@@ -158,12 +166,10 @@ test("pruning again changes nothing (#80)", async () => {
 })
 
 test("an object another asset still lists is kept, only forgotten (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
     // Identical bytes from another URL reuse the key.
-    await w.repositories.imageAssets.save(
-        ready("mirror", { "160": "images/th/thumb/original.jpg" }),
-    )
+    await w.archive(ready("mirror", { "160": "images/th/thumb/original.jpg" }))
     await w.repositories.imageAssets.queueObjectDeletions([
         "images/th/thumb/original.jpg",
     ])
@@ -178,11 +184,9 @@ test("an object another asset still lists is kept, only forgotten (#80)", async 
 })
 
 test("an asset saved with a queued key takes it off the queue (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
-    await w.repositories.imageAssets.save(
-        ready("mirror", { "160": "images/th/thumb/original.jpg" }),
-    )
+    await w.archive(ready("mirror", { "160": "images/th/thumb/original.jpg" }))
     assert.deepEqual(
         await w.repositories.imageAssets.claimObjectDeletions(10),
         [{ key: "images/ph/photo/original.png", inUse: false }],
@@ -190,7 +194,7 @@ test("an asset saved with a queued key takes it off the queue (#80)", async () =
 })
 
 test("keys claimed for a bucket delete that fails stay on the queue (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
     const failing = {
         ...w.bucket,
@@ -211,7 +215,7 @@ test("keys claimed for a bucket delete that fails stay on the queue (#80)", asyn
 })
 
 test("a prune stopped between claiming keys and deleting them loses none: the next run deletes them (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
     let reached!: () => void
     const deleting = new Promise<void>((resolve) => (reached = resolve))
@@ -234,7 +238,7 @@ test("a prune stopped between claiming keys and deleting them loses none: the ne
 })
 
 test("a copy missing from storage is left as it is (#80)", async () => {
-    const w = world()
+    const w = await world()
     await w.seed()
     w.bucket.objects.delete("images/th/thumb/1200.webp")
 

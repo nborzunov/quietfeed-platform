@@ -16,7 +16,7 @@ import {
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { User } from "../../domain/users/user.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { runDigestTick, type DigestGenerationDeps } from "./generateDigests.js"
 
 const FEED = "https://example.com/feed.xml"
@@ -39,9 +39,9 @@ function post(id: string, rssLink: string, discoveredAt?: string): Post {
 
 /**
  * Users on daily 12:00 UTC Digests, subscribed to FEED since 2026-11-01, with the
- * real notification recorder wired to in-memory repositories.
+ * real notification recorder.
  */
-function world(
+async function world(
     options: {
         posts?: Post[]
         subscriptions?: Subscription[]
@@ -55,24 +55,40 @@ function world(
         .changeTimezone("UTC")
         .changeChannels({ email: options.emailEnabled ?? true })
         .changeDigest({ enabled: true, time: "12:00", ...options.digest })
-    const repositories = memoryRepositories({
-        users: [
-            new User({ id: "u1", email: "u1@example.com", createdAt: clock }),
-        ],
-        notificationSettings: [settings],
-        sources: [
-            new Source({ rssLink: FEED, title: "Feed", lastFetchAt: clock }),
-            new Source({ rssLink: OTHER, title: "Other", lastFetchAt: clock }),
-        ],
-        subscriptions: options.subscriptions ?? [
-            new Subscription({
-                userId: "u1",
-                rssLink: FEED,
-                subscribedAt: at("2026-11-01T00:00:00Z"),
-            }),
-        ],
-        posts: options.posts ?? [],
-    })
+    const now = () => clock
+    const repositories = await testStorage(
+        {
+            users: [
+                new User({
+                    id: "u1",
+                    email: "u1@example.com",
+                    createdAt: clock,
+                }),
+            ],
+            notificationSettings: [settings],
+            sources: [
+                new Source({
+                    rssLink: FEED,
+                    title: "Feed",
+                    lastFetchAt: clock,
+                }),
+                new Source({
+                    rssLink: OTHER,
+                    title: "Other",
+                    lastFetchAt: clock,
+                }),
+            ],
+            subscriptions: options.subscriptions ?? [
+                new Subscription({
+                    userId: "u1",
+                    rssLink: FEED,
+                    subscribedAt: at("2026-11-01T00:00:00Z"),
+                }),
+            ],
+            posts: options.posts ?? [],
+        },
+        now,
+    )
     const events = new MemoryEventBus<EventPayloads>()
     const enqueued: string[] = []
     const logs: string[] = []
@@ -80,7 +96,6 @@ function world(
         info: (_details, message) => logs.push(message),
         warn: (_details, message) => logs.push(message),
     }
-    const now = () => clock
     const notificationDeps: NotificationDeps = {
         ...repositories,
         events,
@@ -127,7 +142,7 @@ function world(
 }
 
 test("the first Digest covers the previous full day, newest Posts first, with a notification", async () => {
-    const w = world({
+    const w = await world({
         posts: [
             post("before", FEED, "2026-11-22T11:59:00Z"),
             post("a", FEED, "2026-11-22T12:00:00Z"),
@@ -165,7 +180,9 @@ test("the first Digest covers the previous full day, newest Posts first, with a 
 })
 
 test("an empty period creates nothing: no Digest, notification, email or event", async () => {
-    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    const w = await world({
+        posts: [post("old", FEED, "2026-11-20T00:00:00Z")],
+    })
     assert.equal((await runDigestTick(w.deps)).created, 0)
     assert.deepEqual(await w.digests(), [])
     assert.deepEqual(await w.notifications(), [])
@@ -174,7 +191,9 @@ test("an empty period creates nothing: no Digest, notification, email or event",
 })
 
 test("an empty period is queried once until the next delivery time moves its end", async () => {
-    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    const w = await world({
+        posts: [post("old", FEED, "2026-11-20T00:00:00Z")],
+    })
     let queries = 0
     const listDiscoveredWhileSubscribed =
         w.deps.posts.listDiscoveredWhileSubscribed.bind(w.deps.posts)
@@ -198,7 +217,7 @@ test("an empty period is queried once until the next delivery time moves its end
 })
 
 test("only Posts discovered while subscribed: not before subscribing, not after unsubscribing", async () => {
-    const w = world({
+    const w = await world({
         subscriptions: [
             new Subscription({
                 userId: "u1",
@@ -230,7 +249,7 @@ test("only Posts discovered while subscribed: not before subscribing, not after 
 })
 
 test("each Digest is created once; the next starts where it ended, so no Post is dropped", async () => {
-    const w = world({
+    const w = await world({
         posts: [
             post("a", FEED, "2026-11-23T10:00:00Z"),
             // Discovered after the delivery time, before the Digest was built.
@@ -255,7 +274,7 @@ test("each Digest is created once; the next starts where it ended, so no Post is
 })
 
 test("concurrent ticks create one Digest and one notification", async () => {
-    const w = world({ posts: [post("a", FEED, "2026-11-23T10:00:00Z")] })
+    const w = await world({ posts: [post("a", FEED, "2026-11-23T10:00:00Z")] })
     const results = await Promise.all([
         runDigestTick(w.deps),
         runDigestTick(w.deps),
@@ -266,7 +285,7 @@ test("concurrent ticks create one Digest and one notification", async () => {
 })
 
 test("after an outage the next tick builds one Digest for the whole gap", async () => {
-    const w = world({
+    const w = await world({
         posts: [
             post("a", FEED, "2026-11-20T10:00:00Z"),
             post("b", FEED, "2026-11-21T10:00:00Z"),
@@ -285,7 +304,7 @@ test("after an outage the next tick builds one Digest for the whole gap", async 
 })
 
 test("Digest email only when Digest Email is checked and global Email is on", async () => {
-    const both = world({
+    const both = await world({
         posts: [post("a", FEED, "2026-11-23T10:00:00Z")],
         digest: { email: true },
     })
@@ -298,7 +317,7 @@ test("Digest email only when Digest Email is checked and global Email is on", as
     })
     assert.equal(delivery?.status, "pending")
 
-    const globalOff = world({
+    const globalOff = await world({
         posts: [post("a", FEED, "2026-11-23T10:00:00Z")],
         digest: { email: true },
         emailEnabled: false,
@@ -307,7 +326,7 @@ test("Digest email only when Digest Email is checked and global Email is on", as
     assert.deepEqual(globalOff.enqueued, [])
     assert.equal((await globalOff.notifications()).length, 1)
 
-    const digestOff = world({
+    const digestOff = await world({
         posts: [post("a", FEED, "2026-11-23T10:00:00Z")],
         digest: { email: false },
     })
@@ -316,7 +335,7 @@ test("Digest email only when Digest Email is checked and global Email is on", as
 })
 
 test("weekly Digests are built on the chosen weekday only", async () => {
-    const w = world({
+    const w = await world({
         posts: [post("a", FEED, "2026-11-23T10:00:00Z")],
         digest: { frequency: "weekly", weekday: 5 },
         now: "2026-11-26T12:05:00Z",
@@ -333,7 +352,7 @@ test("weekly Digests are built on the chosen weekday only", async () => {
 })
 
 test("a failing user does not stop the tick for others", async () => {
-    const w = world({ posts: [post("a", FEED, "2026-11-23T10:00:00Z")] })
+    const w = await world({ posts: [post("a", FEED, "2026-11-23T10:00:00Z")] })
     const broken = NotificationSettings.defaults("ghost").changeDigest({
         enabled: true,
     })
@@ -359,11 +378,15 @@ test("a failing user does not stop the tick for others", async () => {
 })
 
 test("a Post whose crawl commits after the empty check still makes that period's Digest", async () => {
-    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    const w = await world({
+        posts: [post("old", FEED, "2026-11-20T00:00:00Z")],
+    })
     const deps: DigestGenerationDeps = { ...w.deps, emptyPeriods: new Map() }
     assert.equal((await runDigestTick(deps)).created, 0)
 
-    // A crawl that started before 12:00 commits its Post a few minutes late.
+    // A crawl that started before 12:00 commits its Post a few minutes late:
+    // storage stamps it with the start of the crawl's transaction.
+    w.setNow("2026-11-23T11:59:00Z")
     await w.repositories.posts.saveAll([
         post("late", FEED, "2026-11-23T11:59:00Z"),
     ])
@@ -374,7 +397,9 @@ test("a Post whose crawl commits after the empty check still makes that period's
 })
 
 test("an empty period stops being checked again once late commits can no longer land", async () => {
-    const w = world({ posts: [post("old", FEED, "2026-11-20T00:00:00Z")] })
+    const w = await world({
+        posts: [post("old", FEED, "2026-11-20T00:00:00Z")],
+    })
     let queries = 0
     const listDiscoveredWhileSubscribed =
         w.deps.posts.listDiscoveredWhileSubscribed.bind(w.deps.posts)

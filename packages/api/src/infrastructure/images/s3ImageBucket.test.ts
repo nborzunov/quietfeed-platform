@@ -10,7 +10,7 @@ import {
     startMinioContainer,
     type MinioContainer,
 } from "../../test/support/minioContainer.js"
-import { memoryRepositories } from "../../test/support/memoryRepositories.js"
+import { testStorage } from "../../test/support/testStorage.js"
 import { skipWithoutDocker } from "../../test/support/redisContainer.js"
 import { IMMUTABLE_CACHE_CONTROL, S3ImageBucket } from "./s3ImageBucket.js"
 import { createSharpImageProcessor } from "./sharpImageProcessor.js"
@@ -55,7 +55,7 @@ describe("S3 image bucket on MinIO", { skip: skipWithoutDocker() }, () => {
                 return { bytes: png, contentType: "image/png" }
             },
         }
-        const repositories = memoryRepositories()
+        const repositories = await testStorage()
         const now = new Date("2026-11-23T10:00:00Z")
         const asset = await archiveImage("https://cdn.example/photo.png", {
             imageAssets: repositories.imageAssets,

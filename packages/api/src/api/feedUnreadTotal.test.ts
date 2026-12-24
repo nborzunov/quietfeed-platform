@@ -2,16 +2,39 @@ import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { resolveSourceLink } from "../application/sources/resolveSourceLink.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
+import { Post } from "../domain/posts/post.js"
+import { Source } from "../domain/sources/source.js"
 import { UserPost } from "../domain/userPosts/userPost.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
+import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
 
 const active = "https://example.com/active.xml"
 const removed = "https://example.com/removed.xml"
 
-function start(t: TestContext) {
-    const repositories = memoryRepositories({
+function post(id: string, rssLink: string) {
+    return new Post({
+        id,
+        rssLink,
+        title: id,
+        link: `https://example.com/${id}`,
+        content: "",
+        contentSnippet: "",
+        summary: "",
+    })
+}
+
+async function start(t: TestContext) {
+    const repositories = await testStorage({
+        users: [testUser("u1"), testUser("u2")],
+        sources: [active, removed].map(
+            (rssLink) => new Source({ rssLink, lastFetchAt: new Date(0) }),
+        ),
+        posts: [
+            ...["a", "b", "c", "other"].map((id) => post(id, active)),
+            post("gone", removed),
+        ],
         subscriptions: [
             new Subscription({ userId: "u1", rssLink: active }),
             new Subscription({

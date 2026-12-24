@@ -2,15 +2,15 @@ import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { memoryRepositories } from "../test/support/memoryRepositories.js"
+import { testStorage } from "../test/support/testStorage.js"
 import { shortcutRoutes } from "./shortcuts.js"
 
 const now = new Date("2026-11-28T12:00:00.000Z")
 const user = new User({ id: "u1", email: "reader@example.com", createdAt: now })
 const signedIn = { cookie: "session=valid" }
 
-function start(t: TestContext, sessionUser = user.id) {
-    const repositories = memoryRepositories({ users: [user] })
+async function start(t: TestContext, sessionUser = user.id) {
+    const repositories = await testStorage({ users: [user] })
     return createRouteTestApp(
         t,
         shortcutRoutes({
