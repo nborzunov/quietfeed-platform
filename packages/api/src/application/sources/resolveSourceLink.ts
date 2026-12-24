@@ -2,7 +2,7 @@ import {
     canonicalizeRssLink,
     type TrustedFeedHosts,
 } from "../../domain/sources/canonicalizeRssLink.js"
-import { platformOfLink, type SourcePlatform } from "../feeds/sourcePlatform.js"
+import { platformOfLink, type PlatformLinks } from "../feeds/sourcePlatform.js"
 
 export interface SourceLinkResolver {
     resolve(rawRssLink: string): Promise<string>
@@ -14,7 +14,7 @@ export interface SourceLinkResolver {
  */
 export async function resolveSourceLink(
     rawRssLink: string,
-    platforms: readonly SourcePlatform[] = [],
+    platforms: readonly PlatformLinks[] = [],
     trustedHosts?: TrustedFeedHosts,
 ): Promise<string> {
     const canonical = canonicalizeRssLink(rawRssLink, trustedHosts)

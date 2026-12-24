@@ -206,6 +206,61 @@ export function vimeoNameFromLink(link: URL): string | undefined {
     return name && !/^\d+$/.test(name) ? name : undefined
 }
 
+/** Parts of medium.com that are neither a writer nor a publication. */
+const MEDIUM_OWN = new Set([
+    "about",
+    "business",
+    "creators",
+    "explore-topics",
+    "feed",
+    "jobs-at-medium",
+    "m",
+    "me",
+    "membership",
+    "new-story",
+    "p",
+    "plans",
+    "search",
+    "tag",
+    "topic",
+    "topics",
+])
+/** An article's address ends with its id; so does a reading list's. */
+const MEDIUM_ARTICLE = /(?:^|-)[0-9a-f]{8,12}$/
+
+/** Medium's site and `<name>.medium.com`; not a publication's own domain. */
+export function isMediumHost(hostname: string): boolean {
+    return /^(?:[\w-]+\.)?medium\.com$/.test(plainHost(hostname))
+}
+
+/** A feed of one topic, on all of Medium or in a publication. */
+export function isMediumTopicFeed(link: URL): boolean {
+    return /^\/feed\/[^/]+\/./.test(link.pathname)
+}
+
+/** Where medium.com keeps the feeds of its writers and publications. */
+export const MEDIUM_FEEDS = "https://medium.com/feed/"
+
+/**
+ * The feed of the writer or publication a Medium link leads to, in one
+ * spelling: Medium reads names in any case. `<name>.medium.com` has its own.
+ */
+export function mediumFeedFromLink(link: URL): string | undefined {
+    if (!isMediumHost(link.hostname)) return undefined
+    const host = plainHost(link.hostname)
+    const parts = link.pathname.split("/").filter(Boolean)
+    if (host !== "medium.com")
+        return parts.some((part) => MEDIUM_ARTICLE.test(part))
+            ? undefined
+            : `https://${host}/feed`
+    const [name = "", ...more] = parts[0] === "feed" ? parts.slice(1) : parts
+    if (!/^@?[\w.-]+$/.test(name) || MEDIUM_OWN.has(name.toLowerCase()))
+        return undefined
+    return more.some((part) => MEDIUM_ARTICLE.test(part))
+        ? undefined
+        : MEDIUM_FEEDS + name.toLowerCase()
+}
+
 export function isTwitchHost(hostname: string): boolean {
     const host = plainHost(hostname)
     return host === "twitch.tv" || host === "clips.twitch.tv"
@@ -255,13 +310,10 @@ export function twitchNameFromLink(link: URL): string | undefined {
     return name && !TWITCH_OWN.has(name) ? name : undefined
 }
 
-/** A Medium feed as readers paste it: `medium.com/feed/…` or `<name>.medium.com/feed`. */
+/** Any Medium feed, also as followed before links were put in one spelling. */
 function isMediumFeed(link: string): boolean {
     const { hostname, pathname } = new URL(link)
-    return (
-        /^(?:[\w-]+\.)?medium\.com$/.test(hostname) &&
-        /^\/feed(?:\/|$)/.test(pathname)
-    )
+    return isMediumHost(hostname) && /^\/feed(?:\/|$)/.test(pathname)
 }
 
 /** The platforms that keep, or list, only the newest part of a Source's Posts. */

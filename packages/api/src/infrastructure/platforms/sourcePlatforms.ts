@@ -1,7 +1,11 @@
-import type { SourcePlatform } from "../../application/feeds/sourcePlatform.js"
+import type {
+    PlatformLinks,
+    SourcePlatform,
+} from "../../application/feeds/sourcePlatform.js"
 import { BandcampSites } from "../bandcamp/bandcampSites.js"
 import { BlueskyAccounts } from "../bluesky/blueskyAccounts.js"
 import { MastodonAccounts } from "../mastodon/mastodonAccounts.js"
+import { MediumLinks } from "../medium/mediumLinks.js"
 import { SoundCloudArtists } from "../soundcloud/soundCloudArtists.js"
 import {
     SpotifyShows,
@@ -45,4 +49,15 @@ export function sourcePlatforms(
     options: SourcePlatformsOptions,
 ): SourcePlatform[] {
     return Object.values(platformsByName(options))
+}
+
+/**
+ * Everything that resolves a pasted link, asked in order: sites whose Sources
+ * are RSS feeds, then the platforms, whose last one asks any site.
+ */
+export function platformLinks(
+    platforms: readonly SourcePlatform[],
+    fetchSource: typeof fetch,
+): PlatformLinks[] {
+    return [new MediumLinks(fetchSource), ...platforms]
 }

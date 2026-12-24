@@ -27,7 +27,7 @@ export const messages = {
 	onboarding: {
 		title: 'Start with one Source you already follow',
 		description:
-			'A channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon or Telegram, or an RSS feed.',
+			'A channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
 		suggestedLabel: 'Try one of these:',
 		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
 		suggestedNames: {
@@ -236,7 +236,9 @@ export const messages = {
 					title: 'Medium',
 					summary: 'Writers and publications, with their newest articles.',
 					links: [
-						'A writer’s feed: medium.com/feed/@name, or a publication’s: medium.com/feed/name.',
+						'A writer’s page: medium.com/@name or name.medium.com.',
+						'A publication’s page: medium.com/name. For one on its own domain, use that domain’s feed: add /feed to its address.',
+						'Links to an article, a list or a tag don’t work.',
 					],
 					posts: [
 						'New articles. Replies to other people’s articles can be among them.',
@@ -245,7 +247,10 @@ export const messages = {
 						'Only about the newest 10 articles. Medium’s feeds hold no more.',
 					],
 					reading: ['Articles open in the app.'],
-					limits: ['Member-only articles show only their beginning.'],
+					limits: [
+						'Member-only articles show only their beginning.',
+						'If you follow both a writer and a publication, an article they share shows under only one of them.',
+					],
 				},
 				rss: {
 					title: 'RSS feeds',
@@ -275,7 +280,7 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon or Telegram, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
+							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
 							'Choose Subscribe.',
 						],
 						paragraphs: [
@@ -1161,7 +1166,7 @@ export const messages = {
 	tryAnotherSearchOrClearYourFilters:
 		'Try another search or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
-		'Add a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon or Telegram, or an RSS link.',
+		'Add a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS link.',
 	all: 'All',
 	noSubscriptionsYet: 'No subscriptions yet',
 	noPostSubscriptions: 'No post subscriptions',
@@ -1207,7 +1212,7 @@ export const messages = {
 	subscriptionPreviewEmptyDescription:
 		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
-		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon or Telegram, or an RSS feed.',
+		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,
