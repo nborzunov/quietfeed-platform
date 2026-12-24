@@ -11,7 +11,12 @@
 		primaryButtonClass,
 		settingsListClass as listClass,
 	} from '#lib/reader/styles.ts'
-	import { afterNavigate, beforeNavigate, goto } from '$app/navigation'
+	import {
+		afterNavigate,
+		beforeNavigate,
+		goto,
+		invalidateAll,
+	} from '$app/navigation'
 	import { onDestroy, onMount, untrack } from 'svelte'
 	import { page } from '$app/state'
 	import { createAccountState, confirmsEmail } from '#lib/account/state.ts'
@@ -21,10 +26,11 @@
 	import NotificationsTab from '#lib/components/notifications/notifications-tab.svelte'
 	import TimezoneSelect from '#lib/components/notifications/timezone-select.svelte'
 	import SettingsRow from '#lib/components/settings-row.svelte'
+	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte'
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
 	import ShortcutsTab from '#lib/components/shortcuts-tab.svelte'
-	import { shortcutSettingsGroups } from '#lib/shortcuts/list.ts'
+	import { hiddenActions, shortcutSettingsGroups } from '#lib/shortcuts/list.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import { shortcuts } from '#lib/shortcuts/state.ts'
 	import {
@@ -56,7 +62,10 @@
 	})
 	onDestroy(account.dispose)
 
-	const notifications = createNotificationSettingsState()
+	const notifications = createNotificationSettingsState({
+		// The search page's copy follows the setting, which the account carries.
+		onSearchSaved: () => void invalidateAll(),
+	})
 	onDestroy(notifications.dispose)
 	onMount(() => {
 		if (untrack(() => signedIn)) void notifications.load()
@@ -166,6 +175,20 @@
 						timezone={$notifications.settings.timezone}
 						onChange={notifications.setTimezone}
 					/>
+					{#if signedIn.searchEnabled}
+						<SettingsRow
+							id="search-text"
+							title={m.search.setting}
+							description={m.search.settingDescription}
+						>
+							<ToggleSwitch
+								checked={$notifications.settings.search.text}
+								label={m.search.setting}
+								hideLabel
+								onChange={notifications.setSearchText}
+							/>
+						</SettingsRow>
+					{/if}
 				{/if}
 			</div>
 			{#if signedIn && $notifications.settings}
@@ -215,6 +238,7 @@
 					groups={shortcutSettingsGroups(
 						$shortcuts.bindings,
 						$shortcuts.custom,
+						hiddenActions(signedIn),
 					)}
 					onStartRecording={shortcuts.startRecording}
 					onCancelRecording={shortcuts.cancelRecording}

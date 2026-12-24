@@ -3,6 +3,9 @@
 import {
 	SEQUENCE_TIMEOUT_MS,
 	SHORTCUT_ACTIONS,
+	shortcutAction,
+	typesNothing,
+	type ShortcutActionEntry,
 	type ShortcutActionId,
 	type ShortcutBindings,
 } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
@@ -67,6 +70,13 @@ export function createShortcutDispatcher(options: {
 			?.id
 	}
 
+	/** The action a step runs in a text field: only one whose key types nothing there. */
+	function actionWhileTyping(step: string): ShortcutActionId | undefined {
+		const id = typesNothing(step) ? actionFor(step) : undefined
+		const action: ShortcutActionEntry | undefined = id && shortcutAction(id)
+		return action?.whileTyping ? id : undefined
+	}
+
 	function startsSequence(step: string): boolean {
 		const bindings = options.bindings()
 		return SHORTCUT_ACTIONS.some((action) => {
@@ -96,10 +106,11 @@ export function createShortcutDispatcher(options: {
 		},
 		/** Handles one keydown; true when it ran an action or began a sequence. */
 		handle(event: ShortcutKeyEvent): boolean {
-			if (event.repeat || options.blocked() || isTypingTarget(event.target))
-				return false
+			if (event.repeat || options.blocked()) return false
 			const step = eventStep(event)
 			if (!step) return false
+			if (isTypingTarget(event.target))
+				return run(actionWhileTyping(step), event)
 			const time = now()
 			const first = pending
 			if (first) setPending(null)

@@ -26,6 +26,7 @@ import { unsubscribeRoutes } from "./api/unsubscribe.js"
 import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens.js"
 import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
 import { emailTemplates } from "./infrastructure/mail/templates/index.js"
+import { searchRoutes } from "./api/search.js"
 import { settingsRoutes } from "./api/settings.js"
 import { shortcutRoutes } from "./api/shortcuts.js"
 import { topicRoutes } from "./api/topics.js"
@@ -60,6 +61,11 @@ import { databasePlugin } from "./infrastructure/db/databasePlugin.js"
 import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
 import { RssFeedFetcher } from "./infrastructure/rss/rssFeedFetcher.js"
 import { createSourceFetch } from "./infrastructure/rss/sourceTransport.js"
+import {
+    noPostIndex,
+    postIndexFromConfig,
+} from "./infrastructure/search/searchConfig.js"
+import { registerSearchJobs } from "./infrastructure/search/searchJobs.js"
 import { olderPostsHook } from "./application/sources/olderPosts.js"
 import { olderPostsReaders } from "./infrastructure/history/olderPostsReaders.js"
 import { spotifyApiFromConfig } from "./infrastructure/spotify/spotifyConfig.js"
@@ -292,6 +298,12 @@ const deps = {
     now: () => new Date(),
 }
 
+const postIndex = postIndexFromConfig(config)
+if (config.SEARCH_ENABLED === "true" && !postIndex)
+    app.log.warn(
+        "SEARCH_ENABLED needs ELASTICSEARCH_URL: global search stays hidden",
+    )
+
 await app.register(cookie)
 // Before the feed routes, so the hook covers their subscribe/unsubscribe routes.
 const realtime = new RealtimeHub({
@@ -323,6 +335,10 @@ await app.register(
     authRoutes({
         auth,
         secureCookie: config.COOKIE_SECURE === "true",
+        search: {
+            enabled: config.SEARCH_ENABLED === "true" && Boolean(postIndex),
+            settings: app.repositories.searchSettings,
+        },
         rateLimit: redisRateLimit(app.redis.command, {
             nameSpace: "media-crawler:rate-limit:auth:",
             failClosed: true,
@@ -376,8 +392,24 @@ await app.register(
             settings: app.repositories.notificationSettings,
             subscriptions: app.repositories.subscriptions,
             sources: app.repositories.sources,
+            searchSettings: app.repositories.searchSettings,
         },
         sessionUserId,
+    }),
+)
+await app.register(
+    searchRoutes({
+        deps: {
+            index: postIndex ?? noPostIndex,
+            userPosts: app.repositories.userPosts,
+            searchSettings: app.repositories.searchSettings,
+            archivedImages: app.images.archived,
+        },
+        sessionUserId,
+        rateLimit: redisRateLimit(app.redis.command, {
+            nameSpace: "media-crawler:rate-limit:search:",
+            failClosed: false,
+        }),
     }),
 )
 await app.register(
@@ -409,6 +441,15 @@ registerHistoryJobs(app.jobs, olderPosts, {
     log: historyLog,
     pagesPerSecond: config.OLDER_POSTS_PAGES_PER_SECOND,
 })
+registerSearchJobs(
+    app.jobs,
+    postIndex && {
+        changes: app.repositories.searchChanges,
+        posts: app.repositories.posts,
+        copies: postIndex,
+    },
+    { log: app.log.child({ component: "search" }) },
+)
 const digestLog = app.log.child({ component: "digests" })
 const emptyDigestPeriods: EmptyDigestPeriods = new Map()
 registerDigestTick(app.jobs, () =>

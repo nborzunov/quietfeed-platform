@@ -17,6 +17,9 @@ import {
 type Effects = {
 	getSettings: typeof api.getNotificationSettings
 	updateTimezone: typeof api.updateTimezone
+	updateSearch: typeof api.updateSearchSettings
+	/** Whether search looks inside Posts was saved: the account the app holds is out of date. */
+	onSearchSaved: () => void
 	updateChannels: typeof api.updateChannels
 	updateDigest: typeof api.updateDigestSettings
 	listSubscriptions: typeof api.listSubscriptionNotify
@@ -82,7 +85,7 @@ function saveOutcome(failures: unknown[], writes: number): Partial<ScopeSave> {
 }
 
 /**
- * Owns the Settings workflows for time zone, Email, Digest and per-Subscription
+ * Owns the Settings workflows for time zone, search, Email, Digest and per-Subscription
  * Notify. Edits change a draft; `save` sends one tab's differences through the
  * existing endpoints. Turn off all is a confirmed action that applies at once.
  */
@@ -92,6 +95,8 @@ export function createNotificationSettingsState(
 	const deps: Effects = {
 		getSettings: api.getNotificationSettings,
 		updateTimezone: api.updateTimezone,
+		updateSearch: api.updateSearchSettings,
+		onSearchSaved: () => {},
 		updateChannels: api.updateChannels,
 		updateDigest: api.updateDigestSettings,
 		listSubscriptions: api.listSubscriptionNotify,
@@ -231,6 +236,12 @@ export function createNotificationSettingsState(
 				settings: { ...values.settings, timezone },
 			}))
 		},
+		setSearchText(text: boolean) {
+			edit((values) => ({
+				...values,
+				settings: { ...values.settings, search: { text } },
+			}))
+		},
 		setEmailChannel(email: boolean) {
 			edit((values) => ({
 				...values,
@@ -280,6 +291,16 @@ export function createNotificationSettingsState(
 						...into,
 						settings: { ...into.settings, timezone: r.timezone },
 					})),
+				)
+			if (changes.search)
+				writes.push(
+					deps.updateSearch(changes.search).then((r) => {
+						deps.onSearchSaved()
+						return (into) => ({
+							...into,
+							settings: { ...into.settings, search: r.search },
+						})
+					}),
 				)
 			if (changes.channels)
 				writes.push(

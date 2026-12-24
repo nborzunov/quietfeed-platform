@@ -120,6 +120,20 @@
       "when": 1796935982755,
       "tag": "0016_image_deletion_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798103332160,
+      "tag": "0017_search_index_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798103630556,
+      "tag": "0018_search_text_setting",
+      "breakpoints": true
     }
   ]
 }

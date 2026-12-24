@@ -1,11 +1,13 @@
 import { sql } from "drizzle-orm"
 import {
+    bigint,
     boolean,
     check,
     foreignKey,
     index,
     integer,
     jsonb,
+    pgSequence,
     pgTable,
     primaryKey,
     smallint,
@@ -44,6 +46,8 @@ export const users = pgTable(
             .$type<Record<string, string>>()
             .notNull()
             .default({}),
+        /** Global search also looks in the text of Posts, not only their titles. */
+        searchText: boolean("search_text").notNull().default(true),
     },
     (table) => [
         check(
@@ -199,6 +203,29 @@ export const posts = pgTable(
         ),
     ],
 )
+
+/** Starts above 1, the version a rebuild's `create` gives a search copy. */
+export const searchIndexRevision = pgSequence("search_index_revision", {
+    startWith: 1000,
+})
+
+/**
+ * Posts whose search copy may be out of date. Triggers on `posts` (migration
+ * 0017) write the rows in the same transaction as the Post; `search.sync`
+ * removes them once Elasticsearch has the change.
+ */
+export const searchIndexChanges = pgTable("search_index_changes", {
+    /** No foreign key: the Post may be erased. */
+    postId: text("post_id").primaryKey(),
+    revision: bigint("revision", { mode: "number" })
+        .notNull()
+        .default(sql`nextval('search_index_revision')`),
+    changedAt: timestamp("changed_at", { withTimezone: true, mode: "date" })
+        .notNull()
+        .defaultNow(),
+    /** Elasticsearch refused this revision's content; an edit or a rebuild tries again. */
+    rejectedAt: timestamp("rejected_at", { withTimezone: true, mode: "date" }),
+})
 
 /** A user's own folder of Subscriptions; Topics nest through `parent_id`. */
 export const topics = pgTable(

@@ -36,6 +36,7 @@ const EXPORT_COLUMNS: Record<string, string[]> = {
         "email",
         "emailEnabled",
         "id",
+        "searchText",
         "shortcuts",
         "timezone",
     ],

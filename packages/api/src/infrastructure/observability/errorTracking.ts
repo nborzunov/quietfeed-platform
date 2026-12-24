@@ -53,7 +53,7 @@ export async function startErrorTracking(
                 errors.set(request, error)
             })
             app.addHook("onResponse", async (request, reply) => {
-                if (reply.statusCode < 500) return
+                if (reply.statusCode < 500 || request.isKnownOutage) return
                 capture(
                     errors.get(request) ?? new Error("Request failed"),
                     "request_5xx",

@@ -6,6 +6,7 @@ import { readSessionUserId } from "../application/auth/readSession.js"
 import { hashSecret } from "../application/auth/secrets.js"
 import { User } from "../domain/users/user.js"
 import { PostgresSessionRepository } from "../infrastructure/auth/postgresSessionRepository.js"
+import { PostgresSearchSettingsRepository } from "../infrastructure/search/postgresSearchSettingsRepository.js"
 import { PostgresUserPostRepository } from "../infrastructure/userPosts/postgresUserPostRepository.js"
 import { PostgresUserRepository } from "../infrastructure/users/postgresUserRepository.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
@@ -53,7 +54,14 @@ test(
 
         const app = await createRouteTestApp(
             t,
-            authRoutes({ auth, secureCookie: false }),
+            authRoutes({
+                auth,
+                secureCookie: false,
+                search: {
+                    enabled: true,
+                    settings: new PostgresSearchSettingsRepository(handle),
+                },
+            }),
             feedRoutes(
                 {
                     ...(await testStorage()),
@@ -94,8 +102,13 @@ test(
             headers: headers(token),
         })
         assert.equal(me.statusCode, 200)
-        assert.deepEqual(me.json(), { id, email })
-        assert.equal(queries.length, 1)
+        assert.deepEqual(me.json(), {
+            id,
+            email,
+            searchEnabled: true,
+            searchText: true,
+        })
+        assert.equal(queries.length, 2) // Session lookup and the search setting.
 
         queries.length = 0
         const otherUser = randomUUID()

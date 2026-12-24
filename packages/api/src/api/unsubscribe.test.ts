@@ -27,6 +27,7 @@ async function start(t: TestContext) {
                 settings: repositories.notificationSettings,
                 subscriptions: repositories.subscriptions,
                 sources: repositories.sources,
+                searchSettings: repositories.searchSettings,
             },
             sessionUserId: async (token) =>
                 token === "valid" ? USER_ID : undefined,

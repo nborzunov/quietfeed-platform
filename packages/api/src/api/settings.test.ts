@@ -66,6 +66,7 @@ async function start(t: TestContext, sessionUser = user.id) {
                 settings: repositories.notificationSettings,
                 subscriptions: repositories.subscriptions,
                 sources: repositories.sources,
+                searchSettings: repositories.searchSettings,
             },
             sessionUserId: async (token) =>
                 token === "valid" ? sessionUser : undefined,
@@ -82,6 +83,7 @@ test("every settings route requires a session", async (t) => {
         ["PUT", "/settings/timezone", { timezone: "UTC" }],
         ["PUT", "/settings/channels", { email: false }],
         ["PATCH", "/settings/digest", { enabled: true }],
+        ["PUT", "/settings/search", { text: false }],
         ["GET", "/settings/subscriptions"],
         [
             "PATCH",
@@ -107,6 +109,7 @@ test("a session whose user row is gone gets signed-out, never made-up settings",
         ["PUT", "/settings/timezone", { timezone: "Europe/Berlin" }],
         ["PUT", "/settings/channels", { email: false }],
         ["PATCH", "/settings/digest", { enabled: true }],
+        ["PUT", "/settings/search", { text: false }],
     ] as const) {
         const response = await app.inject({
             method,
@@ -138,6 +141,28 @@ test("settings default until changed", async (t) => {
             time: "12:00",
             email: false,
         },
+        search: { text: true },
+    })
+})
+
+test("searching inside Posts is turned off and on for that reader, whatever else is saved", async (t) => {
+    const app = await start(t)
+    const send = async (method: "GET" | "PUT", url: string, payload?: object) =>
+        (await app.inject({ method, url, payload, headers: signedIn })).json()
+            .settings
+    assert.deepEqual(
+        (await send("PUT", "/settings/search", { text: false })).search,
+        { text: false },
+    )
+    const zoned = await send("PUT", "/settings/timezone", {
+        timezone: "Europe/Berlin",
+    })
+    assert.deepEqual(zoned.search, { text: false })
+    assert.equal(zoned.timezone, "Europe/Berlin")
+    assert.deepEqual(await send("GET", "/settings"), zoned)
+    assert.deepEqual(await send("PUT", "/settings/search", { text: true }), {
+        ...zoned,
+        search: { text: true },
     })
 })
 

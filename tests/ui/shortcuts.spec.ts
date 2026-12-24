@@ -118,7 +118,7 @@ test.describe('on a keyboard-and-mouse device', () => {
 		await expect(page).toHaveURL(/source=later/)
 
 		await page.keyboard.press('/')
-		const search = page.getByPlaceholder(m.searchPosts)
+		const search = page.getByPlaceholder(m.filterByTitle)
 		await expect(search).toBeFocused()
 		// Typing in a field never fires shortcuts.
 		await page.keyboard.type('gn j')

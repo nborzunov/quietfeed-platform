@@ -8,6 +8,7 @@ import { routeContracts } from "./contracts/registry.js"
 import { digestRoutes } from "./digests.js"
 import { feedRoutes } from "./feed.js"
 import { notificationRoutes } from "./notifications.js"
+import { searchRoutes } from "./search.js"
 import { settingsRoutes } from "./settings.js"
 import { shortcutRoutes } from "./shortcuts.js"
 import { topicRoutes } from "./topics.js"
@@ -30,7 +31,9 @@ test("every route the web app calls uses a shared contract, and every contract h
         app.addHook("onRoute", (route) => {
             if (route.method !== "HEAD") routes.push(route)
         })
-        await app.register(authRoutes({ auth: unused, secureCookie: false }))
+        await app.register(
+            authRoutes({ auth: unused, secureCookie: false, search: unused }),
+        )
         await app.register(feedRoutes({} as never, sessionUserId))
         await app.register(
             accountRoutes({
@@ -41,6 +44,7 @@ test("every route the web app calls uses a shared contract, and every contract h
         )
         await app.register(digestRoutes(options))
         await app.register(notificationRoutes(options))
+        await app.register(searchRoutes(options))
         await app.register(settingsRoutes(options))
         await app.register(shortcutRoutes(options))
         await app.register(topicRoutes(options))

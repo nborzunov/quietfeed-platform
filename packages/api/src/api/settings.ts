@@ -8,12 +8,18 @@ import {
     getNotificationSettings,
     listSubscriptionNotify,
 } from "../application/settings/notificationSettings.js"
+import {
+    changeSearchText,
+    getSearchSettings,
+    type SearchSettingsDeps,
+} from "../application/settings/searchSettings.js"
 import type { SettingsDeps } from "../application/settings/settingsDeps.js"
 import {
     InvalidNotificationSettings,
     type DigestScheduleChange,
     type NotificationSettings,
 } from "../domain/notifications/notificationSettings.js"
+import type { SearchSettings } from "../domain/search/searchSettings.js"
 import { NotSubscribed } from "../domain/subscriptions/subscription.js"
 import {
     requireSignedIn,
@@ -26,17 +32,21 @@ import {
     listSubscriptionNotifyContract,
     updateChannelsContract,
     updateDigestSettingsContract,
+    updateSearchSettingsContract,
     updateSubscriptionNotifyContract,
     updateTimezoneContract,
     type NotificationSettingsView,
 } from "./contracts/index.js"
 
 export interface SettingsRouteOptions {
-    deps: SettingsDeps
+    deps: SettingsDeps & SearchSettingsDeps
     sessionUserId: SessionUserId
 }
 
-function view(settings: NotificationSettings): NotificationSettingsView {
+function view(
+    settings: NotificationSettings,
+    search: SearchSettings,
+): NotificationSettingsView {
     return {
         timezone: settings.timezone,
         channels: { email: settings.emailEnabled },
@@ -47,6 +57,7 @@ function view(settings: NotificationSettings): NotificationSettingsView {
             time: settings.digest.time,
             email: settings.digest.email,
         },
+        search: { text: search.text },
     }
 }
 
@@ -57,17 +68,24 @@ export function settingsRoutes(
     return async (app) => {
         app.addHook("preHandler", requireSignedIn(options.sessionUserId))
 
+        /** The answer to a read or a write: every setting, as stored now. */
+        const answer = async (settings: NotificationSettings) => ({
+            ok: true as const,
+            settings: view(
+                settings,
+                await getSearchSettings(settings.userId, deps),
+            ),
+        })
+
         app.route({
             ...getSettingsContract,
-            handler: async (request) => ({
-                ok: true as const,
-                settings: view(
+            handler: async (request) =>
+                answer(
                     await getNotificationSettings(
                         signedInUserId(request),
                         deps,
                     ),
                 ),
-            }),
         })
 
         app.route({
@@ -81,7 +99,7 @@ export function settingsRoutes(
                         },
                         deps,
                     )
-                    return { ok: true as const, settings: view(settings) }
+                    return await answer(settings)
                 } catch (error) {
                     if (!(error instanceof InvalidNotificationSettings))
                         throw error
@@ -94,9 +112,8 @@ export function settingsRoutes(
 
         app.route({
             ...updateChannelsContract,
-            handler: async (request) => ({
-                ok: true as const,
-                settings: view(
+            handler: async (request) =>
+                answer(
                     await changeChannels(
                         {
                             userId: signedInUserId(request),
@@ -105,7 +122,18 @@ export function settingsRoutes(
                         deps,
                     ),
                 ),
-            }),
+        })
+
+        app.route({
+            ...updateSearchSettingsContract,
+            handler: async (request) => {
+                const userId = signedInUserId(request)
+                await changeSearchText(
+                    { userId, text: request.body.text },
+                    deps,
+                )
+                return answer(await getNotificationSettings(userId, deps))
+            },
         })
 
         app.route({
@@ -120,7 +148,7 @@ export function settingsRoutes(
                         },
                         deps,
                     )
-                    return { ok: true as const, settings: view(settings) }
+                    return await answer(settings)
                 } catch (error) {
                     if (!(error instanceof InvalidNotificationSettings))
                         throw error

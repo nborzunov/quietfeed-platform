@@ -11,13 +11,16 @@ const { docker, dockerAvailable, dockerRunPublished } = (await tsImport(
 /*
  * Runs once around a whole test run (`--test-global-setup`): without a
  * TEST_DATABASE_URL, starts a disposable PostgreSQL for it. Test processes
- * inherit the address.
+ * inherit the address. It also names the Elasticsearch container of the run,
+ * which the first search test starts (`elasticsearchContainer.ts`).
  */
 
 const name = `rf-test-postgres-${randomUUID().slice(0, 8)}`
+const searchName = `rf-test-elasticsearch-${randomUUID().slice(0, 8)}`
 let started = false
 
 export async function globalSetup() {
+    process.env.TEST_ELASTICSEARCH_CONTAINER = searchName
     if (process.env.TEST_DATABASE_URL || !dockerAvailable()) return
     started = true
     const port = await dockerRunPublished({
@@ -42,4 +45,6 @@ export async function globalSetup() {
 
 export function globalTeardown() {
     if (started) docker(["rm", "-f", "-v", name])
+    // Nothing to remove when no search test ran.
+    if (dockerAvailable()) docker(["rm", "-f", "-v", searchName])
 }

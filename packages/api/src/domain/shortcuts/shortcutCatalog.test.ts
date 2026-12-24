@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
     applyShortcutChange,
+    bindingOnDevice,
+    cleanCustomShortcuts,
     effectiveBindings,
     findConflict,
     parseBinding,
@@ -27,6 +29,7 @@ test("the catalog holds the defaults from the spec", () => {
     assert.equal(defaults["list.undo"], null)
     assert.equal(defaults["source.add"], "a")
     assert.equal(defaults["search.focus"], "/")
+    assert.equal(defaults["search.open"], "mod+k")
     assert.equal(defaults["kind.all"], "1")
     assert.equal(defaults["kind.podcast"], "4")
     assert.equal(defaults["go.newPosts"], "g n")
@@ -47,11 +50,11 @@ test("the defaults are valid and never conflict with each other", () => {
     for (const action of SHORTCUT_ACTIONS) {
         assert.ok(!ids.has(action.id), `${action.id} is listed once`)
         ids.add(action.id)
-        if (action.defaultBinding !== null)
-            assert.equal(
-                parseBinding(action.defaultBinding),
-                action.defaultBinding,
-            )
+        if (action.defaultBinding === null) continue
+        for (const modifier of ["ctrl", "meta"] as const) {
+            const binding = bindingOnDevice(action.defaultBinding, modifier)
+            assert.equal(parseBinding(binding), binding)
+        }
     }
     const bindings = effectiveBindings({})
     for (const action of SHORTCUT_ACTIONS) {
@@ -208,4 +211,54 @@ test("stored keys for removed actions or malformed values are ignored", () => {
     const bindings = effectiveBindings({ gone: "q", "post.next": "ab" })
     assert.equal(bindings["post.next"], "j")
     assert.equal("gone" in bindings, false)
+})
+
+test("mod is Ctrl or the Command key, by device; other keys stay as they are", () => {
+    assert.equal(bindingOnDevice("mod+k", "ctrl"), "ctrl+k")
+    assert.equal(bindingOnDevice("mod+k", "meta"), "meta+k")
+    assert.equal(bindingOnDevice("shift+a", "meta"), "shift+a")
+    assert.equal(bindingOnDevice("g n", "meta"), "g n")
+})
+
+test("a key with mod can't be recorded or stored, except as that action's own default", () => {
+    assert.equal(parseBinding("mod+k"), null)
+    assert.deepEqual(applyShortcutChange({}, "post.next", "mod+j"), {
+        ok: false,
+        reason: "invalid",
+    })
+    assert.deepEqual(cleanCustomShortcuts({ "post.next": "mod+j" }), {})
+    assert.deepEqual(
+        applyShortcutChange(
+            { "search.open": "ctrl+e" },
+            "search.open",
+            "mod+k",
+        ),
+        { ok: true, custom: {} },
+    )
+})
+
+test("a reader who already uses Ctrl+K or Command+K keeps it, and search has no key", () => {
+    for (const key of ["ctrl+k", "meta+k"]) {
+        const bindings = effectiveBindings({ "post.next": key })
+        assert.equal(bindings["post.next"], key)
+        assert.equal(bindings["search.open"], null)
+    }
+    assert.equal(
+        effectiveBindings({ "post.next": "ctrl+shift+k" })["search.open"],
+        "mod+k",
+    )
+})
+
+test("neither form of mod+k can be given to another action", () => {
+    for (const key of ["ctrl+k", "meta+k"])
+        assert.deepEqual(applyShortcutChange({}, "post.next", key), {
+            ok: false,
+            reason: "conflict",
+            conflictWith: "search.open",
+        })
+    // The real modifier is what a reader records for search itself.
+    assert.deepEqual(applyShortcutChange({}, "search.open", "ctrl+k"), {
+        ok: true,
+        custom: { "search.open": "ctrl+k" },
+    })
 })

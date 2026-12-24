@@ -107,6 +107,18 @@
 			"rule": "unlisted-text",
 			"value": "`No email template for ${prepared.emailKind}`",
 			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
+			"file": "packages/api/src/infrastructure/search/postIndexDefinition.ts",
+			"rule": "unlisted-text",
+			"value": "ё=>е",
+			"reason": "Elasticsearch character mapping rule; it is never shown."
+		},
+		{
+			"file": "packages/api/src/infrastructure/search/postIndexDefinition.ts",
+			"rule": "unlisted-text",
+			"value": "Ё=>Е",
+			"reason": "Elasticsearch character mapping rule; it is never shown."
 		}
 	]
 }

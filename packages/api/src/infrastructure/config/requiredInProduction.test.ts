@@ -13,6 +13,7 @@ const production = {
     YOUTUBE_API_KEY: "youtube",
     SPOTIFY_CLIENT_ID: "id",
     SPOTIFY_CLIENT_SECRET: "secret",
+    SEARCH_ENABLED: "false",
 } satisfies Partial<Config>
 
 test("production starts with every required setting", () => {
@@ -72,6 +73,28 @@ test("development and tests start with the defaults", () => {
                 WEB_ORIGIN: "http://localhost:5173",
                 COOKIE_SECURE: "false",
                 SESSION_SECRET: "local-dev-only-change-me-before-any-deploy",
+                SEARCH_ENABLED: "true",
             }),
+        )
+})
+
+test("production shows global search only with an index it can sign in to", () => {
+    const search = {
+        SEARCH_ENABLED: "true",
+        ELASTICSEARCH_URL: "http://elasticsearch.internal:9200",
+        ELASTICSEARCH_PASSWORD: "elastic",
+    } as const
+    assert.doesNotThrow(() =>
+        assertProductionSettings({ ...production, ...search }),
+    )
+    for (const name of ["ELASTICSEARCH_URL", "ELASTICSEARCH_PASSWORD"] as const)
+        assert.throws(
+            () =>
+                assertProductionSettings({
+                    ...production,
+                    ...search,
+                    [name]: " ",
+                }),
+            new RegExp(`: ${name}$`),
         )
 })

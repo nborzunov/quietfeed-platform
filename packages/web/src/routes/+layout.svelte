@@ -4,7 +4,7 @@
 	import type { Attachment } from 'svelte/attachments'
 	import { untrack } from 'svelte'
 	import type { LayoutProps } from './$types'
-	import { goto, invalidateAll } from '$app/navigation'
+	import { goto, invalidateAll, onNavigate } from '$app/navigation'
 	import { onAccountChangedElsewhere, onSessionExpired } from '#lib/api.ts'
 	import { createReconnect } from '#lib/auth/reconnect.ts'
 	import { navigateForced } from '#lib/auth/forced-navigation.ts'
@@ -14,6 +14,10 @@
 	import { sharedRealtime } from '#lib/realtime/state.ts'
 	import { SESSION_ENDED_PARAM } from '#lib/auth/session.ts'
 	import { page } from '$app/state'
+	import SearchOverlay from '#lib/components/search/search-overlay.svelte'
+	import { glide } from '#lib/navigation/view-transition.ts'
+	import { searchOverlay } from '#lib/search/overlay.ts'
+	import { eventStep } from '#lib/shortcuts/keys.ts'
 	import SequenceHint from '#lib/components/sequence-hint.svelte'
 	import ToastRegion from '#lib/components/toast-region.svelte'
 	import { toasts } from '#lib/toasts/toasts.ts'
@@ -23,7 +27,11 @@
 	} from '#lib/components/tooltip-timing.ts'
 	import ShortcutListDialog from '#lib/components/shortcut-list-dialog.svelte'
 	import { kindFromParam } from '#lib/reader/href.ts'
-	import { sequenceHintRows, shortcutListGroups } from '#lib/shortcuts/list.ts'
+	import {
+		hiddenActions,
+		sequenceHintRows,
+		shortcutListGroups,
+	} from '#lib/shortcuts/list.ts'
 	import {
 		appShortcuts,
 		SHORTCUT_SETTINGS_HREF,
@@ -40,6 +48,24 @@
 
 	let { data, children }: LayoutProps = $props()
 	let accountId = $derived(data.account?.id)
+	let searchEnabled = $derived(data.account?.searchEnabled ?? false)
+	const overlayResults = searchOverlay.results
+	/** Global search for the signed-in reader: the overlay and its shortcut. */
+	const holdSearch: Attachment = () => {
+		if (!accountId || !searchEnabled) return
+		const disconnect = searchOverlay.connect((href) => goto(href))
+		const stopKey = useShortcuts({ 'search.open': searchOverlay.request })
+		return () => {
+			stopKey()
+			disconnect()
+		}
+	}
+	onNavigate((navigation) => {
+		if (!$searchOverlay.open) return
+		// The overlay becomes the search page; any other navigation just closes it.
+		if ($searchOverlay.leaving) return glide(navigation, searchOverlay.close)
+		searchOverlay.close()
+	})
 	/** Reading the account again: retried by itself while it fails. */
 	const reconnect = createReconnect({
 		reload: invalidateAll,
@@ -114,6 +140,7 @@
 
 <div
 	{@attach holdSession}
+	{@attach holdSearch}
 	{@attach retryWhileDown}
 	{@attach followOtherTabs}
 	class="min-h-[100dvh] bg-canvas text-ink antialiased"
@@ -147,10 +174,29 @@
 	{#if accountId}
 		<ShortcutListDialog
 			open={$shortcuts.listOpen}
-			groups={shortcutListGroups($shortcuts.bindings)}
+			groups={shortcutListGroups(
+				$shortcuts.bindings,
+				hiddenActions(data.account),
+			)}
 			settingsHref={SHORTCUT_SETTINGS_HREF}
 			onOpenChange={shortcuts.setListOpen}
 		/>
+		{#if searchEnabled}
+			<SearchOverlay
+				view={$searchOverlay}
+				results={$overlayResults}
+				searchText={data.account?.searchText ?? true}
+				isOpenKey={(event) =>
+					eventStep(event) === $shortcuts.bindings['search.open']}
+				onType={searchOverlay.type}
+				onMove={searchOverlay.move}
+				onEnter={searchOverlay.enter}
+				onOpenPost={searchOverlay.openPost}
+				onOpenPage={searchOverlay.openPage}
+				onRetry={overlayResults.retry}
+				onClose={searchOverlay.close}
+			/>
+		{/if}
 		<SequenceHint
 			step={$sequenceHint}
 			rows={$sequenceHint

@@ -44,10 +44,15 @@ up: db-up db-ready dev
 db-up:
     docker compose up -d --build
 
-# Start only Postgres, Redis and MinIO (image archive), for `just api` on the host
+# Start only Postgres, Redis, MinIO (image archive) and Elasticsearch (search), for `just api` on the host
 [group('db')]
 infra-up:
-    docker compose up -d db redis minio minio-init
+    docker compose up -d db redis minio minio-init elasticsearch
+
+# Build the search index from Postgres, the first time or again (needs ELASTICSEARCH_URL in packages/api/.env)
+[group('db')]
+search-rebuild:
+    pnpm --filter api search:rebuild
 
 # Stop the local stack
 [group('db')]

@@ -13,29 +13,36 @@
 		ClockIcon,
 		BooksIcon,
 		BellIcon,
+		MagnifyingGlassIcon,
 		PlusIcon,
 		SignOutIcon,
 	} from 'phosphor-svelte'
 	import { HELP_HREF } from '#lib/help/href.ts'
+	import { isPlainClick } from '#lib/navigation/plain-click.ts'
+	import { SEARCH_PATH } from '#lib/search/place.ts'
 	import { initials } from '#lib/reader/text.ts'
 	import { menuClass, menuItemClass } from '#lib/reader/styles.ts'
 	let {
 		view,
 		elsewhere = false,
+		searchEnabled,
 		email,
 		addOpen,
 		unread,
 		notificationUnread,
 		signingOut,
 		shortcutsAvailable,
+		onSearch,
 		onAdd,
 		onShortcuts,
 		onSignOut,
 	}: {
-		/** The open reader view; `''` with `elsewhere` on pages outside the reader. */
+		/** The open reader view; with `elsewhere`, `search` or `''` on pages outside the reader. */
 		view: string
 		/** A page outside the reader (Notifications, Digests): no destination is current. */
 		elsewhere?: boolean
+		/** Global search is on: without it nothing here mentions search. */
+		searchEnabled: boolean
 		email: string
 		addOpen: boolean
 		unread: number
@@ -44,6 +51,8 @@
 		signingOut: boolean
 		/** A fine pointer that hovers: the device can use keyboard shortcuts. */
 		shortcutsAvailable: boolean
+		/** A plain click on Search: the overlay, or the page where there is no room for it. */
+		onSearch: () => void
 		onAdd: () => void
 		/** Opens the shortcut list. */
 		onShortcuts: () => void
@@ -114,6 +123,29 @@
 					/>
 				</a>{/snippet}
 		</Tip>
+		{#if searchEnabled}
+			<Tip content={m.search.title} shortcut="search.open">
+				{#snippet trigger({ props })}<a
+						{...props}
+						href={SEARCH_PATH}
+						class="{iconButton} {view === 'search' ? 'md:bg-accent-soft' : ''}"
+						aria-label={m.search.nav}
+						aria-current={view === 'search' ? 'page' : undefined}
+						data-search-link
+						onclick={(event) => {
+							if (!isPlainClick(event)) return
+							event.preventDefault()
+							onSearch()
+						}}
+					>
+						<MagnifyingGlassIcon
+							size={24}
+							weight={view === 'search' ? 'bold' : 'regular'}
+							aria-hidden="true"
+						/><span class={navLabel}>{m.search.nav}</span>
+					</a>{/snippet}
+			</Tip>
+		{/if}
 		<Tip content={m.favorites} shortcut="go.favorites">
 			{#snippet trigger({ props })}<a
 					{...props}

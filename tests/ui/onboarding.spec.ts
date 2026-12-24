@@ -38,7 +38,12 @@ test(
 		await page.route('**/api/auth/sign-in/verify', (route) => {
 			options.signedOut = false
 			return route.fulfill({
-				json: { id: 'visual-review', email: 'reader@local.test' },
+				json: {
+					id: 'visual-review',
+					email: 'reader@local.test',
+					searchEnabled: false,
+					searchText: true,
+				},
 			})
 		})
 		await page.goto('/sign-in')

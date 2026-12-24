@@ -135,6 +135,7 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
                 images: 0,
                 reconcile: 0,
                 history: 0,
+                search: 0,
             })
             const failures = entries.filter(
                 (entry) => entry.details.queue === "email",

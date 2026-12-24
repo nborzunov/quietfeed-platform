@@ -119,7 +119,9 @@ async function createDatabase() {
         db: drizzle(pool, { schema }),
         // Much faster than TRUNCATE on tables this small. In one statement, so
         // foreign keys are checked when every table is empty.
-        empty: `with ${rows.map(({ name }, i) => `t${i} as (delete from ${name})`).join(", ")} select`,
+        empty: `with ${rows.map(({ name }, i) => `t${i} as (delete from ${name})`).join(", ")} select;
+            -- Deleting Posts records them for search after the statement above.
+            delete from search_index_changes`,
         async drop() {
             await pool.end()
             // Waits for the pool's connections to close; forcing it would

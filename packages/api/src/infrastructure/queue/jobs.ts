@@ -12,6 +12,8 @@ export const JOB_QUEUES: Record<JobName, QueueName> = {
     // Its own queue: a large load never delays the crawl or its Notifications.
     "history.page": "history",
     "history.reconcile": "reconcile",
+    // Its own queue: a long catch-up never delays another job.
+    "search.sync": "search",
 }
 
 /** Retry delays of 2 s, 4 s, 8 s, ... between attempts. */

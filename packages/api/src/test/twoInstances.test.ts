@@ -6,7 +6,7 @@ import path from "node:path"
 import { after, before, describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
-import { Pool } from "pg"
+import { Client, Pool } from "pg"
 import { StreamClient } from "./support/sseClient.js"
 import {
     dockerAvailable,
@@ -16,7 +16,7 @@ import {
 
 /*
  * Runs two real API processes against one PostgreSQL and one Redis, then kills
- * an API instance and Redis in turn. Needs Docker and TEST_DATABASE_URL.
+ * an API instance and Redis in turn. Elasticsearch is down throughout. Needs Docker and TEST_DATABASE_URL.
  */
 
 const databaseUrl = process.env.TEST_DATABASE_URL
@@ -67,6 +67,9 @@ class ApiInstance {
                     SESSION_SECRET:
                         "two-instance-test-secret-at-least-32-chars",
                     WEB_ORIGIN: "http://localhost:5173",
+                    // Nothing listens here: search is down for the whole suite.
+                    ELASTICSEARCH_URL: "http://127.0.0.1:1",
+                    SEARCH_ENABLED: "true",
                 },
                 stdio: ["ignore", "pipe", "pipe"],
             },
@@ -195,6 +198,15 @@ async function createScratchDatabase() {
     url.pathname = `/${name}`
     return {
         url: url.toString(),
+        async query(text: string, values: unknown[]) {
+            const client = new Client({ connectionString: url.toString() })
+            await client.connect()
+            try {
+                await client.query(text, values)
+            } finally {
+                await client.end()
+            }
+        },
         async drop() {
             await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
             await admin.end()
@@ -333,6 +345,50 @@ describe("two API instances sharing Redis", { skip, timeout: 240_000 }, () => {
                 .status,
             200,
         )
+    })
+
+    test("without Elasticsearch, only global search fails", async () => {
+        const { cookie, userId } = await first.signIn()
+        const link = "https://workshop.example/feed"
+        await database.query(
+            `insert into sources (rss_link, title, last_fetch_at)
+             values ($1, 'Workshop', now())`,
+            [link],
+        )
+        await database.query(
+            `insert into posts (id, rss_link, title, link, content, content_snippet, summary)
+             values ('battery', $1, 'A battery that lasts', $1, '', '', ''),
+                    ('kiln', $1, 'A slow kiln', $1, '', '', '')`,
+            [link],
+        )
+        await database.query(
+            "insert into subscriptions (user_id, rss_link) values ($1, $2)",
+            [userId, link],
+        )
+
+        const search = await fetch(`${first.url}/search/posts`, {
+            method: "POST",
+            headers: { cookie, "content-type": "application/json" },
+            body: JSON.stringify({ q: "battery" }),
+        })
+        assert.equal(search.status, 503)
+        assert.deepEqual(await search.json(), { error: "search-unavailable" })
+
+        assert.deepEqual(await first.ready(), {
+            status: 200,
+            body: { ok: true, status: "ready", redis: "up" },
+        })
+        const query = new URLSearchParams({
+            userId,
+            list: "subscription",
+            rssLink: link,
+            search: "batt",
+        })
+        const filtered = await fetch(`${first.url}/feed/posts?${query}`, {
+            headers: { cookie },
+        })
+        assert.equal(filtered.status, 200)
+        assert.match(await filtered.text(), /A battery that lasts/)
     })
 
     test("an instance shuts down cleanly on SIGTERM, ending its event streams", async () => {

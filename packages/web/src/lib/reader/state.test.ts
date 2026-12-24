@@ -19,7 +19,12 @@ const preview: PreviewFeed = {
 	kind: 'posts',
 	posts: [],
 }
-const account = { id: 'user', email: 'reader@example.com' }
+const account = {
+	id: 'user',
+	email: 'reader@example.com',
+	searchEnabled: false,
+	searchText: true,
+}
 function harness(
 	overrides: Partial<Parameters<typeof createReaderState>[1]> = {},
 ) {

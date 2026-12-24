@@ -10,6 +10,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "images:prune": "tsx src/infrastructure/images/pruneImages.ts",
+    "search:rebuild": "tsx src/infrastructure/search/rebuildIndex.ts",
     "test": "node --import tsx --test --test-global-setup=src/test/support/testPostgres.ts \"src/**/*.test.ts\"",
     "check": "tsc --noEmit"
   },
