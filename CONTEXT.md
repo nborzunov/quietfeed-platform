@@ -54,8 +54,8 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 ## Reader session handoff
 
 - **Working branch** is `nborzunov/reader-coordination`, [PR #111](https://github.com/nborzunov/quietfeed-platform/pull/111). The rules between the reader's state modules ("when this changes, that loads again") live in the reader session, `createReaderSession` in `packages/web/src/lib/reader/session.ts`: the open reader's state modules and the rules between them. `+page.svelte` renders its stores, passes actions on and reports its lifecycle. Add a new rule there, with a test in `session.test.ts` that runs the real modules against a fake API and event stream.
-- **Open bug, unchanged by the PR**: `arrived` empties the live read state before the Post being left is looked up in it, so a video read in another tab while it is open here stays in New posts after the reader leaves it. The `todo` test in `session.test.ts` passes once `live.loaded()` runs after `followOpenedPost()`.
-- **Next** is owner review of PR #111 and a decision on that bug.
+- **Fixed in the PR**: a video read in another tab while it is open here leaves New posts when the reader leaves it. `arrived` clears the live state only after the Post being left is looked up in it.
+- **Next** is owner review of PR #111.
 
 ## Digests and notifications handoff
 

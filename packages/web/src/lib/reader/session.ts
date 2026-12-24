@@ -254,8 +254,7 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 		if (id === openedId) return
 		const left = openedId
 		openedId = id
-		// `arrived` has emptied the live state by now, so this read state is
-		// always undefined (a known bug; see the todo in session.test.ts).
+		// Another tab may have read it meanwhile; only the live state knows.
 		if (left) void postList.leave(get(live).userPosts[left]?.read)
 		if (opened && id && account) {
 			postList.open(opened)
@@ -343,7 +342,6 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 		},
 		/** A navigation to the reader finished. */
 		arrived(url: Address) {
-			live.loaded()
 			const { account, kind, openedPost } = page()
 			if (account) {
 				onboarding.open(account.id)
@@ -365,6 +363,8 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 				}
 			}
 			followOpenedPost()
+			// Only now: leaving a Post looks up its live read state.
+			live.loaded()
 			// Opening a Post reads its single-Post Notification, every time.
 			if (account && openedPost)
 				void notificationFeed.openedPost(openedPost.postId)

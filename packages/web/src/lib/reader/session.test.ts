@@ -613,32 +613,24 @@ test('a refresh offers what it found without the event stream; showing it emptie
 	assert.deepEqual(get(reader.session.live).discovered, {})
 })
 
-/*
- * Existing bug, kept as it was on the page: `arrived` empties the live read
- * state before the Post left is looked up in it, so this never sees `true`.
- */
-test(
-	'a video another tab read while it was open leaves New posts when the reader leaves it',
-	{ todo: 'live read state is dropped before the Post is left' },
-	async () => {
-		server.posts = [post('v1', video), post('n1', news)]
-		const reader = await openReader()
-		await reader.open(NEW_POSTS, 'v1')
+test('a video another tab read while it was open leaves New posts when the reader leaves it', async () => {
+	server.posts = [post('v1', video), post('n1', news)]
+	const reader = await openReader()
+	await reader.open(NEW_POSTS, 'v1')
 
-		server.change('v1', { read: true })
-		await reader.push('userPost.changed', {
-			userId: user,
-			postId: 'v1',
-			rssLink: video,
-			read: true,
-			favoriteAt: null,
-			laterAt: null,
-		})
-		await reader.open(NEW_POSTS)
+	server.change('v1', { read: true })
+	await reader.push('userPost.changed', {
+		userId: user,
+		postId: 'v1',
+		rssLink: video,
+		read: true,
+		favoriteAt: null,
+		laterAt: null,
+	})
+	await reader.open(NEW_POSTS)
 
-		assert.deepEqual(reader.shown(), ['n1'])
-	},
-)
+	assert.deepEqual(reader.shown(), ['n1'])
+})
 
 test('opening a Post reads its Notification, every time', async () => {
 	server.posts = [post('n1', news)]
