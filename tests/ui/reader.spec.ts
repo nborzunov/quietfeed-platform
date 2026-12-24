@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, rawServerText } from './test'
 import { watchDialogClosing } from './closing'
 import { readerFixture, source } from './fixtures'
 import { ANY, inOrder, m, startsWith, whole } from '../copy'
@@ -335,7 +335,7 @@ test('sign-in email correction returns to email entry with no stale code', async
 	page,
 }, info) => {
 	await page.route('**/api/auth/me', (route) =>
-		route.fulfill({ status: 401, json: {} }),
+		route.fulfill({ status: 401, json: { error: 'signed-out' } }),
 	)
 	await page.route('**/api/auth/sign-in/request', (route) =>
 		route.fulfill({ json: { ok: true } }),
@@ -365,11 +365,15 @@ test('signing in goes straight from the code form to the reader, with no account
 }, info) => {
 	let signedIn = false
 	await page.route('**/api/auth/me', (route) =>
-		signedIn ? route.fallback() : route.fulfill({ status: 401, json: {} }),
+		signedIn
+			? route.fallback()
+			: route.fulfill({ status: 401, json: { error: 'signed-out' } }),
 	)
 	await page.route('**/api/auth/sign-in/verify', (route) => {
 		signedIn = true
-		return route.fulfill({ json: { ok: true } })
+		return route.fulfill({
+			json: { id: 'visual-review', email: 'reader@local.test' },
+		})
 	})
 	// A slow Subscriptions load widens the window in which an intermediate
 	// screen could render.
@@ -515,10 +519,12 @@ test('sign-in recovery stays available through resend, busy and invalid-code sta
 		await route.fulfill({ json: { ok: true } })
 	})
 	await page.route('**/api/auth/sign-in/verify', (route) =>
-		route.fulfill({
-			status: 401,
-			json: { error: 'invalid-code', message: 'That code didn’t work.' },
-		}),
+		route.fulfill(
+			rawServerText({
+				status: 401,
+				json: { error: 'invalid-code', message: 'That code didn’t work.' },
+			}),
+		),
 	)
 	await page.goto('/sign-in')
 	await page
@@ -631,15 +637,18 @@ test('subscription wizard previews before saving and supports editing and retrie
 	await page.route('**/api/feed/preview', async (route) => {
 		previewCalls++
 		if (previewCalls === 1)
-			return route.fulfill({
-				status: 422,
-				json: {
-					error: 'source-unavailable',
-					message: 'Provider unavailable (503)',
-				},
-			})
+			return route.fulfill(
+				rawServerText({
+					status: 422,
+					json: {
+						error: 'source-unavailable',
+						message: 'Provider unavailable (503)',
+					},
+				}),
+			)
 		return route.fulfill({
 			json: {
+				ok: true,
 				rssLink: source,
 				feedTitle: 'Increment',
 				kind: 'posts',
@@ -658,11 +667,13 @@ test('subscription wizard previews before saving and supports editing and retrie
 	await page.route('**/api/feed', async (route) => {
 		saves++
 		if (saves === 1)
-			return route.fulfill({
-				status: 503,
-				json: { error: 'unavailable', message: 'Could not subscribe.' },
-			})
-		return route.fulfill({ json: { rssLink: source } })
+			return route.fulfill(
+				rawServerText({
+					status: 503,
+					json: { error: 'unavailable', message: 'Could not subscribe.' },
+				}),
+			)
+		return route.fulfill({ json: { ok: true, rssLink: source } })
 	})
 	await page.goto('/')
 	await openAddSubscription(page)
@@ -930,7 +941,7 @@ test(
 	async ({ page, isMobile }, testInfo) => {
 		// The browser preference works even when account settings cannot load.
 		await page.route('**/api/settings', (route) =>
-			route.fulfill({ status: 503, json: { ok: false } }),
+			route.fulfill({ status: 503, json: { error: 'unavailable' } }),
 		)
 		await page.emulateMedia({ colorScheme: 'dark' })
 		const openAppearance = async () => {
@@ -1243,7 +1254,7 @@ test(
 		let refreshes = 0
 		await page.route('**/api/feed/refresh', (route) => {
 			refreshes += 1
-			return route.fulfill({ json: {} })
+			return route.fulfill({ json: { ok: true } })
 		})
 		await refresh.click({ force: true })
 		await refresh.focus()

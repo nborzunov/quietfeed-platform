@@ -1,10 +1,30 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import {
 	apiRoutePath,
 	fixtureOrigin,
 	isFixtureApiUrl,
 } from '../tests/ui/fixtures.ts'
+
+test('every browser spec runs with the mock guard of tests/ui/test.ts', () => {
+	const directory = new URL('../tests/ui/', import.meta.url)
+	const specs = readdirSync(directory).filter((name) =>
+		name.endsWith('.spec.ts'),
+	)
+	assert.ok(specs.length > 0)
+	const unguarded = specs.filter((name) => {
+		const text = readFileSync(new URL(name, directory), 'utf8')
+		return (
+			// Playwright's own `test` checks no mocks; importing its types is fine.
+			/import (?!type\b)[^;]*?from '@playwright\/test'/.test(text) ||
+			!/from '\.\/test(\.ts)?'/.test(text) ||
+			// A context made by hand has no guard either.
+			/\.newContext\(/.test(text)
+		)
+	})
+	assert.deepEqual(unguarded, [], "import test and expect from './test'")
+})
 
 test('fixture interception covers /api paths, not pages, source modules or external sites', () => {
 	for (const value of [

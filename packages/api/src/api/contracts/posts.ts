@@ -169,6 +169,50 @@ export const markPostsUnreadContract = {
     },
 } as const
 
+/** Sets a Post's read state; without `read`, the state toggles. */
+export const setPostReadContract = {
+    method: "POST",
+    url: "/feed/items/read",
+    schema: {
+        body: z.object({
+            userId: z.string(),
+            postId: z.string(),
+            read: z.boolean().optional(),
+        }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                postId: z.string(),
+                read: z.boolean(),
+            }),
+            400: failure,
+            404: failure,
+        },
+    },
+} as const
+
+/** Puts a Post in Favorites or Later, or takes it out; a missing timestamp means out. */
+export const toggleCollectionContract = {
+    method: "POST",
+    url: "/feed/items/collection",
+    schema: {
+        body: z.object({
+            userId: z.string(),
+            postId: z.string(),
+            collection: z.enum(["favorite", "later"]),
+        }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                postId: z.string(),
+                favoriteAt: z.string().optional(),
+                laterAt: z.string().optional(),
+            }),
+            404: failure,
+        },
+    },
+} as const
+
 /**
  * Saves where the reader stopped a video or podcast: at most every 10 seconds
  * while it plays, on pause and on leaving the Post. About 90% reads the Post.

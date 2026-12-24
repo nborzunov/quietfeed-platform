@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { readerFixture } from './fixtures.ts'
 import { m } from '../copy'
 

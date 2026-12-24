@@ -264,7 +264,9 @@ test("read, Favorite and Later sync across tabs, and other readers' refreshes sh
 	)
 	await expect(other.getByRole('link', { name: m.subscriptions })).toBeVisible()
 	await page.getByRole('button', { name: m.later, exact: true }).click()
-	await expect(row).toHaveAccessibleDescription(m.savedForLaterDescription)
+	await expect(row).toHaveAccessibleDescription(
+		inOrder(`${m.read}.`, m.inFavorites, m.savedForLaterDescription),
+	)
 	await shot(other, 'synced-tab')
 	await other.close()
 

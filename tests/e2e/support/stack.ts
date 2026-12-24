@@ -180,16 +180,26 @@ class Redis {
 
 	async start() {
 		this.port = await freePort()
+		// On Linux a published port gives the container its own network interface,
+		// whose IPv6 address arrives about two seconds later. Chromium then drops
+		// every request in flight (ERR_NETWORK_CHANGED), which could leave the
+		// first page blank. The host's network adds no interface. Elsewhere Docker
+		// runs in a virtual machine, so publishing a port is safe.
+		const onHost = process.platform === 'linux'
 		const run = docker(
 			[
 				'run',
 				'-d',
 				'--name',
 				this.name,
-				'-p',
-				`127.0.0.1:${this.port}:6379`,
+				...(onHost
+					? ['--network', 'host']
+					: ['-p', `127.0.0.1:${this.port}:${this.port}`]),
 				'redis:7',
 				'redis-server',
+				'--port',
+				String(this.port),
+				...(onHost ? ['--bind', '127.0.0.1'] : []),
 				'--appendonly',
 				'yes',
 			],
@@ -207,7 +217,10 @@ class Redis {
 	async ready() {
 		await eventually(
 			() => {
-				const ping = docker(['exec', this.name, 'redis-cli', 'ping'], 10_000)
+				const ping = docker(
+					['exec', this.name, 'redis-cli', '-p', String(this.port), 'ping'],
+					10_000,
+				)
 				if (ping.stdout.trim() !== 'PONG') throw new Error('Redis not ready')
 			},
 			30_000,

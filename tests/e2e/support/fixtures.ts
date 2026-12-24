@@ -14,6 +14,8 @@ export const test = base.extend<{ baseURL: string }, WorkerFixtures>({
 		async ({}, use) => {
 			const reason = await unavailableReason()
 			if (reason) {
+				// A skipped run would pass in CI without having run anything.
+				if (process.env.CI) throw new Error(reason)
 				base.skip(true, reason)
 				return
 			}
