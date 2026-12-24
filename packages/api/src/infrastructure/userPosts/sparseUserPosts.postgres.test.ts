@@ -22,6 +22,7 @@ import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js
 import { DatabaseHandle } from "../db/databaseHandle.js"
 import * as schema from "../db/schema.js"
 import { PostgresPostRepository } from "../posts/postgresPostRepository.js"
+import { PostgresSourceHistoryRepository } from "../sources/postgresSourceHistoryRepository.js"
 import { PostgresSourceRepository } from "../sources/postgresSourceRepository.js"
 import { PostgresSubscriptionRepository } from "../subscriptions/postgresSubscriptionRepository.js"
 import { PostgresTopicRepository } from "../topics/postgresTopicRepository.js"
@@ -81,6 +82,7 @@ async function world() {
     )
     const deps = {
         sources: new PostgresSourceRepository(handle),
+        sourceHistories: new PostgresSourceHistoryRepository(handle),
         posts: new PostgresPostRepository(handle),
         subscriptions: new PostgresSubscriptionRepository(handle),
         userPosts: new PostgresUserPostRepository(handle),

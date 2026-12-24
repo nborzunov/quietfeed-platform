@@ -1,9 +1,36 @@
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    type FailureFault,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 
 /** The provider answered, but not with what its platform sends. */
 export class UnreadableAnswer extends SourceUnavailable {
     constructor() {
         super("Provider sent an unreadable answer")
+    }
+}
+
+/** An address every Source of a platform needs failed: no Source is to blame. */
+class PlatformUnavailable extends SourceUnavailable {
+    override get fault(): FailureFault {
+        return "ours"
+    }
+}
+
+/**
+ * The answer of an address all Sources of a platform share. That it is gone,
+ * refuses us or has changed says nothing about the Source being read.
+ */
+export async function sharedAnswer<T>(answer: Promise<T>): Promise<T> {
+    try {
+        return await answer
+    } catch (error) {
+        const answered =
+            error instanceof UnreadableAnswer ||
+            (error instanceof SourceUnavailable && error.status !== undefined)
+        if (!answered) throw error
+        const { message, retryAt, status } = error
+        throw new PlatformUnavailable(message, retryAt, false, status)
     }
 }
 

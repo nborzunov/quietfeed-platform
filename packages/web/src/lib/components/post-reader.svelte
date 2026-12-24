@@ -19,7 +19,7 @@
 	import type { MediaPlayerEvents } from '#lib/components/media-player.svelte'
 	import { SEEK_SECONDS } from '#lib/reader/playback.ts'
 	import { articleHtml } from '#lib/reader/html.ts'
-	import { spotifyEpisodeId, youtubeId } from '#lib/reader/media.ts'
+	import { postMedia } from '#lib/reader/media.ts'
 	import { iconButtonClass } from '#lib/reader/styles.ts'
 	import {
 		formatWhen,
@@ -63,9 +63,7 @@
 	let html = $derived(articleHtml(post.content))
 	let snippet = $derived(postSnippet(post) || plainSnippet(post.content))
 	let original = $derived(httpLink(post.link))
-	let playable = $derived(
-		youtubeId(post.link) !== null || spotifyEpisodeId(post.link) !== null,
-	)
+	let playable = $derived(postMedia(post.link, post.postId) !== null)
 	let when = $derived(formatWhen(post.pubDate))
 </script>
 

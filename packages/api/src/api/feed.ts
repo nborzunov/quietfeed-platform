@@ -79,7 +79,7 @@ export type FeedDeps = {
     /** Starts loading a Source's older Posts on its first Subscription; absent means none. */
     olderPosts?: OlderPostsHook
     /** Where each Source's older-Posts load stands, for `GET /feed`. */
-    sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
+    sourceHistories: Pick<SourceHistoryRepository, "statesByLinks" | "find">
 } & Partial<NotificationReadDeps>
 
 type PostListQuery = z.output<typeof postListQuery>
