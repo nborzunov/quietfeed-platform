@@ -14,12 +14,11 @@ export class SiteClientId {
         private readonly refused: (error: unknown) => boolean,
     ) {}
 
-    /** One read with the id; a retired id is replaced once. */
+    /** One read with the id; a retired id, or a refused search, is replaced once. */
     async use<T>(read: (clientId: string) => Promise<T>): Promise<T> {
         const asked = this.current()
-        const clientId = await asked
         try {
-            return await read(clientId)
+            return await read(await asked)
         } catch (error) {
             if (!this.refused(error)) throw error
             // Another read may have replaced it already.

@@ -74,8 +74,9 @@ export function connectTwitch(
 
 	const follow = (created: TwitchPlayer) => {
 		/**
-		 * Where it is. To a reader who reduces motion Twitch always names 0: the
-		 * clock then counts on from the last known place.
+		 * Where it is. A player that names 0 while it plays has not told its place:
+		 * the clock then counts on from the last known one. Twitch documents no
+		 * event for ads or buffering and no speed, so it counts through them.
 		 */
 		const place = () => {
 			const played = playing ? (performance.now() - askedAt) / 1000 : 0
@@ -87,8 +88,8 @@ export function connectTwitch(
 			position = now
 			events.onReport({ position, duration: created.getDuration(), playing })
 		}
-		const plays = (now: boolean) => () => {
-			const at = place()
+		const plays = (now: boolean, end?: () => number) => () => {
+			const at = end?.() ?? place()
 			playing = now
 			clearInterval(poll)
 			if (stopped) return
@@ -98,7 +99,11 @@ export function connectTwitch(
 		created.addEventListener('play', plays(true))
 		created.addEventListener('playing', plays(true))
 		created.addEventListener('pause', plays(false))
-		created.addEventListener('ended', plays(false))
+		// A finished broadcast becomes read, wherever its last report was.
+		created.addEventListener(
+			'ended',
+			plays(false, () => created.getDuration()),
+		)
 		// Paused, it names a new place only here.
 		created.addEventListener('seek', (data) => report(data?.position))
 		created.addEventListener('ready', () => {

@@ -86,9 +86,11 @@ export class TwitchChannels implements SourcePlatform, OlderPostsReader {
         if (this.owns(link.toString())) return link.toString()
         const login = twitchNameFromLink(link)
         if (!login) throw new InvalidProfileLink()
-        const channel = await this.#user<{ id: string }>(CHANNEL_BY_NAME, {
-            login,
-        })
+        const channel = await this.#user<{ id: string }>(
+            CHANNEL_BY_NAME,
+            { login },
+            ({ id }) => typeof id === "string",
+        )
         if (!channel) throw new UnreadableProfile()
         return twitchChannelLink(channel.id)
     }
@@ -133,6 +135,7 @@ export class TwitchChannels implements SourcePlatform, OlderPostsReader {
         const channel = await this.#user<Channel>(
             BROADCASTS,
             { id, first },
+            ({ videos }) => Array.isArray(videos?.edges),
             signal,
         )
         if (!channel)
@@ -142,8 +145,7 @@ export class TwitchChannels implements SourcePlatform, OlderPostsReader {
                 true,
                 404,
             )
-        const edges = channel.videos?.edges
-        if (!Array.isArray(edges)) throw new UnreadableAnswer()
+        const edges = channel.videos?.edges ?? []
         return {
             channel,
             items: edges.flatMap(({ node }) => broadcastPost(node)),
@@ -158,6 +160,7 @@ export class TwitchChannels implements SourcePlatform, OlderPostsReader {
     #user<User>(
         query: string,
         variables: Record<string, unknown>,
+        readable: (user: User) => boolean,
         signal?: AbortSignal,
     ): Promise<User | null> {
         return sharedAnswer(
@@ -174,7 +177,9 @@ export class TwitchChannels implements SourcePlatform, OlderPostsReader {
                 // An error leaves null where its data would be.
                 if (answer?.errors || answer?.data?.user === undefined)
                     throw new UnreadableAnswer()
-                return answer.data.user
+                const { user } = answer.data
+                if (user && !readable(user)) throw new UnreadableAnswer()
+                return user
             }),
         )
     }

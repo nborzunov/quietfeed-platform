@@ -265,7 +265,7 @@ test('a Twitch player that names no time is followed by the clock', async ({
 	const { playbackRequests } = await players(page, 'stub', twitchLink)
 	await page.goto(videoPost)
 	await played(page, 'next').toBe(300)
-	// Twitch does this to readers who reduce motion.
+	// Twitch does this when the page's clock stands still, as in these tests.
 	await inPlayer(page, 'player.silent = true; player.play()')
 	await page.waitForTimeout(3000)
 	await inPlayer(page, 'player.pause()')
@@ -309,4 +309,15 @@ test('a broadcast Twitch deleted leaves the Post open with its link', async ({
 		).toBeVisible()
 	await expect(page.locator('[data-player-keys]')).toHaveCount(0)
 	expect(playbackRequests).toEqual([])
+})
+
+test('a Twitch broadcast that ended is saved as finished', async ({ page }) => {
+	const { playbackRequests } = await players(page, 'stub', twitchLink)
+	await page.goto(videoPost)
+	await played(page, 'next').toBe(300)
+	await inPlayer(
+		page,
+		"player.play(); player.time = 850; player.playing = false; player.emit('ended', {})",
+	)
+	await expect.poll(() => playbackRequests).toEqual(['bridges 1000/1000'])
 })

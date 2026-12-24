@@ -239,3 +239,15 @@ test("a refusal or a changed answer of the shared API is no Source's failure", a
             ours(error) && error.retryAt! > Date.now(),
     )
 })
+
+test("broadcasts missing from an answer are no Source's failure", async () => {
+    for (const videos of ["null", "{}", '{"edges":{}}', '"none"'])
+        await assert.rejects(
+            twitch(
+                () => `{"data":{"user":{"videos":${videos}}}}`,
+            ).channels.latest(CHANNEL),
+            (error: SourceUnavailable) =>
+                error instanceof SourceUnavailable && faultOf(error) === "ours",
+            videos,
+        )
+})
