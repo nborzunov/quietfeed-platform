@@ -24,8 +24,41 @@ async function openLive(page: Page, address: string) {
 		page.getByRole('link', { name: m.openPost(title) }),
 	).toBeVisible()
 	await expect.poll(live.connections).toBe(1)
+	// Going live reloads once what may have changed since the page loaded.
+	await expect
+		.poll(() => requests.filter((path) => path === '/api/notifications').length)
+		.toBe(2)
 	return { api, live, requests }
 }
+
+test('a Post found while the page loads, before its stream is open, still counts', async ({
+	page,
+}) => {
+	const api = await readerFixture(page)
+	await connectLiveEvents(page, api)
+	let open = () => {}
+	const opened = new Promise<void>((resolve) => (open = resolve))
+	await page.route('**/api/events*', async (route) => {
+		await opened
+		await route.fallback()
+	})
+	const badge = (count: number) =>
+		page
+			.getByRole('navigation', { name: m.mainNavigation })
+			.getByRole('link', { name: m.unreadCount(m.subscriptions, count) })
+	await page.goto('/')
+	await expect(badge(4)).toBeVisible()
+
+	// Nobody hears this one: the page has its counts, and no stream yet.
+	api.publish(source, 'Found in between')
+	await expect(badge(4)).toBeVisible()
+	open()
+
+	await expect(badge(5)).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: m.live.showNewPosts(1) }),
+	).toBeVisible()
+})
 
 test('a Post the crawler finds appears as the new-Posts bar over the open Source', async ({
 	page,

@@ -80,8 +80,9 @@ export default defineRailway(() => {
 			restartPolicyMaxRetries: 10,
 			limitOverride: { containers: { cpu: 4, memoryBytes: 4_000_000_000 } },
 		},
-		// Two replicas: the private DNS name resolves to both and the web proxy balances them.
-		replicas: { 'europe-west4-drams3a': 2 },
+		// One is enough for today's load. With more, the private DNS name resolves to all of
+		// them and the web proxy balances them.
+		replicas: { 'europe-west4-drams3a': 1 },
 	})
 	// Global search: private, one node, no backups (rebuilt from PostgreSQL). ELASTIC_PASSWORD
 	// and ES_JAVA_OPTS (a 512 MB heap) live in Railway.

@@ -87,7 +87,6 @@ export function eventRoutes(options: EventRouteOptions): FastifyPluginAsync {
                     heartbeatMs: hub.heartbeatMs,
                 }
                 stream.write(`retry: ${RETRY_MS}\n`)
-                stream.frame(READY_FRAME, ready)
 
                 let disconnect: (() => void) | undefined
                 res.on("close", () => {
@@ -105,7 +104,9 @@ export function eventRoutes(options: EventRouteOptions): FastifyPluginAsync {
                     stream.close("unavailable")
                     return
                 }
-                if (stream.ended) disconnect()
+                if (stream.ended) return disconnect()
+                // Not before: the client refetches now what it could have missed.
+                stream.frame(READY_FRAME, ready)
             },
         )
     }
