@@ -1,5 +1,5 @@
 {
-  "id": "7aecefdf-cbaa-4135-be34-dfaeb74f6e76",
+  "id": "9c3dc3c2-8a0e-4a6f-ad35-b434f7f407c1",
   "prevId": "cb0e0a29-51e8-4dc0-84be-74fda370a8e5",
   "version": "7",
   "dialect": "postgresql",
@@ -1963,6 +1963,12 @@
             },
             {
               "expression": "rss_link",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "post_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

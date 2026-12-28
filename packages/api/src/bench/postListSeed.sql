@@ -69,6 +69,13 @@ where k <= 5
    or (s * 1000 + k) % 1487 = 1
    or (s * 1000 + k) % 2969 = 2;
 
+-- Muted Posts (#74): every 20th, more than a rule that is worth keeping mutes.
+insert into user_posts (user_id, post_id, rss_link, read_state, muted_at, mute_reason)
+select 'bench-reader', 'bench-s' || s || '-p' || k, 'https://bench.example/s' || s || '.xml',
+       'read', now() - make_interval(mins => k), 'short'
+from generate_series(1, 300) s, generate_series(20, 1000, 20) k
+on conflict do nothing;
+
 -- Other readers' unread Posts (newest 3 of each Subscription) and Favorites.
 insert into user_posts (user_id, post_id, rss_link, read_state, favorite_at)
 select sub.user_id, 'bench-' || substring(sub.rss_link from 'bench.example/(s[0-9]+)') || '-p' || k,

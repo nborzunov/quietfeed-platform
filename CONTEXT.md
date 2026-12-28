@@ -33,6 +33,13 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Nothing new**: `RefreshState.lastAnswer` holds a fingerprint of the last result, so an equal one writes no Posts, for every integration; and the `ETag`/`Last-Modified` values to ask "only if changed" with (`infrastructure/http/onlyIfChanged.ts`). The whole answer is read once a day all the same.
 - **Load test**: `src/bench/crawlLoad.ts`, against a disposable database.
 
+## Reader control (#74)
+
+- [#74](https://github.com/nborzunov/quietfeed-platform/issues/74) is on branch `nborzunov/reader-control-feed-discovery-and-playlists-opml`, draft PR [#153](https://github.com/nborzunov/quietfeed-platform/pull/153), migrations 0022 (import runs) and 0023 (muting). Reviewed range and checks are recorded in the PR.
+- **Muting** (`domain/muting`, `application/muting`): a rule's reason wins over Short. Undo of a new rule brings the Posts back and keeps the rule; Undo of Hide Shorts also turns it off. A rule whose Topic was deleted stays and covers nothing. A video told as a Short only later isn't muted retroactively.
+- **Import and #131**: branch `nborzunov/fix/opml-feeds-131` writes `mc:sourceLink`, which this import already reads; expect conflicts in `api/opml.ts`, `sourceLink.ts`, the Settings view and `en.ts`.
+- **Next action**: owner review and merge of PR #153.
+
 ## Unreachable Sources (#99)
 
 - [#99](https://github.com/nborzunov/quietfeed-platform/issues/99), branch `nborzunov/feat/unreachable-sources` from `main`, migration 0020. It applies to every Source. The platform branches of #56 (#96, #97) build on it: they merge it so a missing account counts as a failure.
@@ -178,6 +185,26 @@ _Avoid_: Dead, broken, disabled
 
 **Subscription**:
 A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read. Subscribing stores no per-user state: read is the default.
+
+**Mute rule**:
+A user's word or phrase that mutes matching new Posts in all Subscriptions, a Topic or one Subscription, for a time or forever.
+_Avoid_: Filter, block, keyword
+
+**Muted Post**:
+A Post a Mute rule or Hide Shorts keeps out of a user's lists. It is read, never notifies and is in no Digest; Show muted reveals it with its reason, and Unmute brings it back.
+_Avoid_: Hidden, blocked
+
+**Short**:
+A video YouTube shows in its Shorts player. Not a Short Post, which is a social account's Post without a title of its own.
+
+**Hide Shorts**:
+A property of a YouTube Subscription that mutes its Shorts.
+
+**Feed discovery**:
+Finding a site's feeds from the address of any of its pages.
+
+**Import run**:
+One confirmed import of an OPML file, with an outcome for each of its feeds; a user has at most one, the latest.
 
 **Global search**:
 Finding any Post the reader may see by its title or text, on the search page or in the search overlay. It covers Posts of active Subscriptions, read or unread, plus Favorites and Later from any Source.

@@ -186,6 +186,11 @@ function ofKind(kind: SourceKind | undefined): SQL | undefined {
         : eq(sources.kind, kind)
 }
 
+/** Muted Posts need leaving out; a muted Post is read, so an unread list has none. */
+function hidesMuted({ filters }: PostList): boolean {
+    return !filters.showMuted && !filters.unreadOnly
+}
+
 /** SQL form of the domain rule `isInPostList` (domain/posts/postList.ts). */
 function inPostList(list: PostList): SQL | undefined {
     const { scope, filters } = list
@@ -206,7 +211,7 @@ function inPostList(list: PostList): SQL | undefined {
                 : scope.list === "favorite"
                   ? isNotNull(userPosts.favoriteAt)
                   : isNotNull(userPosts.laterAt),
-        filters.showMuted ? undefined : isNull(userPosts.mutedAt),
+        hidesMuted(list) ? isNull(userPosts.mutedAt) : undefined,
         filters.unreadOnly ? eq(userPosts.readState, "unread") : undefined,
         filters.favoritesOnly ? isNotNull(userPosts.favoriteAt) : undefined,
         ofKind(filters.kind),
@@ -418,9 +423,9 @@ export class PostgresUserPostRepository implements UserPostRepository {
                           and(
                               eq(userPosts.userId, userId),
                               eq(userPosts.rssLink, feed.rssLink),
-                              filters.showMuted
-                                  ? undefined
-                                  : isNull(userPosts.mutedAt),
+                              hidesMuted(list)
+                                  ? isNull(userPosts.mutedAt)
+                                  : undefined,
                               filters.unreadOnly
                                   ? eq(userPosts.readState, "unread")
                                   : undefined,
@@ -505,22 +510,37 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 .where(inPostList(list))
             return row?.count ?? 0
         }
+        const db = this.database.current
         const feed = this.feedSources(list)
-        const [row] = await this.database.current
-            .select({ count: sql<number>`cast(count(*) as int)` })
+        const inTitle = list.filters.search
+            ? ilike(posts.title, containing(list.filters.search))
+            : undefined
+        const all = db
+            .select({ count: sql<number>`count(*)` })
             .from(feed)
             .innerJoin(posts, eq(posts.rssLink, feed.rssLink))
-            .where(
+            .where(inTitle)
+        // Subtracted: asking each Post whether it is muted would cost far more.
+        const muted = db
+            .select({ count: sql<number>`count(*)` })
+            .from(feed)
+            .innerJoin(
+                userPosts,
                 and(
-                    list.filters.showMuted
-                        ? undefined
-                        : this.notMuted(list.userId),
-                    list.filters.search
-                        ? ilike(posts.title, containing(list.filters.search))
-                        : undefined,
+                    eq(userPosts.userId, list.userId),
+                    eq(userPosts.rssLink, feed.rssLink),
+                    isNotNull(userPosts.mutedAt),
                 ),
             )
-        return row?.count ?? 0
+            .innerJoin(posts, eq(posts.id, userPosts.postId))
+            .where(inTitle)
+        const count = list.filters.showMuted
+            ? sql`(${all})`
+            : sql`(${all}) - (${muted})`
+        const { rows } = await db.execute<{ count: number }>(
+            sql`select cast(${count} as int) as count`,
+        )
+        return rows[0]?.count ?? 0
     }
 
     async searchableBy(

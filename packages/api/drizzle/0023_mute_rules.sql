@@ -26,7 +26,7 @@ CREATE INDEX "mute_rules_user_id_idx" ON "mute_rules" USING btree ("user_id");--
 CREATE INDEX "mute_rules_topic_id_idx" ON "mute_rules" USING btree ("topic_id");--> statement-breakpoint
 CREATE INDEX "mute_rules_rss_link_idx" ON "mute_rules" USING btree ("rss_link");--> statement-breakpoint
 ALTER TABLE "user_posts" ADD CONSTRAINT "user_posts_mute_rule_id_mute_rules_id_fk" FOREIGN KEY ("mute_rule_id") REFERENCES "public"."mute_rules"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "user_posts_user_id_muted_idx" ON "user_posts" USING btree ("user_id","rss_link") WHERE "user_posts"."muted_at" is not null;--> statement-breakpoint
+CREATE INDEX "user_posts_user_id_muted_idx" ON "user_posts" USING btree ("user_id","rss_link","post_id") WHERE "user_posts"."muted_at" is not null;--> statement-breakpoint
 CREATE INDEX "user_posts_mute_rule_id_idx" ON "user_posts" USING btree ("mute_rule_id") WHERE "user_posts"."mute_rule_id" is not null;--> statement-breakpoint
 ALTER TABLE "user_posts" ADD CONSTRAINT "user_posts_mute_check" CHECK (("user_posts"."muted_at" is null) = ("user_posts"."mute_reason" is null)
             and ("user_posts"."muted_at" is null or "user_posts"."read_state" = 'read')

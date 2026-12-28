@@ -460,7 +460,7 @@ export const userPosts = pgTable(
             .where(sql`${table.laterAt} is not null`),
         // Rows a list hides, and what Hide Shorts gives back.
         index("user_posts_user_id_muted_idx")
-            .on(table.userId, table.rssLink)
+            .on(table.userId, table.rssLink, table.postId)
             .where(sql`${table.mutedAt} is not null`),
         // What a Mute rule muted: its count, and deleting it.
         index("user_posts_mute_rule_id_idx")

@@ -539,6 +539,39 @@ export const messages = {
 				],
 				action: 'Digest settings',
 			},
+			'mute-posts': {
+				title: 'Mute posts',
+				summary: 'Keep Posts you don’t want out of your lists.',
+				sections: [
+					{
+						heading: 'Mute a word or phrase',
+						steps: [
+							'Open a Post’s or a Subscription’s options menu.',
+							'Choose Mute posts like this…',
+							'Type the word or phrase, and choose where it applies and for how long.',
+							'Choose Mute.',
+						],
+						paragraphs: [
+							'Matching new Posts aren’t unread, don’t notify you and stay out of Digests. The unread ones you already have are muted too, and Undo brings them back.',
+							'Settings → Muting lists your rules. Deleting a rule brings the Posts it muted back as read.',
+						],
+					},
+					{
+						heading: 'Hide Shorts',
+						paragraphs: [
+							'A YouTube Subscription’s options menu has Hide Shorts. It mutes that channel’s Shorts and keeps its other videos.',
+						],
+					},
+					{
+						heading: 'See what was muted',
+						paragraphs: [
+							'Turn on Show muted in the Filters above a list. Each muted Post says why. Open it and choose Unmute to keep it.',
+							'Search finds muted Posts too.',
+						],
+					},
+				],
+				action: 'Mute rules',
+			},
 			'read-and-share': {
 				title: 'Read and share a Post',
 				summary: 'Make the text comfortable, and pass a Post on.',
