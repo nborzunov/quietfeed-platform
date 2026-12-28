@@ -25,7 +25,7 @@ export function searchWatch({
     report: (problem: SearchProblem) => void
 }): (health: SearchHealth) => void {
     let unavailableSince: number | undefined
-    let last: { problem: SearchProblem; at: number } | undefined
+    const reportedAt = new Map<SearchProblem, number>()
 
     const problemIn = (health: SearchHealth): SearchProblem | undefined => {
         if (health.index === "unavailable") {
@@ -42,12 +42,19 @@ export function searchWatch({
 
     return (health) => {
         const problem = problemIn(health)
-        if (!problem) {
-            last = undefined
-            return
+        // Over, so the next time is news. A short outage ends nothing.
+        if (health.index === "current")
+            reportedAt.delete("search_index_outdated")
+        if (
+            health.index !== "unavailable" &&
+            problem !== "search_index_behind"
+        ) {
+            reportedAt.delete("search_index_unavailable")
+            reportedAt.delete("search_index_behind")
         }
-        if (last?.problem === problem && now() - last.at < REPEAT_MS) return
-        last = { problem, at: now() }
+        if (!problem) return
+        if (now() - (reportedAt.get(problem) ?? -Infinity) < REPEAT_MS) return
+        reportedAt.set(problem, now())
         report(problem)
     }
 }

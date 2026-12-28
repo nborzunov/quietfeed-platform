@@ -156,7 +156,23 @@ export class ElasticsearchPostIndex
     }
 
     async abandonBuilding(): Promise<void> {
-        await this.#remove((await this.#indexesByAlias()).get(this.#building))
+        const index = (await this.#indexesByAlias()).get(this.#building)
+        if (!index) return
+        // A switch whose answer was lost may still happen: only one of the two
+        // can take the alias away, and the other then does nothing.
+        const { status, body } = await this.client.request(
+            "POST",
+            "/_aliases",
+            {
+                body: { actions: [this.#noLongerBuilding(index)] },
+            },
+        )
+        if (status === 404) return
+        if (status !== 200)
+            throw new Error(
+                `Elasticsearch refused: ${status} ${errorType(body)}`,
+            )
+        await this.#remove(index)
     }
 
     async startBuilding(): Promise<void> {
@@ -205,7 +221,7 @@ export class ElasticsearchPostIndex
                 body: {
                     actions: [
                         { add: { index: built, alias: this.#live } },
-                        { remove: { index: built, alias: this.#building } },
+                        this.#noLongerBuilding(built),
                         ...(old ? [{ remove_index: { index: old } }] : []),
                     ],
                 },
@@ -217,6 +233,12 @@ export class ElasticsearchPostIndex
     async drop(): Promise<void> {
         for (const index of (await this.#indexesByAlias()).values())
             await this.#remove(index)
+    }
+
+    #noLongerBuilding(index: string) {
+        return {
+            remove: { index, alias: this.#building, must_exist: true },
+        }
     }
 
     async #remove(index: string | undefined): Promise<void> {

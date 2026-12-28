@@ -64,3 +64,23 @@ test("an index built for older text rules is reported at once: it needs a rebuil
     at(5, { index: "outdated" })
     assert.deepEqual(reported, ["search_index_outdated"])
 })
+
+test("a short outage doesn't repeat a problem reported within the hour", () => {
+    const { at, reported } = setup()
+    at(0, { index: "outdated" })
+    at(1, { index: "unavailable" })
+    at(2, { index: "outdated" })
+    assert.deepEqual(reported, ["search_index_outdated"])
+})
+
+test("two problems that take turns are each reported once an hour", () => {
+    const { at, reported } = setup()
+    for (let minute = 0; minute < 20; minute += 2) {
+        at(minute, { oldestSeconds: 700 })
+        at(minute + 1, { index: "unavailable", oldestSeconds: 700 })
+    }
+    assert.deepEqual(reported, [
+        "search_index_behind",
+        "search_index_unavailable",
+    ])
+})

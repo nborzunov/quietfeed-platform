@@ -75,7 +75,7 @@ To set it up again:
 
 **Rollback:** set `SEARCH_ENABLED=false`. The migrations and the index can stay.
 
-A rebuild waits out an outage of about a minute. One that gives up removes its unfinished index and changes nothing readers see.
+A rebuild waits out an outage of about a minute. One that gives up removes its unfinished index and changes nothing readers see. If it can't remove it, it says so: run it again once Elasticsearch is back.
 
 **After a release that changes how text is indexed** (`postIndexDefinition.ts`), run the rebuild. Search works meanwhile; the API logs `search needs attention` and reports `search_index_outdated` until it is done.
 

@@ -11,7 +11,10 @@ export interface SearchIndexBuild {
     /** Adds the Posts the new index doesn't have yet; returns the ids it refused. */
     addToBuilding(posts: Post[]): Promise<string[]>
     removeFromBuilding(postIds: string[]): Promise<void>
-    /** Removes the unfinished index, so that nothing writes to it any more. */
+    /**
+     * Removes the unfinished index, so that nothing writes to it any more. One
+     * that readers search by now stays.
+     */
     abandonBuilding(): Promise<void>
     /** Readers search the new index from here on, and the old one goes. */
     finishBuilding(): Promise<void>
@@ -55,7 +58,8 @@ export function rebuildSearchIndex({
         return step()
     }
     const build = async () => {
-        await patiently(() => index.startBuilding())
+        // Tried once: a second try could leave two unfinished indexes.
+        await index.startBuilding()
         const refused: string[] = []
         let read = 0
         let after: string | undefined
@@ -83,8 +87,14 @@ export function rebuildSearchIndex({
         try {
             return await build()
         } catch (error) {
-            // If this fails too, the next rebuild removes it.
-            await index.abandonBuilding().catch(() => {})
+            try {
+                await patiently(() => index.abandonBuilding())
+            } catch {
+                throw new Error(
+                    "The rebuild failed and its unfinished index is still there: changes are written to both until you run the rebuild again",
+                    { cause: error },
+                )
+            }
             throw error
         }
     })

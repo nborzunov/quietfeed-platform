@@ -168,6 +168,40 @@ describe(
             assert.equal(written.length, 1)
         })
 
+        test("a switch that Elasticsearch finishes late is not undone by the clean-up", async (t) => {
+            const world = await searchWorld(t, elastic)
+            await world.save("a", { one: { title: "Battery one" } })
+            await world.sync()
+            // The answer to the switch is lost; it happens just before the
+            // clean-up changes anything.
+            let lost = false
+            elastic.beforeRequest(async (path) => {
+                if (!lost) {
+                    if (path !== "/_aliases") return
+                    lost = true
+                    return elastic.stop()
+                }
+                elastic.start()
+                if (path.endsWith("/_alias")) return
+                elastic.beforeRequest(undefined)
+                await elastic.index.finishBuilding()
+            })
+            await assert.rejects(rebuildSearchIndex(rebuildDeps(world)))
+            assert.equal((await world.search("anna", "battery")).count, 1)
+        })
+
+        test("one that can't clean up says so, and that another rebuild does", async (t) => {
+            const world = await searchWorld(t, elastic)
+            await world.save("a", { one: { title: "Battery one" } })
+            await assert.rejects(
+                rebuildSearchIndex({
+                    ...rebuildDeps(world, async () => elastic.stop()),
+                    wait: async () => {},
+                }),
+                /unfinished index is still there.*rebuild again/,
+            )
+        })
+
         test("an index says whether it follows this version's text rules", async (t) => {
             await searchWorld(t, elastic)
             assert.equal(await elastic.index.state(), "current")
