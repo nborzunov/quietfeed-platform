@@ -6,15 +6,12 @@ import { siteOf } from "../../domain/sources/site.js"
 import { Source } from "../../domain/sources/source.js"
 import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
-import {
-    bullmqImageArchiveQueue,
-    type ArchiveJobData,
-} from "../../infrastructure/images/imageJobs.js"
+import { bullmqImageArchiveQueue } from "../../infrastructure/images/imageJobs.js"
 import { PostgresPostRepository } from "../../infrastructure/posts/postgresPostRepository.js"
-import type { JobRuntime } from "../../infrastructure/queue/jobRuntime.js"
 import { featuresOff } from "../../test/support/featuresOff.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
 import {
+    countingAdds,
     countingParameters,
     LARGE_SOURCE_POSTS,
     largeSourceImage,
@@ -22,7 +19,8 @@ import {
     postRowsRead,
     seedLargeSource,
 } from "../../test/support/largeSource.js"
-import { quietLog } from "../../test/support/testQueues.js"
+import { pageQueue } from "../../test/support/olderPostsLoad.js"
+import { quietLog, testQueues } from "../../test/support/testQueues.js"
 import {
     replacing,
     testStorage,
@@ -32,12 +30,7 @@ import { testUser } from "../../test/support/testUser.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
 import { previewFeed } from "../feeds/previewFeed.js"
 import { requestImageArchive } from "../images/requestImageArchive.js"
-import {
-    loadOlderPostsPage,
-    nextPageJob,
-    type OlderPostsDeps,
-    type OlderPostsPageJob,
-} from "./olderPosts.js"
+import { nextPageJob, type OlderPostsDeps } from "./olderPosts.js"
 import { refreshPostsAndSource } from "./refreshSource.js"
 
 /*
@@ -234,16 +227,17 @@ test("a poll that withholds every picture of a large Source clears them in batch
     assert.ok(storage.mostParameters() <= 10_000)
 })
 
-/** Runs a load's pages one after another, without a queue. */
+/** Runs a load to its end; the provider lists 1,000 Posts per page. */
 async function runLoad(
     storage: Awaited<ReturnType<typeof testStorage>>,
+    queues: Awaited<ReturnType<typeof testQueues>>,
     history: SourceHistory,
     provider: Post[],
     images: OlderPostsDeps["images"],
 ) {
-    const PAGE = 1_000
-    let waiting: OlderPostsPageJob | undefined = nextPageJob(history)
-    const deps: OlderPostsDeps = {
+    const { queue, runPages } = pageQueue(queues)
+    await queue.enqueuePage(nextPageJob(history))
+    await runPages({
         ...featuresOff,
         ...storage,
         histories: storage.sourceHistories,
@@ -251,7 +245,7 @@ async function runLoad(
             readerFor: () => ({
                 async readPage(_rssLink, cursor) {
                     const start = Number(cursor ?? 0)
-                    const end = start + PAGE
+                    const end = start + 1_000
                     return {
                         items: fetchedItems(provider.slice(start, end)),
                         ...(end < provider.length ? { next: `${end}` } : {}),
@@ -259,37 +253,18 @@ async function runLoad(
                 },
             }),
         },
-        queue: {
-            async enqueuePage(job) {
-                waiting = job
-            },
-            pageFailed: async () => false,
-            hurryPage: async () => {},
-        },
+        queue,
         images,
         log: quietLog,
         now: () => now,
-    }
-    while (waiting) {
-        const job: OlderPostsPageJob = waiting
-        waiting = undefined
-        await loadOlderPostsPage(job, deps)
-    }
+    })
 }
 
 test("a finished load of a large Source queues its thumbnails a few at a time", async () => {
     const storage = await largeSource({ older: true })
-    const queued = new Set<string>()
-    let adding = 0
-    let mostAdding = 0
-    const queue = bullmqImageArchiveQueue({
-        async enqueue(_name: string, { originUrl }: ArchiveJobData) {
-            mostAdding = Math.max(mostAdding, ++adding)
-            await new Promise(setImmediate)
-            adding--
-            queued.add(originUrl)
-        },
-    } as unknown as JobRuntime)
+    const queues = await testQueues()
+    const { jobs, mostAtOnce } = countingAdds(queues.jobs)
+    const queue = bullmqImageArchiveQueue(jobs)
     const deps = {
         imageAssets: storage.imageAssets,
         queue,
@@ -299,26 +274,25 @@ test("a finished load of a large Source queues its thumbnails a few at a time", 
     const history = SourceHistory.start(rssLink, now)
     await storage.sourceHistories.start(history)
     // The last page: the rest is stored.
-    await runLoad(storage, history, [post(1)], {
+    await runLoad(storage, queues, history, [post(1)], {
         async request(urls, options) {
             requests.push(urls.length)
             await requestImageArchive(urls, deps, options)
         },
     })
-    assert.equal(queued.size, LARGE_SOURCE_POSTS)
+    const queued = () =>
+        queues.jobs.queue("images").getJobCountByTypes("waiting", "prioritized")
+    assert.equal(await queued(), LARGE_SOURCE_POSTS)
     assert.ok(Math.max(...requests) <= 500)
-    assert.ok(mostAdding <= 100, `${mostAdding} at once`)
 
     // However many one caller asks for: a poll asks for all its new images.
-    queued.clear()
-    mostAdding = 0
     await queue.enqueue(
         Array.from({ length: LARGE_SOURCE_POSTS }, (_, index) =>
-            largeSourceImage(index + 1),
+            largeSourceImage(LARGE_SOURCE_POSTS + index + 1),
         ),
     )
-    assert.equal(queued.size, LARGE_SOURCE_POSTS)
-    assert.ok(mostAdding <= 100, `${mostAdding} at once`)
+    assert.equal(await queued(), 2 * LARGE_SOURCE_POSTS)
+    assert.ok(mostAtOnce() <= 100, `${mostAtOnce()} at once`)
 })
 
 test("a load that starts again from the newest page writes and archives only what it had not loaded", async () => {
@@ -344,11 +318,17 @@ test("a load that starts again from the newest page writes and archives only wha
 
     const unloaded = 500
     const requested: string[] = []
-    await runLoad(storage, history, manyPosts(LARGE_SOURCE_POSTS + unloaded), {
-        async request(urls) {
-            requested.push(...urls)
+    await runLoad(
+        storage,
+        await testQueues(),
+        history,
+        manyPosts(LARGE_SOURCE_POSTS + unloaded),
+        {
+            async request(urls) {
+                requested.push(...urls)
+            },
         },
-    })
+    )
 
     const loaded = await storage.sourceHistories.find(rssLink)
     assert.equal(loaded?.state, "complete")

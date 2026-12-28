@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres"
 import { DatabaseHandle } from "../../infrastructure/db/databaseHandle.js"
 import { postgresRepositories } from "../../infrastructure/db/postgresRepositories.js"
 import * as schema from "../../infrastructure/db/schema.js"
+import type { JobRuntime } from "../../infrastructure/queue/jobRuntime.js"
 import type { TestStorage } from "./testStorage.js"
 
 /** More Posts than any path may read, send or queue at once. */
@@ -88,4 +89,26 @@ export async function postRowsRead<T>(
         const result = await work({ current: tx } as unknown as DatabaseHandle)
         return { result, rows: (await read()) - before }
     })
+}
+
+/** The same job queues, noting how many jobs were being added at one time. */
+export function countingAdds(runtime: JobRuntime) {
+    let adding = 0
+    let most = 0
+    const jobs = new Proxy(runtime, {
+        get(target, key) {
+            const value: unknown = Reflect.get(target, key, target)
+            if (typeof value !== "function") return value
+            if (key !== "enqueue") return value.bind(target)
+            return async (...args: unknown[]) => {
+                most = Math.max(most, ++adding)
+                try {
+                    return await Reflect.apply(value, target, args)
+                } finally {
+                    adding--
+                }
+            }
+        },
+    })
+    return { jobs, mostAtOnce: () => most }
 }
