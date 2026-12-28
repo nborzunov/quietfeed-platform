@@ -122,6 +122,15 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Open follow-ups**, when two people use one browser tab: a save still on its way can show on the next account's open Post (`lib/search/session.ts`), and a video can resume at the earlier account's position (`sentPositions` in `lib/reader/playback.ts`, older than search). The end-to-end test "a burst of more than three new Posts" failed once in CI and passed on a rerun and 12 times locally.
 - **Known limits**: a Post id over 512 bytes can be read but not found; middle-of-word matching works only in the title filters; transcripts aren't searched.
 
+## Web push handoff (#17)
+
+- [#17](https://github.com/nborzunov/quietfeed-platform/issues/17) is on branch `nborzunov/web-push-notifications` from `main`, migration 0022, [PR #152](https://github.com/nborzunov/quietfeed-platform/pull/152), which records the reviewed range and checks. `packages/api/README.md` → Push describes the server; DESIGN.md → Settings the interface.
+- **In the browser**: `packages/web/src/lib/push` and the service worker `src/service-worker`, which only shows and opens notifications and is registered when the reader first turns Push on. A subscription the signed-in account doesn't have is dropped when the app opens (`settlePush`).
+- **Before it works in production**: the owner sets the `VAPID_*` variables (docs/deployment.md → Variables).
+- **Open verification**: a real push on desktop Chrome, desktop Firefox, Android and an iPhone's Home Screen app. The tests drive the real service worker in Chromium but stand in for the push service.
+- **Placeholder**: the notification and Home Screen icon (`static/icons`, from `lib/assets/app-icon.svg`) is the Subscriptions glyph; there is no logo yet.
+- **Next** is owner review of PR #152.
+
 ## Phase and iteration
 
 Owner-confirmed portfolio state is **Active** (2026-11-18). Application phase and outcome iteration are unconfirmed. Management milestone [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1) has [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3). The [project board](https://github.com/users/nborzunov/projects/10) tracks Status and Phase. Its automation verification is in [#5](https://github.com/nborzunov/media-crawler-app/issues/5).
@@ -206,16 +215,28 @@ A personal collection of Posts intended for future consumption, independent of F
 _Avoid_: Read later, queue, bookmark
 
 **Notify**:
-An on/off property of a Subscription, shown as a bell and off by default. When on, each new Post that starts unread creates a Notification; more than three in one crawl become one grouped Notification. Kept across unsubscribe and resubscribe. Its Email choice is saved even while the global Email channel is off.
+An on/off property of a Subscription, shown as a bell and off by default. When on, each new Post that starts unread creates a Notification; more than three in one crawl become one grouped Notification. Kept across unsubscribe and resubscribe. Its Email and Push choices are saved even while that global channel is off.
 _Avoid_: Alert, watch, follow
 
 **Digest**:
-A fixed list of Posts covering one daily or weekly period for a user, delivered in-app and optionally by email. It holds every Post discovered while subscribed since the previous Digest, read or unread; empty periods produce no Digest. Read, Favorite and Later show their current state.
+A fixed list of Posts covering one daily or weekly period for a user, delivered in-app and optionally by email or push. It holds every Post discovered while subscribed since the previous Digest, read or unread; empty periods produce no Digest. Read, Favorite and Later show their current state.
 _Avoid_: Newsletter, summary, roundup
 
 **Notification**:
 An in-app feed item: a Digest is ready, a new Post from a Notify Subscription, or several new Posts from one Source in one crawl. Kept forever; read by clicking it (or, for a single new Post, by opening the Post).
 _Avoid_: Alert, message, push
+
+**Channel**:
+A way a Notification reaches a user: in the app (always on), Email or Push. Turning a channel off for the account pauses it everywhere and keeps each saved choice.
+_Avoid_: Medium, transport
+
+**Push**:
+The channel that shows Notifications through the browser or phone while the app is closed. It reaches only the browsers the user registered.
+_Avoid_: Web push (in the interface), alert
+
+**Push device**:
+One browser registered for a user's Push; the interface says “browser”. Removed by its user, on sign-out there, or when its push service says it is gone.
+_Avoid_: Endpoint, token, subscription
 
 **Sign-in challenge**:
 A single-use email code with an expiry, resend cooldown, and failed-attempt limit.

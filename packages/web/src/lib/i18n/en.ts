@@ -409,7 +409,7 @@ export const messages = {
 						steps: [
 							'Open the Subscription.',
 							'Choose the bell above its Posts.',
-							'Turn on Notify me about new Posts, and choose if you want an email too.',
+							'Turn on Notify me about new Posts, and choose if you want a push notification or an email too.',
 						],
 						paragraphs: [
 							'Notify is off until you turn it on. Posts published before you subscribed never notify you.',
@@ -427,6 +427,18 @@ export const messages = {
 							'Settings → Notifications lists all your Subscriptions. Turning off Email me there pauses every email and keeps your choices.',
 						],
 					},
+					{
+						heading: 'Get them while the app is closed',
+						steps: [
+							'Open Settings → Notifications on the device you want them on.',
+							'Turn on Push and allow notifications when your browser asks.',
+							'Turn on Push for your Subscriptions or your Digest.',
+							'Choose Save changes.',
+						],
+						paragraphs: [
+							'Do this in every browser you want them in. On an iPhone or iPad, add the app to your Home Screen first. Signing out stops them in that browser.',
+						],
+					},
 				],
 				action: 'Notification settings',
 			},
@@ -439,7 +451,7 @@ export const messages = {
 						steps: [
 							'Open Settings → Notifications.',
 							'Turn on Send me a Digest.',
-							'Choose how often and at what time, and if you want it by email.',
+							'Choose how often and at what time, and if you want it by push or email.',
 							'Choose Save changes.',
 						],
 						paragraphs: [
@@ -807,7 +819,7 @@ export const messages = {
 	push: {
 		channel: 'Push',
 		channelDescription:
-			'Get notifications on this device, even while the app is closed. Choose below what to get them for. Turning this off pauses Push everywhere and keeps your choices.',
+			'Get notifications even while the app is closed. Turning this off pauses Push in every browser and keeps your choices.',
 		turningOn: 'Waiting for your browser…',
 		thisBrowser: 'This browser',
 		thisBrowserDescription: 'Applies at once, to this browser only.',
@@ -1014,7 +1026,7 @@ export const messages = {
 					heading: 'Your account and reading activity',
 					paragraphs: [
 						'We use your email address to create your account and send sign-in codes. We store sign-in challenge records and use a session cookie to keep you signed in. Your browser also stores preferences such as your theme.',
-						'We store your Subscriptions and Topics, what you have read, your Favorites, Later list, and playback progress. We store when you last opened the app, to check your Sources more often while you use it. We also store your settings, Notifications and Digests, and delivery records for their emails. The service uses IP addresses to limit sign-in requests and help prevent abuse.',
+						'We store your Subscriptions and Topics, what you have read, your Favorites, Later list, and playback progress. We store when you last opened the app, to check your Sources more often while you use it. We also store your settings, Notifications and Digests, and delivery records for their emails. If you turn on Push, we store the address your browser’s push service gave it, its encryption keys, and the browser’s and system’s names, until you turn it off, sign out or delete your account. The service uses IP addresses to limit sign-in requests and help prevent abuse.',
 						'TODO: Confirm the legal basis for each use of personal data and add the retention periods for security logs and expired sign-in records.',
 					],
 				},
@@ -1022,6 +1034,7 @@ export const messages = {
 					heading: 'Providers and content',
 					paragraphs: [
 						'The app and its data are hosted on Railway in EU West. Resend receives your address and email contents to deliver sign-in codes, account deletion notices and optional Digests and Notifications.',
+						'If you turn on Push, notifications go through your browser’s push service, such as Google’s, Mozilla’s or Apple’s. They are encrypted, so that service can’t read them, but it sees when one is sent.',
 						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies. Twitch’s player also receives the address of the page it’s opened on, which names the Post and the list you opened it from.',
 						'TODO: Confirm Resend’s processing locations, retention and any safeguards for transfers outside the European Economic Area.',
 					],

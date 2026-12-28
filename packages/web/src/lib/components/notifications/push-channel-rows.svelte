@@ -33,10 +33,10 @@
 
 {#snippet problem()}
 	{#if view.problem === 'blocked'}
-		<p class="font-semibold text-ink">{m.push.blocked}</p>
+		<p class="mt-2 font-semibold text-ink">{m.push.blocked}</p>
 		<p class="mt-1 leading-relaxed text-muted">{m.push.blockedSteps}</p>
 	{:else if view.problem}
-		<p class="leading-relaxed text-ink">{m.push[view.problem]}</p>
+		<p class="mt-2 leading-relaxed text-ink">{m.push[view.problem]}</p>
 	{/if}
 {/snippet}
 
@@ -48,7 +48,7 @@
 	{#snippet note()}
 		<div role="status">
 			{#if view.busy}
-				<p class="text-muted">{m.push.turningOn}</p>
+				<p class="mt-2 text-muted">{m.push.turningOn}</p>
 			{:else}
 				{@render problem()}
 			{/if}

@@ -190,6 +190,7 @@ test('other browsers are listed by name and removed after a confirmation', async
 	await page.goto(settings)
 	const name = m.push.on('Firefox', 'Android')
 	await expect(page.getByText(name)).toBeVisible()
+	await page.screenshot({ path: testInfo.outputPath('push-browsers.png') })
 	await expect(thisBrowser(page)).toHaveAttribute('aria-checked', 'false')
 	await page.getByRole('button', { name: m.push.removeFor(name) }).click()
 	const dialog = page.getByRole('dialog', { name: m.push.removeTitle(name) })

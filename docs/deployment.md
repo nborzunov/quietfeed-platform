@@ -32,6 +32,7 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 | `COOKIE_SECURE`                                                 | `true`                                                                                             |
 | `TRUST_PROXY_HOPS`                                              | `1` (the web Caddy)                                                                                |
 | `RESEND_API_KEY` / `MAIL_FROM`                                  | set by the owner; `MAIL_FROM` uses `onboarding@resend.dev` until a domain is verified              |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`      | set by the owner to turn on Push; see below                                                        |
 | `IMAGE_BUCKET` / `IMAGE_BUCKET_ENDPOINT`                        | `media-crawler-images` / `http://${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`                           |
 | `IMAGE_BUCKET_ACCESS_KEY_ID` / `IMAGE_BUCKET_SECRET_ACCESS_KEY` | `${{minio.MINIO_ROOT_USER}}` / `${{minio.MINIO_ROOT_PASSWORD}}`                                    |
 | `IMAGE_BUCKET_FORCE_PATH_STYLE`                                 | `true`                                                                                             |
@@ -47,6 +48,8 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 `web`: `PORT=8080`, `API_HOST=${{api.RAILWAY_PRIVATE_DOMAIN}}`, `API_PORT=3000`, `MEDIA_HOST=${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`.
 
 The API doesn't start in production without `RESEND_API_KEY`, `MAIL_FROM`, `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, or while `REDIS_URL`, `WEB_ORIGIN`, `COOKIE_SECURE` or `SESSION_SECRET` has its development value. The error names each one; the deploy fails its health check and the running version stays.
+
+Push notifications are off, and Settings doesn't offer them, until the three `VAPID_*` variables are set. Make the pair once with `pnpm --filter api push:keys` and keep it: after a change a browser gets nothing until its reader next opens the app there. `VAPID_SUBJECT` is a `mailto:` address or an `https:` page where browser push services (Google, Mozilla, Apple) can reach the operator. The API refuses to start with only some of them or with keys that don't belong together.
 
 `minio`: `MINIO_ROOT_USER` (at least 3 characters) and a random `MINIO_ROOT_PASSWORD`.
 
@@ -229,7 +232,7 @@ in `deploy/web.Caddyfile`. The Docker build hashes the inline theme initializer 
 SvelteKit bootstrap from the exact fallback served by Caddy.
 
 The CSP denies resource loads by default. It allows self-hosted application assets,
-`/media` and the same-origin `/api` SSE stream, HTTPS image hosts for feed artwork,
+the manifest, the push service worker, `/media` and the same-origin `/api` SSE stream, HTTPS image hosts for feed artwork,
 and data images for bundled artwork. It permits style attributes used by the app
 and allows the YouTube and Spotify player frames and script origins. Spotify
 also uses oEmbed requests to open.spotify.com from the page. Its iframe API

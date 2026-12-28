@@ -13,7 +13,7 @@ export interface PushQueue {
     enqueue(job: PushJob): Promise<void>
 }
 
-/** What the service worker (`packages/web/src/service-worker.ts`) shows and opens. */
+/** What the service worker (`packages/web/src/service-worker`) shows and opens. */
 export type PushMessage = {
     title: string
     body: string
