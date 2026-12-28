@@ -282,7 +282,9 @@ test("a feed that becomes a podcast drops the reading times of its show notes", 
     )
     await refresh()
     // As the version before left it, read as articles.
-    await store.db.execute("update posts set audio_url = null, length_seconds = 60")
+    await store.db.execute(
+        "update posts set audio_url = null, length_seconds = 60",
+    )
     await store.db.execute("update sources set kind = 'posts'")
     answers[rssLink] = show(["a"])
     await refresh()

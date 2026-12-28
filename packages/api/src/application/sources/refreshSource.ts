@@ -297,7 +297,10 @@ async function fetchAndStoreSource(
     const { newPosts, discovery } = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
         // Until now they were the reading times of its show notes.
-        if (storedSource.kind === "podcast" && attemptedSource.kind !== "podcast")
+        if (
+            storedSource.kind === "podcast" &&
+            attemptedSource.kind !== "podcast"
+        )
             await deps.posts.forgetLengths(rssLink)
         // New to this Source: a Post another Source stored first stays there.
         const newPosts = await deps.posts.saveAll([
