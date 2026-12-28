@@ -35,6 +35,7 @@ test('a push shows a notification; a click goes to its Post in the open tab and 
 					notificationId: 'n1',
 					readAt: '2026-11-19T09:00:00Z',
 					unreadCount: 0,
+					unreadSequence: 1,
 				},
 			})
 		},
@@ -214,3 +215,32 @@ const click = (worker: Worker) =>
 		scope.dispatchEvent(event)
 		await work
 	})
+
+test('a tab that isn’t running the app yet goes to the target at once', async ({
+	page,
+	context,
+}) => {
+	await readerFixture(page)
+	await context.grantPermissions(['notifications'])
+	await page.goto('/notifications')
+	const worker = await startWorker(page)
+	await page.goto('/icons/icon-192.png')
+	await deliver(page, {
+		title: 'Increment',
+		body: '',
+		url: '/settings?tab=notifications',
+		notificationId: 'n1',
+	})
+	await expect
+		.poll(() =>
+			worker.evaluate(async () => {
+				const scope = self as unknown as ServiceWorkerGlobalScope
+				return (await scope.registration.getNotifications()).length
+			}),
+		)
+		.toBe(1)
+	const clicked = Date.now()
+	await click(worker)
+	expect(Date.now() - clicked).toBeLessThan(3000)
+	await expect(page).toHaveURL(/\/settings\?tab=notifications/)
+})

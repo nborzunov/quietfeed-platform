@@ -42,13 +42,23 @@ export function pushRoutes(options: PushRouteOptions): FastifyPluginAsyncZod {
         app.route({
             ...listPushDevicesContract,
             handler: async (request) => {
-                const devices = await deps.pushDevices.listByUser(
-                    signedInUserId(request),
-                )
+                const userId = signedInUserId(request)
+                const [devices, gone] = await Promise.all([
+                    deps.pushDevices.listByUser(userId),
+                    deps.pushDevices.listGoneByUser(userId),
+                ])
                 return {
                     ok: true as const,
                     publicKey,
                     devices: devices.map(view),
+                    ...(gone.length > 0
+                        ? {
+                              gone: gone.map(({ id, endpoint }) => ({
+                                  deviceId: id,
+                                  endpoint,
+                              })),
+                          }
+                        : {}),
                 }
             },
         })

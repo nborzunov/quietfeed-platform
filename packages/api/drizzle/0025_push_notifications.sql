@@ -7,6 +7,7 @@ CREATE TABLE "push_devices" (
 	"browser" text,
 	"os" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"gone_at" timestamp with time zone,
 	CONSTRAINT "push_devices_endpoint_unique" UNIQUE("endpoint")
 );
 --> statement-breakpoint

@@ -1,5 +1,6 @@
 import type { PushRegistration } from '../api.ts'
-import { pushMemory, type Remembered } from './memory.ts'
+import { pushMemory, type Recalled, type Remembered } from './memory.ts'
+import { atMost } from './time.ts'
 import { PUSH_LOCK } from './worker.ts'
 
 export type { Remembered }
@@ -17,12 +18,14 @@ export type PushBrowser = {
 	onPermissionChange(listener: () => void): () => void
 	/** The subscription this browser holds, if any. */
 	current(): Promise<PushRegistration | null>
-	/** Subscribes, or keeps the held subscription when it uses this key. */
+	/** Subscribes, or keeps the held subscription when it uses this key. Fails when the push service doesn't answer. */
 	subscribe(publicKey: string): Promise<PushRegistration>
 	/** Ends the subscription and forgets its registration. */
 	unsubscribe(): Promise<void>
 	/** The registration the API last confirmed, kept beside the subscription. */
 	remembered(): Promise<Remembered | null>
+	/** The same, telling unreadable storage from nothing remembered. */
+	recall(): Promise<Recalled>
 	remember(registration: Remembered): Promise<void>
 	/** One tab at a time: a check in one never undoes a registration under way in another. */
 	exclusive<T>(work: () => Promise<T>): Promise<T>
@@ -62,12 +65,36 @@ export function createPushBrowser(
 	window: (Window & typeof globalThis) | undefined,
 	/** Vite serves the worker unbundled during development. */
 	workerType: WorkerType = 'classic',
+	/** Others wait for `exclusive` work, so a silent push service must not hold it. */
+	subscribeMs = 20_000,
 ): PushBrowser {
 	const memory = pushMemory(window?.caches)
 	const held = async () => {
 		const container = window?.navigator.serviceWorker
 		const registration = await container?.getRegistration()
 		return (await registration?.pushManager?.getSubscription()) ?? null
+	}
+	const subscribe = async (publicKey: string) => {
+		if (!window) throw new Error('no window')
+		const container = window.navigator.serviceWorker
+		await container.register(SERVICE_WORKER_URL, { type: workerType })
+		const { pushManager } = await container.ready
+		const key = keyBytes(publicKey)
+		const before = await pushManager.getSubscription()
+		if (
+			before &&
+			!isDead(before) &&
+			sameBytes(before.options.applicationServerKey, key)
+		)
+			return registrationOf(before)
+		// A browser keeps one subscription; another key is refused beside it.
+		await before?.unsubscribe()
+		return registrationOf(
+			await pushManager.subscribe({
+				userVisibleOnly: true,
+				applicationServerKey: key,
+			}),
+		)
 	}
 	return {
 		support() {
@@ -103,33 +130,16 @@ export function createPushBrowser(
 			const subscription = await held()
 			return subscription && registrationOf(subscription)
 		},
-		async subscribe(publicKey) {
-			if (!window) throw new Error('no window')
-			const container = window.navigator.serviceWorker
-			await container.register(SERVICE_WORKER_URL, { type: workerType })
-			const { pushManager } = await container.ready
-			const key = keyBytes(publicKey)
-			const before = await pushManager.getSubscription()
-			if (
-				before &&
-				!isDead(before) &&
-				sameBytes(before.options.applicationServerKey, key)
-			)
-				return registrationOf(before)
-			// A browser keeps one subscription; another key is refused beside it.
-			await before?.unsubscribe()
-			return registrationOf(
-				await pushManager.subscribe({
-					userVisibleOnly: true,
-					applicationServerKey: key,
-				}),
-			)
-		},
+		subscribe: (publicKey) =>
+			atMost(subscribeMs, subscribe(publicKey), () => {
+				throw new Error('the push service did not answer')
+			}),
 		async unsubscribe() {
 			await memory.clear()
 			await (await held())?.unsubscribe()
 		},
-		remembered: memory.read,
+		remembered: async () => (await memory.read()).remembered,
+		recall: memory.read,
 		remember: memory.write,
 		exclusive: async (work) =>
 			window?.navigator.locks

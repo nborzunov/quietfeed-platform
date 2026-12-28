@@ -1,5 +1,6 @@
 import * as api from '../api.ts'
 import { pushBrowser, type PushBrowser } from './browser.ts'
+import { atMost } from './time.ts'
 
 /** Signing out never waits longer than this for the browser, before or after. */
 const WAIT_MS = 1000
@@ -14,16 +15,12 @@ export async function signOutHere({
 	signOut?: typeof api.signOut
 	waitMs?: number
 } = {}): Promise<{ ok: true }> {
-	const atMost = <T>(work: Promise<T>) =>
-		Promise.race([
-			work,
-			new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs)),
-		])
-	const held = await atMost(browser.current().catch(() => null))
+	const orNull = <T>(work: Promise<T>) => atMost(waitMs, work, () => null)
+	const held = await orNull(browser.current().catch(() => null))
 	const answer = await signOut(fetch, held?.endpoint ?? null)
 	// Also when the address wasn't read in time: the subscription must end here,
 	// and its push service then tells the API that the browser is gone.
-	await atMost(forgetPush(browser))
+	await orNull(forgetPush(browser))
 	return answer
 }
 
@@ -38,7 +35,8 @@ export async function forgetPush(browser: PushBrowser = pushBrowser) {
  * (whose session ended here without signing out), or was removed in another
  * browser's Settings. One the browser or a new server key replaced is
  * registered in place of the old one, also when an earlier try failed half-way,
- * as long as the account still lists the old one.
+ * as long as the account still lists the old one or knows its push service
+ * gave up on it.
  */
 export async function settlePush(
 	accountId: string,
@@ -50,7 +48,9 @@ export async function settlePush(
 	}: {
 		browser?: PushBrowser
 		list?: () => Promise<api.PushDevices>
-		register?: (registration: api.PushRegistration) => Promise<unknown>
+		register?: (
+			registration: api.PushRegistration,
+		) => Promise<api.PushDeviceView>
 		remove?: (deviceId: string) => Promise<unknown>
 	} = {},
 ) {
@@ -62,20 +62,32 @@ export async function settlePush(
 		if (await nothingToDo()) return
 		await browser.exclusive(async () => {
 			const held = await browser.current()
-			const remembered = await browser.remembered()
-			const { publicKey, devices } = await list()
+			const { failed, remembered } = await browser.recall()
+			const { publicKey, devices, gone = [] } = await list()
 			if (!publicKey) return
-			const listed = (endpoint: string | undefined) =>
-				devices.find((device) => device.endpoint === endpoint)
+			const at = (known: typeof gone, endpoint: string | undefined) =>
+				known.find((device) => device.endpoint === endpoint)
+			const known = [...devices, ...gone]
 			const old =
-				listed(held?.endpoint) ??
+				at(known, held?.endpoint) ??
 				(remembered?.accountId === accountId
-					? listed(remembered.endpoint)
+					? at(known, remembered.endpoint)
 					: undefined)
-			if (!old) return browser.unsubscribe()
+			if (!old) {
+				if (!held || !failed) return browser.unsubscribe()
+				// Whose it is can't be told until storage works again. Registering
+				// takes it from any other account; removing it then sends it nothing.
+				const { deviceId } = await register(held)
+				await remove(deviceId)
+				return
+			}
+			if (held && at(gone, held.endpoint)) {
+				await browser.unsubscribe()
+				await browser.remember({ accountId, endpoint: held.endpoint })
+			}
 			// The server's key may be new; the browser then subscribes again.
 			const next = await browser.subscribe(publicKey)
-			if (!listed(next.endpoint)) await register(next)
+			if (!at(devices, next.endpoint)) await register(next)
 			await browser.remember({ accountId, endpoint: next.endpoint })
 			if (old.endpoint !== next.endpoint) await remove(old.deviceId)
 		})

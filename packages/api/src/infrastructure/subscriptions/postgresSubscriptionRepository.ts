@@ -143,6 +143,7 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
                     ) and exists (
                         select 1 from ${pushDevices}
                         where ${pushDevices.userId} = ${users.id}
+                        and ${pushDevices.goneAt} is null
                     ))
                 )`,
             })

@@ -136,10 +136,10 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - [#17](https://github.com/nborzunov/quietfeed-platform/issues/17) is on branch `nborzunov/web-push-notifications` from `main`, migration 0025, [PR #152](https://github.com/nborzunov/quietfeed-platform/pull/152), which records the reviewed range and checks. `packages/api/README.md` → Push describes the server; DESIGN.md → Settings the interface.
 - **In the browser**: `packages/web/src/lib/push` and the service worker `src/service-worker`, which only shows and opens notifications and is registered when the reader first turns Push on. A subscription the signed-in account doesn't have is dropped when the app opens (`settlePush`).
 - **Before it works in production**: the owner sets the `VAPID_*` variables (docs/deployment.md → Variables).
-- **Open verification**: a real push on desktop Chrome, desktop Firefox, Android and an iPhone's Home Screen app. The tests drive the real service worker in Chromium but stand in for the push service.
+- **Not checked** with a real push service: the owner waived that manual check on 2026-12-28. The tests drive the real service worker in Chromium but stand in for the push service.
 - **Placeholder**: the notification and Home Screen icon (`static/icons`, from `lib/assets/app-icon.svg`) is the Subscriptions glyph; there is no logo yet.
-- **Open review findings** (four, after the third and last round) are listed in PR #152; the first needs an owner decision.
-- **Next**: the owner decides on that finding, then the other three are fixed and the PR is reviewed.
+- **Decided** on 2026-12-28: the API records why a browser no longer gets pushes (gone or removed), so Push survives a replaced address and stays off after a removal.
+- **Next** is owner review of PR #152.
 
 ## Phase and iteration
 
@@ -245,7 +245,7 @@ The channel that shows Notifications through the browser or phone while the app 
 _Avoid_: Web push (in the interface), alert
 
 **Push device**:
-One browser registered for a user's Push; the interface says “browser”. Removed by its user, on sign-out there, or when its push service says it is gone.
+One browser registered for a user's Push; the interface says “browser”. Removed by its user or on sign-out there. When its push service says it is gone it gets no more pushes, but may come back at a new address.
 _Avoid_: Endpoint, token, subscription
 
 **Sign-in challenge**:

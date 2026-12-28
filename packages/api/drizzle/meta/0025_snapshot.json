@@ -1,5 +1,5 @@
 {
-  "id": "ad3f14ff-f265-4c93-a83e-556dbbf0657c",
+  "id": "2a22f779-7ad6-46b3-a831-f95d23805c81",
   "prevId": "51e10536-a3ed-4268-821a-725636b2bf79",
   "version": "7",
   "dialect": "postgresql",
@@ -963,6 +963,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "gone_at": {
+          "name": "gone_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {

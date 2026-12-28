@@ -10,6 +10,8 @@ function env(
 		userAgent?: string
 		/** Cache Storage fails, as when the disk is full. */
 		noStorage?: boolean
+		/** The push service never answers. */
+		silent?: boolean
 		/** The first address is one Chromium marked as removed for good. */
 		dead?: boolean
 		standalone?: boolean
@@ -42,6 +44,7 @@ function env(
 				applicationServerKey: Uint8Array
 			}) => {
 				assert.equal(o.userVisibleOnly, true)
+				if (options.silent) return new Promise<never>(() => {})
 				held = {
 					endpoint:
 						options.dead && count++ === 0
@@ -81,7 +84,7 @@ function env(
 			? { PushManager: class {}, Notification: { permission: 'granted' } }
 			: {}),
 	}
-	return { log, browser: createPushBrowser(window as never) }
+	return { log, browser: createPushBrowser(window as never, 'classic', 5) }
 }
 
 test('nothing is registered until the browser subscribes', async () => {
@@ -156,4 +159,19 @@ test('a browser whose storage fails still ends its subscription', async () => {
 	assert.equal(await browser.remembered(), null)
 	await browser.unsubscribe()
 	assert.equal(await browser.current(), null)
+})
+
+test('unreadable storage is told apart from nothing remembered', async () => {
+	assert.deepEqual(await env().browser.recall(), {
+		failed: false,
+		remembered: null,
+	})
+	assert.deepEqual(await env({ noStorage: true }).browser.recall(), {
+		failed: true,
+		remembered: null,
+	})
+})
+
+test('a push service that never answers doesn’t hold everything else up', async () => {
+	await assert.rejects(env({ silent: true }).browser.subscribe(key([4, 1, 2])))
 })

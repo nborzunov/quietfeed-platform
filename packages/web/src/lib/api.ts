@@ -913,6 +913,8 @@ export type PushDevices = {
 	publicKey: string | null
 	/** Newest first. */
 	devices: PushDeviceView[]
+	/** Browsers whose push address no longer works; ones their reader removed are in neither list. */
+	gone?: { deviceId: string; endpoint: string }[]
 }
 
 /** What a browser's `PushSubscription` holds. */

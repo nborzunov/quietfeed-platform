@@ -668,6 +668,8 @@ export const pushDevices = pgTable(
         })
             .notNull()
             .defaultNow(),
+        /** When its push service answered that the browser is gone; see `PushDeviceRepository`. */
+        goneAt: timestamp("gone_at", { withTimezone: true, mode: "date" }),
     },
     (table) => [index("push_devices_user_id_idx").on(table.userId)],
 )

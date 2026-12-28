@@ -1,10 +1,15 @@
 import type { PushDevice } from "./pushDevice.js"
 
+/**
+ * A gone browser is one its push service gave up on (404 or 410). Only
+ * `listGoneByUser` still answers with it: the browser may have a new address,
+ * and must not take this for its reader having removed it.
+ */
 export interface PushDeviceRepository {
     /**
      * Stores the browser. One already known by its endpoint keeps its id and
-     * takes the new account, keys, names and time. Throws `MissingUser` for an
-     * erased account.
+     * takes the new account, keys, names and time, and is no longer gone.
+     * Throws `MissingUser` for an erased account.
      */
     save(device: PushDevice): Promise<PushDevice>
     find(id: string): Promise<PushDevice | null>
@@ -14,6 +19,10 @@ export interface PushDeviceRepository {
     listByUsers(userIds: string[]): Promise<PushDevice[]>
     /** Only the user's own; removing one that is gone does nothing. */
     delete(userId: string, id: string): Promise<void>
-    /** The browser signed out, or its push service says it is gone. */
+    /** Only the user's own; the latest `MAX_PUSH_DEVICES` gone ones are kept. */
+    markGone(userId: string, id: string, at: Date): Promise<void>
+    /** The latest first. */
+    listGoneByUser(userId: string): Promise<PushDevice[]>
+    /** The browser signed out. */
     deleteByEndpoint(endpoint: string): Promise<void>
 }

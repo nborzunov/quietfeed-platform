@@ -8,8 +8,10 @@
  */
 import { self } from '$app/service-worker'
 import {
-	ANSWER_MS,
+	answerMs,
 	followAddress,
+	HELLO,
+	listeningLock,
 	openMessage,
 	openNotice,
 	PUSH_LOCK,
@@ -79,11 +81,23 @@ async function windows(): Promise<AppWindow[]> {
 	}))
 }
 
-function ask(client: WindowClient, href: string): Promise<boolean> {
+self.addEventListener('message', ({ data, source, ports }) => {
+	if (data === HELLO && source instanceof WindowClient)
+		ports[0]?.postMessage(source.id)
+})
+
+/** Whether the app runs in this tab and listens to the worker. */
+async function appRuns({ id }: WindowClient) {
+	const { held } = await self.navigator.locks.query()
+	return (held ?? []).some(({ name }) => name === listeningLock(id))
+}
+
+async function ask(client: WindowClient, href: string): Promise<boolean> {
+	const waitMs = answerMs(await appRuns(client).catch(() => false))
 	const { port1, port2 } = new MessageChannel()
 	return new Promise((resolve) => {
 		port1.onmessage = () => resolve(true)
-		setTimeout(() => resolve(false), ANSWER_MS)
+		setTimeout(() => resolve(false), waitMs)
 		client.postMessage(openMessage(href), [port2])
 	})
 }
@@ -109,7 +123,7 @@ const devices = (path = '', init?: RequestInit) =>
 
 /** The signed-in account's push registration, for `followAddress`. */
 const account: Parameters<typeof followAddress>[1] = {
-	remembered: async () => (await memory.read())?.endpoint,
+	remembered: async () => (await memory.read()).remembered?.endpoint,
 	async list() {
 		const answer = await devices()
 		return answer.ok ? answer.json() : { publicKey: null, devices: [] }
@@ -139,7 +153,7 @@ const account: Parameters<typeof followAddress>[1] = {
 		await devices(`/${encodeURIComponent(deviceId)}`, { method: 'DELETE' })
 	},
 	async remember(endpoint) {
-		const before = await memory.read()
+		const { remembered: before } = await memory.read()
 		if (before) await memory.write({ ...before, endpoint })
 	},
 }

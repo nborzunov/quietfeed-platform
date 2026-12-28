@@ -27,6 +27,7 @@ async function start(t: TestContext, publicKey: string | null = "public-key") {
     )
     return {
         app,
+        pushDevices: storage.pushDevices,
         register: (
             userId: string,
             endpoint: string,
@@ -50,6 +51,7 @@ async function start(t: TestContext, publicKey: string | null = "public-key") {
             return response.json<{
                 publicKey: string | null
                 devices: PushDeviceView[]
+                gone?: { deviceId: string; endpoint: string }[]
             }>()
         },
     }
@@ -158,4 +160,51 @@ test("push routes need a session", async (t) => {
         })
         assert.equal(response.statusCode, 401, `${method} ${url}`)
     }
+})
+
+test("a browser its push service gave up on is told apart from one the reader removed", async (t) => {
+    const { app, register, list, pushDevices } = await start(t)
+    const id = async (name: string) =>
+        (await register("ada", at(name))).json().device.deviceId as string
+    const remove = (deviceId: string) =>
+        app.inject({
+            method: "DELETE",
+            url: `/push/devices/${deviceId}`,
+            headers: { cookie: "session=ada" },
+        })
+    const [lost, removed] = [await id("lost"), await id("removed")]
+    await pushDevices.markGone("grace", lost, new Date())
+    assert.equal((await list("ada")).devices.length, 2)
+    await pushDevices.markGone("ada", lost, new Date())
+    await remove(removed)
+    // A push that was under way when the reader removed the browser.
+    await pushDevices.markGone("ada", removed, new Date())
+    const answer = await list("ada")
+    assert.deepEqual(answer.devices, [])
+    assert.deepEqual(answer.gone, [{ deviceId: lost, endpoint: at("lost") }])
+    assert.equal((await list("grace")).gone, undefined)
+
+    await remove(lost)
+    assert.equal((await list("ada")).gone, undefined)
+})
+
+test("a browser that registers again is no longer gone", async (t) => {
+    const { register, list, pushDevices } = await start(t)
+    const { deviceId } = (await register("ada", at("laptop"))).json().device
+    await pushDevices.markGone("ada", deviceId, new Date())
+    await register("ada", at("laptop"))
+    const { devices, gone } = await list("ada")
+    assert.deepEqual([devices.length, gone], [1, undefined])
+})
+
+test("only the latest gone browsers are kept", async (t) => {
+    const { register, list, pushDevices } = await start(t)
+    for (let i = 0; i <= MAX_PUSH_DEVICES; i++) {
+        const { deviceId } = (await register("ada", at(String(i)))).json()
+            .device
+        await pushDevices.markGone("ada", deviceId, new Date(i * 1000))
+    }
+    const { gone } = await list("ada")
+    assert.equal(gone?.length, MAX_PUSH_DEVICES)
+    assert.ok(!gone.some(({ endpoint }) => endpoint === at("0")))
 })

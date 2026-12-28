@@ -1,5 +1,5 @@
-import { and, desc, eq, inArray } from "drizzle-orm"
-import { PushDevice } from "../../domain/push/pushDevice.js"
+import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm"
+import { MAX_PUSH_DEVICES, PushDevice } from "../../domain/push/pushDevice.js"
 import type { PushDeviceRepository } from "../../domain/push/pushDeviceRepository.js"
 import { MissingUser } from "../../domain/users/user.js"
 import { batches } from "../db/batches.js"
@@ -29,6 +29,7 @@ export class PostgresPushDeviceRepository implements PushDeviceRepository {
             browser: device.names.browser,
             os: device.names.os,
             createdAt: device.createdAt,
+            goneAt: null,
         }
         try {
             const [row] = await this.database.current
@@ -53,7 +54,7 @@ export class PostgresPushDeviceRepository implements PushDeviceRepository {
         const [row] = await this.database.current
             .select()
             .from(pushDevices)
-            .where(eq(pushDevices.id, id))
+            .where(and(eq(pushDevices.id, id), isNull(pushDevices.goneAt)))
         return row ? toDevice(row) : null
     }
 
@@ -61,7 +62,9 @@ export class PostgresPushDeviceRepository implements PushDeviceRepository {
         const rows = await this.database.current
             .select()
             .from(pushDevices)
-            .where(eq(pushDevices.userId, userId))
+            .where(
+                and(eq(pushDevices.userId, userId), isNull(pushDevices.goneAt)),
+            )
             .orderBy(desc(pushDevices.createdAt), pushDevices.id)
         return rows.map(toDevice)
     }
@@ -72,7 +75,12 @@ export class PostgresPushDeviceRepository implements PushDeviceRepository {
             const rows = await this.database.current
                 .select()
                 .from(pushDevices)
-                .where(inArray(pushDevices.userId, ids))
+                .where(
+                    and(
+                        inArray(pushDevices.userId, ids),
+                        isNull(pushDevices.goneAt),
+                    ),
+                )
             devices.push(...rows.map(toDevice))
         }
         return devices
@@ -82,6 +90,38 @@ export class PostgresPushDeviceRepository implements PushDeviceRepository {
         await this.database.current
             .delete(pushDevices)
             .where(and(eq(pushDevices.id, id), eq(pushDevices.userId, userId)))
+    }
+
+    async markGone(userId: string, id: string, at: Date): Promise<void> {
+        await this.database.current
+            .update(pushDevices)
+            .set({ goneAt: at })
+            .where(and(eq(pushDevices.id, id), eq(pushDevices.userId, userId)))
+        const gone = await this.listGoneByUser(userId)
+        const old = gone.slice(MAX_PUSH_DEVICES).map((device) => device.id)
+        if (old.length > 0)
+            await this.database.current
+                .delete(pushDevices)
+                .where(
+                    and(
+                        inArray(pushDevices.id, old),
+                        isNotNull(pushDevices.goneAt),
+                    ),
+                )
+    }
+
+    async listGoneByUser(userId: string): Promise<PushDevice[]> {
+        const rows = await this.database.current
+            .select()
+            .from(pushDevices)
+            .where(
+                and(
+                    eq(pushDevices.userId, userId),
+                    isNotNull(pushDevices.goneAt),
+                ),
+            )
+            .orderBy(desc(pushDevices.goneAt), pushDevices.id)
+        return rows.map(toDevice)
     }
 
     async deleteByEndpoint(endpoint: string): Promise<void> {

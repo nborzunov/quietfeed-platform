@@ -25,6 +25,14 @@ export const listPushDevicesContract = {
                 /** The server's VAPID public key a browser subscribes with; null when Push is off here. */
                 publicKey: z.string().nullable(),
                 devices: z.array(pushDevice),
+                /**
+                 * Browsers whose push service gave up on their address, when
+                 * there are any. A browser that finds its last address here
+                 * registers its new one; in neither list, its reader removed it.
+                 */
+                gone: z
+                    .array(pushDevice.pick({ deviceId: true, endpoint: true }))
+                    .optional(),
             }),
             401: failure,
         },

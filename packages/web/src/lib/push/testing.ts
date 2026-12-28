@@ -11,6 +11,8 @@ export function fakeBrowser(
 		holds?: string
 		/** What the API last confirmed for this browser. */
 		remembers?: Remembered
+		/** Its storage can't be read. */
+		storageFails?: boolean
 		/** The push service refuses. */
 		fails?: boolean
 		/** Subscribing gives this endpoint, also when one is held (another key). */
@@ -50,7 +52,11 @@ export function fakeBrowser(
 			held = null
 			remembered = null
 		},
-		remembered: async () => remembered,
+		remembered: async () => (options.storageFails ? null : remembered),
+		recall: async () => ({
+			failed: options.storageFails ?? false,
+			remembered: options.storageFails ? null : remembered,
+		}),
 		remember: async (next) => {
 			remembered = next
 		},

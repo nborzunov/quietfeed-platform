@@ -260,3 +260,20 @@ test("without Redis the notification is still made", async () => {
     assert.equal(created, true)
     assert.deepEqual(await world.send(), [])
 })
+
+test("a browser that is gone gets no more pushes, and can still come back", async () => {
+    const world = await pushWorld()
+    world.answers.phone = [410]
+    await world.notify(NEW_POST)
+    await world.send()
+    const { pushDevices } = world.repositories
+    assert.deepEqual(
+        (await pushDevices.listGoneByUser(USER_ID)).map(({ id }) => id),
+        ["phone"],
+    )
+    assert.equal(await pushDevices.find("phone"), null)
+    assert.deepEqual(
+        (await pushDevices.listByUsers([USER_ID])).map(({ id }) => id),
+        ["laptop"],
+    )
+})

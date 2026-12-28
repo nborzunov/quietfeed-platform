@@ -118,7 +118,7 @@ To add an email kind, implement `EmailTemplate<K>` (`src/application/delivery/de
 
 A **push device** is one browser registered for a user's push notifications (`domain/push`, table `push_devices`). `createNotification` enqueues one `push.deliver` job per device after commit, and `deliverPush` (`src/application/push/deliverPush.ts`) checks again before sending: the global Push channel, the item's own Push choice, that the notification is unread and under a day old, and that the browser is still registered to that user.
 
-- **Dead browsers.** A push service answers 404 or 410 for a browser that is gone; its device is deleted. 429, 5xx and network failures are retried (5 attempts). Any other answer is logged with the push service's host only.
+- **Dead browsers.** A push service answers 404 or 410 for a browser that is gone; its device is marked gone (`gone_at`), leaves every list and gets no more pushes. `GET /push/devices` names gone ones apart, so a browser whose address was replaced registers the new one; a browser its reader removed is in neither list and stays off. The latest 20 gone ones per account are kept. 429, 5xx and network failures are retried (5 attempts). Any other answer is logged with the push service's host only.
 - **Not a durable record.** Unlike email there is no delivery row: a push is lost if Redis is down when it is announced. The notification itself is in the feed.
 - **Payload.** `{ title, body, url, notificationId }`, encrypted for the browser; the client reads it in `packages/web/src/lib/push/worker.ts`.
 - **Addresses.** A push address comes from the client, so only a public `https` host name without port or credentials is stored, and requests go through `publicFetch`.

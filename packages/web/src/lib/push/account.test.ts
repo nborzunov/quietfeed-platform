@@ -77,13 +77,14 @@ const settle = async (
 	publicKey: string | null = 'KEY',
 	registering: () => void = () => {},
 	removed: string[] = [],
+	gone?: { deviceId: string; endpoint: string }[],
 ) => {
 	const api: string[] = []
 	await settlePush('u1', {
 		browser: fake.browser,
 		list: async () => {
 			api.push('list')
-			return { publicKey, devices }
+			return { publicKey, devices, gone }
 		},
 		register: async ({ endpoint }) => {
 			api.push(`register:${endpoint}`)
@@ -230,4 +231,62 @@ test('a replaced address leaves the list, so this browser is listed once', async
 		removed,
 	)
 	assert.equal(removed.length, 2)
+})
+
+const goneMine = [{ deviceId: 'mine', endpoint: mine.endpoint }]
+
+test('a replaced address is registered also when the push service already gave up on the old one', async () => {
+	for (const holds of ['https://push.test/new', undefined]) {
+		const removed: string[] = []
+		const fake = fakeBrowser({
+			holds,
+			permission: 'granted',
+			remembers: mine,
+			subscribesTo: 'https://push.test/new',
+		})
+		assert.deepEqual(
+			await settle(fake, [], 'KEY', undefined, removed, goneMine),
+			['list', 'register:https://push.test/new'],
+		)
+		assert.equal(fake.held(), 'https://push.test/new')
+		assert.equal(fake.remembered()?.endpoint, 'https://push.test/new')
+		assert.deepEqual(removed, ['mine'])
+	}
+})
+
+test('an address the push service gave up on is given up here too, for a new one', async () => {
+	const fake = fakeBrowser({ holds: mine.endpoint, remembers: mine })
+	assert.deepEqual(
+		await settle(fake, [], 'KEY', undefined, undefined, goneMine),
+		['list', 'register:https://push.test/here'],
+	)
+	assert.deepEqual(fake.calls, ['unsubscribe', 'subscribe:KEY'])
+	assert.equal(fake.remembered()?.endpoint, 'https://push.test/here')
+	// Without a new address yet, the next start tries again.
+	const offline = fakeBrowser({
+		holds: mine.endpoint,
+		remembers: mine,
+		fails: true,
+	})
+	await settle(offline, [], 'KEY', undefined, undefined, goneMine)
+	assert.deepEqual(offline.remembered(), mine)
+})
+
+test('a browser whose storage can’t be read stays, but gets nobody’s pushes meanwhile', async () => {
+	const removed: string[] = []
+	const fake = fakeBrowser({
+		holds: 'https://push.test/unknown',
+		remembers: mine,
+		storageFails: true,
+	})
+	await settlePush('u1', {
+		browser: fake.browser,
+		list: async () => ({ publicKey: 'KEY', devices: [device('mine')] }),
+		// It moves here from the account that had it, if any.
+		register: async ({ endpoint }) => device('moved', endpoint),
+		remove: async (deviceId) => removed.push(deviceId),
+	})
+	assert.equal(fake.held(), 'https://push.test/unknown')
+	assert.deepEqual(removed, ['moved'])
+	assert.deepEqual(fake.remembered(), mine)
 })

@@ -14,13 +14,23 @@ export type PushNotice = {
 }
 
 /**
- * How long a focused tab may take to say it shows the target. Long, because a
- * tab that doesn't answer is loaded again, which would stop what it plays.
+ * How long a focused tab may take to say it shows the target; then it is loaded
+ * again. Long while the app runs in it, because that would stop what it plays.
+ * Short otherwise: the app is still loading there, or it shows just an image.
  */
-export const ANSWER_MS = 5000
+export const answerMs = (appRuns: boolean) => (appRuns ? 5000 : 500)
 
 /** The page and the worker change the subscription one at a time. */
 export const PUSH_LOCK = 'media-crawler-push'
+
+/**
+ * A tab holds this lock while it listens to the worker, which can see so also
+ * after it was stopped and started. Only the worker knows a tab's client id, so
+ * the tab asks for it first (`HELLO`).
+ */
+export const listeningLock = (clientId: string) =>
+	`media-crawler-push-listening:${clientId}`
+export const HELLO = 'push.hello'
 
 const OPEN = 'push.open'
 
@@ -106,6 +116,7 @@ export async function followAddress(
 		list(): Promise<{
 			publicKey: string | null
 			devices: { deviceId: string; endpoint: string }[]
+			gone?: { deviceId: string; endpoint: string }[]
 		}>
 		subscribe(publicKey: string): Promise<Address>
 		/** Whether the API saved it. */
@@ -115,8 +126,8 @@ export async function followAddress(
 	},
 ) {
 	const old = ended ?? (await env.remembered())
-	const { publicKey, devices } = await env.list()
-	const device = devices.find(({ endpoint }) => endpoint === old)
+	const { publicKey, devices, gone = [] } = await env.list()
+	const device = [...devices, ...gone].find(({ endpoint }) => endpoint === old)
 	// Not this account's browser (any more): nothing to follow.
 	if (!publicKey || !device) return
 	const next = await env.subscribe(publicKey)

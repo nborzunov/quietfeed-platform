@@ -15,7 +15,7 @@ export interface DeliverPushDeps {
     notifications: Pick<NotificationRepository, "findById">
     notificationSettings: Pick<NotificationSettingsRepository, "find">
     subscriptions: Pick<SubscriptionRepository, "find">
-    pushDevices: Pick<PushDeviceRepository, "find" | "delete">
+    pushDevices: Pick<PushDeviceRepository, "find" | "markGone">
     messages: PushMessages
     sender: PushSender
     now: () => Date
@@ -25,7 +25,7 @@ export interface DeliverPushDeps {
  * Sends one notification to one browser. The channels, the choice, the browser
  * and the notification are looked up now, so turning Push off, removing the
  * browser or reading the notification stops a push that still waits. A browser
- * its push service no longer knows is removed. Throws when a retry may work.
+ * its push service no longer knows is marked gone. Throws when a retry may work.
  */
 export async function deliverPush(
     deps: DeliverPushDeps,
@@ -56,6 +56,7 @@ export async function deliverPush(
         JSON.stringify({ ...message, notificationId }),
         { keepForMs },
     )
-    if (outcome === "gone") await deps.pushDevices.delete(userId, deviceId)
+    if (outcome === "gone")
+        await deps.pushDevices.markGone(userId, deviceId, deps.now())
     return outcome
 }

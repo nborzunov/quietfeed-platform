@@ -5,6 +5,7 @@ import { messages as m } from '../i18n/en.ts'
 import { toasts } from '../toasts/toasts.ts'
 import { settlePush } from './account.ts'
 import { pushBrowser, type PushBrowser } from './browser.ts'
+import { atMost } from './time.ts'
 
 /** Why this browser can't get push now; the page says what to do about it. */
 export type PushProblem = 'blocked' | 'dismissed' | 'unsupported' | 'install'
@@ -31,6 +32,8 @@ type Effects = {
 	list: () => Promise<api.PushDevices>
 	register: (registration: api.PushRegistration) => Promise<PushDeviceView>
 	remove: (deviceId: string) => Promise<unknown>
+	/** How long the list waits for `settle` and for other tabs' push work. */
+	waitMs: number
 }
 
 /**
@@ -48,6 +51,7 @@ export function createPushState(
 		list: () => api.listPushDevices(),
 		register: (registration) => api.registerPushDevice(registration),
 		remove: (deviceId) => api.removePushDevice(deviceId),
+		waitMs: 3000,
 		...overrides,
 	}
 	const { browser } = deps
@@ -115,24 +119,44 @@ export function createPushState(
 		}
 	}
 
+	async function readDevices() {
+		const [answer, held] = await Promise.all([
+			deps.list(),
+			browser.current().catch(() => null),
+		])
+		publicKey = answer.publicKey
+		const mine = (device: PushDeviceView) => device.endpoint === held?.endpoint
+		return {
+			here: answer.devices.find(mine) ?? null,
+			others: answer.devices.filter((device) => !mine(device)),
+		}
+	}
+
+	/** Shows what push work that outlasted `load` changed, unless the reader changed something meanwhile. */
+	async function refresh() {
+		const { here, others } = current
+		const read = await readDevices()
+		if (current.here === here && current.others === others && !current.busy)
+			patch(read)
+	}
+
 	return {
 		subscribe: state.subscribe,
 		async load() {
 			patch({ status: 'loading' })
 			try {
-				await deps.settle()
-				const [answer, held] = await browser.exclusive(() =>
-					Promise.all([deps.list(), browser.current().catch(() => null)]),
+				const settled = deps
+					.settle()
+					.then(() => browser.exclusive(async () => {}))
+					.catch(() => {})
+				const late = await atMost(
+					deps.waitMs,
+					settled.then(() => false),
+					() => true,
 				)
-				publicKey = answer.publicKey
-				const mine = (device: PushDeviceView) =>
-					device.endpoint === held?.endpoint
-				patch({
-					status: 'ready',
-					here: answer.devices.find(mine) ?? null,
-					others: answer.devices.filter((device) => !mine(device)),
-					problem: problem(),
-				})
+				const read = await readDevices()
+				patch({ status: 'ready', ...read, problem: problem() })
+				if (late) void settled.then(refresh).catch(() => {})
 			} catch {
 				patch({ status: 'error' })
 			}

@@ -204,3 +204,24 @@ test('Settings lists the browsers after a replaced address is settled', async ()
 	assert.equal(view().here?.deviceId, 'new')
 	assert.deepEqual(view().others, [])
 })
+
+test('Settings lists the browsers while push work elsewhere never ends', async () => {
+	clearToasts()
+	const devices = [device('phone')]
+	let settled = () => {}
+	const push = createPushState('u1', {
+		browser: fakeBrowser({ holds: 'https://push.test/new' }).browser,
+		waitMs: 5,
+		settle: () => new Promise<void>((resolve) => (settled = resolve)),
+		list: async () => ({ publicKey: 'KEY', devices: [...devices] }),
+	})
+	await push.load()
+	assert.equal(get(push).status, 'ready')
+	assert.equal(get(push).others.length, 1)
+	// Once that work does end, its outcome shows without a reload.
+	devices.push(device('new'))
+	settled()
+	await new Promise((resolve) => setTimeout(resolve, 5))
+	assert.equal(get(push).here?.deviceId, 'new')
+	assert.equal(get(push).others.length, 1)
+})
