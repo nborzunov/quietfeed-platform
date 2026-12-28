@@ -21,7 +21,11 @@ import {
     InvalidPostList,
 } from "../domain/posts/postList.js"
 import { InvalidPost } from "../domain/posts/post.js"
-import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
+import { PlatformOff } from "../domain/sources/platformsOff.js"
+import {
+    RefreshesBusy,
+    SourceUnavailable,
+} from "../domain/sources/refreshPolicy.js"
 import {
     InvalidRawRssLink,
     InvalidSource,
@@ -113,6 +117,7 @@ const userTriggerable: Array<[string, Error, number, string]> = [
         "invalid-profile-link",
     ],
     ["UnreadableProfile", new UnreadableProfile(), 422, "profile-unreadable"],
+    ["PlatformOff", new PlatformOff("telegram"), 422, "platform-off"],
     ["PrivateProfile", new PrivateProfile(), 422, "profile-private"],
     [
         "SourceUnavailable",
@@ -254,6 +259,7 @@ for (const [name, error] of [
         }),
     ],
     ["a pool timeout", new Error("timeout exceeded when trying to connect")],
+    ["a refresh whose turn did not come", new RefreshesBusy()],
     [
         "Redis refusing a command",
         new Error(

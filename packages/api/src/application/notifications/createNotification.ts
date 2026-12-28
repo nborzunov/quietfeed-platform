@@ -232,16 +232,12 @@ export async function announceNotifications(
                 const counts = await deps.notifications.countUnreadByUsers([
                     ...readers,
                 ])
-                for (const userId of readers)
+                for (const [userId, count] of counts)
                     await bestEffort(
                         deps.log,
                         "notification unread event failed",
                         () =>
-                            publishNotificationUnreadCount(
-                                deps,
-                                userId,
-                                counts.get(userId) ?? 0,
-                            ),
+                            publishNotificationUnreadCount(deps, userId, count),
                     )
             },
         )

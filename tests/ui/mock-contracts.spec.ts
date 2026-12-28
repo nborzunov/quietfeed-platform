@@ -32,6 +32,7 @@ test.describe('what counts as an answer the API gives', () => {
 					notificationId: 'n 1',
 					readAt: '2026-11-19T09:00:00Z',
 					unreadCount: 0,
+					unreadSequence: 1,
 				},
 			}),
 		).toEqual([])

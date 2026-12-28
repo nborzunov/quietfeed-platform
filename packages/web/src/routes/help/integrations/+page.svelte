@@ -40,4 +40,7 @@
 	<p class="mt-6 text-base leading-relaxed text-ink">
 		{m.help.integrations.unreachable}
 	</p>
+	<p class="mt-4 text-base leading-relaxed text-ink">
+		{m.help.integrations.paused}
+	</p>
 </HelpPage>

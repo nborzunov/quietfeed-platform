@@ -135,6 +135,9 @@ function comparePublication(left: Publication, right: Publication): number {
     return 0
 }
 
+/** Posts a Source preview returns; the Add dialog shows the first three. */
+export const PREVIEW_POSTS = 10
+
 export function newestFirst<T extends Publication>(items: readonly T[]): T[] {
     return items.toSorted(comparePublication)
 }

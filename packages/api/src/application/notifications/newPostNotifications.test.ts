@@ -210,6 +210,7 @@ test("posts.discovered and unread.changed reach every reader with new unread Pos
         userId: USER_ID,
         kind: "notifications",
         unreadCount: 2,
+        unreadSequence: 1,
     })
     assert.equal(
         unread.filter(
@@ -333,7 +334,14 @@ test("opening a Post marks its new_post notification read and announces the new 
         world
             .eventsNamed("unread.changed")
             .filter((e) => e.kind === "notifications"),
-        [{ userId: USER_ID, kind: "notifications", unreadCount: 1 }],
+        [
+            {
+                userId: USER_ID,
+                kind: "notifications",
+                unreadCount: 1,
+                unreadSequence: 2,
+            },
+        ],
     )
 
     // Marking it unread again leaves the notification read.

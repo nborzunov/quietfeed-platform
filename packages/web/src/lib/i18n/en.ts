@@ -62,6 +62,9 @@ export const messages = {
 			about: (platform: string) => `More about ${platform}`,
 			unreachable:
 				'If a Source fails for about three days, we stop checking it. Choose Refresh in its list to try again.',
+			/** While the operator has a platform switched off (`platform-off`). */
+			paused:
+				'If a whole platform stops working with us, we may pause it. You keep your Subscriptions and Posts, and new Posts arrive once it’s back.',
 			headings: {
 				links: 'Links that work',
 				posts: 'What you get',
@@ -1095,6 +1098,8 @@ export const messages = {
 			'Its posts are only for signed-in people or the app, so you can’t follow it here.',
 		sourceUnavailable: 'This Source isn’t responding. Try again later.',
 		sourceRemoved: 'This Source is no longer at its link.',
+		platformOff:
+			'Media Crawler has paused this platform for now. Try again later.',
 		previewRequired: 'Check the link first, then subscribe.',
 		alreadySubscribed: 'You already follow this Source.',
 		notSubscribed:
@@ -1314,6 +1319,8 @@ export const messages = {
 	account: 'Account',
 	exportSubscriptions: 'Export subscriptions',
 	exportSubscriptionsDescription: 'For importing into another reader.',
+	exportedAsLinks: (sources: string[]) =>
+		`Saved as links, because other readers can’t follow them: ${listOf(sources)}.`,
 	downloadOpml: 'Download OPML',
 	exportAllData: 'Export all your data',
 	exportAllDataDescription: 'Everything we store for your account.',

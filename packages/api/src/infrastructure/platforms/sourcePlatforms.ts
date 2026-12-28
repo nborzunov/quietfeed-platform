@@ -2,6 +2,7 @@ import type {
     PlatformLinks,
     SourcePlatform,
 } from "../../application/feeds/sourcePlatform.js"
+import type { PlatformName } from "../../domain/sources/sourceLink.js"
 import { BandcampSites } from "../bandcamp/bandcampSites.js"
 import { BlueskyAccounts } from "../bluesky/blueskyAccounts.js"
 import { MastodonAccounts } from "../mastodon/mastodonAccounts.js"
@@ -23,7 +24,10 @@ import {
 export type SourcePlatformsOptions = YouTubeChannelsOptions &
     SpotifyShowsOptions
 
-/** Each platform by the name of its Help page (`lib/help/integrations.ts`). */
+/** The platforms with an adapter; Medium's Sources are plain RSS feeds. */
+type AdapterName = Exclude<PlatformName, "medium">
+
+/** Each platform's adapter, in the order they are asked. */
 function platformsByName(options: SourcePlatformsOptions) {
     return {
         youtube: new YouTubeChannels(options),
@@ -36,10 +40,8 @@ function platformsByName(options: SourcePlatformsOptions) {
         twitch: new TwitchChannels(options.fetchSource),
         // Last: any site may be an instance, so it asks the site itself.
         mastodon: new MastodonAccounts(options.fetchSource),
-    } satisfies Record<string, SourcePlatform>
+    } satisfies Record<AdapterName, SourcePlatform>
 }
-
-export type PlatformName = keyof ReturnType<typeof platformsByName>
 
 /**
  * Every platform with its own adapter, asked in order. A link none of them

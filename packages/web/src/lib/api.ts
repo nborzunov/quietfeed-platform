@@ -932,13 +932,18 @@ export type NotificationItem =
 
 export type PageQuery = { cursor?: string; limit?: number }
 
+/** Of two counts for one account, the one with the higher sequence is newer. */
+export type UnreadNotificationCount = {
+	unreadCount: number
+	unreadSequence: number
+}
+
+/** The first page includes the unread count. */
 export type NotificationPage = {
 	notifications: NotificationItem[]
-	/** Included on the first page. */
-	unreadCount?: number
 	/** Null on the last page. */
 	nextCursor: string | null
-}
+} & Partial<UnreadNotificationCount>
 
 export type DigestSummary = {
 	digestId: string
@@ -1158,21 +1163,18 @@ export function listNotifications(
 	return request(`/notifications${pageSearch(page)}`, undefined, fetchImpl)
 }
 
-export async function getUnreadNotificationCount(
+export function getUnreadNotificationCount(
 	fetchImpl: typeof fetch = fetch,
-): Promise<number> {
-	const body = await request<{ unreadCount: number }>(
-		'/notifications/unread-count',
-		undefined,
-		fetchImpl,
-	)
-	return body.unreadCount
+): Promise<UnreadNotificationCount> {
+	return request('/notifications/unread-count', undefined, fetchImpl)
 }
 
 export function markNotificationRead(
 	notificationId: string,
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ notificationId: string; readAt: string; unreadCount: number }> {
+): Promise<
+	{ notificationId: string; readAt: string } & UnreadNotificationCount
+> {
 	return request(
 		`/notifications/${encodeURIComponent(notificationId)}/read`,
 		jsonInit('POST'),
@@ -1184,7 +1186,7 @@ export function markNotificationRead(
 export function markPostNotificationRead(
 	postId: string,
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ marked: number; unreadCount: number }> {
+): Promise<{ marked: number } & UnreadNotificationCount> {
 	return request(
 		'/notifications/read-by-post',
 		jsonInit('POST', { postId }),
@@ -1194,7 +1196,7 @@ export function markPostNotificationRead(
 
 export function markAllNotificationsRead(
 	fetchImpl: typeof fetch = fetch,
-): Promise<{ marked: number; unreadCount?: number }> {
+): Promise<{ marked: number } & Partial<UnreadNotificationCount>> {
 	return request('/notifications/read-all', jsonInit('POST'), fetchImpl)
 }
 

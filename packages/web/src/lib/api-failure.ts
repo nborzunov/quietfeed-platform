@@ -88,6 +88,7 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	'profile-private': () => m.errors.profilePrivate,
 	'source-unavailable': () => m.errors.sourceUnavailable,
 	'source-removed': () => m.errors.sourceRemoved,
+	'platform-off': () => m.errors.platformOff,
 	'preview-required': () => m.errors.previewRequired,
 	'already-subscribed': () => m.errors.alreadySubscribed,
 	// Reading

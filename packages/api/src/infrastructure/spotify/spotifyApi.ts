@@ -1,6 +1,7 @@
 import {
     apiFault,
     type FailureFault,
+    type FailureReason,
     LONGEST_WAIT_MS,
     SourceUnavailable,
 } from "../../domain/sources/refreshPolicy.js"
@@ -44,6 +45,11 @@ export class SpotifyApiError extends SourceUnavailable {
     override get fault(): FailureFault {
         // A token is about our app, whatever the answer.
         return this.reason === "token" ? "ours" : apiFault(this.status)
+    }
+
+    override get failureReason(): FailureReason {
+        if (this.status === 429) return "rate-limited"
+        return this.fault === "ours" ? "ours" : super.failureReason
     }
 
     /** Spotify refused the owner's app credentials (wrong or rotated secret). */

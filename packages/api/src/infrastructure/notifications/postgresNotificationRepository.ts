@@ -15,11 +15,12 @@ import {
     type NotificationTarget,
 } from "../../domain/notifications/notification.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
+import type { UnreadNotificationCount } from "../../domain/notifications/unreadCount.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
 import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { decodePageCursor, encodePageCursor } from "../db/pageCursor.js"
-import { notifications } from "../db/schema.js"
+import { notifications, notificationSequences, users } from "../db/schema.js"
 
 type Row = typeof notifications.$inferSelect
 
@@ -114,10 +115,17 @@ export class PostgresNotificationRepository implements NotificationRepository {
         input: readonly Notification[],
     ): Promise<{ notification: Notification; created: boolean }[]> {
         const db = this.database.current
-        const records = []
+        const records: { notification: Notification; created: boolean }[] = []
         const key = (notification: Notification) =>
             JSON.stringify([notification.userId, notification.dedupeKey])
-        for (const batch of batches(input)) {
+        // Each insert locks its readers' sequence rows until commit. In user
+        // order across batches, two crawls can't wait for each other.
+        const places = [...input.keys()].sort((a, b) => {
+            const [one, other] = [input[a]!.userId, input[b]!.userId]
+            return one < other ? -1 : one > other ? 1 : 0
+        })
+        for (const batchPlaces of batches(places)) {
+            const batch = batchPlaces.map((place) => input[place]!)
             const inserted = await db
                 .insert(notifications)
                 .values(batch.map(toRow))
@@ -154,13 +162,13 @@ export class PostgresNotificationRepository implements NotificationRepository {
                     })
                 }
             }
-            for (const notification of batch) {
+            for (const [index, notification] of batch.entries()) {
                 const record = stored.get(key(notification))
                 if (!record)
                     throw new Error(
                         "Notification conflicted but no duplicate was found",
                     )
-                records.push(record)
+                records[batchPlaces[index]!] = record
                 // Repeated keys in the same input report creation only once.
                 stored.set(key(notification), { ...record, created: false })
             }
@@ -222,36 +230,38 @@ export class PostgresNotificationRepository implements NotificationRepository {
         }
     }
 
-    async countUnread(userId: string): Promise<number> {
-        const rows = await this.database.current
-            .select({ count: sql<number>`cast(count(*) as int)` })
-            .from(notifications)
-            .where(
-                and(
-                    eq(notifications.userId, userId),
-                    isNull(notifications.readAt),
-                ),
-            )
-        return rows[0]?.count ?? 0
+    async countUnread(userId: string): Promise<UnreadNotificationCount> {
+        const counts = await this.countUnreadByUsers([userId])
+        return counts.get(userId) ?? { unreadCount: 0, unreadSequence: 0 }
     }
 
-    async countUnreadByUsers(userIds: string[]): Promise<Map<string, number>> {
-        const counts = new Map<string, number>()
+    async countUnreadByUsers(
+        userIds: string[],
+    ): Promise<Map<string, UnreadNotificationCount>> {
+        const counts = new Map<string, UnreadNotificationCount>()
         for (const ids of batches(userIds)) {
+            // One statement, so the count and its number are one snapshot.
             const rows = await this.database.current
                 .select({
-                    userId: notifications.userId,
-                    count: sql<number>`count(*)::int`,
+                    userId: users.id,
+                    unreadCount: sql<number>`count(${notifications.id})::int`,
+                    unreadSequence: sql<number>`coalesce(max(${notificationSequences.sequence}), 0)`,
                 })
-                .from(notifications)
-                .where(
+                .from(users)
+                .leftJoin(
+                    notificationSequences,
+                    eq(notificationSequences.userId, users.id),
+                )
+                .leftJoin(
+                    notifications,
                     and(
-                        inArray(notifications.userId, ids),
+                        eq(notifications.userId, users.id),
                         isNull(notifications.readAt),
                     ),
                 )
-                .groupBy(notifications.userId)
-            for (const row of rows) counts.set(row.userId, row.count)
+                .where(inArray(users.id, ids))
+                .groupBy(users.id)
+            for (const { userId, ...count } of rows) counts.set(userId, count)
         }
         return counts
     }

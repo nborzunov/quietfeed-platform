@@ -34,7 +34,12 @@ export async function startErrorTracking(
     function capture(
         error: unknown,
         signal: FailureSignal,
-        tags?: { route?: string; status?: number; job?: string },
+        tags?: {
+            route?: string
+            status?: number
+            job?: string
+            platform?: string
+        },
     ) {
         // Observability must never change how a request or a job completes.
         try {

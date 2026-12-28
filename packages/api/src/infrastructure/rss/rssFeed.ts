@@ -2,6 +2,7 @@
 import { Parser as HtmlParser } from "htmlparser2"
 import Parser from "rss-parser"
 import parserUtils from "rss-parser/lib/utils.js"
+import { isCountingPixel } from "./countingPixel.js"
 import { firstPictureIn, htmlSnippet } from "./feedHtml.js"
 import { feedText } from "./feedText.js"
 import type {
@@ -182,19 +183,17 @@ export function readArticle(html: string): { content: string; image?: string } {
     let from = 0
     let image: string | undefined
     const reader = new TagReader({
-        onopentag(name, { src, width, height }) {
+        onopentag(name, attributes) {
             if (name !== "img") return
-            if (isPixelSize(width) && isPixelSize(height)) {
+            if (isCountingPixel(attributes)) {
                 content += html.slice(from, reader.startIndex)
                 from = reader.endIndex + 1
-            } else image ??= imageUrl(src)
+            } else image ??= imageUrl(attributes.src)
         },
     })
     reader.end(html)
     return { content: content + html.slice(from), image }
 }
-
-const isPixelSize = (size = "") => Number.parseFloat(size) <= 1
 
 /**
  * An Atom document: its root is `<feed>`, not `<rss>` or RDF. Skips the

@@ -1,5 +1,6 @@
 import {
     type FailureFault,
+    type FailureReason,
     SourceUnavailable,
 } from "../../domain/sources/refreshPolicy.js"
 
@@ -8,10 +9,21 @@ export class UnreadableAnswer extends SourceUnavailable {
     constructor() {
         super("Provider sent an unreadable answer")
     }
+    override get failureReason(): FailureReason {
+        return "unreadable"
+    }
 }
 
 /** An address every Source of a platform needs failed: no Source is to blame. */
 class PlatformUnavailable extends SourceUnavailable {
+    readonly #reason: FailureReason
+    constructor(cause: SourceUnavailable) {
+        super(cause.message, cause.retryAt, false, cause.status)
+        this.#reason = cause.failureReason
+    }
+    override get failureReason(): FailureReason {
+        return this.#reason
+    }
     override get fault(): FailureFault {
         return "ours"
     }
@@ -29,8 +41,7 @@ export async function sharedAnswer<T>(answer: Promise<T>): Promise<T> {
             error instanceof UnreadableAnswer ||
             (error instanceof SourceUnavailable && error.status !== undefined)
         if (!answered) throw error
-        const { message, retryAt, status } = error
-        throw new PlatformUnavailable(message, retryAt, false, status)
+        throw new PlatformUnavailable(error)
     }
 }
 

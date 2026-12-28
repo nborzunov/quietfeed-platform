@@ -26,6 +26,12 @@ export const unreadChangedPayload = z.discriminatedUnion("kind", [
         userId: z.string().min(1),
         kind: z.literal("notifications"),
         unreadCount: z.number().int().nonnegative(),
+        /**
+         * Orders this count among the user's others (`UnreadNotificationCount`).
+         * Always published; missing only in an event from an API instance that
+         * predates it, during a rolling deploy.
+         */
+        unreadSequence: z.number().int().nonnegative().optional(),
     }),
     z.object({
         userId: z.string().min(1),

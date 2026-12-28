@@ -40,6 +40,7 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; the API doesn't start in production without them                                                                                                |
 | `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                                                                                          |
 | `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                                                                                        |
+| `PLATFORMS_OFF`                                                 | optional; platforms switched off, such as `telegram,twitch` (see "Platforms" below)                                                                          |
 | `ELASTICSEARCH_URL`                                             | `http://${{elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200`                                                                                                      |
 | `ELASTICSEARCH_PASSWORD`                                        | `${{elasticsearch.ELASTIC_PASSWORD}}`; `ELASTICSEARCH_USERNAME` is unset and defaults to `elastic`                                                           |
 | `SEARCH_ENABLED`                                                | `true`; `false` hides search from readers                                                                                                                    |
@@ -186,13 +187,14 @@ Create separate **Node.js** and **Browser JavaScript** projects in Sentry. Use t
 
 Redeploy both services after setting the DSNs. Browser variables take effect on rebuild. Releases fall back to `unknown` when there is no commit SHA. If that occurs on Railway, set the release override to the deployed commit SHA and update it on each deploy. The production CSP allows the browser project’s ingest origin, `https://o4512570889666560.ingest.de.sentry.io`. If the project moves to another ingest origin, update `connect-src` before switching DSNs. The API only needs outbound HTTPS to its ingest host.
 
-Sentry receives fixed error labels, release and environment, status codes, registered API route templates and job names, and stack line/column numbers. Exception text, frame paths, requests, breadcrumbs and user fields are discarded, including sign-in codes and tokens wherever they appeared. Stack coordinates can identify a failure within a release. Use Railway logs and Bull Board for diagnosis. Sentry captures browser exceptions and unhandled rejections, plus errors handled by SvelteKit's client error hook. The API reports thrown and explicit 5xx responses and job failures, including retryable attempts.
+Sentry receives fixed error labels, release and environment, status codes, registered API route templates, job and platform names, and stack line/column numbers. Exception text, frame paths, requests, breadcrumbs and user fields are discarded, including sign-in codes and tokens wherever they appeared. Stack coordinates can identify a failure within a release. Use Railway logs and Bull Board for diagnosis. Sentry captures browser exceptions and unhandled rejections, plus errors handled by SvelteKit's client error hook. The API reports thrown and explicit 5xx responses and job failures, including retryable attempts.
 
 Create [Sentry issue alerts](https://docs.sentry.io/api/monitors/create-an-alert-for-an-organization/) in the `production` environment and send them to the owner's verified email:
 
 - **Dead-lettered jobs** (Node project, `signal=job_dead_lettered`). Notify on a new issue or regression and on another occurrence, with a 30-minute notification interval. This includes Email jobs that exhaust their retries. A retryable `job_attempt_failed` stays in Sentry for diagnosis.
 - **Failed email** (Node project, `signal=email_delivery_failed`). Use the same rule. This covers direct mail provider failures and notification or Digest deliveries marked failed without a remaining retry, including when reconciliation marks them failed.
 - **Search** (Node project, `signal` is `search_index_unavailable`, `search_index_behind` or `search_index_outdated`). Notify on a new issue or regression and on another occurrence. Each comes at most hourly per API replica. What to do is in "Global search" above.
+- **Platforms** (Node project, `signal=platform_failing`; the `platform` tag names it, one issue per platform). Notify on a new issue or regression and on another occurrence. It comes at most every six hours for a platform, from all API replicas together. What to do is in "Platforms" below.
 - **API 5xx** (Node project, `signal=request_5xx`). Notify when an issue is seen more than five times in an hour, with a 30-minute notification interval.
 - **Process and browser errors** (both projects, `signal=unhandled_error`, and `process_startup_failed` on Node). Notify on new issues and regressions.
 
@@ -208,6 +210,39 @@ curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
 ```
 
 `media_crawler_dead_letter_jobs` counts retained failures per BullMQ queue. `media_crawler_email_deliveries` counts durable PostgreSQL rows by `pending`, `sending` and `failed`. Failed rows reflect terminal delivery state and stay counted until the data changes. Investigate sustained pending or sending growth across multiple reconciliation intervals. Missing Redis or email series mean those counts could not be read. Each authorized scrape checks Redis and runs one grouped query over the existing email status index. A one-minute scrape interval is enough for these queues. Use a single scrape target for the shared counts across replicas.
+
+### Platforms
+
+`media_crawler_source_refreshes{platform,result}` in the same answer counts the refreshes of the last 24 hours, by platform (`rss` is every Source without one) and by how they ended: `worked`, or why not.
+
+| Result         | What happened                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `blocked`      | The platform refused us (401, 403 or another 4xx).                                         |
+| `rate-limited` | It says we ask too often (429). The app waits as long as it asks.                          |
+| `not-found`    | The account is gone, or no longer public. For most Sources at once: its addresses changed. |
+| `site-error`   | The platform itself failed (5xx).                                                          |
+| `unreadable`   | It answered with something we can't read: its page or answer changed.                      |
+| `no-answer`    | A timeout or a broken connection.                                                          |
+| `ours`         | Our key, configuration or storage.                                                         |
+
+```bash
+curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
+  https://web-production-f949fa7e.up.railway.app/api/metrics | grep 'source_refreshes.* [1-9]'
+```
+
+**When `platform_failing` arrives**, most of that platform's Sources tried in the last six hours failed. The counts above say why. `blocked`, `rate-limited` and `unreadable` do not pass by themselves.
+
+**To switch a platform off**, set `PLATFORMS_OFF` on `api` to its name, or to several separated by commas, and redeploy the running version; no new release is needed. The names are `youtube`, `spotify`, `bluesky`, `telegram`, `soundcloud`, `bandcamp`, `vimeo`, `twitch`, `mastodon` and `medium`. The API doesn't start with an unknown name, and the error lists the known ones. While a platform is off:
+
+- its Sources aren't checked, refreshed by readers or loaded further back, and readers who add or refresh one are told that the platform is paused;
+- Subscriptions and stored Posts stay, and no Source fails or becomes unreachable;
+- `platform_failing` isn't sent for it.
+
+Remove the name and redeploy to switch it on. Its Sources come back over about three hours, not all at once, and their older Posts go on within the hour. Feeds that readers follow as plain RSS, such as a SoundCloud or Vimeo RSS link, count as `rss` and aren't switched off with the platform.
+
+**Once a platform works again**, Sources that became unreachable meanwhile stay so until a reader refreshes them. To try them all, run `node dist/infrastructure/sources/retrySources.js telegram` (any of the names, or `rss`) in an `api` container, as for the search rebuild above. It spreads the checks over up to three hours and prints how many Sources and stopped loads of older Posts it changed.
+
+**Every Monday** the `Platforms` workflow (`.github/workflows/platforms.yml`) reads one known public account on each platform, so a changed page is noticed even where few Sources are followed. A failed run is the notice: its log has a line for each platform. Start it by hand with "Run workflow" once it is on the default branch. It reports YouTube and Spotify as skipped until the repository has the Actions secrets `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. A platform may refuse GitHub's servers and still work from ours: compare with `media_crawler_source_refreshes` before switching it off.
 
 ### External readiness monitor
 
