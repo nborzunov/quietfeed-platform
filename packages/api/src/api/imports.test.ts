@@ -602,3 +602,35 @@ test("a wait a site asks for is kept, though its feed got no turn to refresh", a
     assert.deepEqual(outcomes(await run()), { [busy]: "source-unavailable" })
     assert.deepEqual(site.calls, [busy])
 })
+
+test("an import that waits for a refresh turn first says how far it got", async (t) => {
+    const names = ["a", "b", "c"]
+    const now = new Date()
+    const { start, work, store, progress } = await world(t, {
+        answers: { [link("d")]: feed("D") },
+        state: {
+            sources: names.map(
+                (name) => new Source({ rssLink: link(name), lastFetchAt: now }),
+            ),
+            subscriptions: names.map(
+                (name) =>
+                    new Subscription({
+                        userId: "ada",
+                        rssLink: link(name),
+                        subscribedAt: now,
+                    }),
+            ),
+        },
+    })
+    const refresh = store.sources.serializeRefresh.bind(store.sources)
+    let told: number | undefined
+    let tries = 0
+    store.sources.serializeRefresh = async (...args) => {
+        if (++tries === 1) throw new RefreshesBusy()
+        told = progress.at(-1)?.done
+        return refresh(...args)
+    }
+    await start(file([...names, "d"].map((name) => outline(name)).join("")))
+    await work()
+    assert.equal(told, 3)
+})

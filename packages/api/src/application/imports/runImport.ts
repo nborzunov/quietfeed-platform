@@ -170,6 +170,7 @@ export async function runImport(
         }
     }
     let publishedAt = -Infinity
+    let unpublished = false
     for (let turn = 0; turn < feeds; turn += 1) {
         if (signal.aborted) return "waiting"
         const entry = await deps.importRuns.nextWaiting(id)
@@ -184,14 +185,20 @@ export async function runImport(
         } catch (error) {
             if (signal.aborted) return "waiting"
             if (!(error instanceof RefreshesBusy)) throw error
-            if (entry.position !== giveUpOn) return { busyAt: entry.position }
+            if (entry.position !== giveUpOn) {
+                // The count stays on screen for the whole wait.
+                if (unpublished) await publish("running")
+                return { busyAt: entry.position }
+            }
             result = { outcome: "failed", error: "unavailable" }
         }
         await deps.importRuns.record(id, entry.position, result)
+        unpublished = true
         const at = performance.now()
         if (at - publishedAt < PROGRESS_EVERY_MS) continue
         publishedAt = at
         await publish("running")
+        unpublished = false
     }
     return "waiting"
 }
