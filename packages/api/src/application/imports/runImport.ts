@@ -128,7 +128,6 @@ async function resultOf(
     try {
         return { outcome: await follow(entry, userId, deps, signal) }
     } catch (error) {
-        // Its Source was not asked: nothing to report yet.
         if (signal.aborted || error instanceof RefreshesBusy) throw error
         if (error instanceof AlreadySubscribed)
             return { outcome: "alreadySubscribed" }
@@ -144,13 +143,19 @@ async function resultOf(
 
 /**
  * Gives up to `feeds` waiting feeds of a run their turn. Each outcome is stored
- * at once, so a restart goes on where it stopped.
+ * at once, so a restart goes on where it stopped. A feed that got no turn to
+ * refresh ends the run's turn with its position, to come back to later; the
+ * one at `giveUpOn` is reported as failed instead.
  */
 export async function runImport(
     { id, userId }: Pick<ImportRound, "id" | "userId">,
     deps: RunImportDeps,
-    { feeds, signal }: { feeds: number; signal: AbortSignal },
-): Promise<"waiting" | "finished"> {
+    {
+        feeds,
+        signal,
+        giveUpOn,
+    }: { feeds: number; signal: AbortSignal; giveUpOn?: number },
+): Promise<"waiting" | "finished" | { busyAt: number }> {
     const publish = async (state: "running" | "finished") => {
         try {
             await deps.events.publish("import.progress", {
@@ -177,9 +182,10 @@ export async function runImport(
         try {
             result = await resultOf(entry, userId, deps, signal)
         } catch (error) {
-            if (signal.aborted || error instanceof RefreshesBusy)
-                return "waiting"
-            throw error
+            if (signal.aborted) return "waiting"
+            if (!(error instanceof RefreshesBusy)) throw error
+            if (entry.position !== giveUpOn) return { busyAt: entry.position }
+            result = { outcome: "failed", error: "unavailable" }
         }
         await deps.importRuns.record(id, entry.position, result)
         const at = performance.now()

@@ -50,11 +50,13 @@ async function world(
         state = {},
         limits = {},
         feedsPerTurn,
+        busyRetryMs = 0,
     }: {
         answers?: Record<string, Answer>
         state?: StoredState
         limits?: Partial<{ maxBytes: number; maxFeeds: number }>
         feedsPerTurn?: number
+        busyRetryMs?: number
     } = {},
 ) {
     const site = siteSources((address) => answers[address.href])
@@ -118,7 +120,11 @@ async function world(
             (await send("GET", "/import", undefined, user)).body.run,
         work: () =>
             queues.work((jobs) =>
-                registerImportJobs(jobs, deps, { log: quietLog, feedsPerTurn }),
+                registerImportJobs(jobs, deps, {
+                    log: quietLog,
+                    feedsPerTurn,
+                    busyRetryMs,
+                }),
             ),
         opml: async () =>
             subscriptionsOpml(
@@ -553,4 +559,46 @@ test("a feed that got no turn to refresh waits for the import's next one", async
     await start(file(outline("a")))
     await work()
     assert.deepEqual(outcomes(await run()), { [link("a")]: "subscribed" })
+})
+
+test("a feed that never gets a turn is asked for a few times, apart, then reported", async (t) => {
+    const { start, run, work, store, site } = await world(t, {
+        answers: { [link("a")]: feed("A"), [link("b")]: feed("B") },
+        busyRetryMs: 150,
+    })
+    const refresh = store.sources.serializeRefresh.bind(store.sources)
+    const refusedAt: number[] = []
+    store.sources.serializeRefresh = async (rssLink, ...rest) => {
+        if (rssLink !== link("a")) return refresh(rssLink, ...rest)
+        // Fails the test instead of never ending it.
+        if (refusedAt.length >= 20) throw new Error("asked without end")
+        refusedAt.push(performance.now())
+        throw new RefreshesBusy()
+    }
+    await start(file(outline("a") + outline("b")))
+    await work()
+    assert.deepEqual(outcomes(await run()), {
+        [link("a")]: "unavailable",
+        [link("b")]: "subscribed",
+    })
+    assert.equal(refusedAt.length, 5)
+    assert.equal(site.calls.filter((call) => call === link("a")).length, 5)
+    for (const [index, at] of refusedAt.slice(1).entries())
+        assert.ok(at - refusedAt[index]! >= 140, "asked again at once")
+})
+
+test("a wait a site asks for is kept, though its feed got no turn to refresh", async (t) => {
+    const busy = "https://busy.example/feed"
+    const { start, run, work, store, site } = await world(t, {
+        answers: {
+            [busy]: { status: 429, headers: { "retry-after": "3600" } },
+        },
+    })
+    store.sources.serializeRefresh = async () => {
+        throw new RefreshesBusy()
+    }
+    await start(file(`<outline text="Busy" xmlUrl="${busy}"/>`))
+    await work()
+    assert.deepEqual(outcomes(await run()), { [busy]: "source-unavailable" })
+    assert.deepEqual(site.calls, [busy])
 })

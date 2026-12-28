@@ -11,6 +11,13 @@ import { deterministicJobId } from "../queue/jobs.js"
 export const IMPORT_RECONCILE_EVERY_MS = 5 * 60 * 1000
 /** Imports that run at once; the others take turns with them. */
 const IMPORTS_AT_ONCE = 3
+/** How long an import waits when the API had no turn free to refresh its feed. */
+const BUSY_RETRY_MS = 60_000
+/** A feed that got no turn this many times is reported as failed. */
+const BUSY_TRIES = 5
+
+/** `busy`: the feed that got no turn, and how often in a row. */
+type ImportJob = ImportRound & { busy?: { position: number; tries: number } }
 
 export function bullmqImportQueue(jobs: JobRuntime): ImportQueue {
     return {
@@ -36,17 +43,30 @@ export function bullmqImportQueue(jobs: JobRuntime): ImportQueue {
 export function registerImportJobs(
     jobs: JobRuntime,
     deps: RunImportDeps,
-    options: { log: JobLog; feedsPerTurn?: number },
+    options: { log: JobLog; feedsPerTurn?: number; busyRetryMs?: number },
 ): void {
     jobs.configureQueue("imports", {
         concurrency: IMPORTS_AT_ONCE,
         globalConcurrency: IMPORTS_AT_ONCE,
     })
-    jobs.handle<ImportRound>("import.run", async (job, { signal, token }) => {
-        const status = await runImport(job.data, deps, {
+    jobs.handle<ImportJob>("import.run", async (job, { signal, token }) => {
+        const { busy, ...round } = job.data
+        const status = await runImport(round, deps, {
             signal,
+            giveUpOn:
+                busy && busy.tries >= BUSY_TRIES - 1
+                    ? busy.position
+                    : undefined,
             feeds: options.feedsPerTurn ?? 10,
         })
+        if (typeof status === "object") {
+            const { busyAt: position } = status
+            const tries = busy?.position === position ? busy.tries + 1 : 1
+            await job.updateData({ ...round, busy: { position, tries } })
+            const wait = options.busyRetryMs ?? BUSY_RETRY_MS
+            await job.moveToDelayed(Date.now() + wait, token)
+            throw new DelayedError()
+        }
         if (status === "waiting") {
             // Its next turn, or a shutdown's restart, spends no attempt.
             await job.moveToDelayed(Date.now(), token)

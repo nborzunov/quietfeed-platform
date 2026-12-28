@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
-import { InvalidRawRssLink, NoFeedFound } from "../../domain/sources/source.js"
+import { InvalidRawRssLink } from "../../domain/sources/source.js"
 import { SiteFeedPages } from "./siteFeedPages.js"
 
 /** Answers only when the request is given up. */
@@ -28,7 +28,8 @@ test("a slow page and slow addresses end within one budget", async () => {
         new SiteFeedPages(slowPaths, undefined, 30).feedsAt(
             "https://slow.example",
         ),
-        NoFeedFound,
+        // It may well have one: "no feed" would make a reader give up.
+        SourceUnavailable,
     )
     assert.equal(asked, 2)
 })

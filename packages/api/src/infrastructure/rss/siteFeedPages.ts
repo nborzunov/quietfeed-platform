@@ -166,7 +166,9 @@ export class SiteFeedPages {
                 FEED_ACCEPT,
                 signal,
             )
-            if (signal.aborted) return undefined
+            // Too slow to tell: the site may well have a feed.
+            if (signal.aborted)
+                throw new SourceUnavailable("Provider could not be reached")
             if (error instanceof SourceUnavailable) {
                 // It asked us to wait: no more requests now.
                 if (error.status === 429)

@@ -53,6 +53,8 @@ test("a phrase matches whole words in any letter case", () => {
         ["mbarag", "Mbarag\u0303a rehegua", false],
         ["กิน", "ไปกินข้าว", true],
         ["AI", "ใช้AIดี", true],
+        // NFC has no letter for this kana with its voicing mark.
+        ["live", "あ\u3099LIVE配信", true],
         ["e-mail", "Your E-Mail is full", true],
         ["give-away", "A give away", false],
         ["a/b|c", "Test a/b|c now", true],

@@ -1,4 +1,5 @@
 import {
+    RefreshesBusy,
     siteWaitAfter,
     SourceUnavailable,
 } from "../../domain/sources/refreshPolicy.js"
@@ -143,14 +144,28 @@ export async function previewFeed(
         const found = await feedsAt(rssLink, deps, now)
         if ("choices" in found) return found
         const feeds = found.feed ? { fetch: found.feed } : deps.feeds
-        load = () => refreshSource(rssLink, { ...deps, feeds })
+        const refresh = async () => {
+            try {
+                return await refreshSource(rssLink, { ...deps, feeds })
+            } catch (error) {
+                // The refusal it would have recorded had it got its turn.
+                if (error instanceof RefreshesBusy && found.feed)
+                    await found.feed().catch(async (refusal: unknown) => {
+                        const wait = siteWaitAfter(refusal, now)
+                        if (wait)
+                            await deps.siteWaits.hold(siteOf(rssLink), wait)
+                    })
+                throw error
+            }
+        }
+        load = refresh
         if (found.rssLink !== rssLink) {
             rssLink = found.rssLink
             source = await deps.sources.findByLink(rssLink)
             load = () =>
                 within(
                     PREVIEW_BUDGET_MS - (performance.now() - askedAt),
-                    refreshSource(rssLink, { ...deps, feeds }),
+                    refresh(),
                 )
         }
     }
