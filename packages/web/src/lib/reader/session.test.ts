@@ -266,6 +266,11 @@ async function openReader(href = '/') {
 			} as MessageEvent)
 			await settle()
 		},
+		/** Another tab signed in: the page has that account now. */
+		accountChanged(id: string) {
+			data = { ...data, account: { ...data.account!, id } }
+			session.received()
+		},
 		/** The Topics fail to load. */
 		failTopics() {
 			data = { ...data, topics: EMPTY_TREE, topicsError: 'No answer' }
@@ -701,4 +706,42 @@ test('the open Post shows the marks of its list row, else those of other tabs', 
 	assert.equal(fromLive?.laterAt, '2026-12-03T00:00:00.000Z')
 
 	assert.equal(latestOpenedPost({ ...at, post: 'n2' }, [row], live), null)
+})
+
+/** Answers to this request wait until the returned function is called. */
+function holdAnswer(request: string) {
+	let release = () => {}
+	const gate = new Promise<void>((done) => (release = done))
+	const answer = globalThis.fetch
+	mock.method(
+		globalThis,
+		'fetch',
+		async (...args: Parameters<typeof fetch>) => {
+			const response = await answer(...args)
+			const { pathname } = new URL(String(args[0]), 'https://reader.example')
+			if (
+				`${args[1]?.method ?? 'GET'} ${pathname.replace(/^\/api/, '')}` ===
+				request
+			)
+				await gate
+			return response
+		},
+	)
+	return async () => {
+		release()
+		await settle()
+	}
+}
+
+test("a position saved late never shows on the next account's Post", async () => {
+	server.posts = [post('v1', video, { kind: 'video' })]
+	const reader = await openReader()
+	await reader.open(video, 'v1')
+	const release = holdAnswer('POST /feed/items/playback')
+	const { playback } = reader.session
+	playback.report({ position: 0, duration: 100, playing: true }, 'v1')
+	playback.report({ position: 40, duration: 100, playing: false }, 'v1')
+	reader.accountChanged('reader-2')
+	await release()
+	assert.equal(get(reader.session.postList).items[0]!.playback, undefined)
 })

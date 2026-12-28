@@ -45,11 +45,13 @@ type PlaybackEffects = {
 	/**
 	 * The server saved a position; `finished` when this save reached about 90%
 	 * and read the Post. Only then does the read state change: a reply never
-	 * undoes an `m` pressed while it was on its way.
+	 * undoes an `m` pressed while it was on its way. By then another account may
+	 * have signed in: `userId` says whose position it is.
 	 */
 	onSaved: (
 		postId: string,
 		change: { finished: boolean; playback: Playback },
+		userId: string,
 	) => void
 	now?: () => number
 }
@@ -107,8 +109,12 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 		controls: PlayerControls | null
 	}
 	let open: Open | null = null
-	/** The last position sent for each Post this page played, newer than any the page loaded. */
-	const sentPositions = new Map<string, Playback>()
+	/**
+	 * Each Post's position while its save is on its way, or failed: until the
+	 * server has it, it is newer than any the page loads.
+	 */
+	const unsaved = new Map<string, Playback>()
+	const keyOf = (userId: string, postId: string) => `${userId} ${postId}`
 	// Saves go one after another, so an older position never lands last
 	// (except a closing page's, which cannot wait: see `send`).
 	let queue: Promise<void> = Promise.resolve()
@@ -117,7 +123,9 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 		const { userId, postId } = target
 		try {
 			const saved = await save({ userId, postId, playback, keepalive })
-			effects.onSaved(postId, saved)
+			const key = keyOf(userId, postId)
+			if (unsaved.get(key) === playback) unsaved.delete(key)
+			effects.onSaved(postId, saved, userId)
 		} catch {
 			// A lost position is a convenience lost: the next save carries it again.
 			if (target.sent === playback) target.sent = null
@@ -139,7 +147,7 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 			return
 		target.sent = playback
 		target.since = now()
-		sentPositions.set(target.postId, playback)
+		unsaved.set(keyOf(target.userId, target.postId), playback)
 		if (immediately) void deliver(target, playback, keepalive)
 		else queue = queue.then(() => deliver(target, playback, keepalive))
 	}
@@ -180,11 +188,16 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 			if (open?.played) send(open, true, true)
 		},
 		/**
-		 * Where opening a Post continues: the position this page last sent for
-		 * it (its save may still be on its way), else the loaded one.
+		 * Where opening a Post continues: a position of this reader's that the
+		 * server doesn't have yet, else the loaded one, which may come from
+		 * another device.
 		 */
-		resumeAt(postId: string, loaded: Playback | undefined): number {
-			return resumePosition(sentPositions.get(postId) ?? loaded)
+		resumeAt(
+			postId: string,
+			loaded: Playback | undefined,
+			userId = open?.userId ?? '',
+		): number {
+			return resumePosition(unsaved.get(keyOf(userId, postId)) ?? loaded)
 		},
 		/**
 		 * A Post's player API answered. Returns the function that lets it go,

@@ -274,6 +274,10 @@ export function createReaderState(
 		}
 	}
 
+	/** The answer came too late: the page closed, or another tab signed in as someone else. */
+	const isLate = (account: api.Account) =>
+		disposed || context().account?.id !== account.id
+
 	/** Runs a write; its failure, and its success when given, become a toast (DESIGN.md → Toasts). */
 	async function mutate(work: () => Promise<void>, success?: () => string) {
 		if (disposed || current.busy) return
@@ -388,7 +392,7 @@ export function createReaderState(
 					postId,
 					collection,
 				)
-				if (disposed) return
+				if (isLate(account)) return
 				deps.onUserPost(postId, {
 					favoriteAt: marks.favoriteAt ?? undefined,
 					laterAt: marks.laterAt ?? undefined,
@@ -401,7 +405,7 @@ export function createReaderState(
 			if (!account || !postId) return
 			await mutate(async () => {
 				const { read } = await deps.toggleRead(account.id, postId)
-				if (disposed) return
+				if (isLate(account)) return
 				deps.onUserPost(postId, { read })
 				await deps.reload()
 			})

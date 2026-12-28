@@ -331,3 +331,29 @@ test('reopening a Post continues from the position this page sent last', async (
 	// The page still holds the older position; the one sent is newer.
 	assert.equal(session.resumeAt('v', loaded), 240)
 })
+
+test("once saved, a position is the server's: a newer one from another device wins", async () => {
+	const { session, at, play, pause, settle } = setup()
+	session.open('v', 'ada')
+	at(0)
+	play(100)
+	pause(300)
+	await settle()
+	// Played on to 1,200 on a phone, then opened here again.
+	session.leave()
+	assert.equal(
+		session.resumeAt('v', { position: 1200, duration: 2000 }, 'ada'),
+		1200,
+	)
+})
+
+test("a position on its way is never another account's", async () => {
+	const { session, at, play, pause } = setup()
+	session.open('v', 'ada')
+	at(0)
+	play(100)
+	pause(300)
+	session.leave()
+	assert.equal(session.resumeAt('v', undefined, 'bob'), 0)
+	assert.equal(session.resumeAt('v', undefined, 'ada'), 300)
+})

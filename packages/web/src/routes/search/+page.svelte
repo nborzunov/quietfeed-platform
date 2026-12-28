@@ -23,7 +23,7 @@
 	import { scrollMemory } from '#lib/navigation/scroll-memory.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
 	import { applyLiveItems } from '#lib/reader/live.ts'
-	import type { PlayerControls } from '#lib/reader/playback.ts'
+	import { createPagePlayer } from '#lib/reader/player.svelte.ts'
 	import { latestOpenedPost } from '#lib/reader/session.ts'
 	import { textButtonClass } from '#lib/reader/styles.ts'
 	import { sourceKind, sourceTitle } from '#lib/reader/text.ts'
@@ -146,29 +146,7 @@
 	/** Tells the session when the page's data changes, with or without a navigation. */
 	const trackData: Attachment = () => session.received()
 	const trackLive: Attachment = () => session.connect()
-	/** The player's API answered, so the reader shows the player keys. */
-	let playerKeys = $state(false)
-	function attachPlayer(controls: PlayerControls, postId: string) {
-		const release = playback.attach(controls, postId)
-		if (!release) return () => {}
-		playerKeys = true
-		return () => {
-			release()
-			playerKeys = false
-		}
-	}
-	/** Saves the position when the page is hidden or closed. */
-	const trackPlayback: Attachment = () => {
-		const flush = () => {
-			if (document.visibilityState === 'hidden') playback.flush()
-		}
-		window.addEventListener('pagehide', playback.flush)
-		document.addEventListener('visibilitychange', flush)
-		return () => {
-			window.removeEventListener('pagehide', playback.flush)
-			document.removeEventListener('visibilitychange', flush)
-		}
-	}
+	const player = createPagePlayer(playback)
 	const pageKeys: Attachment = () =>
 		useShortcuts({
 			...playback.shortcuts({ readerHasFocus, arrowsFree }),
@@ -208,7 +186,7 @@
 		class="flex h-full min-h-0 bg-reader outline-none"
 		{@attach trackData}
 		{@attach trackLive}
-		{@attach trackPlayback}
+		{@attach player.track}
 		{@attach pageKeys}
 	>
 		<section
@@ -294,10 +272,14 @@
 					onCollection={(collection) =>
 						reader.toggleCollection(openPost.postId, collection)}
 					onToggle={() => reader.toggleRead(openPost.postId)}
-					playerStart={playback.resumeAt(openPost.postId, openPost.playback)}
-					{playerKeys}
+					playerStart={playback.resumeAt(
+						openPost.postId,
+						openPost.playback,
+						data.account.id,
+					)}
+					playerKeys={player.keys}
 					onPlayerReport={playback.report}
-					onPlayerControls={attachPlayer}
+					onPlayerControls={player.attach}
 				/>
 			{:else if place.post && data.postError}
 				<div class="grid h-full place-items-center px-4">

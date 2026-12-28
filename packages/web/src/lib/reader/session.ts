@@ -198,7 +198,8 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 	})
 	/** The open video or podcast: saves where the reader is and takes the player keys. */
 	const playback = createPlaybackSession({
-		onSaved: (postId, { finished, playback: position }) => {
+		onSaved: (postId, { finished, playback: position }, userId) => {
+			if (userId !== page().account?.id) return
 			if (!finished) return postList.patch(postId, { playback: position })
 			postList.finished(postId, position)
 			void unreadTotal.refresh()
