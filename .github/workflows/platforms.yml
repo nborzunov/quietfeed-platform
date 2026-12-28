@@ -1,0 +1,39 @@
+name: Platforms
+
+# Reads one known public account on each platform with the app's own adapters.
+# A failing run is the notice that a platform changed its pages or answers
+# (docs/deployment.md, "Platforms"). It is no check of a pull request.
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platforms
+
+jobs:
+  check:
+    name: Check every platform
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api platforms:check
+        env:
+          WEB_ORIGIN: https://web-production-f949fa7e.up.railway.app
+          # A platform whose key is not set here is reported as skipped.
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}

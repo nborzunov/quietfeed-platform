@@ -82,6 +82,8 @@ A platform is one of `PLATFORM_NAMES` (`domain/sources/sourceLink.ts`); every ot
 
 - **Retry**: `pnpm --filter api sources:retry <platform>` (in production `node dist/infrastructure/sources/retrySources.js <platform>`; `rss` works too) lets the unreachable Sources of one platform be tried again, and its loads of older Posts that stopped as unreachable, for example after a fix (`retryPlatform`). It forgives their failures and gives each a time of its own, a minute apart or closer, all within three hours; the crawl and the reconciler do the rest. It prints how many it changed, and is safe to repeat.
 
+- **Weekly check**: `pnpm --filter api platforms:check` reads one known public account on each platform with the real adapters (`infrastructure/platforms/checkPlatforms.ts`): its link, its newest Posts and a page of older ones. It needs no database, asks a platform that failed once more, and fails when one still does. YouTube and Spotify are skipped without their keys. `.github/workflows/platforms.yml` runs it every Monday.
+
 ## Redis, jobs and events
 
 Redis coordinates API instances; PostgreSQL stays the source of truth. `src/infrastructure/redis/` opens connections per role (`command` and `producer` fail fast while Redis is down, `worker` and `subscriber` wait and reconnect) and accepts `redis://`, `rediss://` and `redis+sentinel://` URLs. Sign-in rate limits use the Redis store and fail closed (503); account export limits fail open.

@@ -1,6 +1,30 @@
 {
 	"exceptions": [
 		{
+			"file": "packages/api/src/infrastructure/platforms/checkPlatforms.ts",
+			"rule": "unlisted-text",
+			"value": "`${missing} is not set`",
+			"reason": "Printed by the weekly platform check for the operator."
+		},
+		{
+			"file": "packages/api/src/infrastructure/platforms/checkPlatforms.ts",
+			"rule": "unlisted-text",
+			"value": "newest Posts",
+			"reason": "Printed by the weekly platform check for the operator."
+		},
+		{
+			"file": "packages/api/src/infrastructure/platforms/checkPlatforms.ts",
+			"rule": "unlisted-text",
+			"value": "older Posts",
+			"reason": "Printed by the weekly platform check for the operator."
+		},
+		{
+			"file": "packages/api/src/infrastructure/platforms/checkPlatforms.ts",
+			"rule": "unlisted-text",
+			"value": "`${feed.items.length} newest Posts, ${page.items.length} on the first page of older ones`",
+			"reason": "Printed by the weekly platform check for the operator."
+		},
+		{
 			"file": "packages/web/src/lib/notifications/rules.ts",
 			"rule": "inline-text",
 			"value": "UTC",
