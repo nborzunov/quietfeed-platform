@@ -10,6 +10,9 @@ import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
 import { migrationsFolder } from "../../infrastructure/db/migrationsFolder.js"
 import * as schema from "../../infrastructure/db/schema.js"
 
+/** PostgreSQL's `object_in_use`. */
+const IN_USE = "55006"
+
 /** Runs `work` on a scratch database migrated up to (not including) `tag`. */
 export async function withDatabaseBefore(
     tag: string,
@@ -89,7 +92,17 @@ export async function createScratchDatabase() {
     return {
         url: url.toString(),
         async drop() {
-            await admin.query(`drop database if exists ${name} with (force)`)
+            // `pool.end()` returns before its connections have closed. A plain
+            // drop waits 5 seconds for them; a forced one ends them with an
+            // error that nobody handles, so it is only for those left open.
+            try {
+                await admin.query(`drop database if exists ${name}`)
+            } catch (error) {
+                if ((error as { code?: string }).code !== IN_USE) throw error
+                await admin.query(
+                    `drop database if exists ${name} with (force)`,
+                )
+            }
             await admin.end()
         },
     }
