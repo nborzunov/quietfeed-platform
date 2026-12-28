@@ -11,11 +11,11 @@ const long = (words: number) =>
     `<h2>It&#8217;s a <em>story</em></h2><style>p { color: red }</style><p>${"word ".repeat(words)}</p><!-- not > read -->&nbsp;<script>if (a < b) run("x y z")</script>`
 
 test(
-    "migration 0029 gives stored articles the length the app works out, and changes no other Post (#157)",
+    "migrations 0027 to 0029 run on stored data: articles get the length the app works out, no other Post does (#157)",
     { skip },
     async () => {
         await withDatabaseBefore(
-            "0029_article_lengths",
+            "0027_podcasts_and_length",
             async (pool, migrateRest) => {
                 const texts: Record<string, string[]> = {
                     // Whole articles, one of them short.
