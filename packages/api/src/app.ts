@@ -23,6 +23,7 @@ import { eventRoutes, subscriptionChangeHook } from "./api/events.js"
 import { RealtimeHub } from "./application/realtime/realtimeHub.js"
 import { feedRoutes } from "./api/feed.js"
 import { unsubscribeRoutes } from "./api/unsubscribe.js"
+import { youtubeNoticeTrialRoutes } from "./api/youtubeNoticeTrial.js"
 import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens.js"
 import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
 import { emailTemplates } from "./infrastructure/mail/templates/index.js"
@@ -426,6 +427,13 @@ export async function buildApp(
             transaction: app.transaction,
         }),
     )
+    if (config.YOUTUBE_NOTICE_TRIAL_SECRET)
+        await app.register(
+            youtubeNoticeTrialRoutes({
+                secret: config.YOUTUBE_NOTICE_TRIAL_SECRET,
+                log: app.log,
+            }),
+        )
     await app.register(
         notificationRoutes({
             deps,
