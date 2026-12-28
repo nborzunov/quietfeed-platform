@@ -9,9 +9,13 @@ import {
     isNotNull,
     isNull,
     lt,
+    ne,
+    notExists,
     or,
+    type SQL,
     sql,
 } from "drizzle-orm"
+import { unionAll } from "drizzle-orm/pg-core"
 import {
     leadImageUrl,
     newestFirst,
@@ -25,7 +29,7 @@ import type {
 } from "../../domain/posts/postRepository.js"
 import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { posts, subscriptions } from "../db/schema.js"
+import { imageAssets, posts, subscriptions } from "../db/schema.js"
 
 export function toPost(row: typeof posts.$inferSelect): Post {
     return new Post({
@@ -106,32 +110,74 @@ export class PostgresPostRepository implements PostRepository {
         return newestFirst(rows.map(toPost))
     }
 
-    async listByIds(ids: string[]): Promise<Post[]> {
-        if (ids.length === 0) return []
-
-        const rows = await this.database.current
-            .select()
+    /**
+     * Two walks of `posts_rss_link_published_idx`, whose ties run the other
+     * way: the Posts newer than the `limit`-th one's time, then those that
+     * share it. A Source whose Posts are all undated is one long tie, so
+     * sorting it would read them all. When more Posts share that time than
+     * fit, the database's collation picks them, as in the Post lists.
+     */
+    async listNewest(rssLink: string, limit: number): Promise<Post[]> {
+        const db = this.database.current
+        const ofSource = eq(posts.rssLink, rssLink)
+        const time = sql`coalesce(${posts.pubDate}, '-infinity'::timestamptz)`
+        const lastTime = db
+            .select({ time })
             .from(posts)
-            .where(inArray(posts.id, ids))
-        return rows.map(toPost)
+            .where(ofSource)
+            .orderBy(desc(time))
+            .offset(limit - 1)
+            .limit(1)
+        // Fewer Posts than the limit: all dated ones, then the undated.
+        const boundary = sql`coalesce(${lastTime}, '-infinity'::timestamptz)`
+        const rows = await unionAll(
+            db
+                .select()
+                .from(posts)
+                .where(and(ofSource, gt(time, boundary)))
+                .orderBy(desc(time))
+                .limit(limit),
+            db
+                .select()
+                .from(posts)
+                .where(and(ofSource, eq(time, boundary)))
+                .orderBy(asc(posts.id))
+                .limit(limit),
+        )
+        return newestFirst(rows.map(toPost)).slice(0, limit)
+    }
+
+    async listByIds(ids: string[]): Promise<Post[]> {
+        const found: Post[] = []
+        for (const batch of batches(ids)) {
+            const rows = await this.database.current
+                .select()
+                .from(posts)
+                .where(inArray(posts.id, batch))
+            found.push(...rows.map(toPost))
+        }
+        return found
     }
 
     async storedIds(rssLink: string, postIds: string[]): Promise<Set<string>> {
-        if (postIds.length === 0) return new Set()
-        const rows = await this.database.current
-            .select({ id: posts.id })
-            .from(posts)
-            .where(and(eq(posts.rssLink, rssLink), inArray(posts.id, postIds)))
-        return new Set(rows.map((row) => row.id))
+        return this.idsAmong(postIds, eq(posts.rssLink, rssLink))
     }
 
     async existingIds(postIds: string[]): Promise<Set<string>> {
-        if (postIds.length === 0) return new Set()
-        const rows = await this.database.current
-            .select({ id: posts.id })
-            .from(posts)
-            .where(inArray(posts.id, postIds))
-        return new Set(rows.map((row) => row.id))
+        return this.idsAmong(postIds)
+    }
+
+    /** The stored ones of `postIds`, a batch per query. */
+    private async idsAmong(postIds: string[], condition?: SQL) {
+        const found = new Set<string>()
+        for (const batch of batches(postIds)) {
+            const rows = await this.database.current
+                .select({ id: posts.id })
+                .from(posts)
+                .where(and(condition, inArray(posts.id, batch)))
+            for (const { id } of rows) found.add(id)
+        }
+        return found
     }
 
     async listAfter(
@@ -227,13 +273,13 @@ export class PostgresPostRepository implements PostRepository {
             saved.push(...stored)
         }
         const withheld = rows.filter((post) => post.imageWithheld)
-        if (withheld.length > 0)
+        for (const batch of batches(withheld))
             await this.database.current
                 .update(posts)
                 .set({ imageUrl: null })
                 .where(
                     or(
-                        ...withheld.map((post) =>
+                        ...batch.map((post) =>
                             and(
                                 eq(posts.id, post.id),
                                 eq(posts.rssLink, post.rssLink),
@@ -300,6 +346,21 @@ export class PostgresPostRepository implements PostRepository {
                     eq(posts.rssLink, rssLink),
                     isNull(posts.discoveredAt),
                     isNotNull(posts.imageUrl),
+                    // What a request would leave alone (`requestImageArchive`).
+                    notExists(
+                        this.database.current
+                            .select({ one: sql`1` })
+                            .from(imageAssets)
+                            .where(
+                                and(
+                                    eq(
+                                        imageAssets.originUrlHash,
+                                        sql`encode(sha256(convert_to(${posts.imageUrl}, 'UTF8')), 'hex')`,
+                                    ),
+                                    ne(imageAssets.status, "pending"),
+                                ),
+                            ),
+                    ),
                     page.afterId === undefined
                         ? undefined
                         : gt(posts.id, page.afterId),

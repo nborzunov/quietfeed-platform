@@ -6,7 +6,7 @@ import {
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
-import type { Post } from "../../domain/posts/post.js"
+import { type Post, PREVIEW_POSTS } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     PrivateProfile,
@@ -199,6 +199,11 @@ async function fetchAndStoreSource(
 }
 
 type RefreshResult = {
+    /**
+     * The Posts of the answer it read. When it read none (not due, held, or
+     * the site said nothing changed) the newest stored ones, as many as a
+     * preview shows.
+     */
     posts: Post[]
     source?: Source
     /**
@@ -277,7 +282,7 @@ export async function refreshPostsAndSource(
                     error: new SourceUnavailable(source.refresh.state.error),
                 }
             return {
-                posts: await deps.posts.listByLink(rssLink),
+                posts: await deps.posts.listNewest(rssLink, PREVIEW_POSTS),
                 source: existing ?? undefined,
                 joined: joined && existing?.refresh.state.error === undefined,
             }
@@ -294,7 +299,7 @@ export async function refreshPostsAndSource(
             // The reader who asked sees until when.
             if (mode === "manual") await deps.sources.save(waiting)
             return {
-                posts: await deps.posts.listByLink(rssLink),
+                posts: await deps.posts.listNewest(rssLink, PREVIEW_POSTS),
                 source: waiting,
             }
         }
@@ -325,7 +330,7 @@ export async function refreshPostsAndSource(
                 fetched.posts ??
                 (mode === "automatic"
                     ? []
-                    : await deps.posts.listByLink(rssLink))
+                    : await deps.posts.listNewest(rssLink, PREVIEW_POSTS))
             // It answered, but asked for a wait.
             if (retryAt) await deps.siteWaits.hold(site, new Date(retryAt))
             const policy = (
