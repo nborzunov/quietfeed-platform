@@ -171,6 +171,15 @@ console.log({
     seconds: Math.round(minutes * 60),
     checksPerMinute: Math.round(checked.all / minutes),
     onTheBiggestSite: Math.round(checked.big / minutes),
+    // Calculated from the pace: how long the last Source waits when all are due.
+    longestDelayHours: Number(
+        (
+            Math.max(
+                count / (checked.all / minutes),
+                count / 2 / (checked.big / minutes),
+            ) / 60
+        ).toFixed(1),
+    ),
     popularChecked: checked.popular,
     errors: errors.length,
     poolQueries: queries.count,
