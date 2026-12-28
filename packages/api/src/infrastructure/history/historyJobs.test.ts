@@ -142,6 +142,7 @@ async function loads(
                 histories: store.sourceHistories,
                 sources: store.sources,
                 siteWaits: store.siteWaits,
+                platformsOff: featuresOff.platformsOff,
                 posts: store.posts,
                 readers,
                 queue,

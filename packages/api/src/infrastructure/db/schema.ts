@@ -130,6 +130,8 @@ export const sources = pgTable(
          * its next check fills them in.
          */
         site: text("site"),
+        /** `platformGroupOf`; null like `site`. */
+        platform: text("platform"),
         /** `RefreshPolicy.nextCheckAt`; null once unreachable. */
         dueAt: timestamp("due_at", {
             withTimezone: true,
@@ -151,6 +153,29 @@ export const sources = pgTable(
 export const siteWaits = pgTable("site_waits", {
     site: text("site").primaryKey(),
     until: timestamp("until", { withTimezone: true, mode: "date" }).notNull(),
+})
+
+/** How many refreshes of each platform ended how, by the hour (`platformHealth.ts`). */
+export const platformRefreshes = pgTable(
+    "platform_refreshes",
+    {
+        hour: timestamp("hour", { withTimezone: true, mode: "date" }).notNull(),
+        platform: text("platform").notNull(),
+        result: text("result").notNull(),
+        refreshes: integer("refreshes").notNull(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.hour, table.platform, table.result] }),
+    ],
+)
+
+/** When the operator was last told that most refreshes of a platform fail. */
+export const platformAlerts = pgTable("platform_alerts", {
+    platform: text("platform").primaryKey(),
+    alertedAt: timestamp("alerted_at", {
+        withTimezone: true,
+        mode: "date",
+    }).notNull(),
 })
 
 /**

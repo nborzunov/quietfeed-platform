@@ -8,6 +8,8 @@ import {
     imageAssets,
     imageObjectDeletions,
     notifications,
+    platformAlerts,
+    platformRefreshes,
     notificationSequences,
     posts,
     searchIndexChanges,
@@ -111,6 +113,24 @@ export const userDataInventory: InventoryEntry[] = [
                 .where(
                     within(sourceHistories.rssLink, scope.exclusiveSourceLinks),
                 ),
+    },
+    {
+        table: platformRefreshes,
+        export: {
+            excluded:
+                "How many refreshes of each platform worked: no account data",
+        },
+        erase: {
+            retained: "Counts that name platforms, not readers or Sources",
+        },
+    },
+    {
+        table: platformAlerts,
+        export: {
+            excluded:
+                "When the operator was told about a platform: no account data",
+        },
+        erase: { retained: "Operator state that names platforms, not readers" },
     },
     {
         table: siteWaits,

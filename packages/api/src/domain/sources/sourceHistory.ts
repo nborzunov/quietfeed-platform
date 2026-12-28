@@ -285,6 +285,21 @@ export class SourceHistory {
     }
 
     /**
+     * The operator lets a load that stopped as unreachable go on: its next
+     * daily retry is due at `at`, from where it stopped, with every failure
+     * forgiven. Undefined for any other load.
+     */
+    triedAgain(at: Date): SourceHistory | undefined {
+        if (this.state !== "unreachable") return undefined
+        return new SourceHistory({
+            ...this,
+            state: "failed",
+            failures: 0,
+            updatedAt: new Date(at.getTime() - OLDER_POSTS_RETRY_AFTER_MS),
+        })
+    }
+
+    /**
      * The reader cannot read the stored cursor (its format changed, or the
      * provider expired it), so resuming from it can never work: the load
      * fails and its daily retry starts again from the newest page. It

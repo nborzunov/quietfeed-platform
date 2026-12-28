@@ -5,7 +5,10 @@ import {
     type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
 import type { SourcePlatform } from "../../application/feeds/sourcePlatform.js"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    AccountHidden,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 import {
     PrivateProfile,
     UnreadableProfile,
@@ -132,7 +135,7 @@ export class MastodonAccounts implements SourcePlatform, OlderPostsReader {
             signal,
         )
         if (account?.suspended)
-            throw new SourceUnavailable("The account is suspended")
+            throw new AccountHidden("The account is suspended")
         return account
     }
 
@@ -152,8 +155,7 @@ export class MastodonAccounts implements SourcePlatform, OlderPostsReader {
             url,
             signal,
         )
-        if (!Array.isArray(statuses))
-            throw new SourceUnavailable("Provider sent an unreadable answer")
+        if (!Array.isArray(statuses)) throw new UnreadableAnswer()
         return statuses
     }
 

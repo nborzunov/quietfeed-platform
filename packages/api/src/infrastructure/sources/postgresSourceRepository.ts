@@ -18,7 +18,12 @@ import {
     Source,
     type SourceKind,
 } from "../../domain/sources/source.js"
+import {
+    platformGroupOf,
+    type PlatformGroup,
+} from "../../domain/sources/platformHealth.js"
 import { siteOf } from "../../domain/sources/site.js"
+import type { PlatformName } from "../../domain/sources/sourceLink.js"
 import type {
     DueSource,
     SourceRepository,
@@ -143,6 +148,34 @@ export class PostgresSourceRepository implements SourceRepository {
             .limit(options.limit)
     }
 
+    async postponeDue(
+        platforms: readonly PlatformName[],
+        now: Date,
+        withinMs: number,
+    ): Promise<void> {
+        if (platforms.length === 0) return
+        await this.database.current
+            .update(sources)
+            .set({
+                dueAt: sql`${now.toISOString()}::timestamptz + random() * ${withinMs} * interval '1 millisecond'`,
+            })
+            .where(
+                and(
+                    lte(sources.dueAt, now),
+                    inArray(sources.platform, [...platforms]),
+                ),
+            )
+    }
+
+    async listUnreachable(platform: PlatformGroup): Promise<string[]> {
+        const rows = await this.database.current
+            .select({ rssLink: sources.rssLink })
+            .from(sources)
+            .where(and(isNull(sources.dueAt), eq(sources.platform, platform)))
+            .orderBy(sources.rssLink)
+        return rows.map((row) => row.rssLink)
+    }
+
     async bringForward(rssLinks: readonly string[], at: Date): Promise<void> {
         if (rssLinks.length === 0) return
         await this.database.current
@@ -233,6 +266,7 @@ export class PostgresSourceRepository implements SourceRepository {
             lastFetchAt: source.lastFetchAt,
             refreshState: JSON.stringify(source.refresh.state),
             site: siteOf(source.rssLink),
+            platform: platformGroupOf(source.rssLink),
             dueAt: source.nextCheckAt ?? null,
             popular: source.refresh.state.pace === "popular",
         }

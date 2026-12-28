@@ -1,6 +1,10 @@
 import fp from "fastify-plugin"
 import envSchema from "env-schema"
 import { Type, type Static } from "@sinclair/typebox"
+import {
+    PlatformsOff,
+    UnknownPlatform,
+} from "../../domain/sources/platformsOff.js"
 
 const schema = Type.Object({
     PORT: Type.Number({ default: 3000 }),
@@ -65,6 +69,8 @@ const schema = Type.Object({
         default: 2,
         exclusiveMinimum: 0,
     }),
+    /** Comma-separated platforms that are switched off (`PlatformsOff`). */
+    PLATFORMS_OFF: Type.Optional(Type.String()),
     /** Elasticsearch for global search; without it nothing is indexed or searched. */
     ELASTICSEARCH_URL: Type.Optional(Type.String()),
     ELASTICSEARCH_USERNAME: Type.Optional(Type.String()),
@@ -176,6 +182,18 @@ export const configPlugin = fp<ConfigPluginOptions>(
         name: "config",
     },
 )
+
+/** The platforms switched off by `PLATFORMS_OFF`; an unknown name stops the start. */
+export function platformsOff(
+    config: Pick<Config, "PLATFORMS_OFF">,
+): PlatformsOff {
+    try {
+        return PlatformsOff.from(config.PLATFORMS_OFF)
+    } catch (error) {
+        if (!(error instanceof UnknownPlatform)) throw error
+        throw new Error(`PLATFORMS_OFF: ${error.message}`, { cause: error })
+    }
+}
 
 /**
  * Feed hosts exempt from the SSRF guard, for local fixture feeds in development and

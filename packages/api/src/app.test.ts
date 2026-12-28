@@ -7,6 +7,8 @@ import sharp from "sharp"
 import { buildApp } from "./app.js"
 import type { OutgoingEmail } from "./application/delivery/deliveryDeps.js"
 import { Digest } from "./domain/digests/digest.js"
+import { Source } from "./domain/sources/source.js"
+import { telegramChannelLink } from "./domain/sources/sourceLink.js"
 import {
     configFrom,
     type Config,
@@ -38,6 +40,7 @@ const skip = !process.env.TEST_DATABASE_URL
       : false
 
 const ARCHIVE = "https://archive.example"
+const METRICS_TOKEN = "composed-app-metrics-token-32-chars"
 
 type Item = { id: string; publishedAt: Date }
 
@@ -121,6 +124,8 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             SEARCH_ENABLED: "true",
             SESSION_SECRET: "composed-app-test-secret-at-least-32-chars",
             LOG_LEVEL: "fatal",
+            METRICS_TOKEN,
+            PLATFORMS_OFF: "vimeo",
             IMAGE_BUCKET: "images",
             IMAGE_PUBLIC_BASE_URL: ARCHIVE,
             OLDER_POSTS_PAGES_PER_SECOND: "50",
@@ -257,6 +262,68 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
                 ["older.example-latest", "older.example-older"],
             ),
         )
+    })
+
+    test("the operator's metrics count refreshes", async () => {
+        const ada = await reader("state.example")
+        await ada.preview()
+        const { body } = await app.inject({
+            url: "/metrics",
+            headers: { authorization: `Bearer ${METRICS_TOKEN}` },
+        })
+        assert.match(
+            body,
+            /source_refreshes\{platform="rss",result="worked"\} [1-9]/,
+        )
+    })
+
+    test("a platform switched off by its setting takes no new Sources", async () => {
+        const ada = await reader("state.example")
+        const response = await app.inject({
+            method: "POST",
+            url: "/feed/preview",
+            headers: { cookie: ada.cookie },
+            payload: {
+                userId: ada.userId,
+                rawRssLink: "https://vimeo.com/someone",
+            },
+        })
+        assert.equal(response.statusCode, 422)
+        assert.deepEqual(response.json(), { error: "platform-off" })
+    })
+
+    test("an unknown platform in the setting stops the start", async () => {
+        await assert.rejects(
+            buildApp(
+                { ...config, PLATFORMS_OFF: "vimeo, telegrm" },
+                {
+                    tracking: undefined,
+                    onCreate: () => assert.fail("nothing starts"),
+                },
+            ),
+            /PLATFORMS_OFF: Unknown platform: telegrm\. Known platforms: youtube, /,
+        )
+    })
+
+    test("a platform whose Sources fail is noted for the operator", async () => {
+        for (const name of ["one", "two", "three"])
+            await app.repositories.sources.save(
+                new Source({
+                    rssLink: telegramChannelLink(`${name}_channel`),
+                    lastFetchAt: hoursAgo(24),
+                    refreshState: {
+                        attemptAt: hoursAgo(1).getTime(),
+                        error: "Provider unavailable (403)",
+                    },
+                }),
+            )
+        await app.jobs.enqueue("platforms.watch", {})
+        await eventually(async () => {
+            const { rows } = await app.pg.query(
+                "select platform from platform_alerts",
+            )
+            assert.deepEqual(rows, [{ platform: "telegram" }])
+        })
     })
 
     test("GET /feed says how loading a Source's older Posts stands", async () => {

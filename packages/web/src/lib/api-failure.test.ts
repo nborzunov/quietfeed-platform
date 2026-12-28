@@ -116,6 +116,12 @@ const kinds: Array<[string, ApiFailure, FailureKind, string]> = [
 		m.errors.sourceUnavailable,
 	],
 	[
+		'platform switched off',
+		{ status: 422, code: 'platform-off' },
+		'invalid',
+		m.errors.platformOff,
+	],
+	[
 		'already following',
 		{ status: 409, code: 'already-subscribed' },
 		'invalid',

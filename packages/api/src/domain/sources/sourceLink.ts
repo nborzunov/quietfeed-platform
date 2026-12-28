@@ -317,17 +317,19 @@ function isMediumFeed(link: string): boolean {
 }
 
 /** Every platform the app knows by name, as in its Help page's address. */
-export type PlatformName =
-    | "youtube"
-    | "spotify"
-    | "bluesky"
-    | "telegram"
-    | "soundcloud"
-    | "bandcamp"
-    | "vimeo"
-    | "twitch"
-    | "mastodon"
-    | "medium"
+export const PLATFORM_NAMES = [
+    "youtube",
+    "spotify",
+    "bluesky",
+    "telegram",
+    "soundcloud",
+    "bandcamp",
+    "vimeo",
+    "twitch",
+    "mastodon",
+    "medium",
+] as const
+export type PlatformName = (typeof PLATFORM_NAMES)[number]
 
 /** The platforms that keep, or list, only the newest part of a Source's Posts. */
 export const PARTIAL_HISTORIES = ["medium", "twitch"] as const
@@ -337,6 +339,8 @@ export type PartialHistory = (typeof PARTIAL_HISTORIES)[number]
 type PlatformSources = {
     /** Whether a Source link is this platform's; the link always parses. */
     owns(rssLink: string): boolean
+    /** Whether an address is on its site; null when any site may be one. */
+    isSite: ((hostname: string) => boolean) | null
     /** Its Posts are Short Posts: text without a title of its own. */
     shortPosts: boolean
     /**
@@ -359,21 +363,25 @@ const itself = (rssLink: string) => rssLink
 const PLATFORM_SOURCES: Record<PlatformName, PlatformSources> = {
     youtube: {
         owns: (link) => isYoutubeHost(new URL(link).hostname),
+        isSite: isYoutubeHost,
         shortPosts: false,
         feed: itself,
     },
     spotify: {
         owns: (link) => showIdFromLink(link) !== undefined,
+        isSite: isSpotifyHost,
         shortPosts: false,
         feed: null,
     },
     bluesky: {
         owns: (link) => blueskyDidFromLink(link) !== undefined,
+        isSite: isBlueskyHost,
         shortPosts: true,
         feed: (link) => `${link}/rss`,
     },
     mastodon: {
         owns: (link) => mastodonAccountFromLink(link) !== undefined,
+        isSite: null,
         shortPosts: true,
         feed: (link) => {
             const { origin, id } = mastodonAccountFromLink(link)!
@@ -382,34 +390,40 @@ const PLATFORM_SOURCES: Record<PlatformName, PlatformSources> = {
     },
     telegram: {
         owns: (link) => telegramChannelFromLink(link) !== undefined,
+        isSite: isTelegramHost,
         shortPosts: true,
         feed: null,
     },
     soundcloud: {
         owns: (link) => soundCloudArtistFromLink(link) !== undefined,
+        isSite: isSoundCloudHost,
         shortPosts: false,
         feed: (link) =>
             `https://feeds.soundcloud.com/users/soundcloud:users:${soundCloudArtistFromLink(link)}/sounds.rss`,
     },
     bandcamp: {
         owns: (link) => bandcampSiteFromLink(link) !== undefined,
+        isSite: isBandcampHost,
         shortPosts: false,
         feed: null,
     },
     vimeo: {
         owns: (link) => vimeoCreatorFromLink(link) !== undefined,
+        isSite: isVimeoHost,
         shortPosts: false,
         feed: (link) => `${link}/videos/rss`,
     },
     medium: {
         // Read as RSS: the feed holds the newest ten or so articles.
         owns: isMediumFeed,
+        isSite: isMediumHost,
         shortPosts: false,
         feed: itself,
         partialHistory: "medium",
     },
     twitch: {
         owns: (link) => twitchChannelFromLink(link) !== undefined,
+        isSite: isTwitchHost,
         shortPosts: false,
         feed: null,
         // A display name in Latin letters is the channel's name, in any case.
@@ -421,11 +435,28 @@ const PLATFORM_SOURCES: Record<PlatformName, PlatformSources> = {
     },
 }
 
-function platformSources(rssLink: string): PlatformSources | undefined {
+/**
+ * The platform a Source is on; undefined for an RSS feed. `sources.platform`
+ * stores it, so a change of what a platform owns needs a migration.
+ */
+export function platformOf(rssLink: string): PlatformName | undefined {
     if (!URL.canParse(rssLink)) return undefined
-    return Object.values(PLATFORM_SOURCES).find((platform) =>
-        platform.owns(rssLink),
+    return PLATFORM_NAMES.find((name) => PLATFORM_SOURCES[name].owns(rssLink))
+}
+
+/** The platform any link leads to: a Source link, or an address on its site. */
+export function platformAt(link: URL): PlatformName | undefined {
+    return (
+        platformOf(link.toString()) ??
+        PLATFORM_NAMES.find((name) =>
+            PLATFORM_SOURCES[name].isSite?.(link.hostname),
+        )
     )
+}
+
+function platformSources(rssLink: string): PlatformSources | undefined {
+    const name = platformOf(rssLink)
+    return name && PLATFORM_SOURCES[name]
 }
 
 /**

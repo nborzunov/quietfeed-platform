@@ -7,6 +7,7 @@ import {
     NO_TRUSTED_FEED_HOSTS,
     type TrustedFeedHosts,
 } from "../../domain/sources/canonicalizeRssLink.js"
+import { PlatformsOff } from "../../domain/sources/platformsOff.js"
 import type {
     FeedFetcher,
     FeedFetchOptions,
@@ -35,6 +36,7 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         private readonly fetchPage: typeof fetch = createSourceFetch(),
         private readonly trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
         spotify?: SpotifyApi,
+        private readonly platformsOff = PlatformsOff.none,
     ) {
         this.#platforms = sourcePlatforms({ fetchSource: fetchPage, spotify })
         this.#links = platformLinks(this.#platforms, fetchPage)
@@ -46,6 +48,7 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         userAgent?: string,
         spotify?: SpotifyApi,
         fetchPage: typeof fetch = publicFetch({ trustedHosts }),
+        platformsOff?: PlatformsOff,
     ) {
         return new RssFeedFetcher(
             createSourceFetch({
@@ -55,11 +58,17 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
             }),
             trustedHosts,
             spotify,
+            platformsOff,
         )
     }
 
     resolve(rawRssLink: string): Promise<string> {
-        return resolveSourceLink(rawRssLink, this.#links, this.trustedHosts)
+        return resolveSourceLink(
+            rawRssLink,
+            this.#links,
+            this.trustedHosts,
+            this.platformsOff,
+        )
     }
 
     async fetch(

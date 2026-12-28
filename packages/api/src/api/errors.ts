@@ -10,6 +10,7 @@ import {
     CannotMarkListRead,
     InvalidPostList,
 } from "../domain/posts/postList.js"
+import { PlatformOff } from "../domain/sources/platformsOff.js"
 import {
     RefreshesBusy,
     SourceUnavailable,
@@ -176,6 +177,7 @@ export const domainFailures: ReadonlyArray<
             error: "profile-private",
         },
     ],
+    [PlatformOff, 422, { error: "platform-off" }],
     [
         SourceNotLoaded,
         409,
