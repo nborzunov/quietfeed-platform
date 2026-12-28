@@ -132,9 +132,10 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
             .select({
                 subscribers: count(),
                 lastActiveAt: max(users.lastActiveAt),
-                emailed: sql<
-                    boolean | null
-                >`bool_or(${subscriptions.notify} and ${subscriptions.notifyEmail} and ${users.emailEnabled})`,
+                emailed: sql<boolean | null>`bool_or(${users.emailEnabled} and (
+                    (${subscriptions.notify} and ${subscriptions.notifyEmail})
+                    or (${users.digestEnabled} and ${users.digestEmail})
+                ))`,
             })
             .from(subscriptions)
             .innerJoin(users, eq(users.id, subscriptions.userId))

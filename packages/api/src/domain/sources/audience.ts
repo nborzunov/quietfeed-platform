@@ -12,7 +12,7 @@ export type Audience = {
     subscribers: number
     /** When one of them last used the app. */
     lastActiveAt?: Date
-    /** Someone gets an email for each new Post, and may never open the app. */
+    /** Someone gets its new Posts by email, each or in a Digest, and may never open the app. */
     emailed: boolean
 }
 

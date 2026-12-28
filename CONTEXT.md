@@ -164,7 +164,7 @@ What requests to other services are limited to: one service, such as YouTube or 
 _Avoid_: Provider, domain, host
 
 **Popular Source**, **Idle Source**:
-A popular Source has 20 or more active subscribers: it is checked at least once an hour, and goes first when checks are behind. An idle Source has none who used the app in the last 30 days or gets emails about its new Posts: it is checked once a day (owner decision, 2026-12-28, #134).
+A popular Source has 20 or more active subscribers: it is checked at least once an hour, and goes first when checks are behind. An idle Source has none who used the app in the last 30 days or gets its new Posts by email, each or in a Digest: it is checked once a day (owner decision, 2026-12-28, #134).
 _Avoid_: Hot, cold, dormant
 
 **Unreachable**:

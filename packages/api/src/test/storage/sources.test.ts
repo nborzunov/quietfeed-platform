@@ -205,3 +205,35 @@ storageScenario(
         })
     },
 )
+
+storageScenario(
+    "a reader who gets Digests by email counts as emailed about every Source they follow",
+    async ({ open, id, link }) => {
+        const ada = id("ada")
+        const news = link("news")
+        const { subscriptions, notificationSettings } = await open({
+            users: [testUser(ada)],
+            sources: [source(news)],
+            subscriptions: followed(ada, [news]),
+        })
+        const settings = (await notificationSettings.find(ada))!
+        const emailed = async (changed: NotificationSettings) => {
+            await notificationSettings.save(changed)
+            return (await subscriptions.audienceOf(news)).emailed
+        }
+        const digests = settings.changeDigest({ enabled: true, email: true })
+        assert.equal(await emailed(digests), true)
+        assert.equal(
+            await emailed(digests.changeChannels({ email: false })),
+            false,
+        )
+        assert.equal(
+            await emailed(digests.changeDigest({ enabled: false })),
+            false,
+        )
+        assert.equal(
+            await emailed(digests.changeDigest({ email: false })),
+            false,
+        )
+    },
+)
