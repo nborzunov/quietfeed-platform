@@ -85,6 +85,12 @@
 			"reason": "Failure reason stored for operators; readers get a code."
 		},
 		{
+			"file": "packages/api/src/infrastructure/http/publicFetch.ts",
+			"rule": "unlisted-text",
+			"value": "Source is too large",
+			"reason": "Failure reason stored for operators; readers get a code."
+		},
+		{
 			"file": "packages/api/src/application/sources/olderPosts.ts",
 			"rule": "unlisted-text",
 			"value": "The site asked for a wait",

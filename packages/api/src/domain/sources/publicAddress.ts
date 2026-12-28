@@ -1,8 +1,8 @@
 import ipaddr from "ipaddr.js"
 
 /**
- * Whether an IP address is a public unicast address the image fetcher may
- * connect to. Everything else is refused: private, loopback, link-local,
+ * Whether an IP address is a public unicast address, which the app may read
+ * Sources and images from. Everything else is refused: private, loopback, link-local,
  * unspecified (0.0.0.0, ::), carrier-grade NAT, multicast, broadcast, reserved
  * and documentation ranges, unique-local IPv6, and IPv6 forms that embed an
  * IPv4 address (mapped, compatible, NAT64, 6to4, Teredo). IPv4-mapped IPv6 is

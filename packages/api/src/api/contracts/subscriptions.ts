@@ -95,7 +95,7 @@ export const previewFeedContract = {
     },
 } as const
 
-/** Follows a previewed Source; `rssLink` is its canonical link. */
+/** Follows a previewed Source; `rssLink` is its canonical link. Limited like the preview, counted apart. */
 export const subscribeContract = {
     method: "POST",
     url: "/feed",
@@ -106,6 +106,7 @@ export const subscribeContract = {
             400: failure,
             409: failure,
             422: failure,
+            429: failure.extend({ retryAt: z.string() }),
         },
     },
 } as const

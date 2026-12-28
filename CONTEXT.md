@@ -18,6 +18,12 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **State** (2026-12-28): every ticket above is merged into the feature branch `nborzunov/feat/source-types`, each through its own PR, and so is `main` up to #119 (#127). [PR #106](https://github.com/nborzunov/quietfeed-platform/pull/106) takes it all to `main` in one merge, by the owner after testing (owner decision). #91 Reddit is on hold.
 - **Next:** the owner tests #106 and merges it to `main`; then #118 and #121 together. After that #129, #130, #131, #120 and #123. How polling keeps up with many more Sources is #134.
 
+## Requests to Sources
+
+- Every request to a Source goes through `createSourceFetch` over `publicFetch` (`infrastructure/http/publicFetch.ts`), which connects to public addresses only and reads at most 50 MB. New code never uses the global `fetch` for a link a reader or a feed gave.
+- An RSS feed's Post ids go through `feedPostId` (`domain/posts/feedPostId.ts`). A platform adapter with a new kind of id adds how it starts there.
+- A reader's link that is not stored is asked for outside only under the preview limit, on every route (`linksFor` in `api/feed.ts`); subscribing has a limit of its own.
+
 ## Many Sources (#134)
 
 - [#134](https://github.com/nborzunov/quietfeed-platform/issues/134) is on branch `nborzunov/feat/sources-at-scale` from `nborzunov/feat/source-types` (#106), migration 0021: about 10,000 Sources on one server (owner decisions, 2026-12-28). Reviewed range, checks and the load test are recorded in its PR.

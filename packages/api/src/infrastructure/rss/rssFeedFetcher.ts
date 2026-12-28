@@ -19,9 +19,11 @@ import {
     type SourcePlatform,
 } from "../../application/feeds/sourcePlatform.js"
 import { onlyIfChanged, readIfChanged } from "../http/onlyIfChanged.js"
+import { publicFetch } from "../http/publicFetch.js"
 import { readSource } from "../platforms/readSource.js"
 import { platformLinks, sourcePlatforms } from "../platforms/sourcePlatforms.js"
 import type { SpotifyApi } from "../spotify/spotifyApi.js"
+import { withFeedPostIds } from "../../application/feeds/feedPostIds.js"
 import { readRssFeed } from "./rssFeed.js"
 
 /** Reads every Source: through its platform's adapter, or as an RSS feed. */
@@ -43,7 +45,7 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         trustedHosts: TrustedFeedHosts = NO_TRUSTED_FEED_HOSTS,
         userAgent?: string,
         spotify?: SpotifyApi,
-        fetchPage?: typeof fetch,
+        fetchPage: typeof fetch = publicFetch({ trustedHosts }),
     ) {
         return new RssFeedFetcher(
             createSourceFetch({
@@ -85,9 +87,10 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     ): Promise<FetchedFeed> {
         const platform = platformOfSource(this.#platforms, rssLink)
         if (platform) return platform.latest(rssLink, options)
-        return readSource(
+        const feed = await readSource(
             this.fetchPage,
             async (fetchPage) => (await readRssFeed(fetchPage, rssLink)).feed,
         )
+        return { ...feed, items: withFeedPostIds(feed.items, rssLink) }
     }
 }
