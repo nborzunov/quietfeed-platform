@@ -37,7 +37,8 @@ export async function forgetPush(browser: PushBrowser = pushBrowser) {
  * the account. One the account doesn't have is dropped: it is another account's
  * (whose session ended here without signing out), or was removed in another
  * browser's Settings. One the browser or a new server key replaced is
- * registered, also when an earlier try failed half-way.
+ * registered in place of the old one, also when an earlier try failed half-way,
+ * as long as the account still lists the old one.
  */
 export async function settlePush(
 	accountId: string,
@@ -45,10 +46,12 @@ export async function settlePush(
 		browser = pushBrowser,
 		list = () => api.listPushDevices(),
 		register = (registration) => api.registerPushDevice(registration),
+		remove = (deviceId) => api.removePushDevice(deviceId),
 	}: {
 		browser?: PushBrowser
 		list?: () => Promise<api.PushDevices>
 		register?: (registration: api.PushRegistration) => Promise<unknown>
+		remove?: (deviceId: string) => Promise<unknown>
 	} = {},
 ) {
 	const nothingToDo = async () => {
@@ -62,18 +65,19 @@ export async function settlePush(
 			const remembered = await browser.remembered()
 			const { publicKey, devices } = await list()
 			if (!publicKey) return
-			const has = (endpoint: string | undefined) =>
-				devices.some((device) => device.endpoint === endpoint)
-			const known = remembered?.accountId === accountId ? remembered : null
-			const replaced = known !== null && known.endpoint !== held?.endpoint
-			const keep = held
-				? has(held.endpoint) || replaced
-				: replaced && has(known.endpoint)
-			if (!keep) return browser.unsubscribe()
+			const listed = (endpoint: string | undefined) =>
+				devices.find((device) => device.endpoint === endpoint)
+			const old =
+				listed(held?.endpoint) ??
+				(remembered?.accountId === accountId
+					? listed(remembered.endpoint)
+					: undefined)
+			if (!old) return browser.unsubscribe()
 			// The server's key may be new; the browser then subscribes again.
-			const { endpoint, keys } = await browser.subscribe(publicKey)
-			if (!has(endpoint)) await register({ endpoint, keys })
-			await browser.remember({ accountId, endpoint })
+			const next = await browser.subscribe(publicKey)
+			if (!listed(next.endpoint)) await register(next)
+			await browser.remember({ accountId, endpoint: next.endpoint })
+			if (old.endpoint !== next.endpoint) await remove(old.deviceId)
 		})
 	} catch {
 		/* The next start checks again. */

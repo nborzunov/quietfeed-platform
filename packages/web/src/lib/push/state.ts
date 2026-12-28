@@ -3,6 +3,7 @@ import * as api from '../api.ts'
 import type { PushDeviceView } from '../api.ts'
 import { messages as m } from '../i18n/en.ts'
 import { toasts } from '../toasts/toasts.ts'
+import { settlePush } from './account.ts'
 import { pushBrowser, type PushBrowser } from './browser.ts'
 
 /** Why this browser can't get push now; the page says what to do about it. */
@@ -25,6 +26,8 @@ export type PushViewState = {
 
 type Effects = {
 	browser: PushBrowser
+	/** Makes this browser's subscription agree with the account first. */
+	settle: () => Promise<unknown>
 	list: () => Promise<api.PushDevices>
 	register: (registration: api.PushRegistration) => Promise<PushDeviceView>
 	remove: (deviceId: string) => Promise<unknown>
@@ -41,6 +44,7 @@ export function createPushState(
 ) {
 	const deps: Effects = {
 		browser: pushBrowser,
+		settle: () => settlePush(accountId),
 		list: () => api.listPushDevices(),
 		register: (registration) => api.registerPushDevice(registration),
 		remove: (deviceId) => api.removePushDevice(deviceId),
@@ -116,10 +120,10 @@ export function createPushState(
 		async load() {
 			patch({ status: 'loading' })
 			try {
-				const [answer, held] = await Promise.all([
-					deps.list(),
-					browser.current().catch(() => null),
-				])
+				await deps.settle()
+				const [answer, held] = await browser.exclusive(() =>
+					Promise.all([deps.list(), browser.current().catch(() => null)]),
+				)
 				publicKey = answer.publicKey
 				const mine = (device: PushDeviceView) =>
 					device.endpoint === held?.endpoint

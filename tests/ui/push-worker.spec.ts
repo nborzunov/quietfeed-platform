@@ -106,6 +106,52 @@ test('a click also reaches a window that can’t answer the worker', async ({
 	expect(context.pages()).toHaveLength(1)
 })
 
+test('a slow tab is waited for, never reloaded', async ({ page, context }) => {
+	await readerFixture(page)
+	await context.grantPermissions(['notifications'])
+	// The page gets the worker's message two seconds late, like a thawing tab.
+	await page.addInitScript(() => {
+		const { addEventListener } = ServiceWorkerContainer.prototype
+		ServiceWorkerContainer.prototype.addEventListener = function (
+			type: string,
+			listener: EventListenerOrEventListenerObject,
+		) {
+			addEventListener.call(this, type, (event: Event) => {
+				setTimeout(() => (listener as EventListener)(event), 2000)
+			})
+		}
+	})
+	await page.goto('/notifications')
+	await expect(
+		page.getByRole('heading', { level: 1, name: m.notifyFeed.title }),
+	).toBeVisible()
+	const worker = await startWorker(page)
+	await deliver(page, {
+		title: 'Increment',
+		body: '',
+		url: '/settings?tab=notifications',
+		notificationId: 'n1',
+	})
+	await expect
+		.poll(() =>
+			worker.evaluate(async () => {
+				const scope = self as unknown as ServiceWorkerGlobalScope
+				return (await scope.registration.getNotifications()).length
+			}),
+		)
+		.toBe(1)
+	await page.evaluate(() => {
+		;(window as Window & { playing?: boolean }).playing = true
+	})
+	await click(worker)
+	await expect(page).toHaveURL(/\/settings\?tab=notifications/)
+	expect(
+		await page.evaluate(
+			() => (window as Window & { playing?: boolean }).playing,
+		),
+	).toBe(true)
+})
+
 type ServiceWorkerGlobalScope = {
 	registration: ServiceWorkerRegistration
 	dispatchEvent(event: Event): boolean
@@ -117,7 +163,10 @@ async function startWorker(page: Page): Promise<Worker> {
 		await navigator.serviceWorker.register('/service-worker.js', {
 			type: 'module',
 		})
-		await navigator.serviceWorker.ready
+		const { active } = await navigator.serviceWorker.ready
+		// `ready` may come while it still activates, when a push would be lost.
+		while (active!.state !== 'activated')
+			await new Promise((resolve) => setTimeout(resolve, 20))
 	})
 	return started
 }
@@ -158,6 +207,10 @@ const click = (worker: Worker) =>
 		const event = new scope.NotificationEvent('notificationclick', {
 			notification: notification!,
 		})
-		Object.defineProperty(event, 'waitUntil', { value: () => {} })
+		let work: Promise<unknown> = Promise.resolve()
+		Object.defineProperty(event, 'waitUntil', {
+			value: (promise: Promise<unknown>) => (work = promise),
+		})
 		scope.dispatchEvent(event)
+		await work
 	})

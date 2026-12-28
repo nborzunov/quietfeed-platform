@@ -76,6 +76,7 @@ const settle = async (
 	devices = [device('mine')],
 	publicKey: string | null = 'KEY',
 	registering: () => void = () => {},
+	removed: string[] = [],
 ) => {
 	const api: string[] = []
 	await settlePush('u1', {
@@ -89,6 +90,7 @@ const settle = async (
 			registering()
 			return device('mine', endpoint)
 		},
+		remove: async (deviceId) => removed.push(deviceId),
 	})
 	return api
 }
@@ -187,4 +189,45 @@ test('a browser removed elsewhere, or left by another account, is dropped', asyn
 	})
 	assert.deepEqual(await settle(other), ['list'])
 	assert.equal(other.held(), null)
+})
+
+test('a browser removed elsewhere stays off, also when its address was replaced', async () => {
+	const fake = fakeBrowser({
+		holds: 'https://push.test/replacement',
+		remembers: mine,
+	})
+	assert.deepEqual(await settle(fake, []), ['list'])
+	assert.equal(fake.held(), null)
+})
+
+test('a replaced address leaves the list, so this browser is listed once', async () => {
+	const removed: string[] = []
+	const devices = [device('mine'), device('phone')]
+	await settle(
+		fakeBrowser({ holds: 'https://push.test/new', remembers: mine }),
+		devices,
+		'KEY',
+		undefined,
+		removed,
+	)
+	// A new server key replaces the address as well, remembered or not.
+	await settle(
+		fakeBrowser({
+			holds: 'https://push.test/mine',
+			subscribesTo: 'https://push.test/new',
+		}),
+		devices,
+		'KEY2',
+		undefined,
+		removed,
+	)
+	assert.deepEqual(removed, ['mine', 'mine'])
+	await settle(
+		fakeBrowser({ holds: 'https://push.test/mine', remembers: mine }),
+		devices,
+		'KEY',
+		undefined,
+		removed,
+	)
+	assert.equal(removed.length, 2)
 })

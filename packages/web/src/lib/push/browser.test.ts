@@ -8,6 +8,8 @@ const key = (bytes: number[]) => Buffer.from(bytes).toString('base64url')
 function env(
 	options: {
 		userAgent?: string
+		/** Cache Storage fails, as when the disk is full. */
+		noStorage?: boolean
 		/** The first address is one Chromium marked as removed for good. */
 		dead?: boolean
 		standalone?: boolean
@@ -65,7 +67,9 @@ function env(
 		},
 	}
 	const push = options.push ?? true
+	const refuse = () => Promise.reject(new Error('storage'))
 	const window = {
+		caches: options.noStorage ? { open: refuse, delete: refuse } : undefined,
 		navigator: {
 			userAgent:
 				options.userAgent ?? 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140',
@@ -143,4 +147,13 @@ test('an address Chromium marked as permanently removed is replaced', async () =
 	assert.match(first.endpoint, /\.invalid/)
 	const next = await browser.subscribe(key([4, 1, 2]))
 	assert.equal(next.endpoint, 'https://push.test/2')
+})
+
+test('a browser whose storage fails still ends its subscription', async () => {
+	const { browser } = env({ noStorage: true })
+	const { endpoint } = await browser.subscribe(key([4, 1, 2]))
+	await browser.remember({ accountId: 'u1', endpoint })
+	assert.equal(await browser.remembered(), null)
+	await browser.unsubscribe()
+	assert.equal(await browser.current(), null)
 })

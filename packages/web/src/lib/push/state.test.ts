@@ -4,6 +4,7 @@ import { get } from 'svelte/store'
 import { ApiError, type PushDeviceView } from '../api.ts'
 import { messages as m } from '../i18n/en.ts'
 import { toasts } from '../toasts/toasts.ts'
+import type { PushBrowser } from './browser.ts'
 import { createPushState } from './state.ts'
 import { device, fakeBrowser } from './testing.ts'
 
@@ -15,6 +16,8 @@ async function setup(
 	options: Parameters<typeof fakeBrowser>[0] & {
 		devices?: PushDeviceView[]
 		down?: boolean
+		/** What the check on opening the app changes. */
+		settled?: (browser: PushBrowser) => Promise<void>
 	} = {},
 ) {
 	clearToasts()
@@ -25,6 +28,7 @@ async function setup(
 	}
 	const push = createPushState('u1', {
 		browser: fake.browser,
+		settle: async () => options.settled?.(fake.browser),
 		list: async () => ({ publicKey: 'KEY', devices: options.devices ?? [] }),
 		register: async ({ endpoint }) => {
 			api.push(`register:${endpoint}`)
@@ -186,4 +190,17 @@ test('a registered browser remembers its account and address, until it turns off
 	})
 	await push.turnOff()
 	assert.equal(remembered(), null)
+})
+
+test('Settings lists the browsers after a replaced address is settled', async () => {
+	const devices = [device('old')]
+	const { view } = await setup({
+		holds: 'https://push.test/new',
+		devices,
+		settled: async () => {
+			devices.splice(0, 1, device('new'))
+		},
+	})
+	assert.equal(view().here?.deviceId, 'new')
+	assert.deepEqual(view().others, [])
 })

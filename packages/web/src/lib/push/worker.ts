@@ -13,8 +13,11 @@ export type PushNotice = {
 	notificationId: string
 }
 
-/** How long a focused tab may take to say it shows the target. */
-export const ANSWER_MS = 1000
+/**
+ * How long a focused tab may take to say it shows the target. Long, because a
+ * tab that doesn't answer is loaded again, which would stop what it plays.
+ */
+export const ANSWER_MS = 5000
 
 /** The page and the worker change the subscription one at a time. */
 export const PUSH_LOCK = 'media-crawler-push'
