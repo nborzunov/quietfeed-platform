@@ -370,7 +370,7 @@ test('the list is never read while holding other tabs up', async () => {
 	assert.deepEqual(seen, [false])
 })
 
-test('a registration whose answer was lost shows as on', async () => {
+test('a registration whose answer was lost counts as turned on', async () => {
 	clearToasts()
 	const devices: PushDeviceView[] = []
 	const push = createPushState('u1', {
@@ -383,10 +383,10 @@ test('a registration whose answer was lost shows as on', async () => {
 		},
 	})
 	await push.load()
-	assert.equal(await push.turnOn(), false)
-	await soon()
+	// So the account's Push channel turns on with it.
+	assert.equal(await push.turnOnChannel(), true)
 	assert.equal(get(push).here?.deviceId, 'here')
-	clearToasts()
+	assert.deepEqual(get(toasts), [])
 })
 
 test('a list read between adding a new address and removing the old one is read again', async () => {
@@ -413,4 +413,55 @@ test('a list read between adding a new address and removing the old one is read 
 	finish()
 	await soon()
 	assert.deepEqual(get(push).others, [])
+})
+
+test('a removal whose answer was lost closes its question and leaves the list', async () => {
+	const devices = [device('laptop'), device('phone')]
+	const push = createPushState('u1', {
+		browser: fakeBrowser().browser,
+		settle: async () => {},
+		list: async () => ({ publicKey: 'KEY', devices: [...devices] }),
+		remove: async () => {
+			devices.pop()
+			throw new ApiError(503, 'unavailable')
+		},
+	})
+	await push.load()
+	push.askRemove(device('phone'))
+	await push.confirmRemove()
+	await soon()
+	assert.equal(get(push).removing, null)
+	assert.deepEqual(
+		get(push).others.map((d) => d.deviceId),
+		['laptop'],
+	)
+})
+
+test('leaving Settings does not stop a new address from being registered', async (t) => {
+	const browser = fakeBrowser({ holds: 'https://push.test/new' }).browser
+	const requests: string[] = []
+	const { fetch } = globalThis
+	t.after(() => {
+		globalThis.fetch = fetch
+	})
+	let left = () => {}
+	globalThis.fetch = async (_url, init) => {
+		requests.push(init?.method ?? 'GET')
+		if (init?.method === 'PUT')
+			return Response.json({ ok: true, device: device('new') })
+		left()
+		return Response.json({
+			ok: true,
+			publicKey: 'KEY',
+			devices: [device('old')],
+		})
+	}
+	await browser.remember({
+		accountId: 'u1',
+		endpoint: 'https://push.test/old',
+	})
+	const push = createPushState('u1', { browser })
+	left = push.dispose
+	await push.load()
+	assert.ok(requests.includes('PUT'))
 })

@@ -47,10 +47,10 @@ export function createPushState(
 	accountId: string,
 	overrides: Partial<Effects> = {},
 ) {
-	const leaving = new AbortController()
+	const browser = overrides.browser ?? pushBrowser
 	const deps: Effects = {
-		browser: pushBrowser,
-		settle: () => settlePush(accountId, { signal: leaving.signal }),
+		browser,
+		settle: () => settlePush(accountId, { browser }),
 		list: () => api.listPushDevices(),
 		register: (registration) =>
 			api.registerPushDevice(registration, fetchWithin(REQUEST_MS)),
@@ -60,7 +60,6 @@ export function createPushState(
 		listMs: 15_000,
 		...overrides,
 	}
-	const { browser } = deps
 	const state = writable<PushViewState>({
 		status: 'loading',
 		here: null,
@@ -118,6 +117,14 @@ export function createPushState(
 		} catch (error) {
 			// The API may have saved it all the same, when only its answer was lost.
 			outdated = true
+			const read = await readDevices().catch(() => null)
+			if (read?.shown.here) {
+				outdated = false
+				const { endpoint } = read.shown.here
+				await browser.remember({ accountId, endpoint })
+				patch(read.shown)
+				return true
+			}
 			toasts.error(
 				error instanceof api.ApiError
 					? api.errorMessage(error)
@@ -157,7 +164,14 @@ export function createPushState(
 			// Otherwise the reader changed something meanwhile: this may be from before.
 			if (current.here === here && current.others === others) {
 				outdated = false
-				patch(shown)
+				const asked = current.removing?.deviceId
+				patch({
+					...shown,
+					// Already removed: nothing is left to confirm.
+					...(shown.others.some(({ deviceId }) => deviceId === asked)
+						? {}
+						: { removing: null }),
+				})
 			}
 		}
 	}
@@ -233,6 +247,7 @@ export function createPushState(
 					others: current.others.filter((d) => d.deviceId !== device.deviceId),
 				})
 			} catch (error) {
+				outdated = true
 				patch({ removeMessage: api.errorMessage(error) })
 			} finally {
 				patch({ removeBusy: false })
@@ -241,7 +256,6 @@ export function createPushState(
 		},
 		dispose() {
 			disposed = true
-			leaving.abort()
 			stopWatching()
 		},
 	}
