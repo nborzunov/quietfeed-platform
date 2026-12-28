@@ -204,3 +204,61 @@ test("a site's rest leaves its place to another site", async () => {
     assert.equal(checked.length, links.length)
     await done
 })
+
+test("a crawl that cannot read what is due still waits for the checks it started", async () => {
+    const links = ["https://a.example/feed", "https://b.example/feed"]
+    const answer = Promise.withResolvers<void>()
+    const { store } = await crawlOf(links, async () => {})
+    let reads = 0
+    let finished = 0
+    const sources = replacing(store.sources, {
+        listDue: async (now, options) => {
+            reads += 1
+            if (reads === 1) return store.sources.listDue(now, options)
+            answer.resolve()
+            throw new Error("storage is down")
+        },
+    })
+    const crawled = crawlSources(
+        {
+            ...featuresOff,
+            ...store,
+            sources,
+            feeds: {
+                async fetch() {
+                    await answer.promise
+                    await sleep(50)
+                    finished += 1
+                    return { fetchedAt: new Date(), items: [] }
+                },
+            },
+        },
+        { siteRestMs: 1, onFeedError() {} },
+    )
+    await assert.rejects(crawled, /storage is down/)
+    assert.equal(finished, links.length)
+})
+
+test("a Source that may not be checked is no longer listed as due", async () => {
+    const link = "https://a.example/feed"
+    const { store } = await crawlOf([link], async () => {})
+    // As the version before `due_at` leaves one that it stopped trying.
+    const sources = replacing(store.sources, {
+        findByLink: async () =>
+            new Source({
+                rssLink: link,
+                lastFetchAt: new Date(1),
+                refreshState: { dueAt: 1, automaticFailures: 14 },
+            }),
+    })
+    const feeds = { fetch: () => assert.fail("never read") }
+    await crawlSources(
+        { ...featuresOff, ...store, sources, feeds },
+        { siteRestMs: 1, onFeedError() {} },
+    )
+    const due = await store.sources.listDue(new Date(), {
+        limit: 10,
+        perSite: 10,
+    })
+    assert.deepEqual(due, [])
+})

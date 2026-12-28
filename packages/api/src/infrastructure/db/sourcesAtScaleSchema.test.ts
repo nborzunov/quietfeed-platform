@@ -24,7 +24,8 @@ test(
                 ]
                 const due = Date.parse("2026-12-28T10:00:00Z")
                 const states = [
-                    JSON.stringify({ dueAt: due }),
+                    // PostgreSQL cannot read a NUL in JSON.
+                    JSON.stringify({ error: 'a \0 "dueAt":5', dueAt: due }),
                     JSON.stringify({ dueAt: due, automaticFailures: 14 }),
                     null,
                 ]

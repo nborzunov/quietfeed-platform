@@ -74,3 +74,22 @@ test("a failure stays the reader's own failure", async () => {
     const failing = () => Promise.reject(failure)
     await assert.rejects(readIfChanged([], failing), failure)
 })
+
+test("a Source read by a question that follows a page is never skipped for that page's sake", async () => {
+    const send = onlyIfChanged(async (_input, init) =>
+        new Headers(init?.headers).has("if-none-match")
+            ? new Response(null, { status: 304 })
+            : new Response("id", { headers: { etag: "e" } }),
+    )
+    const asks = async () => {
+        await send(A)
+        return (await send(B, { method: "POST" })).text()
+    }
+    assert.deepEqual((await readIfChanged([], asks)).validators, [])
+    // A token asked for first says nothing about the pages after it.
+    const token = async () => {
+        await send(B, { method: "POST" })
+        return (await send(A)).text()
+    }
+    assert.equal((await readIfChanged([], token)).validators.length, 1)
+})

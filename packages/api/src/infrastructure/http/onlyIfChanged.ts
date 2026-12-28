@@ -9,6 +9,8 @@ class Poll {
     /** Whole answers, served again if the poll has to be read twice. */
     readonly answers = new Map<string, Response>()
     readonly running = new Set<Promise<unknown>>()
+    /** Something was asked by POST after a page: the page alone says too little. */
+    asksOnwards = false
     /** On the second reading, which needs every answer whole. */
     whole = false
 
@@ -30,6 +32,7 @@ class Poll {
      * that way: one that cannot would make each poll read the others twice.
      */
     get validators(): Validator[] {
+        if (this.asksOnwards) return []
         const all = [...this.answers].map(([url, { headers }]) => ({
             url,
             etag: headers.get("etag") ?? undefined,
@@ -69,6 +72,8 @@ export function onlyIfChanged(fetchPage: typeof fetch = fetch): typeof fetch {
     return async (input, init) => {
         const poll = polls.getStore()
         const asks = (init?.method ?? "GET") === "GET"
+        if (poll && !asks && poll.answers.size + poll.unchanged.size > 0)
+            poll.asksOnwards = true
         if (!poll || !asks || input instanceof Request)
             return fetchPage(input, init)
         const url = String(input)

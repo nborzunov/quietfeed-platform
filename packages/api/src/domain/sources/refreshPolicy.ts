@@ -40,6 +40,8 @@ const LONGEST_INTERVAL = { popular: 60, regular: 720, idle: 1440 }
 const WHOLE_ANSWER_EVERY_MS = 24 * 60 * 60 * 1000
 /** A Source checked within this time is fresh enough for a reader who opens the app. */
 const CHECKED_LATELY_MS = 60 * 60 * 1000
+/** The longest wait we accept: a mistaken one must not stop a Source, or a site, for good. */
+export const LONGEST_WAIT_MS = 24 * 60 * 60 * 1000
 /** A platform that refuses us without saying for how long is left alone this long. */
 const UNSTATED_WAIT_MS = 5 * 60 * 1000
 export class RefreshPolicy {
@@ -192,7 +194,8 @@ export class RefreshPolicy {
             automaticFailures:
                 (this.state.automaticFailures ?? 0) +
                 (mode === "automatic" && counts ? 1 : 0),
-            error,
+            // PostgreSQL cannot read a NUL back from JSON.
+            error: error.replaceAll("\0", ""),
             retryAt,
             removed,
             dueAt: Math.max(

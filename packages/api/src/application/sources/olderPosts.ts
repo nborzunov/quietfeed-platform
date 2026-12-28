@@ -242,6 +242,13 @@ export async function loadOlderPostsPage(
     const until = await ownWork(() =>
         deps.siteWaits.heldUntil(site, deps.now()),
     )
+    if (until && input.readerWaiting) {
+        // The Source shows as refreshing until this ends, so it ends now.
+        await failOlderPosts(input, "The site asked for a wait", deps, {
+            fault: "ours",
+        })
+        return { status: "skipped" }
+    }
     if (until) return { status: "held", until }
     let page: OlderPostsPage
     try {

@@ -262,6 +262,13 @@ export async function refreshPostsAndSource(
             (existing?.refresh.state.attemptAt ?? -Infinity) >= now.getTime() ||
             !source.refresh.canAttempt(now, mode)
         ) {
+            // Listed as due, yet not to be checked: storing it corrects that.
+            if (
+                existing &&
+                mode === "automatic" &&
+                !source.refresh.canAttempt(now, mode)
+            )
+                await deps.sources.save(existing)
             if (
                 source.lastFetchAt.getTime() === 0 &&
                 source.refresh.state.error

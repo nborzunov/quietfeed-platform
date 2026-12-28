@@ -77,25 +77,33 @@ export async function crawlSources(
         kept(resting, rest(site))
     }
 
-    while (!signal?.aborted) {
-        if (checking.size >= sitesAtOnce) {
-            await Promise.race(checking)
-            continue
+    try {
+        while (!signal?.aborted) {
+            if (checking.size >= sitesAtOnce) {
+                await Promise.race(checking)
+                continue
+            }
+            let next =
+                performance.now() - readAt < readDueEveryMs
+                    ? takeNext()
+                    : undefined
+            if (!next) {
+                await readDue()
+                next = takeNext()
+            }
+            if (next && !signal?.aborted) {
+                busy.add(next.site)
+                kept(checking, check(next))
+            } else if (busy.size > 0)
+                await Promise.race([...checking, ...resting])
+            else break
         }
-        let next =
-            performance.now() - readAt < readDueEveryMs ? takeNext() : undefined
-        if (!next) {
-            await readDue()
-            next = takeNext()
-        }
-        if (next && !signal?.aborted) {
-            busy.add(next.site)
-            kept(checking, check(next))
-        } else if (busy.size > 0) await Promise.race([...checking, ...resting])
-        else break
+    } finally {
+        // Also when the due Sources could not be read: the next crawl must not
+        // start beside these checks.
+        await Promise.all(checking)
+        await Promise.all(resting)
     }
-    await Promise.all(checking)
-    await Promise.all(resting)
 }
 
 /** Holds a promise in the set until it settles. */

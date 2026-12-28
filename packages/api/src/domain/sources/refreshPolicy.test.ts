@@ -190,3 +190,8 @@ test("a site is left alone when it refuses us for asking too often or says when 
     assert.equal(wait(404, until), undefined)
     assert.equal(siteWaitAfter(new Error("429"), now), undefined)
 })
+
+test("a stored failure holds no NUL, which PostgreSQL cannot read back as JSON", () => {
+    const failed = new RefreshPolicy().failed(new Date(), "bad \0 text")
+    assert.equal(failed.state.error, "bad  text")
+})

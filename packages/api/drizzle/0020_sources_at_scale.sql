@@ -8,6 +8,7 @@ ALTER TABLE "sources" ADD COLUMN "due_at" timestamp with time zone DEFAULT now()
 ALTER TABLE "sources" ADD COLUMN "popular" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "last_active_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
 CREATE INDEX "sources_due_at_idx" ON "sources" USING btree ("due_at");--> statement-breakpoint
+-- Read as text: a stored error may hold a NUL, which jsonb refuses. Quotes inside it are escaped.
 -- The same as `siteOf` (domain/sources/site.ts); `sourcesAtScaleSchema.test.ts` compares them.
 UPDATE "sources" SET
 	"site" = coalesce(
@@ -16,8 +17,8 @@ UPDATE "sources" SET
 		"sources"."rss_link"
 	),
 	"due_at" = CASE
-		WHEN coalesce(("refresh_state"::jsonb ->> 'automaticFailures')::int, 0) >= 14 THEN NULL
-		ELSE to_timestamp(coalesce(("refresh_state"::jsonb ->> 'dueAt')::numeric, 0) / 1000)
+		WHEN coalesce(substring("refresh_state" from '"automaticFailures":(\d+)')::int, 0) >= 14 THEN NULL
+		ELSE to_timestamp(coalesce(substring("refresh_state" from '"dueAt":(\d+)')::numeric, 0) / 1000)
 	END
 FROM (
 	SELECT "rss_link" AS "link", regexp_replace(lower(substring("rss_link" from '^[a-z]+://(?:[^/?#@]*@)?([^/:?#]+)')), '^www\.|\.$', '', 'g') AS "host"
