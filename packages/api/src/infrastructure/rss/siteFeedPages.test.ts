@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
-import { NoFeedFound } from "../../domain/sources/source.js"
+import { InvalidRawRssLink, NoFeedFound } from "../../domain/sources/source.js"
 import { SiteFeedPages } from "./siteFeedPages.js"
 
 /** Answers only when the request is given up. */
@@ -92,4 +92,20 @@ test("an address that is down does not hide a feed at another, nor pass for none
         quietSite({ "/feed": 503 }).pages.feedsAt("https://down.example"),
         (error) => error instanceof SourceUnavailable && error.status === 503,
     )
+})
+
+test("a common address that leads nowhere valid does not end the search", async () => {
+    const xml = "<rss version='2.0'><channel><title>B</title></channel></rss>"
+    const fetchPage: typeof fetch = async (input) => {
+        const { pathname } = new URL(String(input))
+        if (pathname === "/feed") throw new InvalidRawRssLink()
+        return new Response(
+            pathname === "/" ? "<!doctype html><html></html>" : xml,
+        )
+    }
+    const found = await new SiteFeedPages(fetchPage).feedsAt(
+        "https://blog.example",
+    )
+    assert.ok("rssLink" in found)
+    assert.equal(found.rssLink, "https://blog.example/rss.xml")
 })

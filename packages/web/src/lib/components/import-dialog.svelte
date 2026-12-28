@@ -49,7 +49,7 @@
 			}))
 			.filter(({ entries }) => entries.length > 0),
 	)
-	let picker = $state<HTMLInputElement>()
+	const pickerId = $props.id()
 </script>
 
 <Dialog.Root
@@ -155,7 +155,7 @@
 				{/if}
 
 				<input
-					bind:this={picker}
+					id={pickerId}
 					type="file"
 					class="hidden"
 					accept=".opml,.xml,text/xml,text/x-opml,application/xml"
@@ -202,7 +202,7 @@
 								type="button"
 								class={view.summary ? quietButtonClass : primaryButtonClass}
 								disabled={view.busy !== null}
-								onclick={() => picker?.click()}
+								onclick={() => document.getElementById(pickerId)?.click()}
 							>
 								<FileArrowUpIcon size={18} aria-hidden="true" />
 								{#if view.busy === 'reading'}

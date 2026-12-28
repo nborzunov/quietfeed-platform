@@ -5,7 +5,10 @@ import {
 } from "../../domain/imports/importRun.js"
 import type { ImportRunRepository } from "../../domain/imports/importRunRepository.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    RefreshesBusy,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 import { siteOf } from "../../domain/sources/site.js"
 import {
     AlreadySubscribed,
@@ -125,7 +128,8 @@ async function resultOf(
     try {
         return { outcome: await follow(entry, userId, deps, signal) }
     } catch (error) {
-        if (signal.aborted) throw error
+        // Its Source was not asked: nothing to report yet.
+        if (signal.aborted || error instanceof RefreshesBusy) throw error
         if (error instanceof AlreadySubscribed)
             return { outcome: "alreadySubscribed" }
         if (error instanceof SeveralFeeds)
@@ -173,7 +177,8 @@ export async function runImport(
         try {
             result = await resultOf(entry, userId, deps, signal)
         } catch (error) {
-            if (signal.aborted) return "waiting"
+            if (signal.aborted || error instanceof RefreshesBusy)
+                return "waiting"
             throw error
         }
         await deps.importRuns.record(id, entry.position, result)

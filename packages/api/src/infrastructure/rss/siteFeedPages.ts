@@ -1,6 +1,9 @@
 import { Parser } from "htmlparser2"
 import type { Validator } from "../../application/feeds/feedFetcher.js"
-import type { FeedChoice } from "../../application/feeds/feedPages.js"
+import {
+    FeedSearchRefused,
+    type FeedChoice,
+} from "../../application/feeds/feedPages.js"
 import {
     canonicalizeRssLink,
     type TrustedFeedHosts,
@@ -68,11 +71,12 @@ export class SiteFeedPages {
      */
     async feedsAt(link: string): Promise<SiteFeeds> {
         const deadline = AbortSignal.timeout(this.budgetMs)
-        const { answer, response } = await this.#ask(
+        const { answer, response, error } = await this.#ask(
             link,
             `${FEED_ACCEPT}, text/html;q=0.5`,
             deadline,
         )
+        if (error instanceof InvalidRawRssLink) throw error
         // Loading it as a feed would only wait as long again.
         if (!response && deadline.aborted)
             throw new SourceUnavailable("Provider could not be reached")
@@ -111,7 +115,6 @@ export class SiteFeedPages {
                 response: copy(),
             }
         } catch (error) {
-            if (error instanceof InvalidRawRssLink) throw error
             const refuse = async () => {
                 throw error
             }
@@ -154,7 +157,7 @@ export class SiteFeedPages {
         address: string,
         signal: AbortSignal,
     ): Promise<{ rssLink: string; answer: SiteAnswer } | undefined> {
-        let down: SourceUnavailable | undefined
+        let down: FeedSearchRefused | undefined
         for (const path of COMMON_PATHS) {
             const link = this.#canonical(path, address)
             if (!link) continue
@@ -166,8 +169,10 @@ export class SiteFeedPages {
             if (signal.aborted) return undefined
             if (error instanceof SourceUnavailable) {
                 // It asked us to wait: no more requests now.
-                if (error.status === 429) throw error
-                if (!error.status || error.status >= 500) down ??= error
+                if (error.status === 429)
+                    throw new FeedSearchRefused(link, error)
+                if (!error.status || error.status >= 500)
+                    down ??= new FeedSearchRefused(link, error)
             }
             if (response && (await isFeed(response, link)))
                 return { rssLink: link, answer }

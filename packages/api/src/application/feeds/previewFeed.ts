@@ -1,5 +1,14 @@
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
-import type { FeedChoice, FeedPages } from "./feedPages.js"
+import {
+    siteWaitAfter,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
+import { siteOf } from "../../domain/sources/site.js"
+import {
+    FeedSearchRefused,
+    type FeedChoice,
+    type FeedPages,
+    type FoundFeeds,
+} from "./feedPages.js"
 import {
     newestFirst,
     type Post,
@@ -100,6 +109,22 @@ export type PreviewFeedDeps = RefreshSourceDeps & {
     archivedImages: ArchivedImageReader
 }
 
+/** Finds the feed behind a link; a site that asks for a wait gets it. */
+async function feedsAt(
+    link: string,
+    deps: Pick<PreviewFeedDeps, "feedPages" | "siteWaits">,
+    now: Date,
+): Promise<FoundFeeds> {
+    try {
+        return await deps.feedPages.feedsAt(link)
+    } catch (error) {
+        const wait = siteWaitAfter(error, now)
+        if (wait && error instanceof FeedSearchRefused)
+            await deps.siteWaits.hold(siteOf(error.link), wait)
+        throw error
+    }
+}
+
 export async function previewFeed(
     input: PreviewFeedInput,
     deps: PreviewFeedDeps,
@@ -115,7 +140,7 @@ export async function previewFeed(
     // Whether an address nobody has read yet is a feed, only its site knows.
     if (!source || source.lastFetchAt.getTime() === 0) {
         const askedAt = performance.now()
-        const found = await deps.feedPages.feedsAt(rssLink)
+        const found = await feedsAt(rssLink, deps, now)
         if ("choices" in found) return found
         const feeds = found.feed ? { fetch: found.feed } : deps.feeds
         load = () => refreshSource(rssLink, { ...deps, feeds })

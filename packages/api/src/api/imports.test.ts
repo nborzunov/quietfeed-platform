@@ -5,6 +5,7 @@ import type { RunImportDeps } from "../application/imports/runImport.js"
 import { storedSourceLinks } from "../application/sources/storedSourceLinks.js"
 import type { EventPayloads } from "../domain/events/payloads.js"
 import { opmlSubscriptions } from "../domain/imports/opmlSubscriptions.js"
+import { RefreshesBusy } from "../domain/sources/refreshPolicy.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { TopicTree } from "../domain/topics/topicTree.js"
@@ -507,4 +508,49 @@ test("accounts whose feed has another address keep their Source links through an
         feeds.map((entry) => entry.link).toSorted(),
         links.toSorted(),
     )
+})
+
+test("a site that asks for a wait while its feed is looked for is left alone too", async (t) => {
+    const homepage = "<!doctype html><html></html>"
+    const { start, run, work, site } = await world(t, {
+        answers: {
+            "https://busy.example/one": homepage,
+            "https://busy.example/two": homepage,
+            "https://busy.example/feed": {
+                status: 429,
+                headers: { "retry-after": "3600" },
+            },
+        },
+    })
+    await start(
+        file(
+            ["one", "two"]
+                .map(
+                    (page) =>
+                        `<outline text="${page}" xmlUrl="https://busy.example/${page}"/>`,
+                )
+                .join(""),
+        ),
+    )
+    await work()
+    assert.equal((await run()).failed, 2)
+    assert.deepEqual(site.calls, [
+        "https://busy.example/one",
+        "https://busy.example/feed",
+    ])
+})
+
+test("a feed that got no turn to refresh waits for the import's next one", async (t) => {
+    const { start, run, work, store } = await world(t, {
+        answers: { [link("a")]: feed("A") },
+    })
+    const refresh = store.sources.serializeRefresh.bind(store.sources)
+    let busy = 1
+    store.sources.serializeRefresh = async (...args) => {
+        if (busy-- > 0) throw new RefreshesBusy()
+        return refresh(...args)
+    }
+    await start(file(outline("a")))
+    await work()
+    assert.deepEqual(outcomes(await run()), { [link("a")]: "subscribed" })
 })

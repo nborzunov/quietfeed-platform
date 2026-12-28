@@ -49,6 +49,10 @@ test("a phrase matches whole words in any letter case", () => {
         ["AI", "新しいAIツール", true],
         ["AI", "データーAI", true],
         ["AI", "新しいRAIDツール", false],
+        // A mark that no single letter holds is still inside its word.
+        ["mbarag", "Mbarag\u0303a rehegua", false],
+        ["กิน", "ไปกินข้าว", true],
+        ["AI", "ใช้AIดี", true],
         ["e-mail", "Your E-Mail is full", true],
         ["give-away", "A give away", false],
         ["a/b|c", "Test a/b|c now", true],

@@ -74,11 +74,16 @@ export function normalized(text: string): string {
     return text.normalize("NFC").replace(/[\u2018\u2019\u02BC]/g, "'")
 }
 
-/** Scripts written without spaces: a word there has no edge to find. */
-const UNSPACED =
+/**
+ * Scripts written without spaces: a word there has no edge to find. Letters
+ * they share, such as a long vowel sign, count; marks others share do not.
+ */
+const UNSPACED_LETTER =
     /[\p{scx=Hani}\p{scx=Hira}\p{scx=Kana}\p{scx=Thai}\p{scx=Laoo}\p{scx=Khmr}\p{scx=Mymr}]/u
+const UNSPACED_MARK =
+    /[\p{sc=Hani}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Laoo}\p{sc=Khmr}\p{sc=Mymr}]/u
 /** A letter, mark or digit that a word could go on with. */
-const WORD = `(?!${UNSPACED.source})[\\p{L}\\p{M}\\p{N}_]`
+const WORD = `(?:(?!${UNSPACED_LETTER.source})[\\p{L}\\p{N}_]|(?!${UNSPACED_MARK.source})\\p{M})`
 const isWordEdge = (char: string) => new RegExp(WORD, "u").test(char)
 
 function phrasePattern(phrase: string): RegExp {
