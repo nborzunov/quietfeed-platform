@@ -41,6 +41,12 @@ export default defineRailway(() => {
 		region: 'europe-west4-drams3a',
 		sizeMB: 5000,
 	})
+	const searchVolume = volume('elasticsearch-volume', {
+		alerts: { usage: { '100': {}, '80': {}, '95': {} } },
+		allowOnlineResize: true,
+		region: 'europe-west4-drams3a',
+		sizeMB: 5000,
+	})
 	const minio = service('minio', {
 		source: image('pgsty/minio:RELEASE.2026-08-04T00-00-00Z'),
 		build: { buildEnvironment: 'V3', builder: 'RAILPACK' },
@@ -51,7 +57,7 @@ export default defineRailway(() => {
 	})
 	// App services rebuild from main once the Verify workflow passes (checkSuites = "Wait for CI").
 	const api = service('api', {
-		source: github('nborzunov/media-crawler-app', {
+		source: github('nborzunov/quietfeed-platform', {
 			branch: 'main',
 			checkSuites: true,
 		}),
@@ -77,11 +83,31 @@ export default defineRailway(() => {
 		// Two replicas: the private DNS name resolves to both and the web proxy balances them.
 		replicas: { 'europe-west4-drams3a': 2 },
 	})
+	// Global search: private, one node, no backups (rebuilt from PostgreSQL). ELASTIC_PASSWORD
+	// and ES_JAVA_OPTS (a 512 MB heap) live in Railway.
+	const elasticsearch = service('elasticsearch', {
+		source: github('nborzunov/quietfeed-platform', {
+			branch: 'main',
+			checkSuites: true,
+		}),
+		build: {
+			builder: 'DOCKERFILE',
+			dockerfilePath: 'deploy/elasticsearch.Dockerfile',
+			watchPatterns: ['deploy/elasticsearch*'],
+		},
+		deploy: {
+			restartPolicyType: 'ON_FAILURE',
+			restartPolicyMaxRetries: 10,
+			limitOverride: { containers: { cpu: 2, memoryBytes: 1_000_000_000 } },
+		},
+		replicas: { 'europe-west4-drams3a': 1 },
+		volumeMounts: { '/data': searchVolume },
+	})
 	const postgresBackupBucket = bucket('media-crawler-pg-backups', {
 		region: 'ams',
 	})
 	const postgresBackup = service('postgres-backup', {
-		source: github('nborzunov/media-crawler-app', {
+		source: github('nborzunov/quietfeed-platform', {
 			branch: 'main',
 			checkSuites: true,
 		}),
@@ -98,7 +124,7 @@ export default defineRailway(() => {
 	})
 	// The only public service: static build, /api to every API replica, /media to the archive.
 	const web = service('web', {
-		source: github('nborzunov/media-crawler-app', {
+		source: github('nborzunov/quietfeed-platform', {
 			branch: 'main',
 			checkSuites: true,
 		}),
@@ -131,12 +157,14 @@ export default defineRailway(() => {
 		resources: [
 			minio,
 			api,
+			elasticsearch,
 			Postgres,
 			postgresBackup,
 			postgresBackupBucket,
 			Redis,
 			web,
 			minioVolume,
+			searchVolume,
 			redisVolume,
 			postgresVolume,
 		],

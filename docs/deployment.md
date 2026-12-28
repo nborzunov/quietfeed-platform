@@ -52,24 +52,26 @@ The API doesn't start in production without `RESEND_API_KEY`, `MAIL_FROM`, `YOUT
 
 ## Global search
 
-**Not deployed yet.** Slice S8 of [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30) adds it once the owner agrees to its cost, roughly $10 a month. Until then the variables stay unset, nothing is indexed and readers see no search. Migrations 0017 and 0018 are safe without it: waiting changes take at most one row per Post.
+**Not deployed yet.** The owner approved its cost, roughly $10 a month, on 2026-12-28 (slice S8 of [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30)). Until the steps below are done, nothing is indexed and readers see no search. Migrations 0017 and 0018 are safe without it: waiting changes take at most one row per Post.
 
-The plan is one private Elasticsearch node of about 1 GB, with a password and its own volume and no backups, because the index is rebuilt from PostgreSQL ([ADR 0004](adr/0004-elasticsearch-for-global-search.md)).
+`elasticsearch` in [`.railway/railway.ts`](../.railway/railway.ts) is one private node limited to 1 GB, with a password and its own volume. It has no backups, because the index is rebuilt from PostgreSQL ([ADR 0004](adr/0004-elasticsearch-for-global-search.md)). [Its image](../deploy/elasticsearch.Dockerfile) covers what Railway does differently, checked locally on 2026-12-28 with a root-owned volume, an IPv6-only network and a 1 GB limit:
 
-Check these on Railway first; none could be tested locally:
+- The volume is mounted as root, and Elasticsearch won't run as root: the start script hands over `/data/elasticsearch` and continues as user 1000.
+- The private network is IPv6: it listens on `::`.
+- `vm.max_map_count` can't be raised: `node.store.allow_mmap` is `false`.
 
-- Elasticsearch won't run as root, while a volume may be mounted as root. It may need a small image that fixes ownership first.
-- The private network may need Elasticsearch to listen on IPv6.
-- `vm.max_map_count` can't be changed there; set `node.store.allow_mmap: false`.
-- Whether Railway's HTTP logs keep the query part of `/search?q=…` when a page is reloaded. If they do, take it to the owner before switching search on.
+Railway's HTTP log records the path `/search` without the query (checked in production on 2026-12-28), so readers' words don't reach it.
 
-To switch it on:
+**Blocked first:** since 2026-12-23 every `api` deployment has failed with "Required in production: YOUTUBE_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET", and production still runs the API of 2026-12-18. Set those three on `api` before anything below.
 
-1. Create the service.
-2. Set `ELASTICSEARCH_URL` and `ELASTICSEARCH_PASSWORD` on `api`, and deploy.
-3. Run `node dist/infrastructure/search/rebuildIndex.js` in an `api` container. It prints how many Posts it indexed; compare that with the number of Posts in PostgreSQL.
-4. Set `SEARCH_ENABLED=true`. The API doesn't start with it unless the URL and password are set.
-5. Search as a reader, and check that `media_crawler_search_changes{state="waiting"}` returns to 0.
+To switch it on, after the code is on `main`:
+
+1. Run `railway config plan`. It should add `elasticsearch` and `elasticsearch-volume` and change nothing else. Then run `railway config apply`.
+2. On `elasticsearch`, set a random `ELASTIC_PASSWORD` and `ES_JAVA_OPTS=-Xms512m -Xmx512m`, and deploy.
+3. On `api`, set `ELASTICSEARCH_URL=http://${{elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200` and `ELASTICSEARCH_PASSWORD=${{elasticsearch.ELASTIC_PASSWORD}}`, and deploy.
+4. Run `node dist/infrastructure/search/rebuildIndex.js` in an `api` container. It prints how many Posts it indexed; compare that with the number of Posts in PostgreSQL.
+5. Set `SEARCH_ENABLED=true`. The API doesn't start with it unless the URL and password are set.
+6. Search as a reader, and check that `media_crawler_search_changes{state="waiting"}` returns to 0.
 
 **Rollback:** set `SEARCH_ENABLED=false`. The migrations and the index can stay.
 
