@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "search_text" boolean DEFAULT true NOT NULL;

@@ -51,7 +51,9 @@ test('an empty list takes the whole width, with no "Pick a Post" pane', async ({
 	await readerFixture(page)
 	await page.goto('/')
 	await expect(list(page)).toBeVisible()
-	await posts(page).getByPlaceholder(m.searchPosts).fill('nothing matches this')
+	await posts(page)
+		.getByPlaceholder(m.filterByTitle)
+		.fill('nothing matches this')
 	await expect(posts(page).locator('.empty-state')).toBeVisible()
 	await expect(page.getByText(m.choosePostTitle)).toHaveCount(0)
 	const box = (await posts(page).locator('.empty-state').boundingBox())!

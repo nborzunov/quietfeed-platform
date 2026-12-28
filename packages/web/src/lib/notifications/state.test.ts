@@ -19,6 +19,7 @@ const base = (): NotificationSettings => ({
 		time: '12:00',
 		email: false,
 	},
+	search: { text: true },
 })
 const subs = (): SubscriptionNotify[] => [
 	{ rssLink: 'a', feedTitle: 'A', notify: true, email: true },
@@ -32,6 +33,7 @@ function setup(
 		digest?: boolean
 		subscription?: boolean
 		timezone?: boolean
+		search?: boolean
 	} = {},
 ) {
 	const calls: string[] = []
@@ -53,6 +55,13 @@ function setup(
 			stored = { ...stored, channels }
 			return stored
 		},
+		updateSearch: async (search) => {
+			calls.push(`search:${search.text}`)
+			if (fail.search) throw new ApiError(503, 'unavailable')
+			stored = { ...stored, search }
+			return stored
+		},
+		onSearchSaved: () => calls.push('account read again'),
 		updateDigest: async (change) => {
 			calls.push(`digest:${JSON.stringify(change)}`)
 			if (fail.digest) throw new ApiError(400, 'invalid-digest-settings')
@@ -385,4 +394,39 @@ test('disposed before confirming Turn off all, it is not sent', async () => {
 	state.dispose()
 	await state.confirmDisableAll()
 	assert.deepEqual(writes, [])
+})
+
+test('searching inside Posts is a General draft; saving it reads the account again', async () => {
+	const { state, calls } = await loaded()
+	state.setSearchText(false)
+	assert.deepEqual(dirtyOf(state), { general: true, notifications: false })
+	state.discard('notifications')
+	assert.equal(get(state).settings?.search.text, false)
+	state.discard('general')
+	assert.equal(get(state).settings?.search.text, true)
+
+	state.setSearchText(false)
+	await state.save('general')
+	assert.deepEqual(calls, ['search:false', 'account read again'])
+	assert.equal(get(state).save.general.status, 'saved')
+	assert.equal(get(state).saved?.settings.search.text, false)
+
+	state.setTimezone('Asia/Tokyo')
+	await state.save('general')
+	assert.deepEqual(calls.slice(2), ['timezone:Asia/Tokyo'])
+})
+
+test('a failed save keeps the search draft and says why', async () => {
+	const { state, calls } = setup(
+		{ ...base(), timezone: 'UTC' },
+		{ search: true },
+	)
+	await state.load()
+	state.setSearchText(false)
+	await state.save('general')
+	assert.deepEqual(calls, ['search:false'])
+	const { status, dirty, message } = get(state).save.general
+	assert.deepEqual([status, dirty], ['failed', true])
+	assert.equal(message, new ApiError(503, 'unavailable').message)
+	assert.equal(get(state).settings?.search.text, false)
 })

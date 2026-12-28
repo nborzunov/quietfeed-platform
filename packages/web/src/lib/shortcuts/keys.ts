@@ -3,6 +3,8 @@ import { messages as m } from '../i18n/en.ts'
 // (enforced by `notifications/rules.shared.test.ts`).
 import { bindingSteps } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
 
+import { isAppleDevice } from './device.ts'
+
 /** The parts of a KeyboardEvent a shortcut step reads. */
 export type KeyPress = {
 	key: string
@@ -107,14 +109,24 @@ function stepParts(step: string): string[] {
 	return step.split('+')
 }
 
-/** The keycaps of each step: "shift+a" → [["Shift", "A"]], "g n" → [["g"], ["n"]]. */
-export function bindingKeycaps(binding: string): string[][] {
+/**
+ * The keycaps of each step: "shift+a" → [["Shift", "A"]], "g n" → [["g"], ["n"]].
+ * Meta shows as its key's own sign on Apple devices.
+ */
+export function bindingKeycaps(
+	binding: string,
+	apple: boolean = isAppleDevice(),
+): string[][] {
 	return bindingSteps(binding).map((step) => {
 		const parts = stepParts(step)
 		const key = parts.pop() ?? ''
 		const shifted = parts.includes('shift')
 		return [
-			...parts.map((modifier) => MODIFIER_LABELS[modifier] ?? modifier),
+			...parts.map((modifier) =>
+				apple && modifier === 'meta'
+					? m.shortcuts.keys.command
+					: (MODIFIER_LABELS[modifier] ?? modifier),
+			),
 			keyLabel(key, shifted),
 		]
 	})

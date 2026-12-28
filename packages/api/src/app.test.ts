@@ -7,7 +7,15 @@ import sharp from "sharp"
 import { buildApp } from "./app.js"
 import type { OutgoingEmail } from "./application/delivery/deliveryDeps.js"
 import { Digest } from "./domain/digests/digest.js"
-import { configFrom } from "./infrastructure/config/configPlugin.js"
+import {
+    configFrom,
+    type Config,
+} from "./infrastructure/config/configPlugin.js"
+import { rebuildIndexCommand } from "./infrastructure/search/rebuildIndexCommand.js"
+import {
+    startTestPostIndex,
+    type TestPostIndex,
+} from "./test/support/elasticsearchContainer.js"
 import {
     dockerAvailable,
     startRedisContainer,
@@ -17,8 +25,8 @@ import { createScratchDatabase } from "./test/support/scratchDatabase.js"
 import { StreamClient } from "./test/support/sseClient.js"
 
 /*
- * Starts the app readers get (`buildApp`) on a real PostgreSQL and Redis; only
- * the providers, the image hosts and the mailer are stand-ins. Each test
+ * Starts the app readers get (`buildApp`) on a real PostgreSQL, Redis and
+ * Elasticsearch; only the providers, the image hosts and the mailer are stand-ins. Each test
  * checks that a feature is connected, through what a reader sees; the rules
  * of each feature have tests of their own. Needs Docker and TEST_DATABASE_URL.
  */
@@ -69,11 +77,13 @@ async function eventually<T>(
     }
 }
 
-describe("the composed app", { skip, timeout: 120_000 }, () => {
+describe("the composed app", { skip, timeout: 240_000 }, () => {
     const blogs = new Map<string, Blog>()
     const codes = new Map<string, string>()
     const emails: OutgoingEmail[] = []
     let redis: RedisContainer | undefined
+    let elastic: TestPostIndex | undefined
+    let config: Config
     let database: Awaited<ReturnType<typeof createScratchDatabase>> | undefined
     let app: FastifyInstance
     let created: FastifyInstance | undefined
@@ -103,52 +113,54 @@ describe("the composed app", { skip, timeout: 120_000 }, () => {
             .toBuffer()
         database = await createScratchDatabase()
         redis = await startRedisContainer()
-        app = await buildApp(
-            configFrom({
-                DATABASE_URL: database.url,
-                REDIS_URL: redis.url,
-                SESSION_SECRET: "composed-app-test-secret-at-least-32-chars",
-                LOG_LEVEL: "fatal",
-                IMAGE_BUCKET: "images",
-                IMAGE_PUBLIC_BASE_URL: ARCHIVE,
-                OLDER_POSTS_PAGES_PER_SECOND: "50",
-                // Without a DNS lookup: the blogs only exist here.
-                DEV_TRUSTED_FEED_HOSTS:
-                    "older.example,state.example,images.example,email.example,digest.example,live.example",
-            }),
-            {
-                tracking: undefined,
-                onCreate: (app) => (created = app),
-                outside: {
-                    fetch: providers,
-                    images: {
-                        fetcher: {
-                            fetch: async () => ({
-                                bytes: picture,
-                                contentType: "image/png",
-                            }),
-                        },
-                        bucket: { async put() {} },
-                        async close() {},
+        elastic = await startTestPostIndex()
+        config = configFrom({
+            DATABASE_URL: database.url,
+            REDIS_URL: redis.url,
+            ELASTICSEARCH_URL: elastic.url,
+            SEARCH_ENABLED: "true",
+            SESSION_SECRET: "composed-app-test-secret-at-least-32-chars",
+            LOG_LEVEL: "fatal",
+            IMAGE_BUCKET: "images",
+            IMAGE_PUBLIC_BASE_URL: ARCHIVE,
+            OLDER_POSTS_PAGES_PER_SECOND: "50",
+            // Without a DNS lookup: the blogs only exist here.
+            DEV_TRUSTED_FEED_HOSTS:
+                "older.example,state.example,images.example,email.example,digest.example,live.example,search.example",
+        })
+        app = await buildApp(config, {
+            tracking: undefined,
+            onCreate: (app) => (created = app),
+            outside: {
+                fetch: providers,
+                images: {
+                    fetcher: {
+                        fetch: async () => ({
+                            bytes: picture,
+                            contentType: "image/png",
+                        }),
                     },
-                    mailer: {
-                        async sendSignInCode(email, code) {
-                            codes.set(email, code)
-                        },
-                        async sendAccountDeleted() {},
-                        async sendEmail(email) {
-                            emails.push(email)
-                        },
+                    bucket: { async put() {} },
+                    async close() {},
+                },
+                mailer: {
+                    async sendSignInCode(email, code) {
+                        codes.set(email, code)
+                    },
+                    async sendAccountDeleted() {},
+                    async sendEmail(email) {
+                        emails.push(email)
                     },
                 },
             },
-        )
+        })
         await app.listen({ port: 0, host: "127.0.0.1" })
     })
 
     after(async () => {
         await created?.close()
         redis?.remove()
+        await elastic?.close()
         await database?.drop()
     })
 
@@ -343,6 +355,30 @@ describe("the composed app", { skip, timeout: 120_000 }, () => {
             })
             await sleep(100)
             assert.ok(stream.events("source.refreshState").length > 0)
+        })
+    })
+
+    test("global search finds a new Post, and its setting is saved", async () => {
+        await rebuildIndexCommand(config, () => {})
+        const ada = await reader("search.example")
+        await ada.preview()
+        await ada.subscribe()
+        // The sync job adds the Posts within seconds.
+        await eventually(async () => {
+            const found = (
+                await ada.call("POST", "/search/posts", { q: "latest" })
+            ).json() as { results: { post: { postId: string } }[] }
+            assert.deepEqual(
+                found.results.map(({ post }) => post.postId),
+                ["search.example-latest"],
+            )
+        }, 30_000)
+
+        await ada.call("PUT", "/settings/search", { text: false })
+        const me = (await ada.call("GET", "/auth/me")).json() as object
+        assert.partialDeepStrictEqual(me, {
+            searchEnabled: true,
+            searchText: false,
         })
     })
 })

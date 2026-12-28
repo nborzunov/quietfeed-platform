@@ -806,6 +806,10 @@ export const scenarios: Scenario[] = [
                 weekday: 2,
             })
             assert.equal(settings.digest.time, "12:00")
+            const titlesOnly = await api.ok("PUT /settings/search", {
+                text: false,
+            })
+            assert.equal(titlesOnly.settings.search.text, false)
 
             const key = "PUT /settings/shortcuts/post.next"
             await api.ok("GET /settings/shortcuts")

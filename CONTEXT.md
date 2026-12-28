@@ -19,7 +19,7 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 ## Unreachable Sources (#99)
 
-- [#99](https://github.com/nborzunov/quietfeed-platform/issues/99), branch `nborzunov/feat/unreachable-sources` from `main`, migration 0017. It applies to every Source. The platform branches of #56 (#96, #97) build on it: they merge it so a missing account counts as a failure.
+- [#99](https://github.com/nborzunov/quietfeed-platform/issues/99), branch `nborzunov/feat/unreachable-sources` from `main`, migration 0019. It applies to every Source. The platform branches of #56 (#96, #97) build on it: they merge it so a missing account counts as a failure.
 
 ## Source history integration (#49)
 
@@ -99,6 +99,14 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Open**: approve the legal copy and replace its visible TODOs. Confirm Railway's actual ingress peer behavior and two distinct public client IPs after an authorized rollout. Real iframe playback remains to be verified. Spotify's live player bundle requires `unsafe-eval` in the CSP; revisit when the provider ships a bundle without runtime evaluation. No live Railway state changed.
 - **Next**: owner review of [PR #68](https://github.com/nborzunov/media-crawler-app/pull/68), using [ADR 0002 and #15](docs/adr/0002-erase-deleted-accounts.md) for export and erasure. The application phase and management milestone are recorded below. GitHub issue reads worked, but the token lacks `read:project`, so the board and Ready status were not changed or verified.
 
+## Global search handoff (#30)
+
+- **Working branch** is `nborzunov/full-text-search-30`, [PR #119](https://github.com/nborzunov/quietfeed-platform/pull/119) for [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30). It holds slices S1–S7: the index and its sync, the rebuild, the search API and setting, the filters' new wording, the search page, the overlay and the docs. Checks and the reviewed range are recorded on the PR.
+- **Reviewed:** four rounds; all their findings are fixed, each with a test that failed first. The last three (a reload across an account change, retries of Mark all as read, a filter chosen before Back) are recorded on PR #119.
+- **Production API:** it had stayed on the version of 2026-12-18 for missing YouTube and Spotify keys. They were set on 2026-12-28 with the owner's approval, and `main` at `7019246` deployed.
+- **Next action:** the owner approved merging PR #119 and S8 on 2026-12-28. Follow the steps in [Deployment](docs/deployment.md#global-search); #30 records how far they are.
+- **Known limits**: a Post id over 512 bytes can be read but not found; middle-of-word matching works only in the title filters; transcripts aren't searched.
+
 ## Phase and iteration
 
 Owner-confirmed portfolio state is **Active** (2026-11-18). Application phase and outcome iteration are unconfirmed. Management milestone [Make project switching reliable](https://github.com/nborzunov/media-crawler-app/milestone/1) has [iteration review #3](https://github.com/nborzunov/media-crawler-app/issues/3). The [project board](https://github.com/users/nborzunov/projects/10) tracks Status and Phase. Its automation verification is in [#5](https://github.com/nborzunov/media-crawler-app/issues/5).
@@ -107,7 +115,7 @@ Owner-confirmed portfolio state is **Active** (2026-11-18). Application phase an
 
 - Domain modules own business rules. Client workflows and preferences belong in state modules or containers. Shared Source and Post data is distinct from each user's state and collections.
 - [ADR 0001](docs/adr/0001-retain-removed-domain-entities.md) defines retained entities and unfollowed-Source behavior. [ADR 0002](docs/adr/0002-erase-deleted-accounts.md) defines the physical-erasure exception. [Issue #15](https://github.com/nborzunov/media-crawler-app/issues/15) covers account export and deletion.
-- Title search stays local to the current view. Sorting and filter preferences persist per browser and user. [Issue #8](https://github.com/nborzunov/media-crawler-app/issues/8) tracks the reader follow-up.
+- The title filter stays local to the current view; global search covers everything the reader may see. [ADR 0004](docs/adr/0004-elasticsearch-for-global-search.md) records why it uses Elasticsearch and what happens when that is down. Sorting and filter preferences persist per browser and user. [Issue #8](https://github.com/nborzunov/media-crawler-app/issues/8) tracks the reader follow-up.
 - The latest Subscription stretch defines Digest eligibility. Global Email masks saved choices. Email stays editable while Notify is off. Signed Email unsubscribe uses the rules recorded in [#16](https://github.com/nborzunov/media-crawler-app/issues/16).
 - PostgreSQL keeps sessions and durable delivery state. Redis runs jobs, rate limits and live fan-out. Existing signed-in readers can keep reading during a Redis outage. Live clients fall back to polling, sign-in fails closed, and pending email is reconciled after recovery.
 
@@ -117,7 +125,7 @@ Follow the [development workflow](docs/agents/workflow.md), [coding standards](C
 
 Both the [older design session](docs/history/2026-11-19-design-session.md) and the [handoff history through 2026-11-24](docs/history/2026-11-24-project-handoff.md) preserve earlier decisions and evidence.
 
-**Last reviewed** 2026-12-24.
+**Last reviewed** 2026-12-28.
 
 ## Language
 
@@ -147,6 +155,17 @@ _Avoid_: Dead, broken, disabled
 
 **Subscription**:
 A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read. Subscribing stores no per-user state: read is the default.
+
+**Global search**:
+Finding any Post the reader may see by its title or text, on the search page or in the search overlay. It covers Posts of active Subscriptions, read or unread, plus Favorites and Later from any Source.
+_Avoid_: Title search, full-text search (in reader text)
+
+**Filter**:
+Narrowing one open list, by title or by Kind, Source, Unread and Favorites. It never leaves that list.
+_Avoid_: Search (for the box above a list)
+
+**Search copy**:
+The copy of a Post's title and text in Elasticsearch that global search matches against. PostgreSQL holds the Post itself.
 
 **Topic**:
 A user's own folder of Subscriptions. Topics nest to any depth; a Subscription is in at most one Topic, and Subscriptions without one stay at the root. A Topic's Post list holds the Posts of every Subscription under it, read ones too, like a Subscription's list; the Unread filter hides the read ones (owner, 2026-12-08, #57). Deleting a Topic moves its contents up one level and never ends a Subscription.

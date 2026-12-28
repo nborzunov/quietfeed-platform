@@ -43,9 +43,11 @@
 		iconButtonClass,
 		primaryButtonClass,
 		quietButtonClass,
-		segmentTabClass,
 	} from '#lib/reader/styles.ts'
 	import LoadError from '#lib/components/load-error.svelte'
+	import KindTabs from '#lib/components/kind-tabs.svelte'
+	import CarryOverLink from '#lib/components/search/carry-over.svelte'
+	import type { CarryOver } from '#lib/search/copy.ts'
 	import { showsArtwork } from '#lib/components/source-artwork.svelte'
 	import { formatCount } from '#lib/reader/count.ts'
 
@@ -72,7 +74,10 @@
 		unreadTotal,
 		newPostsOpen,
 		primary,
+		carryOver,
 	}: {
+		/** The filter has words: global search takes them further. */
+		carryOver: CarryOver | null
 		/** Unread Posts across active Subscriptions, on the New posts control. */
 		unreadTotal: number
 		/** New posts is the open Post list: its control looks selected. */
@@ -180,19 +185,6 @@
 		return feed.notify ? `${counted}, ${m.notify.notificationsOn}` : counted
 	}
 </script>
-
-{#snippet tab(value: KindFilter, label: string)}
-	<Tabs.Trigger
-		{value}
-		aria-label="{label}: {sourceCountLabel(
-			columnsByKind[value].subscriptionCount,
-		)}"
-		class="flex min-h-10 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold {segmentTabClass}"
-	>
-		<KindIcon kind={value} size={15} />
-		<span>{label}</span>
-	</Tabs.Trigger>
-{/snippet}
 
 {#snippet newTopicRow(depth: number)}
 	<li
@@ -471,7 +463,7 @@
 			illustration={filteredOut ? 'search' : 'subscriptions'}
 			title={filteredOut ? m.noMatchingSubscriptions : emptyLabel}
 			description={filteredOut
-				? m.tryAnotherSearchOrClearYourFilters
+				? m.tryOtherWordsOrClearYourFilters
 				: m.addAYouTubeChannelASpotifyShowOrAnRSSLink}
 		>
 			{#if !filteredOut}
@@ -480,6 +472,8 @@
 						<PlusIcon size={17} aria-hidden="true" />
 					</ButtonIcon>
 				</button>
+			{:else if carryOver}
+				<CarryOverLink to={carryOver} variant="button" />
 			{/if}
 		</EmptyState>
 	{:else}
@@ -503,6 +497,9 @@
 							{@render newTopicRow(row.depth + 1)}
 						{/if}
 					{/each}
+					{#if carryOver}
+						<li><CarryOverLink to={carryOver} variant="row" /></li>
+					{/if}
 				</ul>
 			</ScrollArea.Viewport>
 			<ScrollArea.Scrollbar
@@ -590,15 +587,11 @@
 			</div>
 		</div>
 		{#if totalCount > 0 || error}
-			<Tabs.List
-				class="mt-4 grid grid-cols-4 gap-0.5 rounded-xl bg-sunken/60 p-1"
-				aria-label={m.filterSubscriptionsByKind}
-			>
-				{@render tab('all', m.all)}
-				{@render tab('posts', m.posts)}
-				{@render tab('video', m.video)}
-				{@render tab('podcast', m.podcast)}
-			</Tabs.List>
+			<KindTabs
+				label={m.filterSubscriptionsByKind}
+				describe={(value, label) =>
+					`${label}: ${sourceCountLabel(columnsByKind[value].subscriptionCount)}`}
+			/>
 			{@render toolbar()}
 		{/if}
 		{#if error}

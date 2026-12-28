@@ -1,5 +1,5 @@
 {
-  "id": "8feb2f40-14fa-4de3-b1c0-c5a577b18d87",
+  "id": "3dd99ecd-9175-4ad7-a915-06e852870735",
   "prevId": "14ffbd74-9d09-42b0-8eb2-217c4902bd54",
   "version": "7",
   "dialect": "postgresql",
@@ -809,6 +809,45 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.search_index_changes": {
+      "name": "search_index_changes",
+      "schema": "",
+      "columns": {
+        "post_id": {
+          "name": "post_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nextval('search_index_revision')"
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "rejected_at": {
+          "name": "rejected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.sessions": {
       "name": "sessions",
       "schema": "",
@@ -963,13 +1002,6 @@
           "notNull": true,
           "default": 0
         },
-        "failures": {
-          "name": "failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "started_at": {
           "name": "started_at",
           "type": "timestamp with time zone",
@@ -1024,11 +1056,11 @@
       "checkConstraints": {
         "source_histories_state_check": {
           "name": "source_histories_state_check",
-          "value": "\"source_histories\".\"state\" in ('loading', 'complete', 'failed', 'unreachable')"
+          "value": "\"source_histories\".\"state\" in ('loading', 'complete', 'failed')"
         },
         "source_histories_counts_check": {
           "name": "source_histories_counts_check",
-          "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0 and \"source_histories\".\"failures\" >= 0"
+          "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -1660,7 +1692,18 @@
   },
   "enums": {},
   "schemas": {},
-  "sequences": {},
+  "sequences": {
+    "public.search_index_revision": {
+      "name": "search_index_revision",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1000",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
   "roles": {},
   "policies": {},
   "views": {},

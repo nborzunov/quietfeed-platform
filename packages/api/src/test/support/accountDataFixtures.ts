@@ -337,6 +337,11 @@ export function accountFixtures(
             ],
             other: [],
         },
+        search_index_changes: {
+            owner: [],
+            shared: [{ postId: p("post-erased-earlier"), changedAt: at }],
+            other: [],
+        },
     }
 }
 

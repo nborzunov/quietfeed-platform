@@ -119,6 +119,18 @@
 			"rule": "unlisted-text",
 			"within": "missingKey",
 			"reason": "Log message that tells the operator which key to set."
+		},
+		{
+			"file": "packages/api/src/infrastructure/search/postIndexDefinition.ts",
+			"rule": "unlisted-text",
+			"value": "ё=>е",
+			"reason": "Elasticsearch character mapping rule; it is never shown."
+		},
+		{
+			"file": "packages/api/src/infrastructure/search/postIndexDefinition.ts",
+			"rule": "unlisted-text",
+			"value": "Ё=>Е",
+			"reason": "Elasticsearch character mapping rule; it is never shown."
 		}
 	]
 }

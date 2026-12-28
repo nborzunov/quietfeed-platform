@@ -11,7 +11,7 @@
 		back,
 		children,
 	}: {
-		account: { id: string; email: string } | null
+		account: { id: string; email: string; searchEnabled: boolean } | null
 		title: string
 		back: { href: string; label: string }
 		children: Snippet

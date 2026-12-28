@@ -1,7 +1,8 @@
 import type { Post, PostSummary } from "../posts/post.js"
 import type { Page, PageRequest } from "../pagination.js"
 import type { MarkAllAsRead, PostList } from "../posts/postList.js"
-import type { Source } from "../sources/source.js"
+import type { SearchVisibility } from "../search/postSearchIndex.js"
+import type { Source, SourceKind } from "../sources/source.js"
 import type { UserPost } from "./userPost.js"
 
 export type FeedPost = { userPost: UserPost; post: Post }
@@ -44,6 +45,17 @@ export interface UserPostRepository {
     listPage(list: PostList, page: PageRequest): Promise<ListedPage>
     /** How many Posts the list holds. */
     countList(list: PostList): Promise<number>
+    /**
+     * What a global search may find for the user: every Post of their active
+     * Subscriptions, and their Favorite and Later Posts of other Sources. Both
+     * only from Sources of the Kind and the one Source asked for, if any.
+     */
+    searchableBy(
+        userId: string,
+        filters: { kind?: SourceKind; rssLink?: string },
+    ): Promise<SearchVisibility>
+    /** Those Posts with the user's state, in any order; ones that are gone are left out. */
+    listByIds(userId: string, postIds: string[]): Promise<ListedPost[]>
     /** A Post in the user's feed with its content, Source and Subscription state. */
     findWithPost(userId: string, postId: string): Promise<CollectionPost | null>
     /**

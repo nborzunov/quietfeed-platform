@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectiveBindings } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
 import { messages as m } from '../i18n/en.ts'
+import { deviceBindings } from './device.ts'
 import {
+	hiddenActions,
 	sequenceHintRows,
 	shortcutListGroups,
 	shortcutSettingsGroups,
@@ -69,4 +71,22 @@ test('the "Go to" hint lists the second key of every sequence that starts with t
 		['go.digests', 'd'],
 	)
 	assert.deepEqual(sequenceHintRows(effectiveBindings({}), 'j'), [])
+})
+
+test('without global search no list names its shortcut', () => {
+	const bindings = deviceBindings({})
+	const ids = (account: { searchEnabled: boolean } | null) => {
+		const hidden = hiddenActions(account)
+		return [
+			...shortcutListGroups(bindings, hidden).flatMap((group) =>
+				group.rows.map((row) => row.id),
+			),
+			...shortcutSettingsGroups(bindings, {}, hidden).flatMap((group) =>
+				group.actions.map((action) => action.id),
+			),
+		].filter((id) => id === 'search.open')
+	}
+	assert.equal(ids({ searchEnabled: true }).length, 2)
+	assert.equal(ids({ searchEnabled: false }).length, 0)
+	assert.equal(ids(null).length, 0)
 })

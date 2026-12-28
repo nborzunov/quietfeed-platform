@@ -24,6 +24,8 @@ import {
     type PostList,
     type PostListPosition,
 } from "../../domain/posts/postList.js"
+import type { SearchVisibility } from "../../domain/search/postSearchIndex.js"
+import type { SourceKind } from "../../domain/sources/source.js"
 import {
     UserPost,
     type SavedPlayback,
@@ -127,6 +129,14 @@ function containing(text: string): string {
     return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`
 }
 
+/** Sources of a Kind; one whose Kind is not known yet counts as Posts. */
+function ofKind(kind: SourceKind | undefined): SQL | undefined {
+    if (!kind) return undefined
+    return kind === "posts"
+        ? or(isNull(sources.kind), eq(sources.kind, "posts"))
+        : eq(sources.kind, kind)
+}
+
 /** SQL form of the domain rule `isInPostList` (domain/posts/postList.ts). */
 function inPostList(list: PostList): SQL | undefined {
     const { scope, filters } = list
@@ -149,11 +159,7 @@ function inPostList(list: PostList): SQL | undefined {
                   : isNotNull(userPosts.laterAt),
         filters.unreadOnly ? eq(userPosts.readState, "unread") : undefined,
         filters.favoritesOnly ? isNotNull(userPosts.favoriteAt) : undefined,
-        filters.kind === "posts"
-            ? or(isNull(sources.kind), eq(sources.kind, "posts"))
-            : filters.kind
-              ? eq(sources.kind, filters.kind)
-              : undefined,
+        ofKind(filters.kind),
         filters.rssLink ? eq(userPosts.rssLink, filters.rssLink) : undefined,
         filters.search
             ? ilike(posts.title, containing(filters.search))
@@ -318,11 +324,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                                 ])
                               : sql`false`
                           : undefined,
-                    filters.kind === "posts"
-                        ? or(isNull(sources.kind), eq(sources.kind, "posts"))
-                        : filters.kind
-                          ? eq(sources.kind, filters.kind)
-                          : undefined,
+                    ofKind(filters.kind),
                 ),
             )
             .as("feed")
@@ -431,6 +433,74 @@ export class PostgresUserPostRepository implements UserPostRepository {
                     : undefined,
             )
         return row?.count ?? 0
+    }
+
+    async searchableBy(
+        userId: string,
+        filters: { kind?: SourceKind; rssLink?: string },
+    ): Promise<SearchVisibility> {
+        const db = this.database.current
+        const [followed, saved] = await Promise.all([
+            db
+                .select({ rssLink: subscriptions.rssLink })
+                .from(subscriptions)
+                .innerJoin(sources, eq(sources.rssLink, subscriptions.rssLink))
+                .where(
+                    and(
+                        eq(subscriptions.userId, userId),
+                        isActiveSubscription,
+                        ofKind(filters.kind),
+                        filters.rssLink
+                            ? eq(subscriptions.rssLink, filters.rssLink)
+                            : undefined,
+                    ),
+                ),
+            db
+                .select({ postId: userPosts.postId })
+                .from(userPosts)
+                .innerJoin(sources, eq(sources.rssLink, userPosts.rssLink))
+                .leftJoin(subscriptions, activeSubscription)
+                .where(
+                    and(
+                        eq(userPosts.userId, userId),
+                        or(
+                            isNotNull(userPosts.favoriteAt),
+                            isNotNull(userPosts.laterAt),
+                        ),
+                        isNull(subscriptions.userId),
+                        ofKind(filters.kind),
+                        filters.rssLink
+                            ? eq(userPosts.rssLink, filters.rssLink)
+                            : undefined,
+                    ),
+                ),
+        ])
+        return {
+            rssLinks: followed.map(({ rssLink }) => rssLink),
+            postIds: saved.map(({ postId }) => postId),
+        }
+    }
+
+    async listByIds(userId: string, postIds: string[]): Promise<ListedPost[]> {
+        if (postIds.length === 0) return []
+        const rows = await this.database.current
+            .select({
+                userPost: joinedUserPostColumns,
+                post: listedPostColumns,
+                source: sources,
+                subscribed: sql<boolean>`${subscriptions.userId} is not null`,
+            })
+            .from(posts)
+            .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
+            .leftJoin(userPosts, storedRowOf(userId))
+            .leftJoin(subscriptions, followsSourceOf(userId))
+            .where(inArray(posts.id, postIds))
+        return rows.map(({ userPost, post, source, subscribed }) => ({
+            userPost: stateOf(userId, userPost, post),
+            post: toPostSummary(post),
+            source: toSource(source),
+            subscribed,
+        }))
     }
 
     /**

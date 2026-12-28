@@ -1,0 +1,12 @@
+# One private node; the index is rebuilt from PostgreSQL when it is lost.
+discovery.type: single-node
+# Railway's private network is IPv6; `::` listens on both.
+network.host: '::'
+# A folder of its own, because the volume's root holds lost+found.
+path.data: /data/elasticsearch
+# vm.max_map_count can't be raised on Railway.
+node.store.allow_mmap: false
+# A password (ELASTIC_PASSWORD), without TLS: the network is private.
+xpack.security.enabled: true
+xpack.ml.enabled: false
+ingest.geoip.downloader.enabled: false

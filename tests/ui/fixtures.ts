@@ -4,6 +4,7 @@ import type {
 	OpenedPost,
 	PartialHistory,
 	PostSummary,
+	SearchRequest,
 	TimelineFeed,
 } from '../../packages/web/src/lib/api.ts'
 import type { CustomShortcuts } from '../../packages/api/src/domain/shortcuts/shortcutCatalog.ts'
@@ -12,6 +13,7 @@ import type { Playback } from '../../packages/api/src/domain/userPosts/playback.
 import type { WorldPost } from '../../packages/api/src/test/webBehaviour/world.ts'
 import { serverOf, type StandInAnswer } from '../stand-in/server.ts'
 import { rawServerText } from './off-contract.ts'
+import { searchAnswer } from './search-answer.ts'
 
 export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '5187'}`
 
@@ -19,7 +21,7 @@ export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '51
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
 		url.origin === origin &&
-		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|topics(?:\/|$)|events$)/.test(
+		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|topics(?:\/|$)|search(?:\/|$)|events$)/.test(
 			url.pathname,
 		)
 	)
@@ -96,6 +98,10 @@ export async function readerFixture(
 		startEmpty?: boolean
 		/** Has opened a Post before, so an empty library isn't a first run. */
 		returning?: boolean
+		/** Global search is on. Default: off. */
+		search?: boolean
+		/** Global search looks inside Posts, not only at titles. Default: on. */
+		searchText?: boolean
 	} = {},
 ) {
 	/** Shortcut API calls, as `METHOD /path body`. */
@@ -250,6 +256,8 @@ export async function readerFixture(
 	server.settings.timezone = 'Europe/Berlin'
 	server.shortcuts.custom = { ...options.shortcuts }
 	server.notifications = options.notifications ?? []
+	server.searchEnabled = options.search ?? false
+	server.settings.search.text = options.searchText ?? true
 	server.pageSize = options.pageSize ?? server.pageSize
 
 	const stored = { posts: server.posts, subscriptions: server.subscriptions }
@@ -319,6 +327,8 @@ export async function readerFixture(
 	const topicRequests: string[] = []
 	/** Reaching the end of a list, as `subscription <rssLink>` or `topic <id>`. */
 	const listEndRequests: string[] = []
+	/** Global searches the page asked for. */
+	const searches: SearchRequest[] = []
 	await page.route(
 		(url) => isFixtureApiUrl(url, options.origin),
 		(route) => {
@@ -339,6 +349,26 @@ export async function readerFixture(
 					}),
 				)
 			applyOptions()
+			if (path === '/search/posts') {
+				searches.push(body as SearchRequest)
+				return route.fulfill({
+					json: searchAnswer(
+						server.posts
+							.filter(
+								(post) =>
+									post.favoriteAt ||
+									post.laterAt ||
+									server.subscriptions.some(
+										(row) => row.rssLink === post.rssLink && !row.removedAt,
+									),
+							)
+							.map((post) => server.opened(post.postId)!),
+						body as SearchRequest,
+						server.settings.search.text,
+						options.pageSize ?? 50,
+					),
+				})
+			}
 			const query = url.searchParams
 			return route.fulfill(
 				adjusted(path, server.answer({ method, path, query, body })),
@@ -379,6 +409,7 @@ export async function readerFixture(
 		topicRequests,
 		topics: () => server.tree(),
 		listEndRequests,
+		searches,
 		/** A page of older Posts arrives: read, published before every other Post. */
 		storeOlderPosts(rssLink: string, count: number) {
 			const { title } = server.source(rssLink)
