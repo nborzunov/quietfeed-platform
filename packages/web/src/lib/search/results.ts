@@ -1,6 +1,12 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
-import type { PostSummary, SearchRequest, SearchResult } from '../api.ts'
+import type { SearchRequest, SearchResult } from '../api.ts'
+import {
+	createPostChanges,
+	withChange,
+	type PostChange,
+	type PostChanges,
+} from './post-changes.ts'
 
 /** What to search for; the page adds filters and an order to the words. */
 export type SearchQuery = Pick<SearchRequest, 'q' | 'kind' | 'source' | 'order'>
@@ -59,9 +65,11 @@ export function createSearchResults(options: {
 	search?: typeof api.searchPosts
 	/** Which of these Posts are unread, for `refresh`; without it, that does nothing. */
 	unreadAmong?: (postIds: string[]) => Promise<string[]>
+	/** What changed on Posts, when others look at it too. */
+	changes?: PostChanges
 }) {
 	const search = options.search ?? api.searchPosts
-	const { unreadAmong } = options
+	const { unreadAmong, changes = createPostChanges() } = options
 	const state = writable(empty())
 	let current = empty()
 	state.subscribe((value) => {
@@ -75,9 +83,6 @@ export function createSearchResults(options: {
 	let request: AbortController | null = null
 	/** Counts first pages asked for: their answers replace every result. */
 	let loads = 0
-	/** Counts read states set here, so a refresh never replaces a newer one. */
-	let reads = 0
-	const readAt = new Map<string, number>()
 	/** Counts changes elsewhere that `refresh` was told of. */
 	let changesElsewhere = 0
 	let refreshing = false
@@ -89,9 +94,17 @@ export function createSearchResults(options: {
 		return request
 	}
 
+	/** Results asked for at that moment, with what changed on their Posts since. */
+	const upToDate = (results: SearchResult[], asked: number) =>
+		results.map((result) => ({
+			...result,
+			post: withChange(result.post, changes.since(asked, result.post.postId)),
+		}))
+
 	async function load(next: SearchQuery) {
 		loads += 1
 		const before = changesElsewhere
+		const asked = changes.now()
 		const mine = begin()
 		update({ loading: true, error: null, loadingMore: false, moreError: null })
 		try {
@@ -103,7 +116,7 @@ export function createSearchResults(options: {
 			cursor = page.nextCursor
 			state.set({
 				...empty(),
-				results: page.results,
+				results: upToDate(page.results, asked),
 				count: page.count,
 				approximate: page.approximate,
 				hasMore: page.nextCursor !== null,
@@ -129,7 +142,7 @@ export function createSearchResults(options: {
 		ask: NonNullable<typeof unreadAmong>,
 	): Promise<'done' | 'stale' | 'failed'> {
 		const mine = loads
-		const since = reads
+		const since = changes.now()
 		const asked = current.results.map(({ post }) => post.postId)
 		let unread: Set<string>
 		try {
@@ -142,7 +155,7 @@ export function createSearchResults(options: {
 		update({
 			results: current.results.map((result) => {
 				const { postId } = result.post
-				if (!known.has(postId) || (readAt.get(postId) ?? 0) > since)
+				if (!known.has(postId) || 'read' in changes.since(since, postId))
 					return result
 				return {
 					...result,
@@ -209,6 +222,7 @@ export function createSearchResults(options: {
 			if (current.moreError && !retry) return
 			const asked = query
 			const before = changesElsewhere
+			const since = changes.now()
 			const mine = begin()
 			update({ loadingMore: true, moreError: null })
 			try {
@@ -223,7 +237,9 @@ export function createSearchResults(options: {
 				update({
 					results: [
 						...current.results,
-						...page.results.filter(({ post }) => !known.has(post.postId)),
+						...upToDate(page.results, since).filter(
+							({ post }) => !known.has(post.postId),
+						),
 					],
 					hasMore: page.nextCursor !== null,
 					loadingMore: false,
@@ -238,21 +254,14 @@ export function createSearchResults(options: {
 			}
 		},
 		/** The reader read or marked a Post: its result shows it and stays. */
-		patch(
-			postId: string,
-			change: Partial<
-				Pick<PostSummary, 'read' | 'favoriteAt' | 'laterAt' | 'playback'>
-			>,
-		) {
-			if ('read' in change) readAt.set(postId, ++reads)
+		patch(postId: string, change: PostChange) {
+			changes.record(postId, change)
 			update({
-				results: current.results.map((result) => {
-					if (result.post.postId !== postId) return result
-					const post = { ...result.post, ...change }
-					if (!post.favoriteAt) delete post.favoriteAt
-					if (!post.laterAt) delete post.laterAt
-					return { ...result, post }
-				}),
+				results: current.results.map((result) =>
+					result.post.postId === postId
+						? { ...result, post: withChange(result.post, change) }
+						: result,
+				),
 			})
 		},
 		clear,
