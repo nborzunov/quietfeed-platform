@@ -106,6 +106,7 @@ async function start(
     )
     return {
         lines,
+        listen: () => app.listen({ port: 0, host: "127.0.0.1" }),
         async reports() {
             await tracking!.flush()
             return reports
@@ -190,6 +191,51 @@ test("each reader has their own limit", async (t) => {
     assert.equal(limited.statusCode, 429)
     assert.deepEqual(limited.json(), { error: "rate-limited" })
     assert.equal((await api.search("boris")).statusCode, 200)
+})
+
+test("a search the reader gave up on stops in the index too, and is no failure", async (t) => {
+    let started!: () => void
+    const asked = new Promise<void>((resolve) => (started = resolve))
+    let stopped!: () => void
+    const ended = new Promise<void>((resolve) => (stopped = resolve))
+    const server = createServer((request, response) => {
+        request.resume()
+        started()
+        response.on("close", stopped)
+    }).listen(0, "127.0.0.1")
+    await once(server, "listening")
+    t.after(() => {
+        server.closeAllConnections()
+        server.close()
+    })
+    const { port } = server.address() as AddressInfo
+    const api = await start(
+        t,
+        new ElasticsearchPostIndex(
+            new ElasticsearchClient({ url: `http://127.0.0.1:${port}` }),
+        ),
+    )
+    const reader = new AbortController()
+    const search = fetch(`${await api.listen()}/search/posts`, {
+        method: "POST",
+        headers: {
+            cookie: "session=anna",
+            "content-type": "application/json",
+        },
+        body: JSON.stringify({ q: SECRET }),
+        signal: reader.signal,
+    })
+    await asked
+    reader.abort()
+    await assert.rejects(search, { name: "AbortError" })
+    // Well before the 3 seconds a search may take.
+    const outcome = await Promise.race([
+        ended.then(() => "stopped"),
+        new Promise((resolve) => setTimeout(resolve, 1_500, "still running")),
+    ])
+    assert.equal(outcome, "stopped")
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    assert.ok(!api.lines.some((line) => line.includes("search failed")))
 })
 
 /** An Elasticsearch that answers every request the same way. */

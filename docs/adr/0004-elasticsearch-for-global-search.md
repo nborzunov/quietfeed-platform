@@ -4,7 +4,7 @@ Global search finds any Post a reader may see by its title or text. Elasticsearc
 
 - **What the index holds.** One document per Post: its id, Source, title, plain text and date. No user data and no Kind. PostgreSQL first lists what the reader may see, Elasticsearch searches inside that, and the results are loaded from PostgreSQL again, so a Post that is gone can't be shown.
 - **Keeping it current.** A PostgreSQL trigger on `posts` records "this Post's copy may be out of date" in the same transaction as the write. The `search.sync` job copies the changes every 5 seconds and carries each row's revision as the document version, so a late write never replaces a newer one.
-- **When it is down.** Only global search fails, with its own message. Reading, the title filters, crawling, account deletion and `/health/ready` don't depend on it. Changes wait in PostgreSQL and are copied once it is back.
+- **When it is down.** Only global search fails, with its own message. Reading, the title filters, crawling, account deletion and `/health/ready` don't depend on it. Changes wait in PostgreSQL and are copied once it is back. After 10 minutes the job tells the owner through Sentry.
 - **No backups.** The index is rebuilt from PostgreSQL with `search:rebuild` while the app runs.
 - **One node, behind a switch.** `SEARCH_ENABLED` shows search to readers. Turning it off hides search without deploying older code.
 
@@ -18,7 +18,7 @@ Global search finds any Post a reader may see by its title or text. Elasticsearc
 
 ## Consequences
 
-This adds the repository's first triggers and a service to run and watch. A new searchable column must be added to the trigger. A change to how text is indexed needs a rebuild. Search can lag a crawl by a few seconds. [ADR 0002](0002-erase-deleted-accounts.md) covers how search copies of erased Posts are removed.
+This adds the repository's first triggers and a service to run and watch. A new searchable column must be added to the trigger. A change to how text is indexed needs a rebuild, and so does restoring PostgreSQL from a backup. Search can lag a crawl by a few seconds. [ADR 0002](0002-erase-deleted-accounts.md) covers how search copies of erased Posts are removed.
 
 The search text is in the page address (`/search?q=…`), so reload, Back and bookmarks work. The API receives it in a request body, which is not logged.
 

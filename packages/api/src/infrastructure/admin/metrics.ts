@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto"
 import { count, inArray } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
-import type { SearchBacklog } from "../../domain/search/searchChangeRepository.js"
+import type { SearchBacklog } from "../../application/search/searchChangeRepository.js"
 import { emailDeliveries } from "../db/schema.js"
 import type { QueueName } from "../../domain/events/catalog.js"
 

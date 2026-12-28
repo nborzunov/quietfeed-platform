@@ -9,7 +9,7 @@ import type { NotificationSettingsRepository } from "../../domain/notifications/
 import type { SessionRepository } from "../../domain/auth/sessionRepository.js"
 import type { SignInCodeRepository } from "../../domain/auth/signInCodeRepository.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
-import type { SearchChangeRepository } from "../../domain/search/searchChangeRepository.js"
+import type { SearchChangeRepository } from "../../application/search/searchChangeRepository.js"
 import type { SearchSettingsRepository } from "../../domain/search/searchSettingsRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"

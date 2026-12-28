@@ -5,6 +5,9 @@ const signals = [
     "job_attempt_failed",
     "job_dead_lettered",
     "email_delivery_failed",
+    "search_index_unavailable",
+    "search_index_behind",
+    "search_index_outdated",
     "process_startup_failed",
     "unhandled_error",
 ] as const
