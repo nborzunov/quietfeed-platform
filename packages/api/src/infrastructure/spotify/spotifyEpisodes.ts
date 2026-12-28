@@ -34,9 +34,11 @@ export async function fetchSpotifyShowFromApi(
 ): Promise<FetchedFeed | undefined> {
     const showId = showIdFromLink(showLink)
     if (!showId) throw new UnreadableSpotifyShow()
-    const show = await api.show(showId)
+    const [show, page] = await Promise.all([
+        api.show(showId),
+        api.episodes(showId, 0),
+    ])
     if (!show) return undefined
-    const page = await api.episodes(showId, 0)
     const imageUrl = largestImage(show.images)
     const title = show.name?.trim() ?? ""
     return {

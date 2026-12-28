@@ -94,6 +94,7 @@ async function world(historyLength = 120) {
     const deps: OlderPostsDeps = {
         histories: repositories.sourceHistories,
         sources: repositories.sources,
+        siteWaits: featuresOff.siteWaits,
         posts: repositories.posts,
         readers,
         queue,

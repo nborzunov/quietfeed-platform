@@ -26,6 +26,13 @@ export const users = pgTable(
             withTimezone: true,
             mode: "date",
         }).notNull(),
+        /** When the account last opened the app, to the hour: its Sources are checked less after a month away. */
+        lastActiveAt: timestamp("last_active_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
         /** IANA time zone; null until the browser detects it or the user picks one. */
         timezone: text("timezone"),
         /** Global Email channel. Masks per-item email choices without changing them. */
@@ -117,14 +124,34 @@ export const sources = pgTable(
             withTimezone: true,
             mode: "date",
         }).notNull(),
+        /**
+         * What requests are limited to (`siteOf`). Null, and `dueAt` its
+         * default, only when the version before this column stored the Source;
+         * its next check fills them in.
+         */
+        site: text("site"),
+        /** `RefreshPolicy.nextCheckAt`; null once unreachable. */
+        dueAt: timestamp("due_at", {
+            withTimezone: true,
+            mode: "date",
+        }).defaultNow(),
+        /** Goes ahead of the others when checks are behind. */
+        popular: boolean("popular").notNull().default(false),
     },
     (table) => [
+        index("sources_due_at_idx").on(table.dueAt),
         check(
             "sources_kind_check",
             sql`${table.kind} is null or ${table.kind} in ('video', 'podcast', 'posts')`,
         ),
     ],
 )
+
+/** Sites that asked us to wait: their Sources are left alone until then. */
+export const siteWaits = pgTable("site_waits", {
+    site: text("site").primaryKey(),
+    until: timestamp("until", { withTimezone: true, mode: "date" }).notNull(),
+})
 
 /**
  * The one-time load of a Source's older Posts (`SourceHistory`): its progress

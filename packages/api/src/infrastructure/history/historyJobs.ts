@@ -179,6 +179,11 @@ export function registerHistoryJobs(
                     )
                 throw error
             }
+            if (result.status === "held") {
+                // Its site asked us to wait: that spends no attempt either.
+                if (token) await job.moveToDelayed(result.until.getTime(), token)
+                throw new DelayedError()
+            }
             if (result.status !== "stored") return result
             return {
                 status: result.status,

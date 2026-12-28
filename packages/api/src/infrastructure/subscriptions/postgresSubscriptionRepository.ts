@@ -1,11 +1,12 @@
 import type { NotifyChange } from "../../domain/subscriptions/notifyChange.js"
 import { MissingUser } from "../../domain/users/user.js"
-import { and, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, count, eq, inArray, isNull, max, sql } from "drizzle-orm"
 import {
     AlreadySubscribed,
     NotSubscribed,
     Subscription,
 } from "../../domain/subscriptions/subscription.js"
+import type { Audience } from "../../domain/sources/audience.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import {
@@ -16,7 +17,7 @@ import {
     joinedSourceColumns,
     toSource,
 } from "../sources/postgresSourceRepository.js"
-import { sources, subscriptions } from "../db/schema.js"
+import { sources, subscriptions, users } from "../db/schema.js"
 
 function toSubscription(row: typeof subscriptions.$inferSelect): Subscription {
     return new Subscription({
@@ -124,6 +125,30 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
                 ),
             )
         return rows.map(toSubscription)
+    }
+
+    async audienceOf(rssLink: string): Promise<Audience> {
+        const [row] = await this.database.current
+            .select({
+                subscribers: count(),
+                lastActiveAt: max(users.lastActiveAt),
+                emailed: sql<
+                    boolean | null
+                >`bool_or(${subscriptions.notify} and ${subscriptions.notifyEmail} and ${users.emailEnabled})`,
+            })
+            .from(subscriptions)
+            .innerJoin(users, eq(users.id, subscriptions.userId))
+            .where(
+                and(
+                    eq(subscriptions.rssLink, rssLink),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+        return {
+            subscribers: row!.subscribers,
+            lastActiveAt: row!.lastActiveAt ?? undefined,
+            emailed: row!.emailed ?? false,
+        }
     }
 
     async find(userId: string, rssLink: string): Promise<Subscription | null> {

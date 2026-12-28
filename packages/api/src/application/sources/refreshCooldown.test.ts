@@ -139,3 +139,38 @@ test("provider retry instructions defer automatic and manual attempts without co
     assert.equal(state.emptyCount, 4)
     assert.equal(state.dueAt, +now + 3600000)
 })
+
+test("a reader's refresh waits while the Source's site asked for it, and says until when", async () => {
+    const other = "https://example.com/other"
+    const store = await testStorage({
+        sources: [new Source({ rssLink: other, lastFetchAt: new Date(1) })],
+    })
+    const until = new Date(+now + 3_600_000)
+    await store.siteWaits.hold("example.com", until)
+    const asked: string[] = []
+    const deps = {
+        ...featuresOff,
+        ...store,
+        feeds: {
+            fetch: async (rssLink: string) => {
+                asked.push(rssLink)
+                return { title: "Feed", fetchedAt: now, items: [] }
+            },
+        },
+    }
+    const { source, refreshed } = await refreshPostsAndSource(
+        other,
+        deps,
+        "manual",
+        now,
+    )
+    assert.equal(refreshed, false)
+    assert.equal(source?.refresh.state.retryAt, +until)
+    assert.deepEqual(asked, [])
+    // A new Source is asked for: the reader adding it waits for the answer.
+    await refreshSource("https://example.com/new", deps, "preview", now)
+    assert.deepEqual(asked, ["https://example.com/new"])
+    // After the wait it is asked again.
+    await refreshSource(other, deps, "manual", until)
+    assert.equal(asked.length, 2)
+})

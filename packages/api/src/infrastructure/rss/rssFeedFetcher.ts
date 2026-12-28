@@ -11,12 +11,14 @@ import type {
     FeedFetcher,
     FeedFetchOptions,
     FetchedFeed,
+    Validator,
 } from "../../application/feeds/feedFetcher.js"
 import {
     platformOfSource,
     type PlatformLinks,
     type SourcePlatform,
 } from "../../application/feeds/sourcePlatform.js"
+import { onlyIfChanged, readIfChanged } from "../http/onlyIfChanged.js"
 import { readSource } from "../platforms/readSource.js"
 import { platformLinks, sourcePlatforms } from "../platforms/sourcePlatforms.js"
 import type { SpotifyApi } from "../spotify/spotifyApi.js"
@@ -44,7 +46,11 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         fetchPage?: typeof fetch,
     ) {
         return new RssFeedFetcher(
-            createSourceFetch({ trustedHosts, userAgent, fetchPage }),
+            createSourceFetch({
+                trustedHosts,
+                userAgent,
+                fetchPage: onlyIfChanged(fetchPage),
+            }),
             trustedHosts,
             spotify,
         )
@@ -55,6 +61,25 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     }
 
     async fetch(
+        rssLink: string,
+        options?: FeedFetchOptions,
+    ): Promise<FetchedFeed> {
+        // Knowing nothing, it always reads.
+        return (await this.fetchIfChanged(rssLink, [], options))!
+    }
+
+    async fetchIfChanged(
+        rssLink: string,
+        known: readonly Validator[],
+        options?: FeedFetchOptions,
+    ): Promise<FetchedFeed | undefined> {
+        const { value, validators } = await readIfChanged(known, () =>
+            this.#read(rssLink, options),
+        )
+        return value && { ...value, validators }
+    }
+
+    async #read(
         rssLink: string,
         options?: FeedFetchOptions,
     ): Promise<FetchedFeed> {

@@ -336,14 +336,18 @@ test("without credentials a show loads nothing older, and that is logged once", 
 
 /** A first Subscription's load of the recorded show, through the older-Posts jobs. */
 function load(fetchApi: typeof fetch) {
+    const startedAt = new Date("2026-12-08T12:00:00Z")
     return startLoad(
         SHOW_LINK,
         olderPostsReaders({
             youtubeApiKey: undefined,
-            spotify: new SpotifyApi(CREDENTIALS, fetchApi),
+            // On the load's clock, so a wait Spotify asks for starts there.
+            spotify: new SpotifyApi(CREDENTIALS, fetchApi, () =>
+                startedAt.getTime(),
+            ),
             log: { warn() {} },
         }),
-        new Date("2026-12-08T12:00:00Z"),
+        startedAt,
     )
 }
 
@@ -367,7 +371,8 @@ test("a rate limit goes through the page job's retries, then the load's failed s
             "episodes:50": {
                 status: 429,
                 body: recorded("rate-limited.json"),
-                headers: { "retry-after": "30" },
+                // No wait: during one, no page is asked for (#134).
+                headers: { "retry-after": "0" },
             },
         }),
     )

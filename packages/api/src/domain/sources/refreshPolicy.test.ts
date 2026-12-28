@@ -1,6 +1,11 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { RefreshPolicy, UNREACHABLE_AFTER_FAILURES } from "./refreshPolicy.js"
+import {
+    RefreshPolicy,
+    siteWaitAfter,
+    SourceUnavailable,
+    UNREACHABLE_AFTER_FAILURES,
+} from "./refreshPolicy.js"
 test("empty automatic results back off to twelve hours; manual empty preserves due time", () => {
     let policy = new RefreshPolicy()
     const now = new Date("2026-11-18T12:00:00Z")
@@ -107,4 +112,79 @@ test("a wait the platform asked for with a successful refresh outlasts the daily
     const later = new Date(retryAt)
     const done = waiting.succeeded(later, true, "automatic")
     assert.equal(done.state.retryAt, undefined)
+})
+
+const HOUR = 3_600_000
+/** The minutes between checks in a row that find nothing. */
+function quietChecks(pace: "popular" | "regular" | "idle", count = 8) {
+    const now = new Date(2026, 10, 18, 9)
+    let policy = new RefreshPolicy().paced(pace)
+    return Array.from({ length: count }, () => {
+        policy = policy.succeeded(now, false, "automatic")
+        return (policy.state.dueAt! - now.getTime()) / 60_000
+    })
+}
+test("a popular Source is checked every hour at least, an idle one once a day", () => {
+    assert.deepEqual(quietChecks("popular", 4), [30, 60, 60, 60])
+    assert.deepEqual(quietChecks("regular").slice(-2), [720, 720])
+    assert.deepEqual(quietChecks("idle", 2), [1440, 1440])
+})
+test("the daily reset makes a quiet Source due at its own place after eight, but not an idle one", () => {
+    const evening = new Date(2026, 10, 18, 23)
+    const quiet = (pace: "regular" | "idle") =>
+        new RefreshPolicy({ emptyCount: 6 })
+            .paced(pace)
+            .succeeded(evening, false, "automatic")
+    const eight = new Date(2026, 10, 19, 8).getTime()
+    assert.equal(quiet("regular").nextCheckAt(5_000), eight + 5_000)
+    assert.equal(quiet("idle").nextCheckAt(5_000), +evening + 24 * HOUR)
+    // Due before eight anyway: the reset changes nothing.
+    const soon = new RefreshPolicy().succeeded(evening, true, "automatic")
+    assert.equal(soon.nextCheckAt(5_000), +evening + 15 * 60_000)
+})
+test("a failure's backoff and a wait outlast the daily reset; unreachable has no next check", () => {
+    const evening = new Date(2026, 10, 18, 23)
+    const failed = new RefreshPolicy({ failures: 9 }).failed(evening, "down")
+    assert.equal(failed.nextCheckAt(), +evening + 12 * HOUR)
+    const held = new RefreshPolicy()
+        .succeeded(evening, true, "automatic")
+        .held(new Date(+evening + 20 * HOUR))
+    assert.equal(held.nextCheckAt(), +evening + 20 * HOUR)
+    assert.equal(
+        failing(UNREACHABLE_AFTER_FAILURES).policy.nextCheckAt(),
+        undefined,
+    )
+    // Never checked yet: at once.
+    assert.equal(new RefreshPolicy().nextCheckAt(), 0)
+})
+test("a reader who opens the app makes a Source due when nobody checked it for an hour", () => {
+    const now = new Date(2026, 10, 18, 12)
+    const checked = (hours: number) =>
+        new RefreshPolicy()
+            .attempt(new Date(+now - hours * HOUR), "automatic")
+            .succeeded(new Date(+now - hours * HOUR), false, "automatic")
+    assert.equal(checked(1).dueForReader(now), true)
+    assert.equal(checked(0.9).dueForReader(now), false)
+    assert.equal(checked(5).paced("popular").dueForReader(now), false)
+    assert.equal(checked(5).failed(now, "down").dueForReader(now), false)
+    assert.equal(
+        checked(5).held(new Date(+now + 1)).dueForReader(now),
+        false,
+    )
+})
+test("a site is left alone when it refuses us for asking too often or says when to come back", () => {
+    const now = new Date(2026, 10, 18, 12)
+    const until = +now + 7 * HOUR
+    const wait = (status: number, retryAt?: number) =>
+        siteWaitAfter(
+            new SourceUnavailable("no", retryAt, false, status),
+            now,
+        )?.getTime()
+    assert.equal(wait(429, until), until)
+    assert.equal(wait(429), +now + 5 * 60_000)
+    assert.equal(wait(503, until), until)
+    assert.equal(wait(503), undefined)
+    // About this Source only.
+    assert.equal(wait(404, until), undefined)
+    assert.equal(siteWaitAfter(new Error("429"), now), undefined)
 })

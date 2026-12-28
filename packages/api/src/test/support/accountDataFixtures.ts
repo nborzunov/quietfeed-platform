@@ -124,6 +124,11 @@ export function accountFixtures(
             shared: [sourceHistory(ids.sharedSource)],
             other: [sourceHistory(ids.otherOnlySource)],
         },
+        site_waits: {
+            owner: [],
+            shared: [{ site: `${p("waiting")}.example`, until: later }],
+            other: [],
+        },
         posts: {
             owner: [post(p("owner-only-post"), ids.ownerOnlySource)],
             shared: [

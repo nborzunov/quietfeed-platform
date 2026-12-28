@@ -168,20 +168,14 @@ storageScenario(
             await subscriptions.listActiveLinks([ada, grace]),
             new Map([[ada, new Set([news])]]),
         )
-        const crawled = (await sources.listForCrawl()).filter((row) =>
-            [news, left].includes(row.source.rssLink),
-        )
+        const due = await sources.listDue(new Date(), {
+            limit: 10,
+            perSite: 10,
+            exceptSites: [],
+        })
         assert.deepEqual(
-            new Map(
-                crawled.map((row) => [
-                    row.source.rssLink,
-                    row.hasActiveSubscribers,
-                ]),
-            ),
-            new Map([
-                [news, true],
-                [left, false],
-            ]),
+            due.map((row) => row.rssLink),
+            [news],
         )
     },
 )

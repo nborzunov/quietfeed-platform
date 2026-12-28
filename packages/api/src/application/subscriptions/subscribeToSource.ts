@@ -37,6 +37,10 @@ export async function subscribeToSource(
         const history = await deps.olderPosts.record(rssLink)
         // Nothing else is stored: the Source's Posts start in the default state, read.
         await deps.subscriptions.create(subscription)
+        // Nobody may have come for a while, so its next check may be a day away.
+        const now = deps.now?.() ?? new Date()
+        if (source.refresh.dueForReader(now))
+            await deps.sources.bringForward([rssLink], now)
         return history
     })
     if (history) await deps.olderPosts.announce(history)

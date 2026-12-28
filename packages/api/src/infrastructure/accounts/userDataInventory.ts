@@ -11,6 +11,7 @@ import {
     posts,
     searchIndexChanges,
     sessions,
+    siteWaits,
     signInCodes,
     sourceHistories,
     sources,
@@ -109,6 +110,15 @@ export const userDataInventory: InventoryEntry[] = [
                 .where(
                     within(sourceHistories.rssLink, scope.exclusiveSourceLinks),
                 ),
+    },
+    {
+        table: siteWaits,
+        export: {
+            excluded: "Sites that asked the crawler to wait: no account data",
+        },
+        erase: {
+            retained: "Shared crawl state that names sites, not readers",
+        },
     },
     {
         table: posts,

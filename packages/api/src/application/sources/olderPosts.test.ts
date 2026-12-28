@@ -136,6 +136,7 @@ async function world(options: { history?: Post[]; reader?: boolean } = {}) {
     const deps: OlderPostsDeps = {
         histories: repositories.sourceHistories,
         sources: repositories.sources,
+        siteWaits: repositories.siteWaits,
         posts: repositories.posts,
         readers,
         queue,

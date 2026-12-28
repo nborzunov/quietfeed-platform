@@ -83,6 +83,16 @@ export class PrivateProfile extends Error {
     }
 }
 
+const RESET_SPREAD_MS = 60 * 60 * 1000
+
+/** A place below `size` that is always the same for one text (FNV-1a). */
+function spread(text: string, size: number): number {
+    let hash = 0x811c9dc5
+    for (let index = 0; index < text.length; index += 1)
+        hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193)
+    return (hash >>> 0) % size
+}
+
 export type SourceKind = "video" | "podcast" | "posts"
 
 export class Source {
@@ -144,6 +154,17 @@ export class Source {
 
     canSubscribe(): boolean {
         return this.lastFetchAt.getTime() > 0 && !this.refresh.state.removed
+    }
+
+    /**
+     * When the app checks it next on its own; undefined once unreachable. The
+     * daily reset wakes Sources spread over an hour, not all at once.
+     */
+    get nextCheckAt(): Date | undefined {
+        const at = this.refresh.nextCheckAt(
+            spread(this.rssLink, RESET_SPREAD_MS),
+        )
+        return at === undefined ? undefined : new Date(at)
     }
 
     isStale(now: Date): boolean {
