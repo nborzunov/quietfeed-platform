@@ -1,8 +1,4 @@
-import type {
-    ImageArchiveQueue,
-    PrunableImageBucket,
-} from "../../application/images/imageArchive.js"
-import type { ImageUse } from "../../domain/images/imageSizes.js"
+import type { PrunableImageBucket } from "../../application/images/imageArchive.js"
 
 /** In-memory bucket: objects by key with their content type. */
 export function memoryImageBucket() {
@@ -25,34 +21,4 @@ export function memoryImageBucket() {
         },
     }
     return bucket
-}
-
-/** Records queued URLs; like BullMQ with deterministic ids, a URL is queued once. */
-export function memoryImageArchiveQueue() {
-    const queued: string[] = []
-    /** The URLs queued at low priority. */
-    const low: string[] = []
-    /** The uses each queued URL was asked for (undefined: unknown). */
-    const uses = new Map<string, readonly ImageUse[] | undefined>()
-    const queue: ImageArchiveQueue & {
-        queued: string[]
-        low: string[]
-        uses: typeof uses
-        fail: boolean
-    } = {
-        queued,
-        low,
-        uses,
-        fail: false,
-        async enqueue(originUrls, options) {
-            if (queue.fail) throw new Error("Redis is down")
-            for (const url of originUrls) {
-                if (queued.includes(url)) continue
-                queued.push(url)
-                uses.set(url, options?.uses?.get(url))
-                if (options?.priority === "low") low.push(url)
-            }
-        },
-    }
-    return queue
 }

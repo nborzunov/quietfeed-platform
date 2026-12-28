@@ -38,12 +38,12 @@ export interface RefreshSourceDeps {
     userPosts: UserPostRepository
     feeds: FeedFetcher
     transaction: Transaction
-    /** Archives images of newly stored Posts and the Source; absent means no archive. */
-    images?: ImageArchiveRequests
-    /** Notifies readers of Posts that started unread; absent means no notifications. */
-    newPosts?: NewPostsHook
-    /** Publishes `source.refreshState` to subscribers; absent means no live status. */
-    events?: RefreshEvents
+    /** Archives images of newly stored Posts and the Source; `noImageArchive` when the archive is off. */
+    images: ImageArchiveRequests
+    /** Notifies readers of Posts that started unread. */
+    newPosts: NewPostsHook
+    /** Publishes `source.refreshState` to subscribers. */
+    events: RefreshEvents
 }
 
 async function fetchAndStoreSource(
@@ -90,7 +90,7 @@ async function fetchAndStoreSource(
         // In the same transaction, so a crawl's Posts and their notifications commit together.
         return {
             newPosts,
-            discovery: await deps.newPosts?.record(created, subscribers),
+            discovery: await deps.newPosts.record(created, subscribers),
         }
     })
     const own = new Set([...before, ...newPosts.map((post) => post.id)])
@@ -233,12 +233,12 @@ export async function refreshPostsAndSource(
         // Outside the refresh lock; the request never rejects.
         const imageOrigins = "imageOrigins" in result ? result.imageOrigins : []
         if (imageOrigins && imageOrigins.length > 0)
-            await deps.images?.request(imageOrigins, {
+            await deps.images.request(imageOrigins, {
                 uses: "uses" in result ? result.uses : undefined,
             })
         // After commit and outside the lock; announcing never rejects.
         const discovery = "discovery" in result ? result.discovery : undefined
-        if (discovery) await deps.newPosts?.announce(discovery)
+        if (discovery) await deps.newPosts.announce(discovery)
         return {
             posts: result.posts,
             source: result.finalSource ?? result.source,

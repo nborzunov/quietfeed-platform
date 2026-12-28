@@ -10,6 +10,7 @@ const CHANNEL =
 test("a YouTube channel reads its older videos through the Data API when the key is set", () => {
     const readers = olderPostsReaders({
         youtubeApiKey: "key",
+        spotify: undefined,
         log: { warn() {} },
     })
     assert.ok(readers.readerFor(CHANNEL) instanceof YouTubeOlderPosts)
@@ -28,6 +29,8 @@ test("a YouTube channel reads its older videos through the Data API when the key
 test("without the key a channel loads nothing older, and that is logged once", () => {
     const warnings: string[] = []
     const readers = olderPostsReaders({
+        youtubeApiKey: undefined,
+        spotify: undefined,
         log: { warn: (_details, message) => warnings.push(message) },
     })
     assert.equal(readers.readerFor(CHANNEL), undefined)

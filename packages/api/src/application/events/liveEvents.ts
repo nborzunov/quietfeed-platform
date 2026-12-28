@@ -12,10 +12,10 @@ export interface LiveEventLog {
 
 /**
  * Live events are best effort: clients refetch on reconnect and poll while the
- * stream is down. Runs `work`, logs a failure (when a log is wired) and never throws.
+ * stream is down. Runs `work`, logs a failure and never throws.
  */
 export async function bestEffort(
-    log: LiveEventLog | undefined,
+    log: LiveEventLog,
     message: string,
     work: () => Promise<unknown>,
     details: object = {},
@@ -23,7 +23,7 @@ export async function bestEffort(
     try {
         await work()
     } catch (error) {
-        log?.warn({ ...details, err: error }, message)
+        log.warn({ ...details, err: error }, message)
     }
 }
 
@@ -32,7 +32,7 @@ export async function publishPostUnreadCounts(
     deps: {
         events: LiveEvents
         userPosts: Pick<UserPostRepository, "unreadByUsersForSource">
-        log?: LiveEventLog
+        log: LiveEventLog
     },
     userIds: string[],
     rssLink: string,

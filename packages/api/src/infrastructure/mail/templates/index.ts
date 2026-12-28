@@ -14,8 +14,8 @@ export interface EmailTemplateDeps {
     sources: SourceRepository
     digests: DigestRepository
     imageAssets: ImageAssetRepository
-    /** Ready archives for images (`app.images.archived`); absent means provider URLs. */
-    archivedImages?: ArchivedImageReader
+    /** Ready archives for images; `noArchivedImages` when the archive is off. */
+    archivedImages: ArchivedImageReader
 }
 
 /**

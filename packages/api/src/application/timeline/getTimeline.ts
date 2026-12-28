@@ -6,7 +6,6 @@ import type { ArchivedImage } from "../../domain/images/imageUrl.js"
 import type { SourceHistoryState } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import {
-    noArchivedImages,
     withArchivedImages,
     type ArchivedImageReader,
 } from "../images/archivedImages.js"
@@ -46,8 +45,8 @@ export async function getTimeline(
         subscriptions: SubscriptionRepository
         posts: PostRepository
         userPosts: UserPostRepository
-        archivedImages?: ArchivedImageReader
-        sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
+        archivedImages: ArchivedImageReader
+        sourceHistories: Pick<SourceHistoryRepository, "statesByLinks">
     },
 ): Promise<TimelineItem[]> {
     const entries = await deps.subscriptions.listByUserWithSources(input.userId)
@@ -56,13 +55,12 @@ export async function getTimeline(
         await Promise.all([
             deps.posts.publicationsByLinks(rssLinks),
             deps.userPosts.countUnreadByLinks(input.userId, rssLinks),
-            withArchivedImages(deps.archivedImages ?? noArchivedImages, {
+            withArchivedImages(deps.archivedImages, {
                 sources: entries.flatMap(({ source }) =>
                     source ? [source] : [],
                 ),
             }),
-            deps.sourceHistories?.statesByLinks(rssLinks) ??
-                new Map<string, SourceHistoryState>(),
+            deps.sourceHistories.statesByLinks(rssLinks),
         ])
     const sourcesByLink = new Map(
         sources.map((source) => [source.rssLink, source]),

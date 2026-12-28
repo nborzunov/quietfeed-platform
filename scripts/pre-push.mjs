@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
  *
  * - TEST_DATABASE_URL set: full `pnpm verify` (unless only docs changed).
  * - Otherwise: every stage but the smoke test, then a loud list of what was
- *   skipped. `pnpm test` starts its own PostgreSQL in Docker. A push that touches migrations or PostgreSQL tests is blocked,
+ *   skipped. `pnpm test` starts its own PostgreSQL and Redis in Docker. A push that touches migrations or PostgreSQL tests is blocked,
  *   because nothing here could have exercised them.
  * - Deleting a branch or pushing only tags runs nothing.
  * - SKIP_PRE_PUSH=1 (or true; `git push --no-verify`) is the emergency escape

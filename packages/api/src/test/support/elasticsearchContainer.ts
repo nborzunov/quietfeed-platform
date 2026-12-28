@@ -8,10 +8,11 @@ import { docker, skipWithoutDocker } from "./dockerContainer.js"
 
 /*
  * Elasticsearch for the search tests. It takes most of a minute to start, so
- * one container serves a whole test run: `testPostgres.ts` names it and removes
+ * one container serves a whole test run: `testServers.ts` names it and removes
  * it, and the first test file that needs it starts it. A file run on its own
  * starts and removes one itself. TEST_ELASTICSEARCH_URL uses a node that runs
- * already. Each file has indexes of its own.
+ * already; it must be one for tests only, because `app.test.ts` rebuilds the
+ * index the app itself uses. Every other file has indexes of its own.
  */
 
 const IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:9.2.3"
@@ -105,6 +106,8 @@ export async function startTestPostIndex() {
     )
     return {
         index,
+        /** Where the node answers, for a test that starts the app. */
+        url: `http://127.0.0.1:${port}`,
         /** Elasticsearch stops answering, as in an outage. */
         stop() {
             down = true

@@ -18,7 +18,7 @@ export interface SearchPostsDeps {
     index: PostSearchIndex
     userPosts: Pick<UserPostRepository, "searchableBy" | "listByIds">
     searchSettings: SearchSettingsRepository
-    archivedImages?: ArchivedImageReader
+    archivedImages: ArchivedImageReader
 }
 
 export type SearchPostsInput = {

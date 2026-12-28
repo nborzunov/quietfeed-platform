@@ -21,7 +21,7 @@ export interface ArchivedImageReader {
     find(originUrls: readonly string[]): Promise<ArchivedImages>
 }
 
-/** Used when no archive is configured: every image stays on its provider URL. */
+/** The archive is off: every image stays on its provider URL. */
 export const noArchivedImages: ArchivedImageReader = {
     async find() {
         return new Map()

@@ -13,6 +13,7 @@ import { subscribeToSource } from "../subscriptions/subscribeToSource.js"
 import { InvalidRssLink, refreshSource } from "./refreshSource.js"
 import { fetchedItems } from "../../test/support/fetchedItems.js"
 import { postList } from "../../domain/posts/postList.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const rssLink = "https://example.com/feed"
 const before = new Date("2026-11-08T10:00:00Z")
@@ -60,6 +61,7 @@ test("a failed refresh leaves the Source stale and exposes no partially distribu
     const feeds = fetched([post("new")])
     const failure = new Error("distribution unavailable")
     const failing = {
+        ...featuresOff,
         ...store,
         feeds,
         userPosts: replacing(store.userPosts, {
@@ -86,7 +88,7 @@ test("a failed refresh leaves the Source stale and exposes no partially distribu
 
     await refreshSource(
         rssLink,
-        { ...store, feeds },
+        { ...featuresOff, ...store, feeds },
         "manual",
         new Date(Date.now() + 300001),
     )
@@ -126,7 +128,11 @@ test("refresh distributes new Posts to every subscriber and repeated refresh pre
             }),
         ],
     })
-    const deps = { ...store, feeds: fetched([post("older"), post("new")]) }
+    const deps = {
+        ...featuresOff,
+        ...store,
+        feeds: fetched([post("older"), post("new")]),
+    }
 
     await refreshSource(rssLink, deps)
     await store.userPosts.setRead("ada", "new", true)
@@ -163,6 +169,7 @@ test("a failed fetch does not advance Source freshness or remove existing Posts"
     })
     await assert.rejects(
         refreshSource(rssLink, {
+            ...featuresOff,
             ...store,
             feeds: {
                 fetch: async () => {
@@ -182,7 +189,11 @@ test("a failed fetch does not advance Source freshness or remove existing Posts"
 
 test("a first refresh stores a Source even when it has no subscribers", async () => {
     const store = await testStorage()
-    await refreshSource(rssLink, { ...store, feeds: fetched([post("first")]) })
+    await refreshSource(rssLink, {
+        ...featuresOff,
+        ...store,
+        feeds: fetched([post("first")]),
+    })
 
     assert.equal(
         (await store.sources.findByLink(rssLink))?.title,
@@ -201,6 +212,7 @@ test("a scheduled refresh of a missing (erased) Source stores and fetches nothin
     await refreshSource(
         rssLink,
         {
+            ...featuresOff,
             ...store,
             feeds: {
                 fetch: (...args: Parameters<typeof feeds.fetch>) => {
@@ -231,6 +243,7 @@ test("a new subscription starts caught up and subsequently discovered Posts star
     await subscribeToSource(
         { rawRssLink: rssLink, userId: "ada" },
         {
+            ...featuresOff,
             ...store,
             sourceLinks: { resolve: async () => rssLink },
         },
@@ -241,6 +254,7 @@ test("a new subscription starts caught up and subsequently discovered Posts star
     )
 
     await refreshSource(rssLink, {
+        ...featuresOff,
         ...store,
         feeds: fetched([post("historical"), post("new")]),
     })
@@ -279,12 +293,17 @@ test("resubscribing retains prior unread and collections; posts discovered while
     })
     await store.subscriptions.delete("ada", rssLink)
     await refreshSource(rssLink, {
+        ...featuresOff,
         ...store,
         feeds: fetched([post("old"), post("while-away")]),
     })
     await subscribeToSource(
         { userId: "ada", rawRssLink: rssLink },
-        { ...store, sourceLinks: { resolve: async () => rssLink } },
+        {
+            ...featuresOff,
+            ...store,
+            sourceLinks: { resolve: async () => rssLink },
+        },
     )
     assert.equal(
         (await store.userPosts.find("ada", "old"))?.readState,
@@ -321,6 +340,7 @@ test("a refresh says how each image is shown, so it is stored only in the sizes 
     await refreshSource(
         rssLink,
         {
+            ...featuresOff,
             ...store,
             feeds: {
                 fetch: async () => ({
@@ -364,6 +384,7 @@ test("a refresh asks to archive the Source image and images of newly stored Post
         }),
     ]
     const deps = {
+        ...featuresOff,
         ...store,
         feeds: {
             fetch: async () => ({

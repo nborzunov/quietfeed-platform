@@ -8,6 +8,7 @@ import { Source, type SourceKind } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import type { SearchResultView } from "../../api/contracts/index.js"
 import { createRouteTestApp } from "./createRouteTestApp.js"
+import { featuresOff } from "./featuresOff.js"
 import type { TestPostIndex } from "./elasticsearchContainer.js"
 import { testStorage } from "./testStorage.js"
 import { testUser } from "./testUser.js"
@@ -98,7 +99,7 @@ export async function searchWorld(t: TestContext, elastic: TestPostIndex) {
     const app = await createRouteTestApp(
         t,
         searchRoutes({
-            deps: { ...storage, index: elastic.index },
+            deps: { ...featuresOff, ...storage, index: elastic.index },
             sessionUserId,
             requestsPerMinute: 1_000,
         }),

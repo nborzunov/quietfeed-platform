@@ -9,6 +9,7 @@ import { Subscription } from "../domain/subscriptions/subscription.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 
 const active = "https://example.com/active.xml"
 const removed = "https://example.com/removed.xml"
@@ -68,7 +69,9 @@ async function start(t: TestContext) {
         ],
     })
     const deps: FeedDeps = {
+        ...featuresOff,
         ...repositories,
+        now: () => new Date(),
         sourceLinks: { resolve: resolveSourceLink },
         feeds: {
             async fetch() {

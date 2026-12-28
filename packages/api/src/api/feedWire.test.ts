@@ -9,6 +9,7 @@ import { User } from "../domain/users/user.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { feedRoutes } from "./feed.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 
 /*
  * What Refresh and the Favorite and Later toggles put on the wire: dates as ISO
@@ -23,6 +24,8 @@ async function start(t: TestContext) {
         t,
         feedRoutes(
             {
+                ...featuresOff,
+                now: () => fetchedAt,
                 ...(await testStorage({
                     users: [
                         new User({

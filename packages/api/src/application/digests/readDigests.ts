@@ -8,14 +8,14 @@ import type { Post } from "../../domain/posts/post.js"
 import type { Source } from "../../domain/sources/source.js"
 import type { ArchivedImage } from "../../domain/images/imageUrl.js"
 import {
-    noArchivedImages,
     withArchivedImages,
     type ArchivedImageReader,
 } from "../images/archivedImages.js"
 
 export interface DigestReadDeps {
     digests: Pick<DigestRepository, "readContent" | "listByUser">
-    archivedImages?: ArchivedImageReader
+    /** Ready archives for images; `noArchivedImages` when the archive is off. */
+    archivedImages: ArchivedImageReader
 }
 
 type Archived<T> = T & { archivedImage?: ArchivedImage }
@@ -65,13 +65,10 @@ export async function readDigest(
     const sources = new Map<string, Source>()
     for (const entry of entries)
         if (entry.source) sources.set(entry.rssLink, entry.source)
-    const archived = await withArchivedImages(
-        deps.archivedImages ?? noArchivedImages,
-        {
-            posts: entries.map(({ post }) => post),
-            sources: [...sources.values()],
-        },
-    )
+    const archived = await withArchivedImages(deps.archivedImages, {
+        posts: entries.map(({ post }) => post),
+        sources: [...sources.values()],
+    })
     const sourceByLink = new Map(
         archived.sources.map((source) => [source.rssLink, source]),
     )

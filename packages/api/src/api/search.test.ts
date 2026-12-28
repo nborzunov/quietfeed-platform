@@ -20,6 +20,7 @@ import { Subscription } from "../domain/subscriptions/subscription.js"
 import { startErrorTracking } from "../infrastructure/observability/errorTracking.js"
 import { ElasticsearchClient } from "../infrastructure/search/elasticsearchClient.js"
 import { ElasticsearchPostIndex } from "../infrastructure/search/elasticsearchPostIndex.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { registerErrorHandling } from "./errors.js"
@@ -98,7 +99,7 @@ async function start(
     await app.register(cookie)
     await app.register(
         searchRoutes({
-            deps: { ...storage, index },
+            deps: { ...featuresOff, ...storage, index },
             sessionUserId: async (token) => token,
             requestsPerMinute,
         }),

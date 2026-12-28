@@ -6,7 +6,8 @@ import path from "node:path"
 import { after, before, describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
-import { Client, Pool } from "pg"
+import { Client } from "pg"
+import { createScratchDatabase } from "./support/scratchDatabase.js"
 import { StreamClient } from "./support/sseClient.js"
 import {
     dockerAvailable,
@@ -186,34 +187,6 @@ async function eventually<T>(
     }
 }
 
-/**
- * A fresh database next to TEST_DATABASE_URL, so the crawl sees no Sources
- * left by other tests and each run stays instant.
- */
-async function createScratchDatabase() {
-    const name = `two_instances_${randomUUID().replaceAll("-", "").slice(0, 12)}`
-    const admin = new Pool({ connectionString: databaseUrl, max: 1 })
-    await admin.query(`CREATE DATABASE ${name}`)
-    const url = new URL(databaseUrl!)
-    url.pathname = `/${name}`
-    return {
-        url: url.toString(),
-        async query(text: string, values: unknown[]) {
-            const client = new Client({ connectionString: url.toString() })
-            await client.connect()
-            try {
-                await client.query(text, values)
-            } finally {
-                await client.end()
-            }
-        },
-        async drop() {
-            await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
-            await admin.end()
-        },
-    }
-}
-
 async function freePort(): Promise<number> {
     return new Promise((resolve, reject) => {
         const server = createServer()
@@ -347,21 +320,24 @@ describe("two API instances sharing Redis", { skip, timeout: 240_000 }, () => {
         )
     })
 
-    test("without Elasticsearch, only global search fails", async () => {
+    test("without Elasticsearch, only global search fails", async (t) => {
         const { cookie, userId } = await first.signIn()
         const link = "https://workshop.example/feed"
-        await database.query(
+        const client = new Client({ connectionString: database.url })
+        await client.connect()
+        t.after(() => client.end())
+        await client.query(
             `insert into sources (rss_link, title, last_fetch_at)
              values ($1, 'Workshop', now())`,
             [link],
         )
-        await database.query(
+        await client.query(
             `insert into posts (id, rss_link, title, link, content, content_snippet, summary)
              values ('battery', $1, 'A battery that lasts', $1, '', '', ''),
                     ('kiln', $1, 'A slow kiln', $1, '', '', '')`,
             [link],
         )
-        await database.query(
+        await client.query(
             "insert into subscriptions (user_id, rss_link) values ($1, $2)",
             [userId, link],
         )
