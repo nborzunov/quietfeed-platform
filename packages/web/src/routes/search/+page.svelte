@@ -6,7 +6,7 @@
 		goto,
 		invalidateAll,
 	} from '$app/navigation'
-	import { page } from '$app/state'
+	import { navigating, page } from '$app/state'
 	import { onDestroy, onMount } from 'svelte'
 	import { get } from 'svelte/store'
 	import type { Attachment } from 'svelte/attachments'
@@ -69,6 +69,7 @@
 		{
 			navigate: (href, { replace }) => goto(href, { replace, reset: false }),
 			back: () => history.back(),
+			isLoading: () => navigating.to !== null,
 			reloadPage: invalidateAll,
 		},
 	)

@@ -54,6 +54,8 @@ type Seams = {
 	navigate: (href: string, options: { replace: boolean }) => Promise<void>
 	/** The browser's Back. */
 	back: () => void
+	/** A navigation is still loading. */
+	isLoading: () => boolean
 	/** Loads the page's data again. */
 	reloadPage: () => Promise<void>
 	realtime?: Pick<Realtime, 'on' | 'onRefetch'>
@@ -100,8 +102,8 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 
 	/** It may not be among the results, so they can't hold its state. */
 	const openChange = writable<OpenChange>({ postId: '', change: {} })
-	/** What changed on it during a reload, which may have read it before that. */
-	let duringReload: PostChange | null = null
+	/** What changed on it during each running reload, which may have read it before that. */
+	const reloads = new Set<OpenChange>()
 	/** Counts its read states, so an older answer never replaces a newer one. */
 	let openReads = 0
 	function keep(postId: string, change: PostChange) {
@@ -115,7 +117,8 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 				},
 			}))
 			if ('read' in change) openReads += 1
-			if (duringReload) duringReload = { ...duringReload, ...change }
+			for (const reload of reloads)
+				if (reload.postId === postId) Object.assign(reload.change, change)
 		}
 	}
 	/** The page takes over what the live stream said, so a newer change can replace it. */
@@ -147,15 +150,19 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			navigate: (href) => seams.navigate(href, { replace: false }),
 			reload: async () => {
 				settle()
-				duringReload = {}
-				await seams.reloadPage()
-				settle()
-				const change = duringReload ?? {}
-				duringReload = null
+				const mine: OpenChange = { postId: opened?.postId ?? '', change: {} }
+				reloads.add(mine)
+				try {
+					await seams.reloadPage()
+				} finally {
+					settle()
+					reloads.delete(mine)
+				}
 				// The open Post is as fresh as the page; one that failed to load is not left.
 				const { openedPost } = page()
 				if (openedPost) {
-					openChange.set({ postId: openedPost.postId, change })
+					// Another Post may have opened meanwhile, with data of its own.
+					if (openedPost.postId === mine.postId) openChange.set(mine)
 					followOpenedPost()
 				}
 				void unreadTotal.refresh()
@@ -263,6 +270,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		const { postId, change } = get(openChange)
 		if (left)
 			void readOnLeave(left, postId === left.postId ? change.read : undefined)
+		openChange.set({ postId: '', change: {} })
 		if (next && keepsPlayback(next.kind)) playback.open(next.postId, account.id)
 		else playback.leave()
 		if (!next) return
@@ -279,8 +287,26 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		if (!changed) return false
 		results.clear()
 		opened = null
+		openChange.set({ postId: '', change: {} })
+		reloads.clear()
+		openReads += 1
+		live.loaded()
 		playback.leave()
 		return true
+	}
+
+	/** A Source of another Kind would find nothing: the reader's latest choice wins. */
+	function fitting(
+		place: SearchPlace,
+		change: Partial<SearchPlace>,
+	): SearchPlace {
+		const next = { ...place, ...change }
+		if (next.kind === 'all' || !next.source) return next
+		const feed = page().feeds.find(({ rssLink }) => rssLink === next.source)
+		if (feed && sourceKind(feed.kind) === next.kind) return next
+		return change.source && !change.kind
+			? { ...next, kind: 'all' }
+			: { ...next, source: '' }
 	}
 
 	/** Puts the typed words, and any other change, in the address. */
@@ -289,11 +315,16 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		typing = undefined
 		if (navigating) {
 			waiting = { ...waiting, ...change }
+			// Two choices made while waiting may not fit each other: keep the later one.
+			if (change.source && waiting.kind) {
+				const { kind } = fitting({ ...page().place, ...waiting }, change)
+				waiting.kind = kind
+			}
 			return
 		}
 		const { place } = page()
 		written = get(typed)
-		const href = searchHref({ ...place, q: written, ...change })
+		const href = searchHref(fitting(place, { q: written, ...change }))
 		if (href !== searchHref(place)) void seams.navigate(href, { replace: true })
 	}
 	/** The navigation ended, so what waited for it can go into the address. */
@@ -334,10 +365,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		submit: () => write(),
 		/** A Kind tab; a Source of another Kind would leave nothing to find. */
 		setKind(kind: KindFilter) {
-			const { place, feeds } = page()
-			const feed = feeds.find((entry) => entry.rssLink === place.source)
-			const fits = kind === 'all' || (feed && sourceKind(feed.kind) === kind)
-			write({ kind, ...(fits ? {} : { source: '' }) })
+			write({ kind })
 		},
 		setSource: (source: string) => write({ source }),
 		setSort: (sort: SearchPlace['sort']) => write({ sort }),
@@ -360,12 +388,15 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		},
 		/** Signed in: keeps results live until the returned function is called. */
 		connect: () => live.start(),
-		/** A navigation started; it ends when `arrived` is called, or `done` fails. */
+		/**
+		 * A navigation started; it ends when `arrived` is called, or `done` fails
+		 * with no newer one loading (the router doesn't report those).
+		 */
 		leaving(done: Promise<void>) {
 			const mine = Symbol()
 			navigating = mine
 			void done.catch(() => {
-				if (navigating === mine && !disposed) navigated()
+				if (navigating === mine && !disposed && !seams.isLoading()) navigated()
 			})
 		},
 		/** The page's data loaded again, maybe without a navigation. */
@@ -382,7 +413,6 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 				clearTimeout(typing)
 				written = place.q
 				typed.set(place.q)
-				waiting = null
 			}
 			if (!place.post) behind = searchHref(place)
 			results.show(placeQuery(place))

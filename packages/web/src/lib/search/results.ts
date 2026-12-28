@@ -181,7 +181,9 @@ export function createSearchResults(options: {
 			const outcome = await reread(query)
 			if (outcome === 'done') done = target
 			if (outcome !== 'failed') continue
-			if (++failures === 3) break
+			// A change that came meanwhile gets attempts of its own.
+			if (target !== changesElsewhere) failures = 0
+			else if (++failures === 3) break
 			await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_MS))
 		}
 		refreshing = false

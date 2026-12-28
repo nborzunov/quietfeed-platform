@@ -169,6 +169,8 @@ async function openSearch(href: string) {
 	/** Holds the next navigation back, as loading a Post does. */
 	let gate: Promise<void> | null = null
 	let latest = 0
+	/** A navigation is loading. */
+	let loading = false
 	/** Runs after a reload read the data, before it finished. */
 	let duringReload: (() => Promise<void>) | undefined
 	let userId = 'reader-1'
@@ -203,6 +205,9 @@ async function openSearch(href: string) {
 	}
 	const back = async () => {
 		session.leaving(Promise.resolve())
+		const waiting = gate
+		gate = null
+		if (waiting) await waiting
 		history.pop()
 		await land()
 	}
@@ -211,18 +216,21 @@ async function openSearch(href: string) {
 		const mine = ++latest
 		let finish = () => {}
 		let abort = () => {}
-		session.leaving(
-			new Promise<void>((done, fail) => {
-				finish = done
-				abort = () => fail(new Error('aborted'))
-			}),
-		)
+		const done = new Promise<void>((resolve, reject) => {
+			finish = resolve
+			abort = () => reject(new Error('aborted'))
+		})
+		// The router reports no navigation that starts during another.
+		if (loading) void done.catch(() => {})
+		else session.leaving(done)
+		loading = true
 		const waiting = gate
 		gate = null
 		if (waiting) await waiting
 		if (mine !== latest) return abort()
 		if (replace) history.pop()
 		history.push(to)
+		loading = false
 		await land()
 		finish()
 	}
@@ -234,6 +242,7 @@ async function openSearch(href: string) {
 			load()
 			await duringReload?.()
 		},
+		isLoading: () => loading,
 		realtime,
 	})
 	const stop = session.connect()
@@ -656,6 +665,111 @@ test('Mark all as read elsewhere reaches an open Post outside the results', asyn
 	posts = posts.map((p) => ({ ...p, read: true }))
 	await page.push('userPosts.readChanged', readAll(news))
 	assert.equal(page.openPost()?.read, true)
+})
+
+test('a second Post chosen while the first loads still opens after a filter', async () => {
+	const page = await openSearch('/search?q=bat')
+	const firstLoaded = page.hold()
+	void page.follow('/search?q=bat&post=a')
+	const secondLoaded = page.hold()
+	void page.follow('/search?q=bat&post=b')
+	page.session.setSort('newest')
+	await firstLoaded()
+	await secondLoaded()
+	assert.equal(page.history.at(-1), '/search?q=bat&sort=newest&post=b')
+	assert.equal(page.openPost()?.postId, 'b')
+})
+
+test('a change saved during a reload stays with its Post', async () => {
+	posts = [post('v', { kind: 'video' }), post('b', { kind: 'video' })]
+	const page = await openSearch('/search?q=a')
+	page.session.openPost('v')
+	await settle()
+	page.duringReload(async () => {
+		for (const [position, playing] of [
+			[10, true],
+			[20, false],
+		] as const)
+			page.session.playback.report({ position, duration: 100, playing }, 'v')
+		await settle()
+		page.session.openPost('b')
+		await settle()
+	})
+	await page.session.reader.retryPosts()
+	await settle()
+	assert.equal(page.openPost()?.postId, 'b')
+	assert.equal(page.openPost()?.playback, undefined)
+	assert.deepEqual(get(page.session.openChange).change, {})
+})
+
+test('a Post opened again starts from its own state', async () => {
+	const page = await openSearch('/search?q=a')
+	page.session.openPost('a')
+	await settle()
+	posts = posts.map((p) => ({ ...p, read: true }))
+	await page.push('userPosts.readChanged', readAll(news))
+	page.session.closePost()
+	await settle()
+	await page.session.reader.toggleRead('a')
+	assert.equal(page.row('a').read, false)
+	page.session.openPost('a')
+	await settle()
+	page.session.closePost()
+	await settle()
+	assert.equal(page.row('a').read, true)
+})
+
+test('another account never sees the earlier marks on the open Post', async () => {
+	const page = await openSearch('/search?q=a&post=a')
+	unmatched.add('a')
+	page.session.results.retry()
+	await settle()
+	const favorite = {
+		postId: 'a',
+		rssLink: news,
+		read: true,
+		favoriteAt: '2026-12-24T10:00:00.000Z',
+		laterAt: null,
+	} as RealtimeEvents['userPost.changed']
+	await page.push('userPost.changed', favorite)
+	// Settles the first change; the second is still only live.
+	await page.session.reader.toggleRead('b')
+	await page.push('userPost.changed', favorite)
+	posts = [post('a'), post('b')]
+	await page.accountChanged('reader-2')
+	assert.equal(page.openPost()?.favoriteAt, undefined)
+	assert.equal(page.openPost()?.read, false)
+})
+
+test('a Source and a Kind chosen quickly never leave a pair that finds nothing', async () => {
+	const page = await openSearch(
+		`/search?q=a&source=${encodeURIComponent(news)}`,
+	)
+	let loaded = page.hold()
+	page.session.setSource(video)
+	page.session.setKind('posts')
+	await loaded()
+	assert.deepEqual(searches.at(-1), { q: 'a', kind: 'posts', limit: 50 })
+
+	loaded = page.hold()
+	page.session.setKind('video')
+	page.session.setSource(news)
+	await loaded()
+	assert.deepEqual(searches.at(-1), { q: 'a', source: news, limit: 50 })
+})
+
+test('an order chosen while Back loads applies to the earlier words', async () => {
+	const page = await openSearch('/search?q=old')
+	page.session.openPost('a')
+	await settle()
+	page.session.type('new')
+	await page.pause()
+	const loaded = page.hold()
+	void page.back()
+	page.session.setSort('newest')
+	await loaded()
+	assert.equal(page.history.at(-1), '/search?q=old&sort=newest')
+	assert.equal(get(page.session.typed), 'old')
 })
 
 const readAll = (rssLink: string) => ({

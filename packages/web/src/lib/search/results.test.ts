@@ -260,3 +260,25 @@ test('a failed refresh keeps what it learned and tries again', async (t) => {
 	await asked[5]!.answer(readPage(['c', 'd']))
 	assert.deepEqual(read(), ['a', 'b', 'c', 'd'])
 })
+
+test('a change that comes while refreshes fail gets its own attempts', async (t) => {
+	mock.timers.enable({ apis: ['setTimeout'] })
+	t.after(() => mock.timers.reset())
+	const { results, asked, read } = await loadedPages()
+	const down = () => new ApiError(503, 'search-unavailable')
+	const later = async () => {
+		mock.timers.tick(REFRESH_RETRY_MS)
+		await new Promise((done) => setImmediate(done))
+	}
+	void results.refresh()
+	await asked[2]!.fail(down())
+	await later()
+	await asked[3]!.fail(down())
+	await later()
+	void results.refresh()
+	await asked[4]!.fail(down())
+	await later()
+	await asked[5]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
+	await asked[6]!.answer(readPage(['c', 'd']))
+	assert.deepEqual(read(), ['a', 'b', 'c', 'd'])
+})
