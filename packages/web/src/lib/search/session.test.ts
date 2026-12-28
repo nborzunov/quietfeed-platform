@@ -33,6 +33,16 @@ let posts: PostSummary[]
 let searches: SearchRequest[]
 let requests: string[]
 let fails: Set<string>
+/** Requests whose answers wait until the test releases them. */
+let held: Map<string, Promise<void>>
+function holdAnswer(route: string) {
+	let release = () => {}
+	held.set(route, new Promise((done) => (release = done)))
+	return async () => {
+		release()
+		await settle()
+	}
+}
 /** Posts the search doesn't find. */
 let unmatched: Set<string>
 /** Results per answer; the cursor is where the next page starts. */
@@ -119,6 +129,7 @@ beforeEach(() => {
 	searches = []
 	requests = []
 	fails = new Set()
+	held = new Map()
 	unmatched = new Set()
 	pageSize = 50
 	mock.method(
@@ -131,13 +142,13 @@ beforeEach(() => {
 			requests.push(route)
 			if (fails.has(route))
 				return Response.json({ error: 'unavailable' }, { status: 503 })
-			return Response.json(
-				answer(
-					route,
-					init?.body ? JSON.parse(String(init.body)) : {},
-					url.searchParams.get('postId'),
-				),
+			const body = answer(
+				route,
+				init?.body ? JSON.parse(String(init.body)) : {},
+				url.searchParams.get('postId'),
 			)
+			await held.get(route)
+			return Response.json(body)
 		},
 	)
 	const saved = new Map<string, string>()
@@ -858,4 +869,41 @@ test('a closed page neither searches nor reads later', async () => {
 	page.session.dispose()
 	await page.pause()
 	assert.equal(searches.length, 1)
+})
+
+test("a position saved late never shows on the next account's Post", async () => {
+	posts = [post('v', { kind: 'video', rssLink: video })]
+	const page = await openSearch('/search?q=v&post=v')
+	const { playback } = page.session
+	const release = holdAnswer('POST /feed/items/playback')
+	playback.report({ position: 0, duration: 100, playing: true }, 'v')
+	playback.report({ position: 95, duration: 100, playing: false }, 'v')
+	posts = [post('v', { kind: 'video', rssLink: video })]
+	await page.accountChanged('reader-2')
+	await release()
+	assert.equal(page.row('v').playback, undefined)
+	assert.equal(page.openPost()!.read, false)
+})
+
+test('an article read late on leaving stays unread for the next account', async () => {
+	const page = await openSearch('/search?q=a&post=a')
+	const release = holdAnswer('POST /feed/items/read')
+	page.session.closePost()
+	await settle()
+	posts = [post('a')]
+	await page.accountChanged('reader-2')
+	await release()
+	assert.equal(page.row('a').read, false)
+})
+
+test('a read state set late by hand does not reach the next account', async () => {
+	const page = await openSearch('/search?q=a')
+	const release = holdAnswer('POST /feed/items/read')
+	const marking = page.session.reader.toggleRead('a')
+	await settle()
+	posts = [post('a')]
+	await page.accountChanged('reader-2')
+	await release()
+	await marking
+	assert.equal(page.row('a').read, false)
 })

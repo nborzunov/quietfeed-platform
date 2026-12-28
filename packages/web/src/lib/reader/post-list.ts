@@ -97,6 +97,23 @@ export function isArticle(kind: SourceKind | undefined): boolean {
 	return (kind ?? 'posts') === 'posts'
 }
 
+/** An open Post, as the rule on leaving it needs it. */
+export type LeftPost = {
+	postId: string
+	kind: PostSummary['kind']
+	wasUnread: boolean
+	/** The reader set its read state by hand: leaving it changes nothing. */
+	touched: boolean
+}
+
+/** An article becomes read when the reader leaves it; `read`: it is by now. */
+export function readsOnLeaving(
+	{ kind, wasUnread, touched }: LeftPost,
+	read: boolean | undefined,
+): boolean {
+	return isArticle(kind) && wasUnread && !touched && !read
+}
+
 export type PostListState = {
 	/** The shown view, or null before the first `show`. */
 	view: string | null
@@ -180,15 +197,6 @@ type Shown = {
 	key: string
 }
 
-type Opened = {
-	postId: string
-	kind: SourceKind | undefined
-	/** Unread when opened; an article read on close only then. */
-	wasUnread: boolean
-	/** The reader changed its read state while it was open. */
-	touched: boolean
-}
-
 /**
  * Owns the open Post list: its pages, New posts' leave rules and Mark all as
  * read with Undo. Views render the state and call these actions.
@@ -223,7 +231,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 	let searchTimer: unknown
 	/** Settles a `show` waiting on the search delay when a newer one replaces it. */
 	let searchDone: (() => void) | undefined
-	let opened: Opened | null = null
+	let opened: LeftPost | null = null
 	let undoTimer: unknown
 	let undoLeft = 0
 	let undoStarted = 0
@@ -720,7 +728,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 			if (!left || disposed) return
 			const item = current.items.find((entry) => entry.postId === left.postId)
 			let read = readNow ?? item?.read ?? !left.wasUnread
-			if (isArticle(left.kind) && left.wasUnread && !left.touched && !read) {
+			if (readsOnLeaving(left, read)) {
 				const userId = shown?.userId
 				if (!userId) return
 				try {
@@ -729,7 +737,8 @@ export function createPostList(effects: Partial<Effects> = {}) {
 					fail(error)
 					return
 				}
-				if (disposed) return
+				// Another account's list may be open by now.
+				if (disposed || shown?.userId !== userId) return
 				patch(left.postId, { read })
 				deps.onChanged()
 			}

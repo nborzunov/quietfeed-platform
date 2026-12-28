@@ -78,7 +78,7 @@
 		focusVisibleSearch,
 		readerHasFocus,
 	} from '#lib/shortcuts/focus.ts'
-	import type { PlayerControls } from '#lib/reader/playback.ts'
+	import { createPagePlayer } from '#lib/reader/player.svelte.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import { shortcuts, useShortcuts } from '#lib/shortcuts/state.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
@@ -126,33 +126,9 @@
 	let listView = $derived(listViewOf(data.source))
 	/** The open Topic's id, when the list is a Topic's. */
 	let openTopicId = $derived(topicIdOf(listView))
-	/** The player's API answered, so the reader shows the player keys. */
-	let playerKeys = $state(false)
-	function attachPlayer(controls: PlayerControls, postId: string) {
-		const release = playback.attach(controls, postId)
-		if (!release) return () => {}
-		playerKeys = true
-		return () => {
-			release()
-			playerKeys = false
-		}
-	}
-	/** Saves the position when the page is hidden or closed, and takes the player keys. */
-	const trackPlayback: Attachment = () => {
-		const flush = () => {
-			if (document.visibilityState === 'hidden') playback.flush()
-		}
-		const stopKeys = useShortcuts(
-			playback.shortcuts({ readerHasFocus, arrowsFree }),
-		)
-		window.addEventListener('pagehide', playback.flush)
-		document.addEventListener('visibilitychange', flush)
-		return () => {
-			stopKeys()
-			window.removeEventListener('pagehide', playback.flush)
-			document.removeEventListener('visibilitychange', flush)
-		}
-	}
+	const player = createPagePlayer(playback)
+	const playerShortcuts: Attachment = () =>
+		useShortcuts(playback.shortcuts({ readerHasFocus, arrowsFree }))
 	let accountId = $derived(data.account?.id)
 	/** Keeps the Subscriptions badge and the reader live while signed in. */
 	const trackUnread: Attachment = () => {
@@ -473,7 +449,8 @@
 	<div
 		{@attach trackUnread}
 		{@attach readerKeys}
-		{@attach trackPlayback}
+		{@attach player.track}
+		{@attach playerShortcuts}
 		{@attach trackData}
 		{@attach releaseSession}
 		class="app-shell mobile-app-shell"
@@ -757,11 +734,14 @@
 											onToggle={() => reader.toggleRead(selectedPost!.postId)}
 											playerStart={playback.resumeAt(
 												selectedPost.postId,
-												selectedPost.playback,
+												// Not the list's copy, which may be older.
+												data.openedPost?.playback,
+												data.account?.id,
+												data.openedPostAskedAt,
 											)}
-											{playerKeys}
+											playerKeys={player.keys}
 											onPlayerReport={playback.report}
-											onPlayerControls={attachPlayer}
+											onPlayerControls={player.attach}
 										/>
 									{:else if data.postError}
 										<div class="grid h-full place-items-center px-4">

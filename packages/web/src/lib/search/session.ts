@@ -7,7 +7,7 @@ import type { Realtime } from '../realtime/state.ts'
 import { resolveRouteKey, type KindFilter } from '../reader/href.ts'
 import { createReaderLive } from '../reader/live.ts'
 import { createPlaybackSession, keepsPlayback } from '../reader/playback.ts'
-import { isArticle } from '../reader/post-list.ts'
+import { readsOnLeaving, type LeftPost } from '../reader/post-list.ts'
 import { createReaderState } from '../reader/state.ts'
 import { sourceKind } from '../reader/text.ts'
 import { unreadTotal } from '../reader/unread.ts'
@@ -99,18 +99,27 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	let sinceBack: Partial<SearchPlace> | null = null
 	/** The words this page last put in the address; others came with Back or a link. */
 	let written: string | null = null
-	let account = ''
 	let disposed = false
 
-	/** It may not be among the results, so they can't hold its state. */
+	/**
+	 * Everything that belongs to the reader who is signed in. Another account
+	 * gets a new one, so an answer that kept the old one is known to be late.
+	 */
+	const visitOf = (account: string) => ({
+		account,
+		/** The open Post as it was opened, for the read rule on leaving it. */
+		opened: null as LeftPost | null,
+		/** What changed on the open Post during each running reload, which may have read it before that. */
+		reloads: new Set<OpenChange>(),
+		/** Counts the open Post's read states, so an older answer never replaces a newer one. */
+		openReads: 0,
+	})
+	let visit = visitOf('')
+	/** The open Post may not be among the results, so they can't hold its state. */
 	const openChange = writable<OpenChange>({ postId: '', change: {} })
-	/** What changed on it during each running reload, which may have read it before that. */
-	const reloads = new Set<OpenChange>()
-	/** Counts its read states, so an older answer never replaces a newer one. */
-	let openReads = 0
 	function keep(postId: string, change: PostChange) {
 		results.patch(postId, change)
-		if (postId === opened?.postId) {
+		if (postId === visit.opened?.postId) {
 			openChange.update((earlier) => ({
 				postId,
 				change: {
@@ -118,8 +127,8 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 					...change,
 				},
 			}))
-			if ('read' in change) openReads += 1
-			for (const reload of reloads)
+			if ('read' in change) visit.openReads += 1
+			for (const reload of visit.reloads)
 				if (reload.postId === postId) Object.assign(reload.change, change)
 		}
 	}
@@ -152,33 +161,35 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			navigate: (href) => seams.navigate(href, { replace: false }),
 			reload: async () => {
 				settle()
+				const { reloads, opened } = visit
 				const mine: OpenChange = { postId: opened?.postId ?? '', change: {} }
 				reloads.add(mine)
-				/** Another account signing in meanwhile drops it. */
-				let current = false
 				try {
 					await seams.reloadPage()
 				} finally {
 					settle()
-					current = reloads.delete(mine)
+					reloads.delete(mine)
 				}
 				// The open Post is as fresh as the page; one that failed to load is not left.
 				const { openedPost } = page()
 				if (openedPost) {
 					// Another Post may have opened meanwhile, with data of its own.
-					if (current && openedPost.postId === mine.postId) openChange.set(mine)
+					if (reloads === visit.reloads && openedPost.postId === mine.postId)
+						openChange.set(mine)
 					followOpenedPost()
 				}
 				void unreadTotal.refresh()
 			},
 			onUserPost: (postId, change) => {
 				changed(postId, change)
+				const { opened } = visit
 				if ('read' in change && opened?.postId === postId) opened.touched = true
 			},
 		},
 	)
 	const playback = createPlaybackSession({
-		onSaved: (postId, { finished, playback: position }) => {
+		onSaved: (postId, { finished, playback: position }, userId) => {
+			if (userId !== visit.account) return
 			changed(postId, {
 				playback: position,
 				...(finished ? { read: true } : {}),
@@ -207,66 +218,52 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	})
 	const onboarding = createOnboarding()
 
-	/** The open Post as it was opened, for the read rule on leaving it. */
-	let opened: {
-		postId: string
-		article: boolean
-		wasUnread: boolean
-		/** The reader set its read state by hand: leaving it changes nothing. */
-		touched: boolean
-	} | null = null
 	/** The Post open now or last, new each time one opens or closes: its row is the one to return to. */
 	const focusPost = writable<{ postId: string } | null>(null)
 	/** The results last shown on their own: the history entry before the open Post, if any. */
 	let behind: string | null = null
 
 	/** An article becomes read when the reader leaves it, and stays listed. */
-	async function readOnLeave(
-		left: NonNullable<typeof opened>,
-		since: boolean | undefined,
-	) {
-		if (!left.article || !left.wasUnread || left.touched) return
+	async function readOnLeave(left: LeftPost, since: boolean | undefined) {
 		const known =
 			get(live).userPosts[left.postId]?.read ??
 			since ??
 			get(results).results.find(({ post }) => post.postId === left.postId)?.post
 				.read
-		if (known) return
+		if (!readsOnLeaving(left, known)) return
+		const mine = visit
 		try {
-			const { read } = await api.setPostRead(
-				page().account.id,
-				left.postId,
-				true,
-			)
-			if (disposed) return
+			const { read } = await api.setPostRead(mine.account, left.postId, true)
+			if (disposed || mine !== visit) return
 			changed(left.postId, { read })
 			void unreadTotal.refresh()
 		} catch (error) {
-			if (!disposed) toasts.error(api.errorMessage(error))
+			if (!disposed && mine === visit) toasts.error(api.errorMessage(error))
 		}
 	}
 
 	/** Mark all as read elsewhere may have reached the open Post. */
 	async function rereadOpenPost(rssLinks: string[]) {
-		const { account, openedPost } = page()
-		if (!openedPost || openedPost.postId !== opened?.postId) return
+		const { openedPost } = page()
+		const mine = visit
+		if (!openedPost || openedPost.postId !== mine.opened?.postId) return
 		if (!rssLinks.includes(openedPost.rssLink)) return
 		const { postId } = openedPost
-		const mine = ++openReads
+		const asked = ++mine.openReads
 		// Without an answer it keeps the state it shows.
-		const fresh = await api.getPost(account.id, postId).catch(() => null)
-		if (disposed || !fresh || mine !== openReads) return
-		if (opened?.postId === postId) keep(postId, { read: fresh.read })
+		const fresh = await api.getPost(mine.account, postId).catch(() => null)
+		if (disposed || !fresh || mine !== visit || asked !== mine.openReads) return
+		if (mine.opened?.postId === postId) keep(postId, { read: fresh.read })
 	}
 
 	function followOpenedPost() {
 		const { account, openedPost, place } = page()
 		const next = place.post ? openedPost : null
-		if (next?.postId === opened?.postId) return
-		const left = opened
-		opened = next && {
+		const left = visit.opened
+		if (next?.postId === left?.postId) return
+		visit.opened = next && {
 			postId: next.postId,
-			article: isArticle(next.kind),
+			kind: next.kind,
 			wasUnread: !next.read,
 			touched: false,
 		}
@@ -285,15 +282,13 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 
 	/** Another tab signed in as someone else: nothing here is theirs. */
 	function followAccount() {
-		const { account: reader } = page()
-		const changed = account !== '' && account !== reader.id
-		account = reader.id
-		if (!changed) return false
+		const { account } = page()
+		if (account.id === visit.account) return false
+		const isFirst = visit.account === ''
+		visit = visitOf(account.id)
+		if (isFirst) return false
 		results.clear()
-		opened = null
 		openChange.set({ postId: '', change: {} })
-		reloads.clear()
-		openReads += 1
 		live.loaded()
 		playback.leave()
 		return true

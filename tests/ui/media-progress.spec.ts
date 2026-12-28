@@ -210,6 +210,42 @@ test('a video continues from its saved position, saves on pause and on leave, an
 	)
 })
 
+test('a video played further on another device continues from there', async ({
+	page,
+}) => {
+	await players(page, { youtube: 'stub' })
+	const { playbackRequests } = await readerFixture(page, {
+		media: { bridges: { position: 300, duration: 1000 } },
+	})
+	await page.goto(videoUrl)
+	await onPlayer(
+		page,
+		'player.playVideo(); player.time = 420; player.pauseVideo()',
+	)
+	await expect.poll(() => playbackRequests).toEqual(['bridges 420/1000'])
+	await backToList(page)
+	// The phone saves: this page isn't told.
+	await page.evaluate(async () => {
+		const { id } = await (await fetch('/api/auth/me')).json()
+		await fetch('/api/feed/items/playback', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				userId: id,
+				postId: 'bridges',
+				position: 700,
+				duration: 1000,
+			}),
+		})
+	})
+	await expect.poll(() => playbackRequests.at(-1)).toBe('bridges 700/1000')
+	await row(page, video).click()
+	await expect(page.locator('article iframe')).toHaveAttribute(
+		'src',
+		/[?&]start=700(&|$)/,
+	)
+})
+
 test('a video becomes read at about 90% and leaves New posts when the reader leaves it', async ({
 	page,
 }) => {
