@@ -248,3 +248,39 @@ test("a platform's only Source, and all feeds of a closed site, become unreachab
     for (const link of [channels[0]!, ...closed])
         assert.equal(await error(link), "source-unreachable")
 })
+
+test("a neighbour read before an outage of ours does not make its failures count", async () => {
+    const start = Date.parse("2026-11-18T12:00:00Z")
+    const hour = 3_600_000
+    const [failing, quiet] = channels as [string, string]
+    const store = await testStorage({
+        sources: [
+            new Source({
+                rssLink: failing,
+                lastFetchAt: new Date(start - hour),
+                refreshState: { attemptAt: start - hour, automaticFailures: 6 },
+            }),
+            new Source({
+                rssLink: quiet,
+                lastFetchAt: new Date(start - hour),
+                refreshState: { attemptAt: start - hour },
+            }),
+        ],
+    })
+    const deps = {
+        ...featuresOff,
+        ...store,
+        feeds: {
+            async fetch(): Promise<never> {
+                throw new SourceUnavailable("Provider could not be reached")
+            },
+        },
+    }
+    for (let now = start; now < start + 11 * hour; now += 300_000)
+        await refreshSource(failing, deps, "automatic", new Date(now)).catch(
+            () => {},
+        )
+    const { refresh } = (await store.sources.findByLink(failing))!
+    assert.ok((refresh.state.failures ?? 0) >= 8)
+    assert.ok(refresh.state.automaticFailures! <= 7)
+})

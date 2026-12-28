@@ -407,14 +407,21 @@ export function partialHistoryOf(rssLink: string): PartialHistory | undefined {
  * are not here: when one closes, its Sources are gone.
  */
 const ONE_SERVICE_LINKS: readonly (readonly string[])[] = [
-    [youtubeFeedLink("*")],
+    // Channels and playlists.
+    ["https://www.youtube.com/feeds/videos.xml?*"],
     [spotifyShowLink("*")],
     [blueskyProfileLink("*")],
     [telegramChannelLink("*")],
     [soundCloudArtistLink("*")],
     [bandcampSiteLink("*")],
     [vimeoCreatorLink("*")],
-    ["https://medium.com/feed/*", "https://*.medium.com/feed*"],
+    [
+        "https://medium.com/feed/*",
+        "https://*.medium.com/feed*",
+        // Links stored before Medium's were put in one spelling.
+        "http://medium.com/feed/*",
+        "http://*.medium.com/feed*",
+    ],
     [twitchChannelLink("*")],
 ]
 

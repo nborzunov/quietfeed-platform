@@ -140,7 +140,11 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
         url.searchParams.set("band_id", site.bandId)
         const details = await sharedAnswer(this.#details(url, signal))
         const siteName = bandcampSiteFromLink(rssLink)!
-        const items = listedPosts(details.discography, (release) =>
+        // A release can be announced before its date is known.
+        const dated = details.discography.filter(
+            (release) => release?.release_date !== null,
+        )
+        const items = listedPosts(dated, (release) =>
             releasePost(
                 release,
                 siteName,

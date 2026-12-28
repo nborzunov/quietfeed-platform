@@ -1368,3 +1368,24 @@ test("a platform that fails for its other Sources too does not stop a load", asy
         assert.equal(history?.state, state)
     }
 })
+
+test("a neighbour read before an outage of ours does not stop a load", async () => {
+    const w = await failedWorld()
+    for (let day = 0; day < 5; day += 1) {
+        w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+        const readAt = new Date(w.now().getTime() - 3 * 3_600_000)
+        await w.repositories.sources.save(
+            new Source({
+                rssLink: youtubeFeedLink("UCneighbour"),
+                lastFetchAt: readAt,
+                refreshState: { attemptAt: readAt.getTime() },
+            }),
+        )
+        await reconcileOlderPosts(w.deps)
+        const job = await takePage(w)
+        if (!job) break
+        await failOlderPosts(job, "no answer", w.deps, { fault: "unclear" })
+    }
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "failed")
+})

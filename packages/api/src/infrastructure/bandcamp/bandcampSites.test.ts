@@ -260,3 +260,10 @@ test("releases that are all unreadable are a failure, not an empty Source", asyn
     }).sites.latest(SITE)
     assert.deepEqual(announced.items, [])
 })
+
+test("a site with only a release announced without a date is an empty Source", async () => {
+    const { sites } = bandcamp({
+        details: catalogue(release(1, { release_date: null })),
+    })
+    assert.deepEqual((await sites.latest(SITE)).items, [])
+})

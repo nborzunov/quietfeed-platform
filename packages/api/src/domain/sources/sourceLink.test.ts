@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { neighbourLinks } from "./sourceLink.js"
+import { neighbourLinks, youtubeFeedLink } from "./sourceLink.js"
 
 test("Sources of one service are neighbours; sites and Mastodon servers have none", () => {
     const services = [
@@ -26,4 +26,21 @@ test("Sources of one service are neighbours; sites and Mastodon servers have non
         "https://mastodon.social/api/v1/accounts/13179",
     ])
         assert.equal(neighbourLinks(link), undefined, link)
+})
+
+test("playlists and Medium links stored over http have neighbours too", () => {
+    assert.equal(
+        neighbourLinks(
+            "https://www.youtube.com/feeds/videos.xml?playlist_id=PL1",
+        ),
+        neighbourLinks(youtubeFeedLink("UCabc")),
+    )
+    for (const link of [
+        "http://medium.com/feed/tag/art",
+        "http://one.medium.com/feed",
+    ])
+        assert.equal(
+            neighbourLinks(link),
+            neighbourLinks("https://medium.com/feed/@one"),
+        )
 })
