@@ -10,6 +10,8 @@ export type ElasticsearchRequest = {
     /** Sent as JSON; a string is sent as it is, as newline-delimited JSON. */
     body?: unknown
     timeoutMs?: number
+    /** Ends the request early. */
+    signal?: AbortSignal
 }
 
 export type ElasticsearchAnswer = { status: number; body: unknown }
@@ -36,14 +38,19 @@ export class ElasticsearchClient {
     async request(
         method: "GET" | "HEAD" | "POST" | "PUT" | "DELETE",
         path: string,
-        { body, timeoutMs = DEFAULT_TIMEOUT_MS }: ElasticsearchRequest = {},
+        {
+            body,
+            timeoutMs = DEFAULT_TIMEOUT_MS,
+            signal,
+        }: ElasticsearchRequest = {},
     ): Promise<ElasticsearchAnswer> {
         let status: number
         let text: string
         try {
+            const timeout = AbortSignal.timeout(timeoutMs)
             const response = await fetch(`${this.#base}${path}`, {
                 method,
-                signal: AbortSignal.timeout(timeoutMs),
+                signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
                 headers: {
                     ...(this.#authorization
                         ? { authorization: this.#authorization }

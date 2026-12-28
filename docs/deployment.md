@@ -21,28 +21,28 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 
 `api`:
 
-| Variable                                                        | Value                                                                                 |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                  | `${{Postgres.DATABASE_URL}}`                                                          |
-| `REDIS_URL`                                                     | `${{Redis.REDIS_URL}}`                                                                |
-| `HOST` / `PORT`                                                 | `::` / `3000` (private networking needs the IPv6 bind)                                |
-| `NODE_ENV`                                                      | `production`                                                                          |
-| `SESSION_SECRET`                                                | random, at least 32 characters                                                        |
-| `WEB_ORIGIN`                                                    | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}`                                              |
-| `COOKIE_SECURE`                                                 | `true`                                                                                |
-| `TRUST_PROXY_HOPS`                                              | `1` (the web Caddy)                                                                   |
-| `RESEND_API_KEY` / `MAIL_FROM`                                  | set by the owner; `MAIL_FROM` uses `onboarding@resend.dev` until a domain is verified |
-| `IMAGE_BUCKET` / `IMAGE_BUCKET_ENDPOINT`                        | `media-crawler-images` / `http://${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`              |
-| `IMAGE_BUCKET_ACCESS_KEY_ID` / `IMAGE_BUCKET_SECRET_ACCESS_KEY` | `${{minio.MINIO_ROOT_USER}}` / `${{minio.MINIO_ROOT_PASSWORD}}`                       |
-| `IMAGE_BUCKET_FORCE_PATH_STYLE`                                 | `true`                                                                                |
-| `IMAGE_PUBLIC_BASE_URL`                                         | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}/media/media-crawler-images`                   |
-| `YOUTUBE_API_KEY`                                               | set by the owner; the API doesn't start in production without it                      |
-| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; the API doesn't start in production without them                         |
-| `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                   |
-| `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                 |
-| `ELASTICSEARCH_URL`                                             | not set yet; see [Global search](#global-search)                                      |
-| `ELASTICSEARCH_USERNAME` / `ELASTICSEARCH_PASSWORD`             | not set yet; the username defaults to `elastic`                                       |
-| `SEARCH_ENABLED`                                                | not set yet (`false`); `true` shows search to readers                                 |
+| Variable                                                        | Value                                                                                              |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                  | `${{Postgres.DATABASE_URL}}`                                                                       |
+| `REDIS_URL`                                                     | `${{Redis.REDIS_URL}}`                                                                             |
+| `HOST` / `PORT`                                                 | `::` / `3000` (private networking needs the IPv6 bind)                                             |
+| `NODE_ENV`                                                      | `production`                                                                                       |
+| `SESSION_SECRET`                                                | random, at least 32 characters                                                                     |
+| `WEB_ORIGIN`                                                    | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}`                                                           |
+| `COOKIE_SECURE`                                                 | `true`                                                                                             |
+| `TRUST_PROXY_HOPS`                                              | `1` (the web Caddy)                                                                                |
+| `RESEND_API_KEY` / `MAIL_FROM`                                  | set by the owner; `MAIL_FROM` uses `onboarding@resend.dev` until a domain is verified              |
+| `IMAGE_BUCKET` / `IMAGE_BUCKET_ENDPOINT`                        | `media-crawler-images` / `http://${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`                           |
+| `IMAGE_BUCKET_ACCESS_KEY_ID` / `IMAGE_BUCKET_SECRET_ACCESS_KEY` | `${{minio.MINIO_ROOT_USER}}` / `${{minio.MINIO_ROOT_PASSWORD}}`                                    |
+| `IMAGE_BUCKET_FORCE_PATH_STYLE`                                 | `true`                                                                                             |
+| `IMAGE_PUBLIC_BASE_URL`                                         | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}/media/media-crawler-images`                                |
+| `YOUTUBE_API_KEY`                                               | set by the owner; the API doesn't start in production without it                                   |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; the API doesn't start in production without them                                      |
+| `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                                |
+| `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                              |
+| `ELASTICSEARCH_URL`                                             | `http://${{elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200`                                            |
+| `ELASTICSEARCH_PASSWORD`                                        | `${{elasticsearch.ELASTIC_PASSWORD}}`; `ELASTICSEARCH_USERNAME` is unset and defaults to `elastic` |
+| `SEARCH_ENABLED`                                                | `true`; `false` hides search from readers                                                          |
 
 `web`: `PORT=8080`, `API_HOST=${{api.RAILWAY_PRIVATE_DOMAIN}}`, `API_PORT=3000`, `MEDIA_HOST=${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`.
 
@@ -52,7 +52,7 @@ The API doesn't start in production without `RESEND_API_KEY`, `MAIL_FROM`, `YOUT
 
 ## Global search
 
-**Not deployed yet.** The owner approved its cost, roughly $10 a month, on 2026-12-28 (slice S8 of [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30)). Until the steps below are done, nothing is indexed and readers see no search. Migrations 0017 and 0018 are safe without it: waiting changes take at most one row per Post.
+**On since 2026-12-28** (slice S8 of [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30)), at roughly $10 a month. That day all 30 Posts in PostgreSQL were in the index, and 15 searches through the app's own code each found their Post: 276 ms for the first, 31–54 ms after it. Elasticsearch used about 1.02 GB of its 1.07 GB limit with 45% of its heap in use, so watch for restarts.
 
 `elasticsearch` in [`.railway/railway.ts`](../.railway/railway.ts) is one private node limited to 1 GB, with a password and its own volume. It has no backups, because the index is rebuilt from PostgreSQL ([ADR 0004](adr/0004-elasticsearch-for-global-search.md)). [Its image](../deploy/elasticsearch.Dockerfile) covers what Railway does differently, checked locally on 2026-12-28 with a root-owned volume, an IPv6-only network and a 1 GB limit:
 
@@ -62,18 +62,30 @@ The API doesn't start in production without `RESEND_API_KEY`, `MAIL_FROM`, `YOUT
 
 Railway's HTTP log records the path `/search` without the query (checked in production on 2026-12-28), so readers' words don't reach it.
 
-To switch it on, after the code is on `main`:
+To set it up again:
 
-1. Run `railway config plan`. It should add `elasticsearch` and `elasticsearch-volume` and change nothing else. Then run `railway config apply`.
-2. On `elasticsearch`, set a random `ELASTIC_PASSWORD` and `ES_JAVA_OPTS=-Xms512m -Xmx512m`, and deploy.
-3. On `api`, set `ELASTICSEARCH_URL=http://${{elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200` and `ELASTICSEARCH_PASSWORD=${{elasticsearch.ELASTIC_PASSWORD}}`, and deploy.
-4. Run `node dist/infrastructure/search/rebuildIndex.js` in an `api` container. It prints how many Posts it indexed; compare that with the number of Posts in PostgreSQL.
-5. Set `SEARCH_ENABLED=true`. The API doesn't start with it unless the URL and password are set.
+1. Run `railway config plan`, then `railway config apply`, to create `elasticsearch` and `elasticsearch-volume`.
+2. On `elasticsearch`, set a random `ELASTIC_PASSWORD` and `ES_JAVA_OPTS=-Xms512m -Xmx512m`.
+3. On `api`, set the variables in the table above except `SEARCH_ENABLED`, and deploy.
+4. Rebuild the index, and compare its count with the number of Posts in PostgreSQL.
+5. Set `SEARCH_ENABLED=true` and deploy. The API doesn't start with it unless the URL and password are set.
 6. Search as a reader, and check that `media_crawler_search_changes{state="waiting"}` returns to 0.
+
+**Rebuild:** run `node dist/infrastructure/search/rebuildIndex.js` in an `api` container (`railway ssh`, which needs an SSH key registered with Railway). Without a key, set it once as `preDeploy` on `api` in `.railway/railway.ts`, apply, then remove it and apply again. Railway drops the output of a container that ends quickly, so end the command with `sleep 6`.
 
 **Rollback:** set `SEARCH_ENABLED=false`. The migrations and the index can stay.
 
-**Watch** `media_crawler_search_oldest_change_seconds`. A value that keeps growing means changes aren't reaching the index. If Elasticsearch loses its data, run the rebuild again.
+A rebuild waits out an outage of about a minute. One that gives up removes its unfinished index and changes nothing readers see. If it can't remove it, it says so: run it again once Elasticsearch is back.
+
+**After a release that changes how text is indexed** (`postIndexDefinition.ts`), run the rebuild. Search works meanwhile; the API logs `search needs attention` and reports `search_index_outdated` until it is done.
+
+**Alerts:** an outage fails no job and no health check, so `search.sync` reports to Sentry instead, and again every hour while it lasts:
+
+- `search_index_unavailable`: for 10 minutes Elasticsearch didn't answer or had no index. Check that the service runs (Railway stops restarting it after 10 failures). If its data is gone, rebuild.
+- `search_index_behind`: Elasticsearch answers, but a change has waited over 10 minutes. The API log says why.
+- `search_index_outdated`: rebuild.
+
+`media_crawler_search_oldest_change_seconds` shows the same delay.
 
 Go back to the owner if 1 GB isn't enough with production's Posts, or if typical searches take over 300 ms.
 
@@ -123,7 +135,7 @@ For a local archive, mount it read-only and use `restore-file /tmp/backup.dump` 
 
 Compare counts for Sources, Posts, subscriptions, users, saved Post state and the migration journal with the snapshot or incident evidence. Counts from a changing live source can differ after the dump. Check selected saved Posts and their image links with an isolated API, with production jobs and email disabled. Restrict access to restored personal data and destroy disposable copies after the drill. Repeat after changing PostgreSQL major, storage provider or backup configuration.
 
-For incident cutover, pause app writers and outbound jobs, retain the affected database for investigation if feasible, and validate the recovered database before changing the API connection. Reconcile accounts erased since the snapshot and delivery state since the snapshot before resuming access or sending mail. Start the compatible app revision and verify readiness, then resume workers. Review Redis separately for stale jobs. [ADR 0002](adr/0002-erase-deleted-accounts.md) covers erasure.
+For incident cutover, pause app writers and outbound jobs, retain the affected database for investigation if feasible, and validate the recovered database before changing the API connection. After changing it, rebuild the search index ("Global search" above): the restored database counts its changes from an earlier number, so the old index would ignore later edits and keep copies of Posts that are gone. Reconcile accounts erased since the snapshot and delivery state since the snapshot before resuming access or sending mail. Start the compatible app revision and verify readiness, then resume workers. Review Redis separately for stale jobs. [ADR 0002](adr/0002-erase-deleted-accounts.md) covers erasure.
 
 ## Image archive capacity
 
@@ -179,6 +191,7 @@ Create [Sentry issue alerts](https://docs.sentry.io/api/monitors/create-an-alert
 
 - **Dead-lettered jobs** (Node project, `signal=job_dead_lettered`). Notify on a new issue or regression and on another occurrence, with a 30-minute notification interval. This includes Email jobs that exhaust their retries. A retryable `job_attempt_failed` stays in Sentry for diagnosis.
 - **Failed email** (Node project, `signal=email_delivery_failed`). Use the same rule. This covers direct mail provider failures and notification or Digest deliveries marked failed without a remaining retry, including when reconciliation marks them failed.
+- **Search** (Node project, `signal` is `search_index_unavailable`, `search_index_behind` or `search_index_outdated`). Notify on a new issue or regression and on another occurrence. Each comes at most hourly per API replica. What to do is in "Global search" above.
 - **API 5xx** (Node project, `signal=request_5xx`). Notify when an issue is seen more than five times in an hour, with a 30-minute notification interval.
 - **Process and browser errors** (both projects, `signal=unhandled_error`, and `process_startup_failed` on Node). Notify on new issues and regressions.
 

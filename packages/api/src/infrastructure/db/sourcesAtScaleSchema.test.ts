@@ -6,11 +6,11 @@ import { withDatabaseBefore } from "../../test/support/scratchDatabase.js"
 const skip = !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL is not set"
 
 test(
-    "migration 0020 gives every stored Source its site and due time (#134)",
+    "migration 0021 gives every stored Source its site and due time (#134)",
     { skip },
     async () => {
         await withDatabaseBefore(
-            "0020_sources_at_scale",
+            "0021_sources_at_scale",
             async (pool, migrateRest) => {
                 const links = [
                     "https://www.youtube.com/feeds/videos.xml?channel_id=UC1",

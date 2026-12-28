@@ -3,7 +3,7 @@ import type {
     SearchBacklog,
     SearchChange,
     SearchChangeRepository,
-} from "../../domain/search/searchChangeRepository.js"
+} from "../../application/search/searchChangeRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { searchIndexChanges } from "../db/schema.js"
 

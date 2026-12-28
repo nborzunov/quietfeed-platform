@@ -56,6 +56,10 @@ export function searchRoutes(
             },
             handler: async (request, reply) => {
                 const { q, kind, source, order, limit, cursor } = request.body
+                const gone = new AbortController()
+                reply.raw.once("close", () => {
+                    if (!reply.raw.writableEnded) gone.abort()
+                })
                 try {
                     const found = await searchPosts(
                         {
@@ -66,6 +70,7 @@ export function searchRoutes(
                             order,
                             limit,
                             cursor,
+                            signal: gone.signal,
                         },
                         options.deps,
                     )
@@ -85,7 +90,8 @@ export function searchRoutes(
                 } catch (error) {
                     if (!(error instanceof SearchUnavailable)) throw error
                     request.isKnownOutage = true
-                    request.log.warn({ err: error }, "search failed")
+                    if (!gone.signal.aborted)
+                        request.log.warn({ err: error }, "search failed")
                     return reply
                         .code(503)
                         .header(

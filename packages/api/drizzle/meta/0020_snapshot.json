@@ -1,6 +1,6 @@
 {
-  "id": "1a379fe6-9b6f-4243-b393-d8470f1a6bd1",
-  "prevId": "a44f6a3b-3caa-48fd-a40d-ba0c17220177",
+  "id": "a44f6a3b-3caa-48fd-a40d-ba0c17220177",
+  "prevId": "1b12c01d-33fb-49e7-8290-90e36af36a6f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -966,31 +966,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.site_waits": {
-      "name": "site_waits",
-      "schema": "",
-      "columns": {
-        "site": {
-          "name": "site",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "until": {
-          "name": "until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.source_histories": {
       "name": "source_histories",
       "schema": "",
@@ -1136,45 +1111,9 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "site": {
-          "name": "site",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "due_at": {
-          "name": "due_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "now()"
-        },
-        "popular": {
-          "name": "popular",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
-      "indexes": {
-        "sources_due_at_idx": {
-          "name": "sources_due_at_idx",
-          "columns": [
-            {
-              "expression": "due_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -1669,13 +1608,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "last_active_at": {
-          "name": "last_active_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         },
         "timezone": {
           "name": "timezone",

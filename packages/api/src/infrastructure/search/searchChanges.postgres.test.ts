@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { eq } from "drizzle-orm"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
+import { posts } from "../db/schema.js"
 import { testStorage } from "../../test/support/testStorage.js"
 
 /*
@@ -76,6 +78,19 @@ test("each field a search uses records a change", async () => {
             JSON.stringify(changes),
         )
     }
+})
+
+test("a Post that moves to another Source records a change", async () => {
+    const storage = await processed("a")
+    const moved = "https://b.example/feed"
+    await storage.sources.save(
+        new Source({ rssLink: moved, lastFetchAt: new Date() }),
+    )
+    await storage.db
+        .update(posts)
+        .set({ rssLink: moved })
+        .where(eq(posts.id, "a"))
+    assert.deepEqual(await waitingIds(storage), ["a"])
 })
 
 test("a rolled back Post write records nothing", async () => {

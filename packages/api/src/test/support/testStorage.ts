@@ -167,6 +167,8 @@ export async function testStorage(state: StoredState = {}, clock?: () => Date) {
     const storage = {
         ...postgresRepositories(handle),
         transaction: ((work) => handle.transaction(work)) as Transaction,
+        /** For a write no repository makes. */
+        db,
     }
     await store(state, db, storage)
     return storage

@@ -1,5 +1,5 @@
 {
-  "id": "a44f6a3b-3caa-48fd-a40d-ba0c17220177",
+  "id": "1b12c01d-33fb-49e7-8290-90e36af36a6f",
   "prevId": "c1a01e67-3b02-425d-8c62-eaebc9a6a60e",
   "version": "7",
   "dialect": "postgresql",
@@ -38,20 +38,20 @@
         "digest_posts_digest_id_digests_id_fk": {
           "name": "digest_posts_digest_id_digests_id_fk",
           "tableFrom": "digest_posts",
-          "tableTo": "digests",
           "columnsFrom": ["digest_id"],
+          "tableTo": "digests",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "digest_posts_post_fk": {
           "name": "digest_posts_post_fk",
           "tableFrom": "digest_posts",
-          "tableTo": "posts",
           "columnsFrom": ["post_id", "rss_link"],
+          "tableTo": "posts",
           "columnsTo": ["id", "rss_link"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -63,8 +63,8 @@
       "uniqueConstraints": {
         "digest_posts_digest_id_position_unique": {
           "name": "digest_posts_digest_id_position_unique",
-          "nullsNotDistinct": false,
-          "columns": ["digest_id", "position"]
+          "columns": ["digest_id", "position"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -123,19 +123,19 @@
         "digests_user_id_users_id_fk": {
           "name": "digests_user_id_users_id_fk",
           "tableFrom": "digests",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "digests_user_id_period_start_unique": {
           "name": "digests_user_id_period_start_unique",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "period_start"]
+          "columns": ["user_id", "period_start"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -238,51 +238,51 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "email_deliveries_user_id_users_id_fk": {
           "name": "email_deliveries_user_id_users_id_fk",
           "tableFrom": "email_deliveries",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "email_deliveries_notification_id_notifications_id_fk": {
           "name": "email_deliveries_notification_id_notifications_id_fk",
           "tableFrom": "email_deliveries",
-          "tableTo": "notifications",
           "columnsFrom": ["notification_id"],
+          "tableTo": "notifications",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "email_deliveries_digest_id_digests_id_fk": {
           "name": "email_deliveries_digest_id_digests_id_fk",
           "tableFrom": "email_deliveries",
-          "tableTo": "digests",
           "columnsFrom": ["digest_id"],
+          "tableTo": "digests",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "email_deliveries_notification_id_unique": {
           "name": "email_deliveries_notification_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["notification_id"]
+          "columns": ["notification_id"],
+          "nullsNotDistinct": false
         },
         "email_deliveries_digest_id_unique": {
           "name": "email_deliveries_digest_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["digest_id"]
+          "columns": ["digest_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -384,9 +384,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -526,10 +526,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"notifications\".\"type\" = 'new_post'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"notifications\".\"type\" = 'new_post'",
+          "concurrently": false
         },
         "notifications_user_id_digest_id_unique": {
           "name": "notifications_user_id_digest_id_unique",
@@ -548,9 +548,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "notifications_user_id_created_at_idx": {
           "name": "notifications_user_id_created_at_idx",
@@ -575,9 +575,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "notifications_user_id_unread_idx": {
           "name": "notifications_user_id_unread_idx",
@@ -590,56 +590,56 @@
             }
           ],
           "isUnique": false,
-          "where": "\"notifications\".\"read_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"notifications\".\"read_at\" is null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "notifications_user_id_users_id_fk": {
           "name": "notifications_user_id_users_id_fk",
           "tableFrom": "notifications",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "notifications_rss_link_sources_rss_link_fk": {
           "name": "notifications_rss_link_sources_rss_link_fk",
           "tableFrom": "notifications",
-          "tableTo": "sources",
           "columnsFrom": ["rss_link"],
+          "tableTo": "sources",
           "columnsTo": ["rss_link"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "notifications_digest_id_digests_id_fk": {
           "name": "notifications_digest_id_digests_id_fk",
           "tableFrom": "notifications",
-          "tableTo": "digests",
           "columnsFrom": ["digest_id"],
+          "tableTo": "digests",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "notifications_post_fk": {
           "name": "notifications_post_fk",
           "tableFrom": "notifications",
-          "tableTo": "posts",
           "columnsFrom": ["post_id", "rss_link"],
+          "tableTo": "posts",
           "columnsTo": ["id", "rss_link"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "notifications_user_id_dedupe_key_unique": {
           "name": "notifications_user_id_dedupe_key_unique",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "dedupe_key"]
+          "columns": ["user_id", "dedupe_key"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -733,9 +733,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "posts_rss_link_discovered_at_idx": {
           "name": "posts_rss_link_discovered_at_idx",
@@ -754,9 +754,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "posts_rss_link_published_idx": {
           "name": "posts_rss_link_published_idx",
@@ -769,8 +769,8 @@
             },
             {
               "expression": "coalesce(\"pub_date\", '-infinity'::timestamptz)",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             },
             {
@@ -781,28 +781,28 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "posts_rss_link_sources_rss_link_fk": {
           "name": "posts_rss_link_sources_rss_link_fk",
           "tableFrom": "posts",
-          "tableTo": "sources",
           "columnsFrom": ["rss_link"],
+          "tableTo": "sources",
           "columnsTo": ["rss_link"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "posts_id_rss_link_unique": {
           "name": "posts_id_rss_link_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id", "rss_link"]
+          "columns": ["id", "rss_link"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -876,11 +876,11 @@
         "sessions_user_id_users_id_fk": {
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -954,9 +954,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -1002,13 +1002,6 @@
           "notNull": true,
           "default": 0
         },
-        "failures": {
-          "name": "failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "started_at": {
           "name": "started_at",
           "type": "timestamp with time zone",
@@ -1040,21 +1033,21 @@
             }
           ],
           "isUnique": false,
-          "where": "\"source_histories\".\"state\" = 'loading'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"source_histories\".\"state\" = 'loading'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "source_histories_rss_link_sources_rss_link_fk": {
           "name": "source_histories_rss_link_sources_rss_link_fk",
           "tableFrom": "source_histories",
-          "tableTo": "sources",
           "columnsFrom": ["rss_link"],
+          "tableTo": "sources",
           "columnsTo": ["rss_link"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1063,11 +1056,11 @@
       "checkConstraints": {
         "source_histories_state_check": {
           "name": "source_histories_state_check",
-          "value": "\"source_histories\".\"state\" in ('loading', 'complete', 'failed', 'unreachable')"
+          "value": "\"source_histories\".\"state\" in ('loading', 'complete', 'failed')"
         },
         "source_histories_counts_check": {
           "name": "source_histories_counts_check",
-          "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0 and \"source_histories\".\"failures\" >= 0"
+          "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -1201,9 +1194,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "subscriptions_rss_link_notify_idx": {
           "name": "subscriptions_rss_link_notify_idx",
@@ -1216,10 +1209,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"subscriptions\".\"notify\" and \"subscriptions\".\"removed_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"subscriptions\".\"notify\" and \"subscriptions\".\"removed_at\" is null",
+          "concurrently": false
         },
         "subscriptions_rss_link_idx": {
           "name": "subscriptions_rss_link_idx",
@@ -1232,38 +1225,38 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "subscriptions_user_id_users_id_fk": {
           "name": "subscriptions_user_id_users_id_fk",
           "tableFrom": "subscriptions",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "subscriptions_rss_link_sources_rss_link_fk": {
           "name": "subscriptions_rss_link_sources_rss_link_fk",
           "tableFrom": "subscriptions",
-          "tableTo": "sources",
           "columnsFrom": ["rss_link"],
+          "tableTo": "sources",
           "columnsTo": ["rss_link"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "subscriptions_topic_fk": {
           "name": "subscriptions_topic_fk",
           "tableFrom": "subscriptions",
-          "tableTo": "topics",
           "columnsFrom": ["topic_id", "user_id"],
+          "tableTo": "topics",
           "columnsTo": ["id", "user_id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1343,37 +1336,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "topics_user_id_users_id_fk": {
           "name": "topics_user_id_users_id_fk",
           "tableFrom": "topics",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "topics_parent_fk": {
           "name": "topics_parent_fk",
           "tableFrom": "topics",
-          "tableTo": "topics",
           "columnsFrom": ["parent_id", "user_id"],
+          "tableTo": "topics",
           "columnsTo": ["id", "user_id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "topics_id_user_id_unique": {
           "name": "topics_id_user_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id", "user_id"]
+          "columns": ["id", "user_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1476,9 +1469,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "user_posts_user_id_unread_idx": {
           "name": "user_posts_user_id_unread_idx",
@@ -1497,10 +1490,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"user_posts\".\"read_state\" = 'unread'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"user_posts\".\"read_state\" = 'unread'",
+          "concurrently": false
         },
         "user_posts_user_id_favorite_at_idx": {
           "name": "user_posts_user_id_favorite_at_idx",
@@ -1519,10 +1512,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"user_posts\".\"favorite_at\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"user_posts\".\"favorite_at\" is not null",
+          "concurrently": false
         },
         "user_posts_user_id_later_at_idx": {
           "name": "user_posts_user_id_later_at_idx",
@@ -1541,30 +1534,30 @@
             }
           ],
           "isUnique": false,
-          "where": "\"user_posts\".\"later_at\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"user_posts\".\"later_at\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_posts_user_id_users_id_fk": {
           "name": "user_posts_user_id_users_id_fk",
           "tableFrom": "user_posts",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "user_posts_post_fk": {
           "name": "user_posts_post_fk",
           "tableFrom": "user_posts",
-          "tableTo": "posts",
           "columnsFrom": ["post_id", "rss_link"],
+          "tableTo": "posts",
           "columnsTo": ["id", "rss_link"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1678,8 +1671,8 @@
       "uniqueConstraints": {
         "users_email_unique": {
           "name": "users_email_unique",
-          "nullsNotDistinct": false,
-          "columns": ["email"]
+          "columns": ["email"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1706,21 +1699,21 @@
   },
   "enums": {},
   "schemas": {},
+  "views": {},
   "sequences": {
     "public.search_index_revision": {
       "name": "search_index_revision",
-      "schema": "public",
       "increment": "1",
-      "startWith": "1000",
       "minValue": "1",
       "maxValue": "9223372036854775807",
+      "startWith": "1000",
       "cache": "1",
-      "cycle": false
+      "cycle": false,
+      "schema": "public"
     }
   },
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

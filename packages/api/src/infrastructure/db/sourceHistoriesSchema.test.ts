@@ -60,11 +60,11 @@ test(
 )
 
 test(
-    "migration 0019 gives a load that already failed its full number of tries (#99)",
+    "migration 0020 gives a load that already failed its full number of tries (#99)",
     { skip },
     async () => {
         await withDatabaseBefore(
-            "0019_unreachable_sources",
+            "0020_unreachable_sources",
             async (pool, migrateRest) => {
                 const rssLink = "https://example.com/failed.xml"
                 await pool.query(
@@ -94,11 +94,11 @@ test(
 )
 
 test(
-    "migration 0019 also runs where the feature branch's own 0017 already did (#106)",
+    "migration 0020 also runs where the feature branch's own 0017 already did (#106)",
     { skip },
     async () => {
         await withDatabaseBefore(
-            "0019_unreachable_sources",
+            "0020_unreachable_sources",
             async (pool, migrateRest) => {
                 await pool.query(
                     `alter table source_histories add column failures integer default 0 not null`,

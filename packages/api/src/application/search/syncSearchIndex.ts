@@ -1,7 +1,7 @@
 import type { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import { SearchUnavailable } from "../../domain/search/postSearchIndex.js"
-import type { SearchChangeRepository } from "../../domain/search/searchChangeRepository.js"
+import type { SearchChangeRepository } from "./searchChangeRepository.js"
 
 /** The Post as it is now, or no Post when it is gone and its copy must go too. */
 export type PostCopy = { postId: string; revision: number; post?: Post }
@@ -15,6 +15,11 @@ export interface PostCopies {
      * revision; one outcome per copy, in order. Throws `SearchUnavailable`.
      */
     write(copies: PostCopy[]): Promise<CopyOutcome[]>
+    /**
+     * Whether the index readers search was built with this version's text
+     * rules. Throws `SearchUnavailable` when there is none or it can't answer.
+     */
+    state(): Promise<"current" | "outdated">
 }
 
 export interface SearchSyncDeps {
