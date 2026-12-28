@@ -21,9 +21,9 @@ export interface PlatformLinks {
 
 /**
  * One platform a Source can live on, beyond RSS. Adding a platform means
- * writing one of these, listing it in `sourcePlatforms`, and describing its
- * Sources in `PLATFORM_SOURCES` (`domain/sources`) where they differ from an
- * RSS feed's. `latest` and `olderPosts` must give the same Post the same id.
+ * naming it in `PlatformName` (`domain/sources`), writing one of these and
+ * listing it in `sourcePlatforms`, and describing its Sources, their feed
+ * included, in `PLATFORM_SOURCES`; the type check asks for each. `latest` and `olderPosts` must give the same Post the same id.
  */
 export interface SourcePlatform extends PlatformLinks {
     /** Pages the Source's Older Posts. */
