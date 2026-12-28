@@ -8,23 +8,34 @@ export type NotifyPreference = {
     notify: boolean
     /** Saved Email choice; applies only while the global Email channel is on. */
     email: boolean
+    /** Saved Push choice; applies only while the global Push channel is on. */
+    push: boolean
 }
 
-export type NotifyChange = { notify?: boolean; email?: boolean }
+export type NotifyChange = {
+    notify?: boolean
+    email?: boolean
+    push?: boolean
+}
+
+/** The global channels, which mask the saved choices. In-app is always on. */
+export type NotifyChannels = { email: boolean; push: boolean }
 
 /**
- * Turning Notify on without an explicit Email choice preselects the global Email
- * channel's current state; other changes never touch the saved Email choice
+ * Turning Notify on preselects each channel the change does not name with the
+ * global channel's current state; other changes never touch a saved choice
  * unless it is given.
  */
 export function applyNotifyChange(
     current: NotifyPreference,
     change: NotifyChange,
-    globalEmailEnabled: boolean,
+    channels: NotifyChannels,
 ): NotifyPreference {
     const notify = change.notify ?? current.notify
-    let email = change.email ?? current.email
-    if (change.email === undefined && notify && !current.notify)
-        email = globalEmailEnabled
-    return { notify, email }
+    const base = notify && !current.notify ? channels : current
+    return {
+        notify,
+        email: change.email ?? base.email,
+        push: change.push ?? base.push,
+    }
 }

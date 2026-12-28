@@ -269,6 +269,10 @@ const rejected = [
 	c('api String(error)', {
 		[A + 'api/x.ts']: 'export const a=(r,error)=>r.send({error:String(error)})',
 	}),
+	c('push title and body', {
+		[A + 'infrastructure/push/x.ts']:
+			'const s="zq"; export const a={title:s,url:"x"}; export const b={body:"zq"}',
+	}),
 	c('api subject', {
 		[A + 'infrastructure/mail/x.ts']:
 			'const s="zq"; export const a={subject:s}',

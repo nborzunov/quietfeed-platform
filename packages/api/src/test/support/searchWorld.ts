@@ -104,6 +104,7 @@ export async function searchWorld(t: TestContext, elastic: TestPostIndex) {
             requestsPerMinute: 1_000,
         }),
         settingsRoutes({
+            pushAvailable: true,
             deps: { ...storage, settings: storage.notificationSettings },
             sessionUserId,
         }),

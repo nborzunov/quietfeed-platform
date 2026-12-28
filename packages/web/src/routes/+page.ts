@@ -23,6 +23,7 @@ import {
 	topicIdOf,
 } from '#lib/reader/href.ts'
 import { NEW_POSTS } from '#lib/reader/post-list.ts'
+import type { Channels } from '#lib/notifications/rules.ts'
 import type { PageLoad } from './$types'
 
 /** How many pages a cold deep link to a compact Post key may walk to find it. */
@@ -89,13 +90,13 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		openedPostAskedAt: 0,
 		/** Why the open Post couldn't be loaded. */
 		postError: null as string | null,
-		/** The global Email channel; it masks every per-Subscription Email choice. */
-		emailEnabled: true,
+		/** The global channels; one that is off masks its per-Subscription choices. */
+		channels: { email: true, push: null } as Channels,
 	}
 	if (!account) return empty
-	const emailEnabled = await getNotificationSettings(fetch).then(
-		(settings) => settings.channels.email,
-		() => true,
+	const channels = await getNotificationSettings(fetch).then(
+		(settings) => settings.channels,
+		() => empty.channels,
 	)
 
 	const feedsAskedAt = Date.now()
@@ -120,7 +121,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 	if (resolved === null)
 		return {
 			...empty,
-			emailEnabled,
+			channels,
 			feeds,
 			feedsAskedAt,
 			topics,
@@ -131,7 +132,7 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 	source = resolved
 	const base = {
 		...empty,
-		emailEnabled,
+		channels,
 		source,
 		feeds,
 		feedsAskedAt,

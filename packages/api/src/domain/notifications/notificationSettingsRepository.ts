@@ -4,7 +4,7 @@ import type {
 } from "./notificationSettings.js"
 
 export type NotificationSettingsPatch = Partial<
-    Pick<NotificationSettings, "timezone" | "emailEnabled">
+    Pick<NotificationSettings, "timezone" | "emailEnabled" | "pushEnabled">
 > & {
     digest?: DigestScheduleChange
 }

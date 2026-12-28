@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto"
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { EmailDelivery } from "../../domain/notifications/emailDelivery.js"
+import { channelChoiceOf } from "../../domain/notifications/channelChoice.js"
 import {
     emailAllowed,
-    emailChoiceOf,
     emailDeliveryTargetOf,
 } from "../../domain/notifications/emailChannel.js"
 import type { EmailDeliveryRepository } from "../../domain/notifications/emailDeliveryRepository.js"
@@ -15,6 +15,8 @@ import {
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
 import type { NotificationSettings } from "../../domain/notifications/notificationSettings.js"
 import type { NotificationSettingsRepository } from "../../domain/notifications/notificationSettingsRepository.js"
+import { pushAllowed } from "../../domain/push/pushChannel.js"
+import type { PushDeviceRepository } from "../../domain/push/pushDeviceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { Subscription } from "../../domain/subscriptions/subscription.js"
 import { MissingUser } from "../../domain/users/user.js"
@@ -26,6 +28,7 @@ import {
     bestEffort,
     publishNotificationUnreadCount,
 } from "../events/liveEvents.js"
+import type { PushQueue } from "../push/pushDelivery.js"
 import type { Transaction } from "../transaction.js"
 
 export interface NotificationDeps {
@@ -36,6 +39,8 @@ export interface NotificationDeps {
     transaction: Transaction
     events: Pick<EventBus<EventPayloads>, "publish">
     emailQueue: EmailDeliveryQueue
+    pushDevices: Pick<PushDeviceRepository, "listByUsers">
+    pushQueue: PushQueue
     log: DeliveryLog
     now: () => Date
     newId?: () => string
@@ -53,6 +58,8 @@ export interface NotificationRecord {
     created: boolean
     /** The email delivery, when the user's channels allowed email at creation. */
     delivery: EmailDelivery | null
+    /** The user's channels allowed push at creation. */
+    push: boolean
 }
 
 /**
@@ -83,12 +90,13 @@ export async function recordNotification(
             notification,
             created,
             delivery: await deps.emailDeliveries.findByTarget(deliveryTarget),
+            push: false,
         }
     }
 
     const settings = await deps.notificationSettings.find(input.userId)
     if (!settings) throw new MissingUser(input.userId)
-    const choice = emailChoiceOf(notification)
+    const choice = channelChoiceOf(notification)
     const subscription =
         choice.channel === "source"
             ? await deps.subscriptions.find(input.userId, choice.rssLink)
@@ -99,10 +107,11 @@ export async function recordNotification(
         settings,
         subscription,
     )
-    if (!pending) return { notification, created, delivery: null }
+    const push = pushAllowed(choice, settings, subscription)
+    if (!pending) return { notification, created, delivery: null, push }
 
     const { delivery } = await deps.emailDeliveries.enqueue(pending)
-    return { notification, created, delivery }
+    return { notification, created, delivery, push }
 }
 
 /**
@@ -115,7 +124,7 @@ function pendingDelivery(
     settings: NotificationSettings,
     subscription: Subscription | null,
 ): EmailDelivery | null {
-    if (!emailAllowed(emailChoiceOf(notification), settings, subscription))
+    if (!emailAllowed(channelChoiceOf(notification), settings, subscription))
         return null
     return new EmailDelivery({
         id: created.newId(),
@@ -162,15 +171,21 @@ export async function recordSourceNotifications(
         ),
     )
     const pending: EmailDelivery[] = []
+    const pushed = new Set<string>()
     for (const [index, { notification, created }] of records.entries()) {
         if (!created) continue
         const preference = settings.get(notification.userId)
         if (!preference) throw new MissingUser(notification.userId)
+        const { subscription } = input[index]!
+        if (
+            pushAllowed(channelChoiceOf(notification), preference, subscription)
+        )
+            pushed.add(notification.id)
         const delivery = pendingDelivery(
             { newId, now },
             notification,
             preference,
-            input[index]!.subscription,
+            subscription,
         )
         if (delivery) pending.push(delivery)
     }
@@ -187,17 +202,24 @@ export async function recordSourceNotifications(
     return records.map((record) => ({
         ...record,
         delivery: deliveries.get(record.notification.id) ?? null,
+        push: pushed.has(record.notification.id),
     }))
 }
 
 /**
- * After-commit effects: live events for a new notification and the email job.
- * Never throws; Redis being down only delays the email until the reconciler.
+ * After-commit effects: live events for a new notification, the email job and
+ * the push jobs. Never throws. Redis being down only delays the email until the
+ * reconciler; a push is lost then, and the notification waits in the app.
  */
 export async function announceNotification(
     deps: Pick<
         NotificationDeps,
-        "notifications" | "events" | "emailQueue" | "log"
+        | "notifications"
+        | "events"
+        | "emailQueue"
+        | "pushDevices"
+        | "pushQueue"
+        | "log"
     >,
     record: NotificationRecord,
 ): Promise<void> {
@@ -207,7 +229,12 @@ export async function announceNotification(
 export async function announceNotifications(
     deps: Pick<
         NotificationDeps,
-        "notifications" | "events" | "emailQueue" | "log"
+        | "notifications"
+        | "events"
+        | "emailQueue"
+        | "pushDevices"
+        | "pushQueue"
+        | "log"
     >,
     records: readonly NotificationRecord[],
 ): Promise<void> {
@@ -250,6 +277,34 @@ export async function announceNotifications(
             )
         }
     }
+    await announcePushes(
+        deps,
+        records.filter(({ push }) => push),
+    )
+}
+
+/** One job for each of these notifications and each browser of its reader. */
+async function announcePushes(
+    deps: Pick<NotificationDeps, "pushDevices" | "pushQueue" | "log">,
+    records: readonly NotificationRecord[],
+): Promise<void> {
+    if (records.length === 0) return
+    await bestEffort(deps.log, "push enqueue failed", async () => {
+        const users = new Set(
+            records.map(({ notification }) => notification.userId),
+        )
+        const devices = Map.groupBy(
+            await deps.pushDevices.listByUsers([...users]),
+            ({ userId }) => userId,
+        )
+        for (const { notification } of records)
+            for (const device of devices.get(notification.userId) ?? [])
+                await deps.pushQueue.enqueue({
+                    userId: notification.userId,
+                    notificationId: notification.id,
+                    deviceId: device.id,
+                })
+    })
 }
 
 /**

@@ -350,6 +350,7 @@ export function feedRoutes(
                         unreadCount: item.unreadCount,
                         notify: item.notify,
                         notifyEmail: item.notifyEmail,
+                        notifyPush: item.notifyPush,
                         olderPosts: item.olderPosts,
                         partialHistory: item.partialHistory,
                     })),

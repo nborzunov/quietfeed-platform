@@ -853,11 +853,12 @@ test(
             assert.deepEqual(current.notifyPreference, {
                 notify: false,
                 email: false,
+                push: false,
             })
             const own = (await settings.find(userId))!
             const turnedOn = current.changeNotify(
-                { notify: true },
-                own.emailEnabled,
+                { notify: true, push: true },
+                own.channels,
             )
             await subscriptions.saveNotify(
                 userId,
@@ -877,13 +878,13 @@ test(
             await subscriptions.create(new Subscription({ userId, rssLink }))
             assert.deepEqual(
                 (await subscriptions.find(userId, rssLink))?.notifyPreference,
-                { notify: true, email: true },
+                { notify: true, email: true, push: true },
             )
 
             assert.equal(await subscriptions.disableAllNotify(userId), 1)
             assert.deepEqual(
                 (await subscriptions.find(userId, rssLink))?.notifyPreference,
-                { notify: false, email: true },
+                { notify: false, email: true, push: true },
             )
 
             // Unread total counts only active Subscriptions.
@@ -928,6 +929,7 @@ test(
                         weekday: 5,
                         time: "12:00",
                         email: false,
+                        push: false,
                     },
                 },
             )
@@ -938,8 +940,9 @@ test(
                     frequency: "weekly",
                     time: "08:30",
                     email: true,
+                    push: true,
                 })
-                .changeChannels({ email: false })
+                .changeChannels({ email: false, push: true })
             await settings.save(changed)
             assert.deepEqual(await settings.find(userId), changed)
             const enabled = (await settings.listDigestCandidates()).map(

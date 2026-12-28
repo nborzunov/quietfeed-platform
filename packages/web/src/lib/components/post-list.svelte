@@ -20,6 +20,7 @@
 	} from 'phosphor-svelte'
 	import type { FeedItem, SourceKind } from '#lib/api.ts'
 	import KindIcon from '#lib/components/kind-icon.svelte'
+	import type { Channels, NotifyChange } from '#lib/notifications/rules.ts'
 	import SourceBell from '#lib/components/notifications/source-bell.svelte'
 	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
 	import {
@@ -65,7 +66,8 @@
 		onUnsubscribe,
 		notify,
 		notifyEmail,
-		emailEnabled,
+		notifyPush,
+		channels,
 		onNotify,
 		toolbar,
 		status,
@@ -124,8 +126,10 @@
 		onUnsubscribe: () => void
 		notify: boolean
 		notifyEmail: boolean
-		emailEnabled: boolean
-		onNotify: (change: { notify?: boolean; email?: boolean }) => void
+		notifyPush: boolean
+		/** The global channels. */
+		channels: Channels
+		onNotify: (change: NotifyChange) => void
 	} = $props()
 
 	/** A Topic's note names its Sources; a Subscription's is about itself. */
@@ -254,7 +258,8 @@
 							{sourceName}
 							{notify}
 							email={notifyEmail}
-							{emailEnabled}
+							push={notifyPush}
+							{channels}
 							disabled={busy}
 							onChange={onNotify}
 						/>

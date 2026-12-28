@@ -1,4 +1,5 @@
 import { DIGEST_FREQUENCIES, type DigestFrequency } from "../digests/digest.js"
+import type { NotifyChannels } from "../subscriptions/notifyChange.js"
 
 /** ISO weekday: 1 = Monday … 7 = Sunday. */
 export type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7
@@ -33,6 +34,8 @@ export type DigestScheduleInput = {
     time: string
     /** Saved Digest Email choice; applies only while the global Email channel is on. */
     email: boolean
+    /** Saved Digest Push choice; applies only while the global Push channel is on. */
+    push: boolean
 }
 
 export type DigestScheduleChange = Partial<DigestScheduleInput>
@@ -44,6 +47,7 @@ export class DigestSchedule {
     readonly weekday: IsoWeekday
     readonly time: string
     readonly email: boolean
+    readonly push: boolean
 
     constructor(input: DigestScheduleInput) {
         if (!DIGEST_FREQUENCIES.includes(input.frequency))
@@ -62,6 +66,7 @@ export class DigestSchedule {
         this.weekday = input.weekday
         this.time = input.time
         this.email = input.email
+        this.push = input.push
     }
 
     static defaults(): DigestSchedule {
@@ -71,6 +76,7 @@ export class DigestSchedule {
             weekday: DEFAULT_DIGEST_WEEKDAY,
             time: DEFAULT_DIGEST_TIME,
             email: false,
+            push: false,
         })
     }
 
@@ -88,7 +94,7 @@ export class DigestSchedule {
 /**
  * A user's notification channels, Digest schedule and the time zone the schedule uses.
  * Global channels mask per-item choices without erasing them: turning global Email
- * off or on never changes the Digest or Subscription Email choices.
+ * or Push off or on never changes the Digest or Subscription choices.
  */
 export class NotificationSettings {
     readonly userId: string
@@ -96,12 +102,15 @@ export class NotificationSettings {
     readonly timezone: string | null
     /** Global Email channel. */
     readonly emailEnabled: boolean
+    /** Global Push channel; off until a reader allows it in a browser. */
+    readonly pushEnabled: boolean
     readonly digest: DigestSchedule
 
     constructor(input: {
         userId: string
         timezone: string | null
         emailEnabled: boolean
+        pushEnabled: boolean
         digest: DigestSchedule
     }) {
         const userId = input.userId.trim()
@@ -113,6 +122,7 @@ export class NotificationSettings {
         this.userId = userId
         this.timezone = input.timezone
         this.emailEnabled = input.emailEnabled
+        this.pushEnabled = input.pushEnabled
         this.digest = input.digest
     }
 
@@ -121,6 +131,7 @@ export class NotificationSettings {
             userId,
             timezone: null,
             emailEnabled: true,
+            pushEnabled: false,
             digest: DigestSchedule.defaults(),
         })
     }
@@ -134,9 +145,17 @@ export class NotificationSettings {
         return new NotificationSettings({ ...this, timezone })
     }
 
-    /** Changes only the global channel; per-item choices stay as saved. */
-    changeChannels(change: { email: boolean }): NotificationSettings {
-        return new NotificationSettings({ ...this, emailEnabled: change.email })
+    get channels(): NotifyChannels {
+        return { email: this.emailEnabled, push: this.pushEnabled }
+    }
+
+    /** Changes only the given global channels; per-item choices stay as saved. */
+    changeChannels(change: Partial<NotifyChannels>): NotificationSettings {
+        return new NotificationSettings({
+            ...this,
+            emailEnabled: change.email ?? this.emailEnabled,
+            pushEnabled: change.push ?? this.pushEnabled,
+        })
     }
 
     changeDigest(change: DigestScheduleChange): NotificationSettings {
@@ -149,6 +168,11 @@ export class NotificationSettings {
     /** Whether a ready Digest is also emailed: Digest Email checked and global Email on. */
     get emailsDigests(): boolean {
         return this.digest.enabled && this.digest.email && this.emailEnabled
+    }
+
+    /** Whether a ready Digest is also pushed: Digest Push checked and global Push on. */
+    get pushesDigests(): boolean {
+        return this.digest.enabled && this.digest.push && this.pushEnabled
     }
 }
 

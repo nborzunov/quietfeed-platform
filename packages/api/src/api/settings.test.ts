@@ -17,7 +17,11 @@ const links = {
     removed: "https://example.com/removed.xml",
 }
 
-async function start(t: TestContext, sessionUser = user.id) {
+async function start(
+    t: TestContext,
+    sessionUser = user.id,
+    pushAvailable = true,
+) {
     const repositories = await testStorage({
         users: [user],
         sources: [
@@ -70,6 +74,7 @@ async function start(t: TestContext, sessionUser = user.id) {
             },
             sessionUserId: async (token) =>
                 token === "valid" ? sessionUser : undefined,
+            pushAvailable,
         }),
     )
 }
@@ -133,13 +138,14 @@ test("settings default until changed", async (t) => {
     assert.equal(response.headers["cache-control"], "no-store")
     assert.deepEqual(response.json().settings, {
         timezone: null,
-        channels: { email: true },
+        channels: { email: true, push: false },
         digest: {
             enabled: false,
             frequency: "daily",
             weekday: 5,
             time: "12:00",
             email: false,
+            push: false,
         },
         search: { text: true },
     })
@@ -218,6 +224,7 @@ test("Digest changes are partial and keep other fields", async (t) => {
         weekday: 5,
         time: "08:30",
         email: true,
+        push: false,
     })
     for (const payload of [
         { time: "25:00" },
@@ -327,6 +334,71 @@ test("turning Notify on uses the reader's saved global Email setting", async (t)
         feedTitle: "Mango",
         notify: true,
         email: false,
+        push: false,
+    })
+})
+
+test("Push is a second channel: each changes alone, and Notify preselects it once it is on", async (t) => {
+    const app = await start(t)
+    const send = async (
+        method: "GET" | "PUT" | "PATCH",
+        url: string,
+        payload?: object,
+    ) => {
+        const response = await app.inject({
+            method,
+            url,
+            payload,
+            headers: signedIn,
+        })
+        assert.equal(response.statusCode, 200, response.body)
+        return response.json()
+    }
+    const on = await send("PUT", "/settings/channels", { push: true })
+    assert.deepEqual(on.settings.channels, { email: true, push: true })
+    const digest = await send("PATCH", "/settings/digest", { push: true })
+    assert.deepEqual(
+        [digest.settings.digest.push, digest.settings.digest.email],
+        [true, false],
+    )
+    const { subscription } = await send(
+        "PATCH",
+        "/settings/subscriptions/notify",
+        { rssLink: links.mango, notify: true },
+    )
+    assert.deepEqual([subscription.email, subscription.push], [true, true])
+
+    const off = await send("PUT", "/settings/channels", { push: false })
+    assert.deepEqual(off.settings.channels, { email: true, push: false })
+    assert.equal(off.settings.digest.push, true)
+    const saved = await send("PATCH", "/settings/subscriptions/notify", {
+        rssLink: links.mango,
+        email: false,
+    })
+    assert.deepEqual(
+        [saved.subscription.email, saved.subscription.push],
+        [false, true],
+    )
+    const empty = await app.inject({
+        method: "PUT",
+        url: "/settings/channels",
+        payload: {},
+        headers: signedIn,
+    })
+    assert.equal(empty.statusCode, 400)
+})
+
+test("a server without push keys has no Push channel, whatever was saved", async (t) => {
+    const app = await start(t, user.id, false)
+    const response = await app.inject({
+        method: "PUT",
+        url: "/settings/channels",
+        payload: { push: true },
+        headers: signedIn,
+    })
+    assert.deepEqual(response.json().settings.channels, {
+        email: true,
+        push: null,
     })
 })
 

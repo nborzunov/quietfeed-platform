@@ -6,6 +6,7 @@ import type {
 	OlderPostsState,
 	OpenedPost,
 	PostSummary,
+	PushDeviceView,
 	RefreshState,
 	SearchRequest,
 	SourceKind,
@@ -55,6 +56,7 @@ import {
 	type Playback,
 } from '../../packages/api/src/domain/userPosts/playback.ts'
 import {
+	PUSH_KEY,
 	READER,
 	type ApiEvent,
 	type ApiUnderTest,
@@ -117,6 +119,7 @@ type SubscriptionRow = {
 	removedAt?: string
 	notify: boolean
 	notifyEmail: boolean
+	notifyPush: boolean
 	topicId: string | null
 	position: number
 }
@@ -196,15 +199,24 @@ export class StandInServer {
 	shortcuts: { custom: CustomShortcuts } = { custom: {} }
 	settings = {
 		timezone: null as string | null,
-		channels: { email: true },
+		// `push` is null while the server has no push keys.
+		channels: { email: true, push: false as boolean | null },
 		digest: {
 			enabled: false,
 			frequency: 'daily',
 			weekday: 5,
 			time: '12:00',
 			email: false,
+			push: false,
 		} as DigestSettings,
 		search: { text: true },
+	}
+	/** Browsers registered for Push. */
+	pushDevices: PushDeviceView[] = []
+	/** What the API reads from the User-Agent of the browser that registers. */
+	deviceNames: Pick<PushDeviceView, 'browser' | 'os'> = {
+		browser: null,
+		os: null,
 	}
 	/** Posts per list page; the API sends 50. */
 	pageSize = POST_PAGE_SIZE
@@ -322,6 +334,7 @@ export class StandInServer {
 				unreadCount: this.#unreadIn(row.rssLink),
 				notify: row.notify,
 				notifyEmail: row.notifyEmail,
+				notifyPush: row.notifyPush,
 				olderPosts: source.olderPosts,
 				partialHistory: partialHistoryOf(row.rssLink),
 			}
@@ -349,6 +362,7 @@ export class StandInServer {
 			subscribedAt: this.now(),
 			notify: false,
 			notifyEmail: false,
+			notifyPush: false,
 			topicId: null,
 			position: Math.max(-1, ...atRoot.map((entry) => entry.position)) + 1,
 			...row,
@@ -990,6 +1004,7 @@ export class StandInServer {
 			kind,
 			notify: row.notify,
 			email: row.notifyEmail,
+			push: row.notifyPush,
 		}
 	}
 
@@ -1015,12 +1030,51 @@ export class StandInServer {
 		const row = this.#activeSubscription(body['rssLink'])
 		if (!row) throw notSubscribed()
 		const next = applyNotifyChange(
-			{ notify: row.notify, email: row.notifyEmail },
-			{ notify: body['notify'], email: body['email'] },
-			this.settings.channels.email,
+			{ notify: row.notify, email: row.notifyEmail, push: row.notifyPush },
+			{ notify: body['notify'], email: body['email'], push: body['push'] },
+			{
+				email: this.settings.channels.email,
+				push: this.settings.channels.push ?? false,
+			},
 		)
-		Object.assign(row, { notify: next.notify, notifyEmail: next.email })
+		Object.assign(row, {
+			notify: next.notify,
+			notifyEmail: next.email,
+			notifyPush: next.push,
+		})
 		return { ok: true, subscription: this.#notifyView(row) }
+	}
+
+	#listPushDevices() {
+		return {
+			ok: true,
+			publicKey: this.settings.channels.push === null ? null : PUSH_KEY,
+			devices: this.pushDevices.toSorted((a, b) =>
+				a.createdAt < b.createdAt ? 1 : -1,
+			),
+		}
+	}
+
+	#registerPushDevice(endpoint: string) {
+		if (this.settings.channels.push === null)
+			throw new Refusal(404, 'not-found')
+		if (!endpoint.startsWith('https://'))
+			throw new Refusal(400, 'invalid-push-device')
+		const known = this.pushDevices.find((row) => row.endpoint === endpoint)
+		const device = {
+			deviceId: known?.deviceId ?? this.#newId('device'),
+			endpoint,
+			...this.deviceNames,
+			createdAt: this.now(),
+		}
+		this.#dropPushDevice((row) => row === known)
+		this.pushDevices.push(device)
+		return { ok: true, device }
+	}
+
+	#dropPushDevice(gone: (device: PushDeviceView) => boolean) {
+		this.pushDevices = this.pushDevices.filter((device) => !gone(device))
+		return { ok: true }
 	}
 
 	#disableAllNotify() {
@@ -1087,13 +1141,16 @@ export class StandInServer {
 			searchText: this.settings.search.text,
 		}),
 		'POST /auth/sign-in/request': () => ({ ok: true }),
-		'POST /auth/sign-out': () => this.#signOut(),
+		'POST /auth/sign-out': ({ body }) => {
+			this.#dropPushDevice(({ endpoint }) => endpoint === body['pushEndpoint'])
+			return this.#signOut()
+		},
 		'GET /account/export': () =>
 			this.#export(
 				'export',
 				'json',
 				'application/json',
-				JSON.stringify({ formatVersion: 3, sections: {} }),
+				JSON.stringify({ formatVersion: 4, sections: {} }),
 			),
 		'GET /account/export/subscriptions': () =>
 			this.#export(
@@ -1182,10 +1239,16 @@ export class StandInServer {
 		'POST /notifications/:id/read': ({ params: [id] }) =>
 			this.#readNotification(id!),
 
+		'GET /push/devices': () => this.#listPushDevices(),
+		'PUT /push/devices': ({ body }) =>
+			this.#registerPushDevice(body['endpoint']),
+		'DELETE /push/devices/:id': ({ params: [id] }) =>
+			this.#dropPushDevice(({ deviceId }) => deviceId === id),
+
 		'GET /settings': () => this.#settingsAnswer(),
 		'PUT /settings/timezone': ({ body }) => this.#setTimezone(body['timezone']),
 		'PUT /settings/channels': ({ body }) => {
-			this.settings.channels.email = body['email']
+			Object.assign(this.settings.channels, body)
 			return this.#settingsAnswer()
 		},
 		'PATCH /settings/digest': ({ body }) => {

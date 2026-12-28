@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { Client } from "./client.js"
-import type { World, WorldPost } from "./world.js"
+import { PUSH_KEY, type World, type WorldPost } from "./world.js"
 
 /*
  * What the web app relies on the API to do, one scenario per rule. Each runs
@@ -799,6 +799,90 @@ export const scenarios: Scenario[] = [
             await api.ok("POST /feed", { rawRssLink: SHOW })
             const { feeds } = await api.ok("GET /feed")
             assert.ok(feeds.every((feed: { notify: boolean }) => !feed.notify))
+        },
+    },
+    {
+        name: "Push is a channel of its own: Notify preselects it only while it is on, and turning it off keeps every choice",
+        world: library,
+        async run(api) {
+            const change = async (body: Record<string, unknown>) => {
+                const { subscription } = await api.ok(
+                    "PATCH /settings/subscriptions/notify",
+                    body,
+                )
+                return [
+                    subscription.notify,
+                    subscription.email,
+                    subscription.push,
+                ]
+            }
+            assert.deepEqual(await change({ rssLink: SHOW, notify: true }), [
+                true,
+                true,
+                false,
+            ])
+            const { settings } = await api.ok("PUT /settings/channels", {
+                push: true,
+            })
+            assert.deepEqual(settings.channels, { email: true, push: true })
+            assert.deepEqual(await change({ rssLink: NEWS, notify: true }), [
+                true,
+                true,
+                true,
+            ])
+            await api.ok("PATCH /settings/digest", { push: true })
+            await api.ok("PUT /settings/channels", { push: false })
+            assert.deepEqual(await change({ rssLink: NEWS, email: false }), [
+                true,
+                false,
+                true,
+            ])
+            assert.equal(
+                (await api.ok("GET /settings")).settings.digest.push,
+                true,
+            )
+            const { feeds } = await api.ok("GET /feed")
+            assert.deepEqual(
+                feeds
+                    .filter((feed: { notifyPush: boolean }) => feed.notifyPush)
+                    .map((feed: { rssLink: string }) => feed.rssLink),
+                [NEWS],
+            )
+        },
+    },
+    {
+        name: "a browser registers for Push once and can be removed",
+        world: library,
+        async run(api) {
+            const laptop = {
+                endpoint: "https://push.example/laptop",
+                keys: {
+                    p256dh: PUSH_KEY,
+                    auth: "AAAAAAAAAAAAAAAAAAAAAA",
+                },
+            }
+            assert.deepEqual((await api.ok("GET /push/devices")).devices, [])
+            await api.ok("PUT /push/devices", laptop)
+            await api.ok("PUT /push/devices", {
+                ...laptop,
+                endpoint: "https://push.example/phone",
+            })
+            await api.ok("PUT /push/devices", laptop)
+            const { devices } = await api.ok("GET /push/devices")
+            assert.deepEqual(
+                devices.map((device: { endpoint: string }) => device.endpoint),
+                ["https://push.example/laptop", "https://push.example/phone"],
+            )
+            assert.equal(
+                await api.refused("PUT /push/devices", {
+                    ...laptop,
+                    endpoint: "http://push.example/laptop",
+                }),
+                "400 invalid-push-device",
+            )
+            await api.ok(`DELETE /push/devices/${devices[0].deviceId}`)
+            const left = await api.ok("GET /push/devices")
+            assert.equal(left.devices.length, 1)
         },
     },
     {

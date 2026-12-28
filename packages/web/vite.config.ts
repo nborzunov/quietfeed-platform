@@ -32,6 +32,9 @@ export default defineConfig({
 			// The client renders every page (`ssr = false`), so the build is static files plus an
 			// SPA fallback that the production web server (deploy/web.Caddyfile) serves for unknown paths.
 			adapter: adapter({ fallback: '200.html' }),
+
+			// Registered when the reader turns Push on in this browser (src/lib/push/browser.ts).
+			serviceWorker: { register: false },
 		}),
 	],
 })

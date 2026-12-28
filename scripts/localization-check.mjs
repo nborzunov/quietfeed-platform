@@ -40,8 +40,20 @@ export const catalogs = [
 ]
 const trusted = (file) => catalogs.includes(file)
 const isApi = (file) => file.startsWith('packages/api/src/')
-const isMail = (file) =>
-	file.startsWith('packages/api/src/infrastructure/mail/')
+/** The fields whose text a reader gets, by the folder that writes them. */
+const deliveredFields = {
+	'packages/api/src/infrastructure/mail/': [
+		'subject',
+		'preheader',
+		'text',
+		'html',
+	],
+	'packages/api/src/infrastructure/push/': ['title', 'body'],
+}
+const deliveredBy = (file) =>
+	Object.entries(deliveredFields).find(([folder]) =>
+		file.startsWith(folder),
+	)?.[1] ?? []
 const relevant = (file) =>
 	extensions.test(file) &&
 	!/\.(?:test|spec)\.[cm]?[jt]s$/.test(file) &&
@@ -213,9 +225,9 @@ const builtInErrors = new Set([
 	'AggregateError',
 ])
 
-/** Email fields and markup are what the API shows a reader. */
+/** Email and push fields and markup are what the API shows a reader. */
 function traceApi(ast, program) {
-	const mail = isMail(ast.module.file)
+	const delivered = deliveredBy(ast.module.file)
 	each(ast, (node) => {
 		if (ts.isTaggedTemplateExpression(node) && nameOf(node.tag) === 'markup')
 			program.trace(node, [])
@@ -233,10 +245,9 @@ function traceApi(ast, program) {
 		)
 			program.show(node)
 		if (
-			mail &&
 			(ts.isPropertyAssignment(node) ||
 				ts.isShorthandPropertyAssignment(node)) &&
-			['subject', 'preheader', 'text', 'html'].includes(keyName(node.name))
+			delivered.includes(keyName(node.name))
 		)
 			program.trace(
 				ts.isPropertyAssignment(node) ? node.initializer : node.name,

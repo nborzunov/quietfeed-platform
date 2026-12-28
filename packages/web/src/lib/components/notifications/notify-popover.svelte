@@ -4,13 +4,15 @@
 	import type { Snippet } from 'svelte'
 	import { menuClass } from '#lib/reader/styles.ts'
 	import NotifyPanel from './notify-panel.svelte'
+	import type { Channels, NotifyChange } from '#lib/notifications/rules.ts'
 
 	/** The Notify popover for a Subscription, opened from a bell or a row menu. */
 	let {
 		open = $bindable(false),
 		notify,
 		email,
-		emailEnabled,
+		push,
+		channels,
 		disabled,
 		onChange,
 		trigger,
@@ -20,9 +22,11 @@
 		open?: boolean
 		notify: boolean
 		email: boolean
-		emailEnabled: boolean
+		push: boolean
+		/** The global channels. */
+		channels: Channels
 		disabled: boolean
-		onChange: (change: { notify?: boolean; email?: boolean }) => void
+		onChange: (change: NotifyChange) => void
 		/** The control that opens the popover (omit when opened from a menu). */
 		trigger?: Snippet
 		/** Element to position against when there is no trigger. */
@@ -46,10 +50,12 @@
 			<NotifyPanel
 				{notify}
 				{email}
-				{emailEnabled}
+				{push}
+				{channels}
 				{disabled}
 				onNotifyChange={(next) => onChange({ notify: next })}
 				onEmailChange={(next) => onChange({ email: next })}
+				onPushChange={(next) => onChange({ push: next })}
 			/>
 		</Popover.Content>
 	</Popover.Portal>

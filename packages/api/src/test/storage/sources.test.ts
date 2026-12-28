@@ -3,6 +3,7 @@ import { NotificationSettings } from "../../domain/notifications/notificationSet
 import type { RefreshState } from "../../domain/sources/refreshPolicy.js"
 import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
+import { testPushDevice } from "../support/testPushDevice.js"
 import { testUser } from "../support/testUser.js"
 import { hoursAfter, PAST, source, storageScenario } from "./storageScenario.js"
 
@@ -226,23 +227,23 @@ storageScenario(
         assert.deepEqual(await subscriptions.audienceOf(news), {
             subscribers: 2,
             lastActiveAt: later,
-            emailed: true,
+            notified: true,
         })
         const settings = await notificationSettings.find(grace)
         await notificationSettings.save(
             new NotificationSettings({ ...settings!, emailEnabled: false }),
         )
-        assert.equal((await subscriptions.audienceOf(news)).emailed, false)
+        assert.equal((await subscriptions.audienceOf(news)).notified, false)
         assert.deepEqual(await subscriptions.audienceOf(link("nobody")), {
             subscribers: 0,
             lastActiveAt: undefined,
-            emailed: false,
+            notified: false,
         })
     },
 )
 
 storageScenario(
-    "a reader who gets Digests by email counts as emailed about every Source they follow",
+    "a reader who gets Digests by email counts as notified about every Source they follow",
     async ({ open, id, link }) => {
         const ada = id("ada")
         const news = link("news")
@@ -252,22 +253,55 @@ storageScenario(
             subscriptions: followed(ada, [news]),
         })
         const settings = (await notificationSettings.find(ada))!
-        const emailed = async (changed: NotificationSettings) => {
+        const notified = async (changed: NotificationSettings) => {
             await notificationSettings.save(changed)
-            return (await subscriptions.audienceOf(news)).emailed
+            return (await subscriptions.audienceOf(news)).notified
         }
         const digests = settings.changeDigest({ enabled: true, email: true })
-        assert.equal(await emailed(digests), true)
+        assert.equal(await notified(digests), true)
         assert.equal(
-            await emailed(digests.changeChannels({ email: false })),
+            await notified(digests.changeChannels({ email: false })),
             false,
         )
         assert.equal(
-            await emailed(digests.changeDigest({ enabled: false })),
+            await notified(digests.changeDigest({ enabled: false })),
             false,
         )
         assert.equal(
-            await emailed(digests.changeDigest({ email: false })),
+            await notified(digests.changeDigest({ email: false })),
+            false,
+        )
+    },
+)
+
+storageScenario(
+    "a reader who gets Posts or Digests by push counts as notified while a browser is registered",
+    async ({ open, id, link }) => {
+        const ada = id("ada")
+        const news = link("news")
+        const { subscriptions, notificationSettings, pushDevices } = await open(
+            {
+                users: [testUser(ada)],
+                sources: [source(news)],
+                subscriptions: followed(ada, [news]),
+            },
+        )
+        const notified = async (changed: NotificationSettings) => {
+            await notificationSettings.save(changed)
+            return (await subscriptions.audienceOf(news)).notified
+        }
+        const settings = (await notificationSettings.find(ada))!.changeChannels(
+            { push: true },
+        )
+        const digests = settings.changeDigest({ enabled: true, push: true })
+        assert.equal(await notified(digests), false)
+        await pushDevices.save(testPushDevice({ userId: ada }))
+        assert.equal(await notified(digests), true)
+        assert.equal(await notified(settings), false)
+        await subscriptions.saveNotify(ada, news, { notify: true, push: true })
+        assert.equal(await notified(settings), true)
+        assert.equal(
+            await notified(settings.changeChannels({ push: false })),
             false,
         )
     },

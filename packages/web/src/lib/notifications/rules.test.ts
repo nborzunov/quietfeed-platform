@@ -12,13 +12,14 @@ import {
 	timezoneOptions,
 } from './rules.ts'
 
-const off = { email: false }
-const on = { email: true }
+const off = { email: false, push: false }
+const on = { email: true, push: false }
 const sub = (over: Partial<SubscriptionNotify> = {}): SubscriptionNotify => ({
 	rssLink: 'https://a.test/feed',
 	feedTitle: 'Alpha',
 	notify: false,
 	email: false,
+	push: false,
 	...over,
 })
 
@@ -73,13 +74,14 @@ test('timezone options include UTC and the saved zone', () => {
 const values = (): SettingsValues => ({
 	settings: {
 		timezone: 'UTC',
-		channels: { email: true },
+		channels: { email: true, push: false },
 		digest: {
 			enabled: false,
 			frequency: 'weekly',
 			weekday: 5,
 			time: '12:00',
 			email: false,
+			push: false,
 		},
 		search: { text: true },
 	},
@@ -97,7 +99,7 @@ test('an untouched draft has no pending changes in either tab', () => {
 test('pending changes are split by tab and list only what differs', () => {
 	const draft = values()
 	draft.settings.timezone = 'Asia/Tokyo'
-	draft.settings.channels = { email: false }
+	draft.settings.channels = { email: false, push: false }
 	draft.settings.digest = { ...draft.settings.digest, enabled: true }
 	draft.subscriptions = [
 		sub({ rssLink: 'a', notify: true }),
@@ -110,7 +112,7 @@ test('pending changes are split by tab and list only what differs', () => {
 	assert.deepEqual(pendingChanges(values(), draft, 'notifications'), {
 		channels: { email: false },
 		digest: { enabled: true },
-		subscriptions: [{ rssLink: 'a', notify: true, email: false }],
+		subscriptions: [{ rssLink: 'a', notify: true, email: false, push: false }],
 	})
 })
 
@@ -127,11 +129,38 @@ test('changing a value back to the saved one leaves nothing pending', () => {
 test('discarding one tab keeps the other tab’s draft', () => {
 	const draft = values()
 	draft.settings.timezone = 'Asia/Tokyo'
-	draft.settings.channels = { email: false }
+	draft.settings.channels = { email: false, push: false }
 	const general = discardChanges(values(), draft, 'general')
 	assert.equal(general.settings.timezone, 'UTC')
 	assert.equal(general.settings.channels.email, false)
 	const notifications = discardChanges(values(), draft, 'notifications')
 	assert.equal(notifications.settings.timezone, 'Asia/Tokyo')
 	assert.equal(notifications.settings.channels.email, true)
+})
+
+test('Push follows the same rules as Email', () => {
+	const pushOn = { email: false, push: true }
+	const notified = applyNotifyChange(sub(), { notify: true }, pushOn)
+	assert.deepEqual([notified.email, notified.push], [false, true])
+	const saved = sub({ notify: true, push: true })
+	assert.equal(applyNotifyChange(saved, {}, off).push, true)
+	assert.equal(applyNotifyChange(saved, { push: false }, pushOn).push, false)
+	// The server has no Push at all.
+	const without = { email: true, push: null }
+	assert.equal(applyNotifyChange(sub(), { notify: true }, without).push, false)
+})
+
+test('a changed channel, Digest and Subscription Push are pending on their own', () => {
+	const draft = values()
+	draft.settings.channels = { email: true, push: true }
+	draft.settings.digest = { ...draft.settings.digest, push: true }
+	draft.subscriptions = [
+		sub({ rssLink: 'a', push: true }),
+		sub({ rssLink: 'b' }),
+	]
+	assert.deepEqual(pendingChanges(values(), draft, 'notifications'), {
+		channels: { push: true },
+		digest: { push: true },
+		subscriptions: [{ rssLink: 'a', notify: false, email: false, push: true }],
+	})
 })

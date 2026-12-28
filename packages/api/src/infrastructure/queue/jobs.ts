@@ -6,6 +6,8 @@ export const JOB_QUEUES: Record<JobName, QueueName> = {
     "crawl.run": "crawl",
     "digest.tick": "digest",
     "email.deliver": "email",
+    // Its own queue: a slow push service never delays emails.
+    "push.deliver": "push",
     "image.archive": "images",
     "image.backfill": "images",
     "delivery.reconcile": "reconcile",

@@ -150,6 +150,8 @@ export type TimelineFeed = {
 	notify: boolean
 	/** Saved Email choice for Notify, even while the global Email channel masks it. */
 	notifyEmail: boolean
+	/** Saved Push choice; applies only while Notify and the global Push channel are on. */
+	notifyPush: boolean
 	/** Loading the Source's older Posts; while `loading` it shows as refreshing. */
 	olderPosts?: OlderPostsState
 	/** The platform keeps only part of the Source's history. */
@@ -454,12 +456,14 @@ export function verifySignInCode(
 	).then(accountChanged)
 }
 
+/** With this browser's push address, it stops receiving the account's notifications too. */
 export function signOut(
 	fetchImpl: typeof fetch = fetch,
+	pushEndpoint: string | null = null,
 ): Promise<{ ok: true }> {
 	return request<{ ok: true }>(
 		'/auth/sign-out',
-		{ method: 'POST' },
+		pushEndpoint ? jsonInit('POST', { pushEndpoint }) : { method: 'POST' },
 		fetchImpl,
 	).then(accountChanged)
 }
@@ -864,13 +868,18 @@ export type DigestSettings = {
 	time: string
 	/** Saved Digest Email choice; applies only while `channels.email` is on. */
 	email: boolean
+	/** Saved Digest Push choice; applies only while `channels.push` is on. */
+	push: boolean
 }
 
 export type NotificationSettings = {
 	/** IANA time zone; null until detected or chosen. */
 	timezone: string | null
-	/** Global channels; in-app is always on. */
-	channels: { email: boolean }
+	/**
+	 * Global channels; in-app is always on. Push (notifications from the browser
+	 * or phone, also while the app is closed) is null when the server has none.
+	 */
+	channels: { email: boolean; push: boolean | null }
 	digest: DigestSettings
 	/** Global search also looks in the text of Posts. */
 	search: { text: boolean }
@@ -884,6 +893,34 @@ export type SubscriptionNotify = {
 	notify: boolean
 	/** Saved Email choice, even while masked by the global Email channel. */
 	email: boolean
+	/** Saved Push choice, even while masked by the global Push channel. */
+	push: boolean
+}
+
+/** A browser that receives this account's push notifications. */
+export type PushDeviceView = {
+	deviceId: string
+	/** Its push address: a browser recognises itself by it. */
+	endpoint: string
+	/** From the User-Agent, for example "Firefox" and "Android"; null when unknown. */
+	browser: string | null
+	os: string | null
+	createdAt: string
+}
+
+export type PushDevices = {
+	/** What a browser subscribes with; null when the server has no Push. */
+	publicKey: string | null
+	/** Newest first. */
+	devices: PushDeviceView[]
+	/** Browsers whose push address no longer works; ones their reader removed are in neither list. */
+	gone?: { deviceId: string; endpoint: string }[]
+}
+
+/** What a browser's `PushSubscription` holds. */
+export type PushRegistration = {
+	endpoint: string
+	keys: { p256dh: string; auth: string }
 }
 
 export type SourceRef = {
@@ -1036,7 +1073,7 @@ export async function updateTimezone(
 }
 
 export async function updateChannels(
-	channels: { email: boolean },
+	channels: { email?: boolean; push?: boolean },
 	fetchImpl: typeof fetch = fetch,
 ): Promise<NotificationSettings> {
 	const body = await request<{ settings: NotificationSettings }>(
@@ -1082,9 +1119,14 @@ export async function listSubscriptionNotify(
 	return body.subscriptions
 }
 
-/** Turning Notify on without `email` preselects the global Email channel. */
+/** Turning Notify on without a channel's choice preselects the enabled global channels. */
 export async function updateSubscriptionNotify(
-	change: { rssLink: string; notify?: boolean; email?: boolean },
+	change: {
+		rssLink: string
+		notify?: boolean
+		email?: boolean
+		push?: boolean
+	},
 	fetchImpl: typeof fetch = fetch,
 ): Promise<SubscriptionNotify> {
 	const body = await request<{ subscription: SubscriptionNotify }>(
@@ -1093,6 +1135,37 @@ export async function updateSubscriptionNotify(
 		fetchImpl,
 	)
 	return body.subscription
+}
+
+/** The browsers registered for Push, and the key a new one subscribes with. */
+export function listPushDevices(
+	fetchImpl: typeof fetch = fetch,
+): Promise<PushDevices> {
+	return request('/push/devices', undefined, fetchImpl)
+}
+
+/** Registers the calling browser; again for a known endpoint updates it. */
+export async function registerPushDevice(
+	registration: PushRegistration,
+	fetchImpl: typeof fetch = fetch,
+): Promise<PushDeviceView> {
+	const body = await request<{ device: PushDeviceView }>(
+		'/push/devices',
+		jsonInit('PUT', registration),
+		fetchImpl,
+	)
+	return body.device
+}
+
+export function removePushDevice(
+	deviceId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true }> {
+	return request(
+		`/push/devices/${encodeURIComponent(deviceId)}`,
+		{ method: 'DELETE' },
+		fetchImpl,
+	)
 }
 
 export async function disableAllNotify(

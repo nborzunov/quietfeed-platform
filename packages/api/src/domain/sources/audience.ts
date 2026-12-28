@@ -12,14 +12,14 @@ export type Audience = {
     subscribers: number
     /** When one of them last used the app. */
     lastActiveAt?: Date
-    /** Someone gets its new Posts by email, each or in a Digest, and may never open the app. */
-    emailed: boolean
+    /** Someone gets its new Posts by email or push, each or in a Digest, and may never open the app. */
+    notified: boolean
 }
 
 export function checkPace(audience: Audience, now: Date): CheckPace {
-    const { subscribers, lastActiveAt, emailed } = audience
+    const { subscribers, lastActiveAt, notified } = audience
     const active =
-        emailed ||
+        notified ||
         (lastActiveAt !== undefined &&
             now.getTime() - lastActiveAt.getTime() < IDLE_AFTER_MS)
     // Nobody follows it yet: a preview, whose reader may subscribe next.

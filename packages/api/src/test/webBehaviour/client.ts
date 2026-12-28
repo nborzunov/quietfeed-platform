@@ -85,6 +85,7 @@ const MOMENTS = new Set([
 const NAMES = new Set([
     "batchId",
     "cursor",
+    "deviceId",
     "endCursor",
     "nextCursor",
     "notificationId",

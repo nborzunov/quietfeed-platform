@@ -41,6 +41,13 @@ export const messages = {
         more: (count: number) => `+${count} more`,
         viewUnread: "View unread Posts",
     },
+    /** Titles of push notifications; a new Post shows its own title under its Source. */
+    push: {
+        newPosts: (source: string, count: number) =>
+            `${source}: ${count} new Posts`,
+        digest: (frequency: "daily" | "weekly", count: number) =>
+            `${frequency === "weekly" ? "Weekly" : "Daily"} digest: ${count} new ${count === 1 ? "Post" : "Posts"}`,
+    },
     digest: {
         heading: (frequency: "daily" | "weekly") =>
             frequency === "weekly" ? "Your weekly Digest" : "Your daily Digest",

@@ -15,6 +15,7 @@ import { PostgresNotificationRepository } from "../../infrastructure/notificatio
 import { PostgresNotificationSettingsRepository } from "../../infrastructure/notifications/postgresNotificationSettingsRepository.js"
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
 import { reconcileDeliveries } from "../delivery/reconcileDeliveries.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { POLICY, waitingEmails } from "../../test/support/deliveryFixtures.js"
 import { testQueues } from "../../test/support/testQueues.js"
 import {
@@ -82,6 +83,8 @@ test(
                     transaction: handle.transaction.bind(handle),
                     events: new MemoryEventBus<EventPayloads>(),
                     emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
+                    pushDevices: featuresOff.pushDevices,
+                    pushQueue: featuresOff.pushQueue,
                     log: { info() {}, warn() {} },
                     now: () => now,
                 }

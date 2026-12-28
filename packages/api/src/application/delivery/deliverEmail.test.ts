@@ -107,6 +107,7 @@ test("global Email off at send time: nothing is sent and no saved choice changes
     assert.deepEqual(subscription?.notifyPreference, {
         notify: true,
         email: true,
+        push: false,
     })
 })
 

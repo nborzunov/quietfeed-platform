@@ -23,6 +23,7 @@ async function start(t: TestContext) {
         t,
         unsubscribeRoutes({ ...repositories, tokens }),
         settingsRoutes({
+            pushAvailable: true,
             deps: {
                 settings: repositories.notificationSettings,
                 subscriptions: repositories.subscriptions,

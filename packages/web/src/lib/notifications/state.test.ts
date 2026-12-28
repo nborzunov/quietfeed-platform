@@ -11,19 +11,20 @@ import { createNotificationSettingsState } from './state.ts'
 
 const base = (): NotificationSettings => ({
 	timezone: null,
-	channels: { email: true },
+	channels: { email: true, push: false },
 	digest: {
 		enabled: false,
 		frequency: 'daily',
 		weekday: 5,
 		time: '12:00',
 		email: false,
+		push: false,
 	},
 	search: { text: true },
 })
 const subs = (): SubscriptionNotify[] => [
-	{ rssLink: 'a', feedTitle: 'A', notify: true, email: true },
-	{ rssLink: 'b', feedTitle: 'B', notify: false, email: false },
+	{ rssLink: 'a', feedTitle: 'A', notify: true, email: true, push: false },
+	{ rssLink: 'b', feedTitle: 'B', notify: false, email: false, push: false },
 ]
 
 function setup(
@@ -50,9 +51,12 @@ function setup(
 			return stored
 		},
 		updateChannels: async (channels) => {
-			calls.push(`channels:${channels.email}`)
+			calls.push(`channels:${Object.values(channels)}`)
 			if (fail.channels) throw new ApiError(503, 'unavailable')
-			stored = { ...stored, channels }
+			stored = {
+				...stored,
+				channels: { ...stored.channels, ...channels },
+			}
 			return stored
 		},
 		updateSearch: async (search) => {
@@ -77,6 +81,7 @@ function setup(
 							...s,
 							notify: change.notify ?? s.notify,
 							email: change.email ?? s.email,
+							push: change.push ?? s.push,
 						}
 					: s,
 			)
@@ -158,7 +163,7 @@ test('Save sends only the tab’s changes, then reports saved', async () => {
 	assert.deepEqual(calls.sort(), [
 		'channels:false',
 		'digest:{"enabled":true,"time":"08:30"}',
-		'notify:{"rssLink":"b","notify":true,"email":false}',
+		'notify:{"rssLink":"b","notify":true,"email":false,"push":false}',
 	])
 	assert.deepEqual(dirtyOf(state), { general: true, notifications: false })
 	assert.equal(get(state).save.notifications.status, 'saved')
@@ -351,7 +356,7 @@ test('disposed mid-save (the account changed), the old drafts are not sent', asy
 		},
 		updateChannels: async (channels) => {
 			writes.push(`channels:${channels.email}`)
-			return { ...base(), channels }
+			return base()
 		},
 		updateDigest: async (change) => {
 			writes.push(`digest:${JSON.stringify(change)}`)
@@ -429,4 +434,28 @@ test('a failed save keeps the search draft and says why', async () => {
 	assert.deepEqual([status, dirty], ['failed', true])
 	assert.equal(message, new ApiError(503, 'unavailable').message)
 	assert.equal(get(state).settings?.search.text, false)
+})
+
+test('each channel is its own choice, and only the changed one is sent', async () => {
+	const { state, calls } = await loaded()
+	state.setPushChannel(true)
+	assert.deepEqual(get(state).settings?.channels, { email: true, push: true })
+	state.setEmailChannel(false)
+	assert.deepEqual(get(state).settings?.channels, { email: false, push: true })
+	state.setEmailChannel(true)
+	await state.save('notifications')
+	assert.deepEqual(calls, ['channels:true'])
+	assert.deepEqual(get(state).saved?.settings.channels, {
+		email: true,
+		push: true,
+	})
+	assert.equal(get(state).save.notifications.status, 'saved')
+})
+
+test('a saved Push choice of a Subscription is kept as the API answered it', async () => {
+	const { state } = await loaded()
+	state.setNotify('b', { push: true })
+	await state.save('notifications')
+	assert.equal(get(state).saved?.subscriptions[1]!.push, true)
+	assert.equal(get(state).save.notifications.dirty, false)
 })
