@@ -1,19 +1,30 @@
 import {
+    faultOf,
+    type FailureFault,
+    type LastAnswer,
+    siteWaitAfter,
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
 import type { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
+    PrivateProfile,
     Source,
+    UnreadableProfile,
     UnreadableSpotifyShow,
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
+import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
+import { checkPace } from "../../domain/sources/audience.js"
+import { siteOf } from "../../domain/sources/site.js"
+import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import { postsForSubscribers } from "../../domain/userPosts/postDistribution.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 import type { FeedFetcher } from "../feeds/feedFetcher.js"
+import { feedFingerprint } from "../feeds/feedFingerprint.js"
 import { fetchedPost } from "../feeds/fetchedPost.js"
 import type { ImageArchiveRequests } from "../images/imageArchive.js"
 import {
@@ -23,16 +34,19 @@ import {
 } from "../../domain/images/imageOrigins.js"
 import type { Transaction } from "../transaction.js"
 import type { NewPostsHook } from "../notifications/newPostNotifications.js"
+import { failureCounts } from "./failureCounts.js"
 import { publishRefreshState, type RefreshEvents } from "./refreshEvents.js"
 
 export class InvalidRssLink extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This link is not a valid RSS feed")
     }
 }
 
 export interface RefreshSourceDeps {
     sources: SourceRepository
+    siteWaits: SiteWaitRepository
+    sourceHistories: Pick<SourceHistoryRepository, "find">
     posts: PostRepository
     subscriptions: SubscriptionRepository
     userPosts: UserPostRepository
@@ -46,27 +60,84 @@ export interface RefreshSourceDeps {
     events: RefreshEvents
 }
 
+/**
+ * Whether a failed refresh counts towards unreachable (`failureCounts`). An
+ * unclear failure needs another Source reached since this one's previous
+ * attempt, so an outage of ours can add one failure at most, which only tips
+ * a Source that already failed all the others.
+ */
+async function countsAgainst(
+    source: Source,
+    error: unknown,
+    deps: RefreshSourceDeps,
+    now: Date,
+): Promise<boolean> {
+    const fromSource =
+        error instanceof SourceUnavailable ||
+        error instanceof UnreadableYouTubeChannel ||
+        error instanceof UnreadableSpotifyShow ||
+        error instanceof UnreadableProfile ||
+        error instanceof PrivateProfile ||
+        error instanceof InvalidRssLink
+    // Anything else broke while storing what the Source sent.
+    if (!fromSource) return false
+    const { rssLink } = source
+    return failureCounts(
+        { rssLink, fault: faultOf(error), now },
+        deps.sources,
+        () =>
+            deps.sources.anyReachedSince(
+                new Date(source.refresh.state.attemptAt ?? 0),
+                rssLink,
+            ),
+    )
+}
+
 async function fetchAndStoreSource(
     attemptedSource: Source,
     deps: RefreshSourceDeps,
+    now: Date,
 ) {
     const { rssLink } = attemptedSource
+    const { feeds } = deps
+    const history = await deps.sourceHistories.find(rssLink)
     let fetched
     try {
-        fetched = await deps.feeds.fetch(rssLink, {
+        const options = {
             existingSourceImageUrl: attemptedSource.imageUrl,
-        })
+            wholeHistory: history?.state === "complete",
+        }
+        const known = attemptedSource.refresh.validators(now)
+        fetched =
+            known.length > 0 && feeds.fetchIfChanged
+                ? await feeds.fetchIfChanged(rssLink, known, options)
+                : await feeds.fetch(rssLink, options)
     } catch (error) {
         if (
             error instanceof SourceUnavailable ||
             error instanceof UnreadableYouTubeChannel ||
-            error instanceof UnreadableSpotifyShow
+            error instanceof UnreadableSpotifyShow ||
+            error instanceof UnreadableProfile ||
+            error instanceof PrivateProfile
         )
             throw error
-        throw new InvalidRssLink()
+        throw new InvalidRssLink(faultOf(error))
     }
 
+    const { lastAnswer } = attemptedSource.refresh.state
+    if (!fetched)
+        return {
+            // As stored: the site says they are the same.
+            posts: undefined,
+            newPosts: [],
+            storedSource: attemptedSource.recordFetch({ fetchedAt: now }),
+            lastAnswer,
+        }
+
     const posts = fetched.items.map((item) => fetchedPost(rssLink, item))
+    const withdrawn = (fetched.withdrawn ?? []).map((item) =>
+        fetchedPost(rssLink, item),
+    )
 
     const storedSource = attemptedSource.recordFetch({
         title: fetched.title,
@@ -77,12 +148,34 @@ async function fetchAndStoreSource(
     })
     const before = await deps.posts.storedIds(
         rssLink,
-        posts.map((post) => post.id),
+        [...posts, ...withdrawn].map((post) => post.id),
     )
+    const answer: LastAnswer = {
+        fingerprint: feedFingerprint(fetched),
+        readAt: now.getTime(),
+        ...(fetched.validators?.length
+            ? { validators: fetched.validators }
+            : {}),
+    }
+    const same =
+        answer.fingerprint === lastAnswer?.fingerprint &&
+        posts.every((post) => before.has(post.id))
+    // The Source itself is stored with the outcome.
+    if (same)
+        return {
+            posts,
+            newPosts: [],
+            storedSource,
+            lastAnswer: answer,
+            retryAt: fetched.retryAt,
+        }
     const { newPosts, discovery } = await deps.transaction(async () => {
         await deps.sources.save(storedSource)
         // New to this Source: a Post another Source stored first stays there.
-        const newPosts = await deps.posts.saveAll(posts)
+        const newPosts = await deps.posts.saveAll([
+            ...posts,
+            ...withdrawn.filter((post) => before.has(post.id)),
+        ])
         const subscribers = await deps.subscriptions.listByLink(rssLink)
         const created = await deps.userPosts.addMissing(
             postsForSubscribers(subscribers, newPosts),
@@ -99,11 +192,21 @@ async function fetchAndStoreSource(
         posts: posts.filter((post) => own.has(post.id)),
         newPosts,
         storedSource,
+        lastAnswer: answer,
         discovery,
+        retryAt: fetched.retryAt,
     }
 }
 
-type RefreshResult = { posts: Post[]; source?: Source }
+type RefreshResult = {
+    posts: Post[]
+    source?: Source
+    /**
+     * The Source was just reached, by this run or one it waited for; false when
+     * nothing was fetched (not due, in cooldown) or that other run failed.
+     */
+    refreshed?: boolean
+}
 
 const running = new WeakMap<
     SourceRepository,
@@ -151,12 +254,21 @@ export async function refreshPostsAndSource(
                 ...source,
                 refreshState: source.refresh.dailyReset(now, 0).state,
             })
-        if (
+        const joined =
             overlapped ||
-            (existing?.refresh.state.completedAt ?? -Infinity) >= requestedAt ||
+            (existing?.refresh.state.completedAt ?? -Infinity) >= requestedAt
+        if (
+            joined ||
             (existing?.refresh.state.attemptAt ?? -Infinity) >= now.getTime() ||
             !source.refresh.canAttempt(now, mode)
         ) {
+            // Listed as due, yet not to be checked: storing it corrects that.
+            if (
+                existing &&
+                mode === "automatic" &&
+                !source.refresh.canAttempt(now, mode)
+            )
+                await deps.sources.save(existing)
             if (
                 source.lastFetchAt.getTime() === 0 &&
                 source.refresh.state.error
@@ -167,9 +279,29 @@ export async function refreshPostsAndSource(
             return {
                 posts: await deps.posts.listByLink(rssLink),
                 source: existing ?? undefined,
+                joined: joined && existing?.refresh.state.error === undefined,
             }
         }
-        const attempted = source.refresh.attempt(now, mode)
+        const site = siteOf(rssLink)
+        const heldUntil = await deps.siteWaits.heldUntil(site, now)
+        // A Source nobody has read yet is asked for once all the same: the
+        // reader adding it waits for the answer.
+        if (heldUntil && existing && source.lastFetchAt.getTime() > 0) {
+            const waiting = new Source({
+                ...source,
+                refreshState: source.refresh.held(heldUntil).state,
+            })
+            // The reader who asked sees until when.
+            if (mode === "manual") await deps.sources.save(waiting)
+            return {
+                posts: await deps.posts.listByLink(rssLink),
+                source: waiting,
+            }
+        }
+        const audience = await deps.subscriptions.audienceOf(rssLink)
+        const attempted = source.refresh
+            .paced(checkPace(audience, now))
+            .attempt(now, mode)
         const attemptedSource = new Source({
             ...source,
             refreshState: attempted.state,
@@ -182,10 +314,26 @@ export async function refreshPostsAndSource(
             attemptedSource,
         )
         try {
-            const { posts, newPosts, storedSource, discovery } =
-                await fetchAndStoreSource(attemptedSource, deps)
-            const policy = attempted
-                .succeeded(now, newPosts.length > 0, mode)
+            const fetched = await fetchAndStoreSource(
+                attemptedSource,
+                deps,
+                now,
+            )
+            const { newPosts, storedSource, discovery, retryAt } = fetched
+            // The crawl, which has no use for them, does not read them again.
+            const posts =
+                fetched.posts ??
+                (mode === "automatic"
+                    ? []
+                    : await deps.posts.listByLink(rssLink))
+            // It answered, but asked for a wait.
+            if (retryAt) await deps.siteWaits.hold(site, new Date(retryAt))
+            const policy = (
+                fetched.lastAnswer
+                    ? attempted.answered(fetched.lastAnswer)
+                    : attempted
+            )
+                .succeeded(now, newPosts.length > 0, mode, retryAt)
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
                 ...storedSource,
@@ -199,6 +347,8 @@ export async function refreshPostsAndSource(
             const uses = imageUses({ sources: [finalSource], posts: newPosts })
             return { posts, imageOrigins, uses, discovery, finalSource }
         } catch (error) {
+            const siteWait = siteWaitAfter(error, now)
+            if (siteWait) await deps.siteWaits.hold(site, siteWait)
             const policy = attempted
                 .failed(
                     now,
@@ -207,6 +357,9 @@ export async function refreshPostsAndSource(
                         ? error.retryAt
                         : undefined,
                     error instanceof SourceUnavailable && error.removed,
+                    mode,
+                    mode === "automatic" &&
+                        (await countsAgainst(source, error, deps, now)),
                 )
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({
@@ -242,6 +395,9 @@ export async function refreshPostsAndSource(
         return {
             posts: result.posts,
             source: result.finalSource ?? result.source,
+            refreshed:
+                result.finalSource !== undefined ||
+                ("joined" in result && result.joined === true),
         }
     })()
     requests.set(rssLink, request)

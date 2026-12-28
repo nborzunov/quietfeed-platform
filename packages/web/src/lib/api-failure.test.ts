@@ -181,6 +181,10 @@ test('wait phrases round up and stay calm', () => {
 test('refresh failures never show the stored provider text', () => {
 	assert.equal(refreshFailureMessage('source-removed'), m.errors.sourceRemoved)
 	assert.equal(
+		refreshFailureMessage('source-unreachable'),
+		m.errors.sourceUnreachable,
+	)
+	assert.equal(
 		refreshFailureMessage('source-unavailable'),
 		m.errors.refreshFailed,
 	)

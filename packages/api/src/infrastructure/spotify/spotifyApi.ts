@@ -1,4 +1,9 @@
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    apiFault,
+    type FailureFault,
+    LONGEST_WAIT_MS,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 
 export const SPOTIFY_API_BASE = "https://api.spotify.com/v1"
 export const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token"
@@ -34,6 +39,11 @@ export class SpotifyApiError extends SourceUnavailable {
     ) {
         super(`Spotify Web API ${status} ${reason}`, retryAt)
         this.name = "SpotifyApiError"
+    }
+
+    override get fault(): FailureFault {
+        // A token is about our app, whatever the answer.
+        return this.reason === "token" ? "ours" : apiFault(this.status)
     }
 
     /** Spotify refused the owner's app credentials (wrong or rotated secret). */
@@ -229,7 +239,8 @@ export class SpotifyApi {
             })
             status = response.status
             if (!response.ok) {
-                await response.body?.cancel()
+                // The refusal is known; a body that broke off changes nothing.
+                await response.body?.cancel().catch(() => {})
                 return {
                     ok: false,
                     status,
@@ -237,13 +248,15 @@ export class SpotifyApi {
                 }
             }
             return { ok: true, status, body: await response.json() }
-        } catch {
+        } catch (error) {
             // Shutting down: not a provider failure, so it uses no attempt's verdict.
             if (signal?.aborted) throw abortReason(signal)
             // Never pass the fetch error on: its request holds the credentials.
+            // Cut off halfway is no answer; only a whole one can be unreadable.
+            const answered = error instanceof SyntaxError
             throw new SpotifyApiError(
-                status,
-                status === 0 ? "network" : "unreadable response",
+                answered ? status : 0,
+                reason ?? (answered ? "unreadable response" : "network"),
             )
         }
     }
@@ -295,5 +308,5 @@ function retryAt(value: string | null, now: number): number | undefined {
     const at = /^\d+$/.test(value.trim())
         ? now + Number(value.trim()) * 1000
         : Date.parse(value)
-    return Number.isFinite(at) ? at : undefined
+    return Number.isFinite(at) ? Math.min(at, now + LONGEST_WAIT_MS) : undefined
 }

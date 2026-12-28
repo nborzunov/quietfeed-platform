@@ -25,6 +25,7 @@ export const featureSpecs = {
 	reader: [
 		'reader.spec.ts',
 		'reader-flow.spec.ts',
+		'media-players.spec.ts',
 		'media-progress.spec.ts',
 		'cursor.spec.ts',
 		'errors.spec.ts',
@@ -35,6 +36,7 @@ export const featureSpecs = {
 		'layout.spec.ts',
 		'feedback.spec.ts',
 		'paste.spec.ts',
+		'short-posts.spec.ts',
 		// The guard on the mocks every spec uses.
 		'mock-contracts.spec.ts',
 	],

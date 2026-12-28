@@ -4,6 +4,33 @@
 
 A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consumption without recommendation feeds. See [PRODUCT.md](PRODUCT.md) for product context and [DESIGN.md](DESIGN.md) for the visual system.
 
+## New Source types (#56)
+
+- **Tickets** (2026-12-23): #85 Bluesky, #86 Mastodon, #87 Telegram, #88 SoundCloud, #89 Bandcamp, #90 Vimeo, #91 Reddit, #92 Medium, #93 Twitch. X, Instagram and Threads wait for a decision about accounts or paid access; TikTok is not planned. #91 Reddit is on hold (owner decision, 2026-12-24): according to press reports Reddit takes no new API requests since 2026-10-31 and closes public access in March 2027.
+- **#85 Bluesky** is on branch `nborzunov/feat/source-types-56-bluesky`; its PR, reviewed range and checks are recorded on #85. A platform is one `SourcePlatform` adapter (`application/feeds/sourcePlatform.ts`) listed in `infrastructure/platforms/sourcePlatforms.ts`: it recognises links, polls and pages older Posts, or names the key it lacks for older Posts. YouTube, Spotify, Bluesky and Mastodon each have one; every other link is RSS. An adapter whose failures need telling apart (the Source's or ours) polls through `readSource` (`infrastructure/platforms/readSource.ts`). `PLATFORM_SOURCES` (`domain/sources/sourceLink.ts`) holds what the rest of the app needs to know about a platform's Sources, such as whether they carry Short Posts.
+- **#86 Mastodon** is on branch `nborzunov/feat/source-types-86-mastodon`, stacked on #85. Any site may be an instance, so a `/@name` link is confirmed by asking its server, and the Source link is the account's id in that instance's API.
+- **#87 Telegram** is on branch `nborzunov/feat/source-types-87-telegram`. It reads a public channel's web preview (`t.me/s/<name>`, `infrastructure/telegram`). A Source is stored under the channel's name, because the preview can be asked for by nothing else: a renamed channel becomes unreachable and is followed again. Post ids are `telegram:<name>/<number>`, so feeds made by bridges, which use the message's address, never share them. A page holds 20 messages, so a poll reads back over 12 hours, at most 5 pages. Like every platform it does not make up for a larger gap (after an outage, or more than about 100 messages between polls); the owner accepted that on 2026-12-23.
+- **#114 Integration pages** are in Help (`packages/web/src/lib/help/integrations.ts`): what each platform allows, and its limits. Keep them true: a change to a platform updates its page in the same PR, and `pnpm check` fails when a platform in `sourcePlatforms.ts` has none. `partialHistory` in `PLATFORM_SOURCES` makes the end of a Subscription's list say that the platform keeps only part of its history.
+- **#88 SoundCloud, #89 Bandcamp, #90 Vimeo** are on branch `nborzunov/feat/source-types-88-90-players`. They do not use yt-dlp: its list has no dates, so it needs about 1.5 seconds for each track, and for Bandcamp it imitates a browser. The adapters read what the sites give without signing in: SoundCloud's own JSON with the client id its pages carry, Bandcamp's `band_details` (every release with its date) with the addresses from the site, and Vimeo's API without a key, then its web pages for videos after the first 60. SoundCloud and Vimeo Sources are stored by permanent number, Bandcamp by site name. A Bandcamp Post id holds the site (`bandcamp:<site>/album/<id>`), because a label and its artist both list a release. An address all Sources of a platform share is read through `sharedAnswer` (`infrastructure/platforms/readAnswer.ts`), so its failure never counts against a Source. A refresh asks for `wholeHistory` only once the Source's older Posts are all loaded (`SourceHistory` complete): from then on a release that is not stored was added later, whatever its date; before that, only the newest 50 are read. `postMedia` (`packages/web/src/lib/reader/media.ts`) chooses a Post's player; Bandcamp's has no API, so it keeps no progress and takes no keys.
+- **#92 Medium** is on branch `nborzunov/feat/source-types-92-medium`. A writer or publication is a plain RSS Source at `https://medium.com/feed/@name` or `https://medium.com/feed/<publication>`, in lower case, so it has no `SourcePlatform`: `MediumLinks` (`infrastructure/medium`) is a `PlatformLinks`, the part that only resolves pasted links, listed in `platformLinks`. Medium's web pages answer 403, so only feeds are read. `<name>.medium.com` can be a writer's or a publication's address, and the feed says which; a publication there (OneZero) has no feed on medium.com and is stored as `https://<name>.medium.com/feed`. `parseRssFeed` now takes an item's text from `content:encoded` when it has no description, without 1×1 counting pictures; before, such Posts were stored empty. A feed holds the newest 10 articles, member-only ones as a short start. **Owner decision (2026-12-24):** an article in both a writer's and a publication's feed may show under only one of them; ids stay as RSS gives them.
+- **#93 Twitch** is on branch `nborzunov/feat/source-types-93-twitch`. It asks the API Twitch's own site uses (`gql.twitch.tv`), with the public client id its pages carry; `SiteClientId` (`infrastructure/platforms/siteClientId.ts`) finds and once replaces such an id for SoundCloud and Twitch. A Source is stored by the channel's permanent number. Its Posts are past broadcasts, each once it has ended. Twitch answers without its bot check only for the newest 100 broadcasts and refuses the page after them ("failed integrity check", 2026-12-24), so those are all the older Posts; channels that keep broadcasts 7 to 60 days mostly have fewer. Twitch's script makes the player's frame itself (`players-twitch.ts`).
+- **A whole platform failing** (#132): `failureCounts` (`application/sources/failureCounts.ts`) keeps a platform's block, change or outage from making its Sources unreachable, by the last attempts of its other Sources (`neighbourLinks`). RSS sites and Mastodon servers are left out on purpose: a closed site's Sources are gone. A new platform that is one service is added to `ONE_SERVICE_LINKS`, and its adapter reads lists with `listedPosts`, so renamed fields are a failure. Known limit: when only a platform's older Posts pages break while polls work, those loads still stop.
+- **State** (2026-12-28): every ticket above is merged into the feature branch `nborzunov/feat/source-types`, each through its own PR, and so is `main` up to #119 (#127). [PR #106](https://github.com/nborzunov/quietfeed-platform/pull/106) takes it all to `main` in one merge, by the owner after testing (owner decision). #91 Reddit is on hold.
+- **Next:** the owner tests #106 and merges it to `main`; then #118 and #121 together. After that #129, #130, #131, #120 and #123. How polling keeps up with many more Sources is #134.
+
+## Many Sources (#134)
+
+- [#134](https://github.com/nborzunov/quietfeed-platform/issues/134) is on branch `nborzunov/feat/sources-at-scale` from `nborzunov/feat/source-types` (#106), migration 0021: about 10,000 Sources on one server (owner decisions, 2026-12-28). Reviewed range, checks and the load test are recorded in its PR.
+- **The sweep** (`application/sources/crawlSources.ts`) still runs once a minute as one job. It asks `listDue` for followed Sources whose `sources.due_at` has come, and checks up to 8 at once, never two of one **site** (`siteOf`, `domain/sources/site.ts`), with a second's rest per site. `sources.site`, `due_at` and `popular` are written by `PostgresSourceRepository.save`; `due_at` is `Source.nextCheckAt`, which holds the backoff, the daily reset at eight (spread over an hour) and the site's wait. A change to `siteOf` needs a migration.
+- **Pace** (`checkPace`, `domain/sources/audience.ts`): popular, regular or idle, decided at each check. `GET /auth/me` notes that the reader is active and makes their Sources not checked for an hour due (`readerActive`).
+- **A site's wait** (`site_waits`): a 429, or a 503 with `retry-after`, holds every Source of the site, its older Posts and readers' refreshes until it ends. A Source nobody read yet is asked for all the same.
+- **Nothing new**: `RefreshState.lastAnswer` holds a fingerprint of the last result, so an equal one writes no Posts, for every integration; and the `ETag`/`Last-Modified` values to ask "only if changed" with (`infrastructure/http/onlyIfChanged.ts`). The whole answer is read once a day all the same.
+- **Load test**: `src/bench/crawlLoad.ts`, against a disposable database.
+
+## Unreachable Sources (#99)
+
+- [#99](https://github.com/nborzunov/quietfeed-platform/issues/99), branch `nborzunov/feat/unreachable-sources` from `main`, migration 0020. It applies to every Source. The platform branches of #56 (#96, #97) build on it: they merge it so a missing account counts as a failure.
+
 ## Source history integration (#49)
 
 - **Integration branch** is `nborzunov/feat/source-history`; each ticket of [#49](https://github.com/nborzunov/media-crawler-app/issues/49) gets its own worktree, branch and PR into it, in the order the spec lists. Ticket 1, [#50](https://github.com/nborzunov/media-crawler-app/issues/50) (per-user Post state stored only when it differs from the default, per-Source merge for Subscription and Topic lists, migration 0012), merged into the integration branch (PR #59); its PR, reviewed range, checks and speed evidence are recorded on #50.
@@ -21,14 +48,13 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 - **Working branch** is `nborzunov/feat/localization-guard`. The localization check now traces text through the whole web app and the API, reports text it can't explain, and is measured on the real source: `scripts/localization-mutations.test.mjs` swaps every catalog message for an inline word and fails if one goes unreported. Rules and limits are in `docs/agents/localization.md`.
 - **API failures carry only a code** (`{ error: ErrorCode }`; `message` is gone). Email and OPML text moved to `packages/api/src/infrastructure/i18n/en.ts`.
-- **Follow-up**: PR #96 (Bluesky) and PR #97 (Mastodon) write text such as "Open on Bluesky" and "Photo" in the API; whichever merges after this moves it to the API catalog.
+- Text the API adds to stored social Posts, such as "Open on Bluesky" and "Photo", is in the API catalog under `socialPost`.
 
 ## First run and Help handoff (#29)
 
 - **Working branch** is `nborzunov/feat/first-run-onboarding`, [PR #84](https://github.com/nborzunov/quietfeed-platform/pull/84) for [issue #29](https://github.com/nborzunov/quietfeed-platform/issues/29). It guides a new reader inline from an empty library to their first opened Post, and adds the Help guides at `/help`. DESIGN.md → Empty views and navigation records the design; `docs/agents/workflow.md` → Docs and onboarding review holds the new PR rule.
 - **Limitation**: first-run progress is kept per account in the browser, like filters. On another device a reader who hasn't opened a Post yet finds their Subscription and Getting started, but not the cue.
 - **Add dialog**: pasting a link checks it at once and quietly; typing never does. The welcome screen suggests three Sources (`lib/onboarding/suggested.ts`), an owner decision of 2026-12-23 that replaces #29's "no starter Sources". Veritasium and 99% Invisible load older Posts only where the YouTube and Spotify keys are set (PR #102 requires them in production).
-- **Follow-up**: PR #96 (#56) adds Bluesky; whichever merges second adds it to `subscriptionLinkHelp`, `onboarding.description` and the Getting started guide in `en.ts`.
 - **Open**: the usability check in #29 (readers do it unprompted and can say where unread Posts will appear) needs real people.
 - **Next** is owner review of PR #84.
 
@@ -113,20 +139,36 @@ Both the [older design session](docs/history/2026-11-19-design-session.md) and t
 ## Language
 
 **Source**:
-A feed shared by every user who follows it. Its address is an RSS link, a YouTube channel, or a Spotify show.
+A feed shared by every user who follows it. Its address is an RSS link, a YouTube, Twitch or Telegram channel, a Vimeo creator, a Spotify show, a SoundCloud or Bandcamp artist, or a Bluesky or Mastodon account.
 _Avoid_: Feed address, subscription
 
 **Kind**:
-What a source carries. A YouTube channel is video. A Spotify show is podcast. An RSS source is posts.
+What a source carries. A YouTube channel, a Twitch channel and a Vimeo creator are video. A Spotify show, a SoundCloud artist and a Bandcamp artist or label are podcast. An RSS source or a social account is posts, even when a post holds a video.
 _Avoid_: Type, category, topic
 
 **Post**:
 One piece of content from a source. A video and a podcast episode are both posts.
 _Avoid_: Item, entry
 
+**Short Post**:
+A Post from a social account, which has no title of its own. Its title is the start of its text, trimmed at a word, and its snippet is what the title left out. The opened Post shows the text without a headline. Reposts and replies to other people are not Posts of the account; its own threads and quote posts are (owner, 2026-12-23, #56).
+_Avoid_: Note, status, tweet
+
 **Older Posts**:
 A Source's Posts from before its first Subscription, loaded once in the background after it: its whole history, page by page until the provider has no older page, with no count limit (#77). They are ordinary Posts: read for everyone, never notified, and never in a Digest. While they load, the Source shows as refreshing.
 _Avoid_: History items, backfill, archive
+
+**Site**:
+What requests to other services are limited to: one service, such as YouTube or Bandcamp, or else one host. Never two Sources of one site are checked at once, and a wait it asks for holds them all (#134).
+_Avoid_: Provider, domain, host
+
+**Popular Source**, **Idle Source**:
+A popular Source has 20 or more active subscribers: it is checked at least once an hour, and goes first when checks are behind. An idle Source has none who used the app in the last 30 days or gets its new Posts by email, each or in a Digest: it is checked once a day (owner decision, 2026-12-28, #134).
+_Avoid_: Hot, cold, dormant
+
+**Unreachable**:
+A Source that failed so often in a row that the app stopped trying it on its own; only a reader's refresh tries it again, and one success returns it to normal (owner decision, #99). New Posts stop after 14 failed automatic refreshes in a row (about three days); Older Posts stop after their first failure and three daily retries, and continue from where they stopped. Only the Source's own failures count: never ours (a refused key, a used-up quota, a storage error), and no answer at all counts only while other Sources are reached, so an outage of our network stops nothing (owner decision, 2026-12-23).
+_Avoid_: Dead, broken, disabled
 
 **Subscription**:
 A user following a Source. First-time subscriptions start existing Posts read; resubscriptions preserve prior read states and start Posts discovered during the unsubscribed period read. Subscribing stores no per-user state: read is the default.

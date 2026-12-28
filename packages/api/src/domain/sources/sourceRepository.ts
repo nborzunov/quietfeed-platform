@@ -1,5 +1,8 @@
 import type { Source } from "./source.js"
 
+/** A Source to check now, and the site it is on (`siteOf`). */
+export type DueSource = { rssLink: string; site: string }
+
 export interface SourceRepository {
     serializeRefresh?<T>(
         rssLink: string,
@@ -15,9 +18,31 @@ export interface SourceRepository {
      */
     lockForSubscribe(rssLink: string): Promise<Source | null>
     list(): Promise<Source[]>
-    /** Includes every Source so the scheduler can preserve its stagger. */
-    listForCrawl(): Promise<{ source: Source; hasActiveSubscribers: boolean }[]>
+    /**
+     * Followed Sources whose next check is due, the longest overdue first;
+     * popular ones count as due an hour earlier, so they go ahead but never
+     * keep the others from their turn. Leaves out sites that asked for a
+     * wait, and gives at most `perSite` of one site.
+     */
+    listDue(
+        now: Date,
+        options: { limit: number; perSite: number },
+    ): Promise<DueSource[]>
+    /** Makes these due at `at`, those that would be due later. */
+    bringForward(rssLinks: readonly string[], at: Date): Promise<void>
     listByLinks(rssLinks: string[]): Promise<Source[]>
     findByLink(rssLink: string): Promise<Source | null>
     save(source: Source): Promise<void>
+    /** Whether any Source, `except` this one, was fetched successfully after `since`. */
+    anyReachedSince(since: Date, except?: string): Promise<boolean>
+    /**
+     * Whether the last attempt of any other Source matching `links` (`*` is
+     * any text) could be read, of those tried after `since`; undefined when
+     * none was tried.
+     */
+    neighboursReadable(
+        rssLink: string,
+        links: readonly string[],
+        since: Date,
+    ): Promise<boolean | undefined>
 }

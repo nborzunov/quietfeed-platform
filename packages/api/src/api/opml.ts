@@ -1,4 +1,5 @@
 import type { SubscriptionOutline } from "../application/accounts/exportAccount.js"
+import { exportedFeedLink } from "../domain/sources/sourceLink.js"
 import { messages as m } from "../infrastructure/i18n/en.js"
 
 /** One level's outlines: each Topic as a group around its own level, then its feeds. */
@@ -17,7 +18,7 @@ function outlines(level: SubscriptionOutline, depth: number): string[] {
     })
     const feeds = level.sources.map(({ rssLink, title }) => {
         const text = xml(title ?? rssLink)
-        return `${indent}<outline type="rss" text="${text}" title="${text}" xmlUrl="${xml(rssLink)}"/>`
+        return `${indent}<outline type="rss" text="${text}" title="${text}" xmlUrl="${xml(exportedFeedLink(rssLink))}"/>`
     })
     return [...topics, ...feeds]
 }

@@ -3,8 +3,14 @@ import {
     eq,
     exists,
     getTableColumns,
+    gt,
     inArray,
     isNull,
+    like,
+    lte,
+    ne,
+    not,
+    or,
     sql,
 } from "drizzle-orm"
 import {
@@ -12,9 +18,14 @@ import {
     Source,
     type SourceKind,
 } from "../../domain/sources/source.js"
-import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
+import { siteOf } from "../../domain/sources/site.js"
+import type {
+    DueSource,
+    SourceRepository,
+} from "../../domain/sources/sourceRepository.js"
+import type { RefreshState } from "../../domain/sources/refreshPolicy.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { sources, subscriptions } from "../db/schema.js"
+import { siteWaits, sources, subscriptions } from "../db/schema.js"
 
 // Drizzle uses the first selected column to detect a missing left-joined row.
 const { rssLink, ...sourceColumns } = getTableColumns(sources)
@@ -27,11 +38,21 @@ function toKind(value: string | null): SourceKind | undefined {
     throw new InvalidSource("Kind is invalid")
 }
 
+/** A reader who opened the app may have brought the next check forward. */
+function toRefreshState(row: typeof sources.$inferSelect) {
+    if (!row.refreshState) return undefined
+    const state = JSON.parse(row.refreshState) as RefreshState
+    if (state.dueAt !== undefined && row.dueAt)
+        state.dueAt = Math.min(state.dueAt, row.dueAt.getTime())
+    return state
+}
+
+/** How much earlier than the others a popular Source counts as due. */
+const POPULAR_AHEAD = sql`interval '1 hour'`
+
 export function toSource(row: typeof sources.$inferSelect): Source {
     return new Source({
-        refreshState: row.refreshState
-            ? JSON.parse(row.refreshState)
-            : undefined,
+        refreshState: toRefreshState(row),
         rssLink: row.rssLink,
         title: row.title ?? undefined,
         kind: toKind(row.kind),
@@ -66,11 +87,14 @@ export class PostgresSourceRepository implements SourceRepository {
         return rows.map(toSource)
     }
 
-    async listForCrawl(): Promise<
-        { source: Source; hasActiveSubscribers: boolean }[]
-    > {
+    async listDue(
+        now: Date,
+        options: { limit: number; perSite: number },
+    ): Promise<DueSource[]> {
         const db = this.database.current
-        const active = db
+        const site = sql<string>`coalesce(${sources.site}, ${sources.rssLink})`
+        const rank = sql`${sources.dueAt} - case when ${sources.popular} then ${POPULAR_AHEAD} else interval '0' end`
+        const followed = db
             .select({ one: sql`1` })
             .from(subscriptions)
             .where(
@@ -79,13 +103,47 @@ export class PostgresSourceRepository implements SourceRepository {
                     isNull(subscriptions.removedAt),
                 ),
             )
-        const rows = await db
-            .select({ source: sources, hasActiveSubscribers: exists(active) })
+        const waiting = db
+            .select({ one: sql`1` })
+            .from(siteWaits)
+            .where(and(eq(siteWaits.site, site), gt(siteWaits.until, now)))
+        const due = db
+            .select({
+                rssLink: sources.rssLink,
+                site: site.as("due_site"),
+                rank: sql`${rank}`.as("rank"),
+                place: sql<number>`row_number() over (partition by ${site} order by ${rank}, ${sources.rssLink})`.as(
+                    "place",
+                ),
+            })
             .from(sources)
-        return rows.map(({ source, hasActiveSubscribers }) => ({
-            source: toSource(source),
-            hasActiveSubscribers: hasActiveSubscribers === true,
-        }))
+            .where(
+                and(
+                    lte(sources.dueAt, now),
+                    exists(followed),
+                    not(exists(waiting)),
+                ),
+            )
+            .as("due")
+        return db
+            .select({ rssLink: due.rssLink, site: due.site })
+            .from(due)
+            .where(lte(due.place, options.perSite))
+            .orderBy(due.rank, due.rssLink)
+            .limit(options.limit)
+    }
+
+    async bringForward(rssLinks: readonly string[], at: Date): Promise<void> {
+        if (rssLinks.length === 0) return
+        await this.database.current
+            .update(sources)
+            .set({ dueAt: at })
+            .where(
+                and(
+                    inArray(sources.rssLink, [...rssLinks]),
+                    gt(sources.dueAt, at),
+                ),
+            )
     }
 
     async listByLinks(rssLinks: string[]): Promise<Source[]> {
@@ -109,26 +167,68 @@ export class PostgresSourceRepository implements SourceRepository {
         return toSource(row)
     }
 
+    async anyReachedSince(since: Date, except?: string): Promise<boolean> {
+        const [row] = await this.database.current
+            .select({ rssLink: sources.rssLink })
+            .from(sources)
+            .where(
+                and(
+                    gt(sources.lastFetchAt, since),
+                    except === undefined
+                        ? undefined
+                        : ne(sources.rssLink, except),
+                ),
+            )
+            .limit(1)
+        return row !== undefined
+    }
+
+    async neighboursReadable(
+        rssLink: string,
+        links: readonly string[],
+        since: Date,
+    ): Promise<boolean | undefined> {
+        const state = sql`${sources.refreshState}::jsonb`
+        const [row] = await this.database.current
+            .select({
+                readable: sql<
+                    boolean | null
+                >`bool_or(${state} ->> 'error' is null)`,
+            })
+            .from(sources)
+            .where(
+                and(
+                    ne(sources.rssLink, rssLink),
+                    or(
+                        ...links.map((link) =>
+                            like(
+                                sources.rssLink,
+                                link
+                                    .replace(/[\\%_]/g, "\\$&")
+                                    .replaceAll("*", "%"),
+                            ),
+                        ),
+                    ),
+                    sql`(${state} ->> 'attemptAt')::numeric > ${since.getTime()}`,
+                ),
+            )
+        return row?.readable ?? undefined
+    }
+
     async save(source: Source): Promise<void> {
+        const stored = {
+            title: source.title ?? null,
+            kind: source.kind ?? null,
+            imageUrl: source.imageUrl ?? null,
+            lastFetchAt: source.lastFetchAt,
+            refreshState: JSON.stringify(source.refresh.state),
+            site: siteOf(source.rssLink),
+            dueAt: source.nextCheckAt ?? null,
+            popular: source.refresh.state.pace === "popular",
+        }
         await this.database.current
             .insert(sources)
-            .values({
-                rssLink: source.rssLink,
-                title: source.title ?? null,
-                kind: source.kind ?? null,
-                imageUrl: source.imageUrl ?? null,
-                lastFetchAt: source.lastFetchAt,
-                refreshState: JSON.stringify(source.refresh.state),
-            })
-            .onConflictDoUpdate({
-                target: sources.rssLink,
-                set: {
-                    title: source.title ?? null,
-                    kind: source.kind ?? null,
-                    imageUrl: source.imageUrl ?? null,
-                    lastFetchAt: source.lastFetchAt,
-                    refreshState: JSON.stringify(source.refresh.state),
-                },
-            })
+            .values({ rssLink: source.rssLink, ...stored })
+            .onConflictDoUpdate({ target: sources.rssLink, set: stored })
     }
 }

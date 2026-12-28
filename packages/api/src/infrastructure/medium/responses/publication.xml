@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0" xmlns:cc="http://cyber.law.harvard.edu/rss/creativeCommonsRssModule.html">
+    <channel>
+        <title><![CDATA[Better Programming - Medium]]></title>
+        <description><![CDATA[Advice for programmers. - Medium]]></description>
+        <link>https://betterprogramming.pub?source=rss----d0b105d10f0a---4</link>
+        <image>
+            <url>https://cdn-images-1.medium.com/proxy/1*TGH72Nnw24QL3iV9IOm4VA.png</url>
+            <title>Better Programming - Medium</title>
+            <link>https://betterprogramming.pub?source=rss----d0b105d10f0a---4</link>
+        </image>
+        <generator>Medium</generator>
+        <lastBuildDate>Thu, 24 Dec 2026 08:14:49 GMT</lastBuildDate>
+        <atom:link href="https://betterprogramming.pub/feed" rel="self" type="application/rss+xml"/>
+        <webMaster><![CDATA[yourfriends@medium.com]]></webMaster>
+        <atom:link href="http://medium.superfeedr.com" rel="hub"/>
+        <item>
+            <title><![CDATA[Let a thousand programming publications bloom.]]></title>
+            <link>https://medium.com/better-programming/let-a-thousand-programming-publications-bloom-bf37baef8f27?source=rss----d0b105d10f0a---4</link>
+            <guid isPermaLink="false">https://medium.com/p/bf37baef8f27</guid>
+            <dc:creator><![CDATA[Tony Stubblebine]]></dc:creator>
+            <pubDate>Fri, 10 Nov 2023 18:18:10 GMT</pubDate>
+            <atom:updated>2023-11-27T17:53:37.557Z</atom:updated>
+            <content:encoded><![CDATA[<p>I<em> get that this is a big pivot given that we switched to a new editor recently. But things are changing at Medium and I think this will ultimately be a boon for everyone, authors, readers and publications.</em></p><p>I would like to inspire some (but not all) of you to start a publication and give you some guidelines on how to do it well. If you are an author, there are many other publications to write for and hopefully there will soon be even more (check the comments for suggestions).</p><p>Medium has always had publications that acted as something in between a group blog and a sub-reddit. Publication editors help set a quality bar, give feedback on your posts, and bring you an audience. Publications are a pillar of the Medium experience.</p><img src="https://medium.com/_/stat?event=post.clientViewed&referrerSource=full_rss&postId=bf37baef8f27" width="1" height="1" alt="">]]></content:encoded>
+        </item>
+        <item>
+            <title><![CDATA[Calling AWS Bedrock from code]]></title>
+            <description><![CDATA[<div class="medium-feed-item"><p class="medium-feed-image"><a href="https://medium.com/better-programming/calling-aws-bedrock-from-code-3f456a51ff99?source=rss----d0b105d10f0a---4"><img src="https://cdn-images-1.medium.com/max/600/1*iltZoO6rmWj_AnfNpJ1m-A.png" width="600"></a></p><p class="medium-feed-snippet">Using Python in a Jupyter notebook</p><p class="medium-feed-link"><a href="https://medium.com/better-programming/calling-aws-bedrock-from-code-3f456a51ff99?source=rss----d0b105d10f0a---4">Continue reading on Better Programming »</a></p></div>]]></description>
+            <link>https://medium.com/better-programming/calling-aws-bedrock-from-code-3f456a51ff99?source=rss----d0b105d10f0a---4</link>
+            <guid isPermaLink="false">https://medium.com/p/3f456a51ff99</guid>
+            <category><![CDATA[bedrock]]></category>
+            <category><![CDATA[python]]></category>
+            <category><![CDATA[llm]]></category>
+            <category><![CDATA[boto3]]></category>
+            <category><![CDATA[ai]]></category>
+            <dc:creator><![CDATA[Thomas Reid]]></dc:creator>
+            <pubDate>Fri, 10 Nov 2023 17:35:02 GMT</pubDate>
+            <atom:updated>2023-11-10T17:35:02.467Z</atom:updated>
+        </item>
+        <item>
+            <title><![CDATA[GPT Function Calling: 5 Underrated Use Cases]]></title>
+            <link>https://medium.com/better-programming/gpt-function-calling-5-underrated-use-cases-ccbd1d3f9fd7?source=rss----d0b105d10f0a---4</link>
+            <guid isPermaLink="false">https://medium.com/p/ccbd1d3f9fd7</guid>
+            <category><![CDATA[automation]]></category>
+            <category><![CDATA[llm]]></category>
+            <category><![CDATA[gpt]]></category>
+            <category><![CDATA[chatgpt]]></category>
+            <category><![CDATA[openai]]></category>
+            <dc:creator><![CDATA[Max Brodeur-Urbas]]></dc:creator>
+            <pubDate>Fri, 10 Nov 2023 17:33:58 GMT</pubDate>
+            <atom:updated>2023-11-20T20:55:28.826Z</atom:updated>
+            <content:encoded><![CDATA[<figure><img alt="" src="https://cdn-images-1.medium.com/max/1024/1*doghMb44J43LgPYtkUCByw.jpeg" /><figcaption>OpenAI’s backend converting messy unstructured data to structured data via functions</figcaption></figure><p>OpenAI’s “Function Calling” might be the most groundbreaking yet under appreciated feature released by any software company… ever.</p><p>Functions allow you to <strong>turn unstructured data into structured data</strong>. This might not sound all that groundbreaking but when you consider that 90% of data processing and data entry jobs worldwide exist for this exact reason, it’s quite a revolutionary feature that went somewhat unnoticed.</p><img src="https://medium.com/_/stat?event=post.clientViewed&referrerSource=full_rss&postId=ccbd1d3f9fd7" width="1" height="1" alt="">]]></content:encoded>
+        </item>
+    </channel>
+</rss>

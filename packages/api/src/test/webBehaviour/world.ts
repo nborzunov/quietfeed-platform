@@ -23,7 +23,7 @@ export type WorldSource = {
     lastFetchAt?: string
     /** When a reader last refreshed it, in epoch milliseconds. */
     manualAt?: number
-    olderPosts?: "loading" | "complete" | "failed"
+    olderPosts?: "loading" | "complete" | "failed" | "unreachable"
 }
 
 export type WorldPost = {

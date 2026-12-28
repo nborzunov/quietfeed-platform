@@ -219,6 +219,12 @@ function traceApi(ast, program) {
 	each(ast, (node) => {
 		if (ts.isTaggedTemplateExpression(node) && nameOf(node.tag) === 'markup')
 			program.trace(node, [])
+		// It makes the title and snippet of a social Post, which readers see.
+		if (
+			ts.isCallExpression(node) &&
+			nameOf(node.expression) === 'shortPostText'
+		)
+			program.trace(node.arguments[0], [])
 		if (
 			(ts.isTemplateExpression(node) || ts.isStringLiteralLike(node)) &&
 			!ts.isTaggedTemplateExpression(node.parent) &&

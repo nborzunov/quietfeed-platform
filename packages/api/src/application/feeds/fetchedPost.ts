@@ -13,5 +13,6 @@ export function fetchedPost(rssLink: string, item: FetchedFeedItem): Post {
         contentSnippet: item.contentSnippet,
         summary: item.summary,
         imageUrl: item.imageUrl,
+        imageWithheld: item.imageWithheld,
     })
 }

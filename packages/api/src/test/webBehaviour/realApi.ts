@@ -202,6 +202,7 @@ export async function realApi(
             // Plain feeds have no older Posts to load.
             readers: { readerFor: () => undefined },
             queue: featuresOff.olderPostsQueue,
+            transaction: storage.transaction,
             events,
             log,
             now,

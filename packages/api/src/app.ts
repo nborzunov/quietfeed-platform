@@ -3,6 +3,7 @@ import {
     readSession,
     readSessionUserId,
 } from "./application/auth/readSession.js"
+import { readerActive } from "./application/accounts/readerActive.js"
 import Fastify, { type FastifyInstance } from "fastify"
 import cookie from "@fastify/cookie"
 import cors from "@fastify/cors"
@@ -43,6 +44,7 @@ import { parseAdminEmails } from "./infrastructure/admin/adminAccess.js"
 import { bullBoardPlugin } from "./infrastructure/admin/bullBoardPlugin.js"
 import { registerMetrics } from "./infrastructure/admin/metrics.js"
 import type { ErrorTracking } from "./infrastructure/observability/errorTracking.js"
+import { onlyIfChanged } from "./infrastructure/http/onlyIfChanged.js"
 import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
 import { eventsPlugin } from "./infrastructure/events/eventsPlugin.js"
 import { registerDigestTick } from "./infrastructure/queue/digestTick.js"
@@ -60,6 +62,7 @@ import {
 } from "./infrastructure/config/configPlugin.js"
 import { databasePlugin } from "./infrastructure/db/databasePlugin.js"
 import { repositoriesPlugin } from "./infrastructure/db/repositoriesPlugin.js"
+import { storedSourceLinks } from "./application/sources/storedSourceLinks.js"
 import { RssFeedFetcher } from "./infrastructure/rss/rssFeedFetcher.js"
 import { createSourceFetch } from "./infrastructure/rss/sourceTransport.js"
 import {
@@ -209,7 +212,11 @@ export async function buildApp(
             { hosts: [...trustedHosts] },
             "DEV_TRUSTED_FEED_HOSTS: these feed hosts bypass the private-address guard (never in production)",
         )
-    const spotify = spotifyApiFromConfig(config, app.log, outside.fetch)
+    const spotify = spotifyApiFromConfig(
+        config,
+        app.log,
+        onlyIfChanged(outside.fetch),
+    )
     const sourceReader = RssFeedFetcher.guarded(
         trustedHosts,
         crawlerUserAgent(config.WEB_ORIGIN),
@@ -262,6 +269,8 @@ export async function buildApp(
     const historyLog = app.log.child({ component: "older-posts" })
     const olderPosts = {
         histories: app.repositories.sourceHistories,
+        sources: app.repositories.sources,
+        siteWaits: app.repositories.siteWaits,
         posts: app.repositories.posts,
         readers: olderPostsReaders({
             youtubeApiKey: config.YOUTUBE_API_KEY,
@@ -284,6 +293,7 @@ export async function buildApp(
 
     const deps = {
         sources: app.repositories.sources,
+        siteWaits: app.repositories.siteWaits,
         subscriptions: app.repositories.subscriptions,
         posts: app.repositories.posts,
         userPosts: app.repositories.userPosts,
@@ -291,6 +301,11 @@ export async function buildApp(
         topics: app.repositories.topics,
         feeds: sourceReader,
         sourceLinks: sourceReader,
+        followedLinks: storedSourceLinks(
+            app.repositories.sources,
+            sourceReader,
+            trustedHosts,
+        ),
         transaction: app.transaction,
         images: app.images.requests,
         archivedImages: app.images.archived,
@@ -348,6 +363,8 @@ export async function buildApp(
     await app.register(
         authRoutes({
             auth,
+            readerActive: (userId) =>
+                readerActive(userId, new Date(), app.repositories),
             secureCookie: config.COOKIE_SECURE === "true",
             search: {
                 enabled: config.SEARCH_ENABLED === "true" && Boolean(postIndex),

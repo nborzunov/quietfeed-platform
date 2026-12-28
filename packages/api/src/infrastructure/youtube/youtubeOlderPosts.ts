@@ -4,6 +4,10 @@ import {
     type OlderPostsPage,
     type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
+import {
+    apiFault,
+    type FailureFault,
+} from "../../domain/sources/refreshPolicy.js"
 import { channelIdFromLink } from "../../domain/sources/sourceLink.js"
 import { feedText } from "../rss/feedText.js"
 
@@ -11,6 +15,16 @@ export const YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 /** The most playlist items the Data API returns per page. */
 const PAGE_SIZE = 50
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
+
+/** Refusals about the channel's playlist, whatever key asks. */
+const SOURCE_REASONS = new Set([
+    "playlistItemsNotAccessible",
+    "playlistOperationUnsupported",
+    "watchHistoryNotAccessible",
+    "watchLaterNotAccessible",
+    "channelClosed",
+    "channelSuspended",
+])
 
 /**
  * The Data API refused or failed (quota, rate limit, bad key, 5xx, network).
@@ -23,6 +37,12 @@ export class YouTubeApiError extends Error {
     ) {
         super(`YouTube Data API ${status} ${reason}`)
         this.name = "YouTubeApiError"
+    }
+
+    get fault(): FailureFault {
+        return SOURCE_REASONS.has(this.reason)
+            ? "source"
+            : apiFault(this.status)
     }
 }
 
@@ -155,10 +175,10 @@ export class YouTubeOlderPosts implements OlderPostsReader {
         if (response.ok) return (await response.json()) as T
         const failure = (await response.json().catch(() => ({}))) as ApiFailure
         if (response.status === 404) return undefined
-        throw new YouTubeApiError(
-            response.status,
-            failure.error?.errors?.[0]?.reason ?? "error",
-        )
+        const reason = failure.error?.errors?.[0]?.reason ?? "error"
+        // The playlist changed or the token expired: it never works again.
+        if (reason === "invalidPageToken") throw new InvalidOlderPostsCursor()
+        throw new YouTubeApiError(response.status, reason)
     }
 }
 

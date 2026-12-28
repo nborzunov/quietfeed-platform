@@ -1,0 +1,44 @@
+[
+  {
+    "id": "116380446543081352",
+    "uri": "https://mastodon.social/users/Mastodon/statuses/116380446543081352",
+    "url": "https://mastodon.social/@Mastodon/116380446543081352",
+    "created_at": "2026-04-10T12:38:04.813Z",
+    "in_reply_to_account_id": null,
+    "sensitive": false,
+    "spoiler_text": "",
+    "visibility": "public",
+    "content": "<p>Some new t-shirt and pin designs are available in our store, and you can also get free downloadable posters to help to spread Mastodon! </p><p><a href=\"https://mastodon.social/tags/mastodon\" class=\"mention hashtag\" rel=\"tag\">#<span>mastodon</span></a> <a href=\"https://mastodon.social/tags/merchtodon\" class=\"mention hashtag\" rel=\"tag\">#<span>merchtodon</span></a> </p><p><a href=\"https://blog.joinmastodon.org/2026/04/new-t-shirts-pins-and-posters/\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">blog.joinmastodon.org/2026/04/</span><span class=\"invisible\">new-t-shirts-pins-and-posters/</span></a></p>",
+    "media_attachments": [],
+    "card": {
+      "url": "https://blog.joinmastodon.org/2026/04/new-t-shirts-pins-and-posters/",
+      "title": "New t-shirts, pins and posters",
+      "description": "We've just released two new t-shirt designs, and a printable poster design for your real life events and venues. We have other cool merch, too!",
+      "image": null
+    },
+    "account": {
+      "id": "13179"
+    }
+  },
+  {
+    "id": "116374923553276051",
+    "uri": "https://mastodon.social/users/Mastodon/statuses/116374923553276051",
+    "url": "https://mastodon.social/@Mastodon/116374923553276051",
+    "created_at": "2026-04-09T13:13:30.663Z",
+    "in_reply_to_account_id": "13179",
+    "sensitive": false,
+    "spoiler_text": "",
+    "visibility": "public",
+    "content": "<p>In a new blog post, <span class=\"h-card\" translate=\"no\"><a href=\"https://mastodon.social/@imanijoy\" class=\"u-url mention\">@<span>imanijoy</span></a></span> provides a deeper dive into the design process for Collections, and explains what we’ve included (and things that are left out) for the first release. We’ll be enabling this feature on mastodon.social next week, and rolling it out more widely in Mastodon 4.6 very soon. We’re excited to hear what you think! </p><p><a href=\"https://blog.joinmastodon.org/2026/04/designing-collections/\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">blog.joinmastodon.org/2026/04/</span><span class=\"invisible\">designing-collections/</span></a></p>",
+    "media_attachments": [],
+    "card": {
+      "url": "https://blog.joinmastodon.org/2026/04/designing-collections/",
+      "title": "Designing Collections",
+      "description": "A new way to share and discover accounts on Mastodon",
+      "image": "https://files.mastodon.social/cache/preview_cards/images/188/587/428/original/f5ed8e8350066b36.jpg"
+    },
+    "account": {
+      "id": "13179"
+    }
+  }
+]

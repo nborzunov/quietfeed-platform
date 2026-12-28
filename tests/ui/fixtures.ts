@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test'
 import type {
 	NotificationItem,
+	OpenedPost,
+	PartialHistory,
+	PostSummary,
 	SearchRequest,
+	TimelineFeed,
 } from '../../packages/web/src/lib/api.ts'
 import type { CustomShortcuts } from '../../packages/api/src/domain/shortcuts/shortcutCatalog.ts'
 import type { TopicNode } from '../../packages/api/src/domain/topics/topicTree.ts'
@@ -64,6 +68,8 @@ export async function readerFixture(
 		/** The account's own keyboard shortcuts at the start. Default: none. */
 		shortcuts?: CustomShortcuts
 		origin?: string
+		/** Makes the newest Increment Post (`craft`) a short social Post with these texts. */
+		shortPost?: Pick<OpenedPost, 'title' | 'contentSnippet' | 'content'>
 		/** Adds this many unread Posts to Increment, for paging. */
 		extraPosts?: number
 		/** Posts per list page (the API sends 50). */
@@ -73,12 +79,18 @@ export async function readerFixture(
 		 * with these saved positions by Post id.
 		 */
 		media?: Record<string, Playback>
+		/** Other links for those media Posts, by Post id: another provider's. */
+		mediaLinks?: Record<string, string>
+		/** Other ids for Posts, by Post id: Bandcamp's name the release to play. */
+		postIds?: Record<string, string>
 		/** Topics at the start, and the Topic each Source link sits in. Default: none. */
 		topics?: { topics: TopicNode[]; places?: Record<string, string> }
 		/** Source links still loading their older Posts (`olderPosts: 'loading'`). */
 		loadingOlderPosts?: string[]
 		/** Source links whose older Posts failed or loaded the whole history. */
-		olderPostsStates?: Record<string, 'failed' | 'complete'>
+		olderPostsStates?: Record<string, 'failed' | 'complete' | 'unreachable'>
+		/** Source links whose platform keeps only part of their history. */
+		partialHistories?: Record<string, PartialHistory>
 		/**
 		 * A new reader: no Subscriptions until they add one of the fixture Sources
 		 * (or `quietSource`). Its existing Posts then start read, in no collection.
@@ -216,10 +228,15 @@ export async function readerFixture(
 				...(options.startEmpty
 					? { unread: undefined, favoriteAt: undefined, laterAt: undefined }
 					: {}),
+				postId: options.postIds?.[post.postId] ?? post.postId,
 				playback: options.media?.[post.postId],
-				link: media[post.postId] ?? 'https://example.com/article',
+				link:
+					options.mediaLinks?.[post.postId] ??
+					media[post.postId] ??
+					'https://example.com/article',
 				contentSnippet: snippet,
 				content: article,
+				...(post.postId === 'craft' ? options.shortPost : {}),
 			})),
 			subscriptions: options.startEmpty
 				? []
@@ -255,12 +272,34 @@ export async function readerFixture(
 		server.posts = (options.emptyPosts ? none : stored).posts
 		server.subscriptions = (options.emptyFeeds ? none : stored).subscriptions
 	}
+	const short = (post: unknown) =>
+		(post as PostSummary).postId === 'craft'
+			? { ...(post as PostSummary), short: true }
+			: post
 	/** Changes to an answer that no library state gives. */
 	function adjusted(path: string, answer: StandInAnswer): StandInAnswer {
 		const json = answer.json as Record<string, unknown>
 		if (answer.status !== 200) return answer
 		if (path === '/feed/unread-total' && options.unreadTotal !== undefined)
 			return { ...answer, json: { ...json, unreadTotal: options.unreadTotal } }
+		if (path === '/feed' && options.partialHistories)
+			return {
+				...answer,
+				json: {
+					...json,
+					feeds: (json.feeds as TimelineFeed[]).map((feed) => ({
+						...feed,
+						partialHistory: options.partialHistories?.[feed.rssLink],
+					})),
+				},
+			}
+		if (path === '/feed/post' && options.shortPost)
+			return { ...answer, json: { ...json, post: short(json.post) } }
+		if (path === '/feed/posts' && options.shortPost)
+			return {
+				...answer,
+				json: { ...json, posts: (json.posts as PostSummary[]).map(short) },
+			}
 		if (!options.noContent) return answer
 		const blank = { contentSnippet: '' }
 		if (path === '/feed/post')
@@ -415,8 +454,15 @@ export async function readerFixture(
 			server.source(rssLink).olderPosts = 'complete'
 		},
 		/** The Source's older-Posts load is now in this state (a retry moved it on). */
-		setOlderPosts(rssLink: string, state: 'loading' | 'complete' | 'failed') {
+		setOlderPosts(
+			rssLink: string,
+			state: 'loading' | 'complete' | 'failed' | 'unreachable',
+		) {
 			server.source(rssLink).olderPosts = state
+		},
+		/** The app's own last refresh failed with this code; no reader's cooldown. */
+		setRefreshError(rssLink: string, error: string) {
+			server.source(rssLink).refresh = { error }
 		},
 	}
 }

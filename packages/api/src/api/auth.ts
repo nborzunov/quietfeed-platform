@@ -29,6 +29,8 @@ export interface AuthRouteOptions {
     secureCookie: boolean
     /** What the account says about global search. */
     search: { enabled: boolean; settings: SearchSettingsRepository }
+    /** Told that a signed-in reader opened the app; it may fail. */
+    readerActive?: (userId: string) => Promise<void>
     rateLimitMax?: number
     /**
      * Store settings for the sign-in limits, such as a shared Redis store.
@@ -123,6 +125,13 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                     options.auth,
                 )
                 if (!user) return reply.code(401).send(SIGNED_OUT)
+                // The app asks this when it opens; the answer does not wait.
+                options.readerActive?.(user.id).catch((error: unknown) => {
+                    request.log.warn(
+                        { err: error },
+                        "reader not noted as active",
+                    )
+                })
                 return accountView(user)
             },
         })

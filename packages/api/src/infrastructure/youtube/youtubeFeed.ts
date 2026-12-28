@@ -1,4 +1,4 @@
-import { createSourceFetch } from "./sourceTransport.js"
+import { createSourceFetch } from "../rss/sourceTransport.js"
 import Parser from "rss-parser"
 import type {
     FetchedFeed,
@@ -9,7 +9,7 @@ import {
     channelIdFromLink,
     isYoutubeHost,
 } from "../../domain/sources/sourceLink.js"
-import { feedText } from "./feedText.js"
+import { feedText } from "../rss/feedText.js"
 
 const LEGACY_YOUTUBE_FAVICON_URL = "https://www.youtube.com/favicon.ico"
 

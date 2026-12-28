@@ -1,4 +1,8 @@
-import { RefreshPolicy, type RefreshState } from "./refreshPolicy.js"
+import {
+    type FailureFault,
+    RefreshPolicy,
+    type RefreshState,
+} from "./refreshPolicy.js"
 export const FRESH_FOR_MS = 15 * 60 * 1000
 
 export class InvalidSource extends Error {
@@ -40,7 +44,7 @@ export class InvalidYouTubeChannel extends Error {
 }
 
 export class UnreadableYouTubeChannel extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This YouTube channel could not be read")
     }
 }
@@ -52,9 +56,41 @@ export class InvalidSpotifyShow extends Error {
 }
 
 export class UnreadableSpotifyShow extends Error {
-    constructor() {
+    constructor(readonly fault?: FailureFault) {
         super("This Spotify show could not be read")
     }
+}
+
+/** A platform's link that leads to something other than an account or channel. */
+export class InvalidProfileLink extends Error {
+    constructor() {
+        super("Paste a link to a profile or channel page")
+    }
+}
+
+export class UnreadableProfile extends Error {
+    readonly fault: FailureFault = "source"
+    constructor() {
+        super("This account could not be read")
+    }
+}
+
+/** The account does not show its Posts to people who are not signed in there. */
+export class PrivateProfile extends Error {
+    readonly fault: FailureFault = "source"
+    constructor() {
+        super("This account or channel does not show its posts in public")
+    }
+}
+
+const RESET_SPREAD_MS = 60 * 60 * 1000
+
+/** A place below `size` that is always the same for one text (FNV-1a). */
+function spread(text: string, size: number): number {
+    let hash = 0x811c9dc5
+    for (let index = 0; index < text.length; index += 1)
+        hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193)
+    return (hash >>> 0) % size
 }
 
 export type SourceKind = "video" | "podcast" | "posts"
@@ -118,6 +154,17 @@ export class Source {
 
     canSubscribe(): boolean {
         return this.lastFetchAt.getTime() > 0 && !this.refresh.state.removed
+    }
+
+    /**
+     * When the app checks it next on its own; undefined once unreachable. The
+     * daily reset wakes Sources spread over an hour, not all at once.
+     */
+    get nextCheckAt(): Date | undefined {
+        const at = this.refresh.nextCheckAt(
+            spread(this.rssLink, RESET_SPREAD_MS),
+        )
+        return at === undefined ? undefined : new Date(at)
     }
 
     isStale(now: Date): boolean {

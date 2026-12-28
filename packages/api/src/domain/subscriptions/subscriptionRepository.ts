@@ -1,3 +1,4 @@
+import type { Audience } from "../sources/audience.js"
 import type { Source } from "../sources/source.js"
 import type { NotifyChange } from "./notifyChange.js"
 import type { Subscription } from "./subscription.js"
@@ -13,6 +14,8 @@ export interface SubscriptionRepository {
     subscribedBefore(rssLink: string): Promise<boolean>
     /** Active Subscriptions of a Source with Notify on. */
     listNotifyByLink(rssLink: string): Promise<Subscription[]>
+    /** Who follows the Source now, for how often it is checked. */
+    audienceOf(rssLink: string): Promise<Audience>
     find(userId: string, rssLink: string): Promise<Subscription | null>
     create(subscription: Subscription): Promise<void>
     delete(userId: string, rssLink: string): Promise<Subscription>

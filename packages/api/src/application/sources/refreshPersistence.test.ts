@@ -5,6 +5,7 @@ import { Pool } from "pg"
 import { drizzle } from "drizzle-orm/node-postgres"
 import * as schema from "../../infrastructure/db/schema.js"
 import { DatabaseHandle } from "../../infrastructure/db/databaseHandle.js"
+import { PostgresSourceHistoryRepository } from "../../infrastructure/sources/postgresSourceHistoryRepository.js"
 import { PostgresSourceRepository } from "../../infrastructure/sources/postgresSourceRepository.js"
 import { PostgresPostRepository } from "../../infrastructure/posts/postgresPostRepository.js"
 import { PostgresSubscriptionRepository } from "../../infrastructure/subscriptions/postgresSubscriptionRepository.js"
@@ -36,6 +37,9 @@ test(
                 return {
                     ...featuresOff,
                     sources: new PostgresSourceRepository(handle),
+                    sourceHistories: new PostgresSourceHistoryRepository(
+                        handle,
+                    ),
                     posts: new PostgresPostRepository(handle),
                     subscriptions: new PostgresSubscriptionRepository(handle),
                     userPosts: new PostgresUserPostRepository(handle),

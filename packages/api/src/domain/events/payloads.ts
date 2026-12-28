@@ -59,8 +59,8 @@ export const sourceRefreshStatePayload = z.object({
 })
 
 /**
- * A Source's older Posts started loading or finished (complete or
- * failed). Shared per Source, like `source.refreshState`: while loading,
+ * A Source's older Posts started loading or finished (complete, failed or
+ * unreachable). Shared per Source, like `source.refreshState`: while loading,
  * readers show the Source as refreshing.
  */
 export const sourceOlderPostsPayload = z.object({

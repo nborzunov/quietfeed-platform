@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><body class="widget_frame_base">
+<div class="tgme_channel_info">
+<div class="tgme_channel_info_header">
+<i class="tgme_page_photo_image bgcolor4" data-content="TN"><img src="https://cdn1.telesco.pe/file/U3kHJIlnGYgq.jpg"></i>
+<div class="tgme_channel_info_header_title_wrap">
+<div class="tgme_channel_info_header_title"><span dir="auto">Telegram News</span></div>
+<div class="tgme_channel_info_header_labels"><i class="verified-icon"> ✔</i></div>
+</div>
+<div class="tgme_channel_info_header_username"><a href="https://t.me/telegram">@telegram</a></div>
+</div>
+</div>
+<section class="tgme_channel_history js-message_history">
+<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap service_message js-widget_message" data-post="telegram/1">
+<div class="tgme_widget_message_bubble">
+<i class="tgme_widget_message_bubble_tail">
+</i>
+<div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/telegram"><span dir="auto">Telegram News</span></a></div>
+<div class="tgme_widget_message_text js-message_text" dir="auto">Channel created</div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+<div class="tgme_widget_message_info short js-message_info">
+<span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/telegram/1"><time datetime="2015-09-21T02:14:24+00:00" class="time">02:14</time></a></span>
+</div>
+</div>
+</div>
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="telegram/3">
+<div class="tgme_widget_message_bubble">
+<i class="tgme_widget_message_bubble_tail">
+</i>
+<div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/telegram"><span dir="auto">Telegram News</span></a></div>
+<div class="tgme_widget_message_text js-message_text" dir="auto">This thing is about to become the official Telegram channel on Telegram.</div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+<div class="tgme_widget_message_info short js-message_info">
+<span class="tgme_widget_message_views">1.29M</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/telegram/3"><time datetime="2015-09-21T02:15:20+00:00" class="time">02:15</time></a></span>
+</div>
+</div>
+</div>
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap sticker_media no_bubble js-widget_message" data-post="telegram/4">
+<div class="tgme_widget_message_bubble">
+<i class="tgme_widget_message_bubble_tail">
+</i>
+<div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/telegram"><span dir="auto">Telegram News</span></a></div>
+<div class="message_media_not_supported_wrap media_not_supported_cont">
+<div class="message_media_not_supported">
+<div class="message_media_not_supported_label">This media is not supported in your browser</div>
+<a href="https://t.me/telegram/4" class="message_media_view_in_telegram">VIEW IN TELEGRAM</a>
+</div>
+</div>
+<div class="tgme_widget_message_sticker_wrap media_supported_cont"><i class="tgme_widget_message_sticker js-sticker_image" style="background-image:url('data:image/svg+xml;base64,AAAA');width:234px;" data-webp="https://cdn4.telesco.pe/file/6e0ebff989.webp"><div style="padding-top:109.63597430407%"></div></i></div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+<div class="tgme_widget_message_info short js-message_info">
+<span class="tgme_widget_message_views">1.32M</span><span class="copyonly"> views</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/telegram/4"><time datetime="2015-09-21T02:17:40+00:00" class="time">02:17</time></a></span>
+</div>
+</div>
+</div>
+</div></div><div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap service_message js-widget_message" data-post="telegram/11">
+<div class="tgme_widget_message_bubble">
+<i class="tgme_widget_message_bubble_tail">
+</i>
+<div class="tgme_widget_message_author accent_color"><a class="tgme_widget_message_owner_name" href="https://t.me/telegram"><span dir="auto">Telegram News</span></a></div>
+<div class="tgme_widget_message_text js-message_text" dir="auto">Channel name was changed to «<span class="tgme_widget_service_strong_text" dir="auto">Telegram News</span>»</div>
+<div class="tgme_widget_message_footer compact js-message_footer">
+<div class="tgme_widget_message_info short js-message_info">
+<span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/telegram/11"><time datetime="2015-09-24T13:50:46+00:00" class="time">13:50</time></a></span>
+</div>
+</div>
+</div>
+</div></div>
+</section></body></html>

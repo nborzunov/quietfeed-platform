@@ -14,6 +14,10 @@ const c = (name, files) => [
 const check = (files) => checkSources(new Map(Object.entries(files)))
 
 const rejected = [
+	c('title of a social Post without words', {
+		[A + 'infrastructure/a.ts']:
+			'const name=(photo:boolean)=>photo?"zq":"";export const post=(text:string)=>shortPostText(text||name(true))',
+	}),
 	c('unit after a value and a slash', {
 		[A + 'infrastructure/mail/a.ts']:
 			'export const mail=(price:string)=>({text:`${price}/zq`})',
@@ -292,6 +296,10 @@ for (const [name, files] of rejected)
 	})
 
 const accepted = [
+	c('key a request sends, beside text guessed from response headers', {
+		[A + 'infrastructure/mail/a.ts']:
+			'export const mail=(r:Response)=>({text:r.headers.get("x")});export const send=(key:string)=>fetch("/a",{headers:{authorization:`Bearer ${key}`}})',
+	}),
 	c('feed address built from a link', {
 		[A + 'infrastructure/mail/a.ts']:
 			'export const mail=(link:string)=>({text:`${link}/rss`})',

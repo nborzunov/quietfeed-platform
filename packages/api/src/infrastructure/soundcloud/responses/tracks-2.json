@@ -1,0 +1,44 @@
+{
+  "collection": [
+    {
+      "id": 266121791,
+      "kind": "track",
+      "title": "Flume - Lose It (feat. Vic Mensa)",
+      "permalink_url": "https://soundcloud.com/flume/flume-lose-it-feat-vic-mensa",
+      "display_date": "2016-05-27T03:26:28Z",
+      "created_at": "2016-05-27T01:31:21Z",
+      "description": "Flume - Lose It feat. Vic Mensa\nTaken from the new Flume album, Skin\n\nOrder the Skin vinyl at http://flu.me\n\nStream Skin: http://smarturl.it/SkinStream\nSpotify: http://smarturl.it/SkinSpotify\nYouTube: http://smarturl.it/SkinYouTube\n \nDownload Skin on iTunes: http://smarturl.it/SkiniTunes\nAmazon: http://smarturl.it/SkinAmazon\nGoogle Play: http://smarturl.it/SkinGooglePlay\nBeatport: http://smarturl.it/SkinBeatport\n\nFollow @Flume\nFacebook: https://www.facebook.com/flumemusic\nInstagram: https://www.instagram.com/flumemusic\nTwitter: https://twitter.com/flumemusic\nSpotify: http://smarturl.it/FlumeEssentialsSP\nApple Music: http://smarturl.it/FlumeConnect\n\nFollow Vic Mesa:\nFacebook: https://www.facebook.com/VicMensa1\nInstagram: https://www.instagram.com/vicmensa\nTwitter: https://twitter.com/VicMensa\nYoutube: https://www.youtube.com/vicmensa\nSoundCloud: @vicsavemoney\nWebsite: http://vicmensa.com",
+      "artwork_url": "https://i1.sndcdn.com/artworks-000164655766-idsgzv-large.jpg",
+      "duration": 225953,
+      "sharing": "public",
+      "policy": "ALLOW"
+    },
+    {
+      "id": 260217789,
+      "kind": "track",
+      "title": "Say It feat. Tove Lo",
+      "permalink_url": "https://soundcloud.com/flume/flume-say-it-feat-tove-lo",
+      "display_date": "2016-04-21T17:49:53Z",
+      "created_at": "2016-04-21T17:49:53Z",
+      "description": "Flume ‘Say It’ feat. Tove Lo.\n\nOfficial Music video: http://smarturl.it/SayItVideo\n\nArtwork by Jonathan Zawada\n\nOrder the Skin vinyl at http://flu.me\n\nStream Skin: http://smarturl.it/SkinStream\nSpotify: http://smarturl.it/SkinSpotify\nYouTube: http://smarturl.it/SkinYouTube\n \nDownload Skin on iTunes: http://smarturl.it/SkiniTunes\nAmazon: http://smarturl.it/SkinAmazon\nGoogle Play: http://smarturl.it/SkinGooglePlay\nBeatport: http://smarturl.it/SkinBeatport\n\nFollow @Flume\nFacebook: https://www.facebook.com/flumemusic\nInstagram: https://www.instagram.com/flumemusic\nTwitter: https://twitter.com/flumemusic\nSpotify: http://smarturl.it/FlumeEssentialsSP\nApple Music: http://smarturl.it/FlumeConnect\n\nFollow @ToveLo\nFacebook: https://www.facebook.com/tovelo\nInstagram: https://www.instagram.com/tovelo\nTwitter: https://twitter.com/ToveLo\nWebsite: http://www.tove-lo.com",
+      "artwork_url": "https://i1.sndcdn.com/artworks-000159259986-mmawjp-large.jpg",
+      "duration": 262629,
+      "sharing": "public",
+      "policy": "ALLOW"
+    },
+    {
+      "id": 250048191,
+      "kind": "track",
+      "title": "Never Be Like You feat. Kai (Disclosure Remix)",
+      "permalink_url": "https://soundcloud.com/flume/never-be-like-you-disclosure-remix",
+      "display_date": "2016-03-03T20:37:18Z",
+      "created_at": "2016-03-03T19:54:21Z",
+      "description": "Two and a half years ago I remixed 'You & Me' for @DisclosureMusic. Today, Guy & Howard return the favour with a remix of my new single Never Be Like You feat @ListenToKai. Enjoy!\n",
+      "artwork_url": "https://i1.sndcdn.com/artworks-000149536722-al2mtz-large.jpg",
+      "duration": 372030,
+      "sharing": "public",
+      "policy": "ALLOW"
+    }
+  ],
+  "next_href": "https://api-v2.soundcloud.com/users/2976616/tracks?offset=2012-11-09T00%3A00%3A00.000Z%2Ctracks%2C00000000000280046982&limit=200"
+}

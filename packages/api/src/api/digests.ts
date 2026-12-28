@@ -8,6 +8,7 @@ import {
     type DigestReadDeps,
 } from "../application/digests/readDigests.js"
 import type { DigestSummary } from "../domain/digests/digest.js"
+import { carriesShortPosts } from "../domain/sources/sourceLink.js"
 import { publicationText } from "./postViews.js"
 import {
     requireSignedIn,
@@ -59,6 +60,7 @@ function postView(item: DigestPostState): PostItem {
             ? { favoriteAt: item.favoriteAt.toISOString() }
             : {}),
         ...(item.laterAt ? { laterAt: item.laterAt.toISOString() } : {}),
+        ...(carriesShortPosts(post.rssLink) ? { short: true } : {}),
     }
 }
 

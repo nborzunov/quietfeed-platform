@@ -1,0 +1,63 @@
+{
+  "id": 1560012315,
+  "name": "Ghostly International",
+  "bio_image_id": 1099272,
+  "bandcamp_url": "https://ghostly.bandcamp.com",
+  "discography": [
+    {
+      "item_id": 268108103,
+      "item_type": "track",
+      "artist_name": "Matthew Dear",
+      "band_name": "Matthew Dear",
+      "title": "Dizzy",
+      "art_id": 906766185,
+      "release_date": "11 Nov 2026 00:00:00 GMT",
+      "is_purchasable": true,
+      "band_id": 1023610003
+    },
+    {
+      "item_id": 3345549482,
+      "item_type": "album",
+      "artist_name": "Christopher Willits",
+      "band_name": "Christopher Willits",
+      "title": "New Moon Remixes",
+      "art_id": 3201697339,
+      "release_date": "11 Dec 2026 00:00:00 GMT",
+      "is_purchasable": true,
+      "band_id": 2444076357
+    },
+    {
+      "item_id": 1939744247,
+      "item_type": "album",
+      "artist_name": "Sylvie",
+      "band_name": "Sylvie",
+      "title": "New Season",
+      "art_id": 3723565042,
+      "release_date": "06 Nov 2026 00:00:00 GMT",
+      "is_purchasable": true,
+      "band_id": 3887420854
+    },
+    {
+      "item_id": 3377248023,
+      "item_type": "album",
+      "artist_name": "Kate Bollinger",
+      "band_name": "Kate Bollinger",
+      "title": "Songs From A Thousand Frames Of Mind (Deluxe)",
+      "art_id": 1605627515,
+      "release_date": "03 Oct 2025 00:00:00 GMT",
+      "is_purchasable": true,
+      "band_id": 3737023303
+    },
+    {
+      "item_id": 4094340902,
+      "item_type": "album",
+      "artist_name": "crushed",
+      "band_name": "crushed",
+      "title": "no scope",
+      "art_id": 1433807114,
+      "release_date": "26 Sep 2025 00:00:00 GMT",
+      "is_purchasable": true,
+      "band_id": 645957270
+    }
+  ]
+}

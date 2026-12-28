@@ -1,0 +1,1 @@
+<!DOCTYPE html><html class="tw-root--hover"><head><title>Twitch</title><script>window.__twilightBuildID="fixture";var clientId="fixtureclientid",commonOptions={headers:{"Client-ID":clientId}}</script></head><body><div id="root"></div></body></html>

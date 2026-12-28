@@ -1,0 +1,118 @@
+[
+  {
+    "id": "117824890129817707",
+    "uri": "https://mastodon.social/users/Mastodon/statuses/117824890129817707",
+    "url": "https://mastodon.social/@Mastodon/117824890129817707",
+    "created_at": "2026-12-21T14:59:04.804Z",
+    "in_reply_to_account_id": null,
+    "sensitive": false,
+    "spoiler_text": "",
+    "visibility": "public",
+    "content": "<p>How do you ensure that residents of your city are able to access up-to-date news  from the city government, even if they don&#39;t want to log in to a big tech platform? </p><p>How sure are you that your official accounts aren&#39;t being spoofed or impersonated? </p><p>We just published a case study about why the city of Blois&#39;s communication team decided to not just create an account on Mastodon, but also have their own Mastodon server hosted by us.</p><p>Thanks <span class=\"h-card\" translate=\"no\"><a href=\"https://actu.blois.fr/@villedeblois\" class=\"u-url mention\">@<span>villedeblois</span></a></span> !</p><p><a href=\"https://blog.joinmastodon.org/2026/12/the-city-of-blois-on-mastodon/\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">blog.joinmastodon.org/2026/12/</span><span class=\"invisible\">the-city-of-blois-on-mastodon/</span></a></p>",
+    "media_attachments": [],
+    "card": {
+      "url": "https://blog.joinmastodon.org/2026/12/the-city-of-blois-on-mastodon/",
+      "title": "The City of Blois on Mastodon",
+      "description": "Discover why the French city of Blois decided to set up their own Mastodon server for their public communications, and work with the Mastodon team to host their server for them.",
+      "image": "https://files.mastodon.social/cache/preview_cards/images/219/480/388/original/562acaa358bfb4b3.jpg"
+    },
+    "account": {
+      "id": "13179"
+    }
+  },
+  {
+    "id": "117746010667745733",
+    "uri": "https://mastodon.social/users/Mastodon/statuses/117746010667745733",
+    "url": "https://mastodon.social/@Mastodon/117746010667745733",
+    "created_at": "2026-12-07T16:38:59.729Z",
+    "in_reply_to_account_id": null,
+    "sensitive": false,
+    "spoiler_text": "",
+    "visibility": "public",
+    "content": "<p>Only half of our new plushies remain! Thankfully we&#39;ve been able to reinstate shipping to all EU countries now, so if you&#39;ve been unable to get one before, you might be able to now. They are small, soft, and round. See them in action under <a href=\"https://mastodon.social/tags/Plushtodon\" class=\"mention hashtag\" rel=\"tag\">#<span>Plushtodon</span></a>.</p><p><a href=\"https://shop.joinmastodon.org/\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"\">shop.joinmastodon.org/</span><span class=\"invisible\"></span></a></p>",
+    "media_attachments": [
+      {
+        "type": "image",
+        "url": "https://files.mastodon.social/media_attachments/files/117/746/009/049/438/937/original/52ba6705a4f946b3.jpg",
+        "preview_url": "https://files.mastodon.social/media_attachments/files/117/746/009/049/438/937/small/52ba6705a4f946b3.jpg",
+        "description": "Two 20cm stuffed Mastodon toys, one pink, one green, sitting next to each other on a neutral background. They are friend-shaped.",
+        "meta": {
+          "original": {
+            "width": 2880,
+            "height": 2880
+          }
+        }
+      }
+    ],
+    "card": null,
+    "account": {
+      "id": "13179"
+    }
+  },
+  {
+    "id": "117711469137782691",
+    "uri": "https://mastodon.social/users/Mastodon/statuses/117711469137782691",
+    "url": "https://mastodon.social/@Mastodon/117711469137782691",
+    "created_at": "2026-12-01T14:14:37.811Z",
+    "in_reply_to_account_id": "13179",
+    "sensitive": false,
+    "spoiler_text": "",
+    "visibility": "public",
+    "content": "<p>Here is the link to the statement: <a href=\"https://socialwebfoundation.org/wp-content/uploads/2026/11/Fediverse-Statement-on-KIDS-Act_final.pdf\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">socialwebfoundation.org/wp-con</span><span class=\"invisible\">tent/uploads/2026/11/Fediverse-Statement-on-KIDS-Act_final.pdf</span></a></p>",
+    "media_attachments": [],
+    "card": null,
+    "account": {
+      "id": "13179"
+    }
+  },
+  {
+    "id": "116839714185151652",
+    "uri": "https://mastodon.social/users/Mastodon/statuses/116839714185151652",
+    "url": "https://mastodon.social/@Mastodon/116839714185151652",
+    "created_at": "2026-06-30T15:15:52.875Z",
+    "in_reply_to_account_id": null,
+    "sensitive": false,
+    "spoiler_text": "",
+    "visibility": "public",
+    "content": "<p>Collections let you curate, share, and discover groups of profiles, to help you find the people and content that interests you. </p><p>Here&#39;s how they&#39;re different: <br />✅ You decide whether your profile can appear in Collections and you can remove yourself from a Collection at any time<br />✅ Limited to 25 profiles each, no mass-follow shortcuts, and transparency when Collection details change to keep them useful and spam-free</p><p>Learn more about Collections and other features in 4.6: <a href=\"https://blog.joinmastodon.org/2026/06/mastodon-4.6/\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">blog.joinmastodon.org/2026/06/</span><span class=\"invisible\">mastodon-4.6/</span></a></p>",
+    "media_attachments": [
+      {
+        "type": "gifv",
+        "url": "https://files.mastodon.social/media_attachments/files/116/839/714/054/675/941/original/3ae728d2fb7bb7f8.mp4",
+        "preview_url": "https://files.mastodon.social/media_attachments/files/116/839/714/054/675/941/small/3ae728d2fb7bb7f8.png",
+        "description": "The video starts on the Home page of a person's Mastodon account. The person clicks into the \"Collections\" page, found in the right-side navigation bar. They click the \"New Collection\" button, then search and select several accounts to add to their collection. Once they're done, they select \"Continue.\" A new screen appears, which ask the person to provide basic details like Name, Description, Topic, Language, and Visibility. (For this person, the Collection is cats.) The final screen is a pop-up window which prompts the person to copy a share link, or post their collection on Mastodon.",
+        "meta": {
+          "original": {
+            "width": 1692,
+            "height": 1484
+          }
+        }
+      }
+    ],
+    "card": null,
+    "account": {
+      "id": "13179"
+    }
+  },
+  {
+    "id": "116402716327956884",
+    "uri": "https://mastodon.social/users/Mastodon/statuses/116402716327956884",
+    "url": "https://mastodon.social/@Mastodon/116402716327956884",
+    "created_at": "2026-04-14T11:01:34.761Z",
+    "in_reply_to_account_id": null,
+    "sensitive": false,
+    "spoiler_text": "",
+    "visibility": "public",
+    "content": "<p>We’re happy to share that Mastodon has been awarded a service agreement from the Sovereign Tech Fund <span class=\"h-card\" translate=\"no\"><a href=\"https://mastodon.social/@sovtechfund\" class=\"u-url mention\">@<span>sovtechfund</span></a></span> 🎉</p><p>This covers five major initiatives through 2026 and 2027. We are very grateful for this support. Read about the details in our blog post. </p><p><a href=\"https://blog.joinmastodon.org/2026/04/sovereign-tech-agency-funding/\" target=\"_blank\" rel=\"nofollow noopener\" translate=\"no\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">blog.joinmastodon.org/2026/04/</span><span class=\"invisible\">sovereign-tech-agency-funding/</span></a></p>",
+    "media_attachments": [],
+    "card": {
+      "url": "https://blog.joinmastodon.org/2026/04/sovereign-tech-agency-funding/",
+      "title": "Sovereign Tech Agency funding",
+      "description": "Announcing a service agreement for new work to improve Mastodon and the broader ecosystem.",
+      "image": "https://files.mastodon.social/cache/preview_cards/images/189/164/274/original/52d5256efe5caebc.png"
+    },
+    "account": {
+      "id": "13179"
+    }
+  }
+]

@@ -34,6 +34,10 @@ import {
 	resetShortcut,
 	type CustomShortcuts,
 } from '../../packages/api/src/domain/shortcuts/shortcutCatalog.ts'
+import {
+	carriesShortPosts,
+	partialHistoryOf,
+} from '../../packages/api/src/domain/sources/sourceLink.ts'
 import { applyNotifyChange } from '../../packages/api/src/domain/subscriptions/notifyChange.ts'
 import {
 	InvalidTopic,
@@ -316,6 +320,7 @@ export class StandInServer {
 				notify: row.notify,
 				notifyEmail: row.notifyEmail,
 				olderPosts: source.olderPosts,
+				partialHistory: partialHistoryOf(row.rssLink),
 			}
 		})
 	}
@@ -569,6 +574,7 @@ export class StandInServer {
 			kind: source.kind,
 			canSubscribe: source.fetched,
 			subscribed: this.follows(post.rssLink),
+			...(carriesShortPosts(post.rssLink) ? { short: true } : {}),
 		}
 	}
 

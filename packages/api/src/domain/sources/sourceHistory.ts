@@ -7,6 +7,12 @@ import type { Post } from "../posts/post.js"
  */
 export const OLDER_POSTS_RETRY_AFTER_MS = 24 * 60 * 60 * 1000
 
+/**
+ * How often in a row a load may fail, its first failure and three daily
+ * retries, before it stops as `unreachable` (owner decision, #99).
+ */
+export const OLDER_POSTS_MAX_FAILURES = 4
+
 export class InvalidSourceHistory extends Error {
     constructor(message: string) {
         super(message)
@@ -21,8 +27,16 @@ export class InvalidSourceHistory extends Error {
  *   later the load tries again from its cursor, or from the newest page
  *   when that cursor can never be read (`retryDue`, `failFromStart`). It stays
  *   failed until a page of that retry stores.
+ * - `unreachable`: the daily retries failed too, so the app stopped trying;
+ *   what was loaded stays, and only a reader's refresh tries again
+ *   (`retryForReader`).
  */
-export const SOURCE_HISTORY_STATES = ["loading", "complete", "failed"] as const
+export const SOURCE_HISTORY_STATES = [
+    "loading",
+    "complete",
+    "failed",
+    "unreachable",
+] as const
 export type SourceHistoryState = (typeof SOURCE_HISTORY_STATES)[number]
 
 /**
@@ -40,6 +54,8 @@ export class SourceHistory {
     readonly pages: number
     /** Posts the load kept so far, for progress and logs. */
     readonly loaded: number
+    /** Failures in a row, since the last stored page. */
+    readonly failures: number
     /**
      * When the load began. Posts published later belong to polling, which
      * makes them unread and notifies; the load leaves them out.
@@ -55,6 +71,7 @@ export class SourceHistory {
         cursor?: string
         pages: number
         loaded: number
+        failures?: number
         startedAt: Date
         updatedAt: Date
         error?: string
@@ -65,11 +82,15 @@ export class SourceHistory {
             throw new InvalidSourceHistory("Pages must be a count")
         if (!Number.isInteger(input.loaded) || input.loaded < 0)
             throw new InvalidSourceHistory("Loaded must be a count")
+        const failures = input.failures ?? 0
+        if (!Number.isInteger(failures) || failures < 0)
+            throw new InvalidSourceHistory("Failures must be a count")
         this.rssLink = input.rssLink.trim()
         this.state = input.state
         if (input.cursor !== undefined) this.cursor = input.cursor
         this.pages = input.pages
         this.loaded = input.loaded
+        this.failures = failures
         this.startedAt = input.startedAt
         this.updatedAt = input.updatedAt
         if (input.error !== undefined) this.error = input.error
@@ -118,17 +139,23 @@ export class SourceHistory {
     }
 
     /**
-     * When the load last failed, in ms; undefined unless it is failed. Names
-     * the retry that answers this failure (`retryOf` of its page job).
+     * When the load last failed, or a reader restarted it after it stopped
+     * (loading, with its failures not yet cleared by a page), in ms;
+     * undefined otherwise. Names the retry that answers it (`retryOf` of its
+     * page job), so that retry is a job of its own.
      */
     get failedAt(): number | undefined {
-        return this.state === "failed" ? this.updatedAt.getTime() : undefined
+        const retrying = this.state === "loading" && this.failures > 0
+        return this.state === "failed" || retrying
+            ? this.updatedAt.getTime()
+            : undefined
     }
 
     /** A failed load tries again a day after it failed. */
     retryDue(now: Date): boolean {
         const failedAt = this.failedAt
         return (
+            this.state === "failed" &&
             failedAt !== undefined &&
             now.getTime() - failedAt >= OLDER_POSTS_RETRY_AFTER_MS
         )
@@ -141,9 +168,11 @@ export class SourceHistory {
      * retry of an earlier failure does nothing.
      */
     ownsPage(job: { load: number; retryOf?: number }): boolean {
-        if (!this.owns(job.load)) return false
-        if (this.state === "loading") return job.retryOf === undefined
-        return job.retryOf !== undefined && job.retryOf === this.failedAt
+        return (
+            this.owns(job.load) &&
+            this.resumable &&
+            job.retryOf === this.failedAt
+        )
     }
 
     /** Reads pages: it is loading, or failed and may be retried. */
@@ -189,16 +218,37 @@ export class SourceHistory {
 
     /**
      * The provider kept failing: the load stops and keeps what it stored. A
-     * retry that fails again waits another day.
+     * retry that fails again waits another day, until the last one leaves the
+     * load unreachable. A failure that is not the Source's (`counts` false,
+     * see `FailureFault`) is retried daily without bringing that closer.
      */
-    fail(error: string, now: Date): SourceHistory {
+    fail(error: string, now: Date, counts = true): SourceHistory {
         if (!this.resumable)
             throw new InvalidSourceHistory("This load has finished")
+        const failures = this.failures + (counts ? 1 : 0)
         return new SourceHistory({
             ...this,
-            state: "failed",
+            state:
+                failures >= OLDER_POSTS_MAX_FAILURES ? "unreachable" : "failed",
+            failures,
             updatedAt: now,
             error,
+        })
+    }
+
+    /**
+     * A reader refreshed the Source: a load that stopped as unreachable gets
+     * one more try, now, from where it stopped, and shows as loading while it
+     * runs (never as failed, which promises a daily retry). Undefined for any other
+     * load, which goes on by itself.
+     */
+    retryForReader(now: Date): SourceHistory | undefined {
+        if (this.state !== "unreachable") return undefined
+        return new SourceHistory({
+            ...this,
+            state: "loading",
+            failures: OLDER_POSTS_MAX_FAILURES - 1,
+            updatedAt: now,
         })
     }
 
@@ -207,15 +257,17 @@ export class SourceHistory {
      * provider expired it), so resuming from it can never work: the load
      * fails and its daily retry starts again from the newest page. It
      * counts its Posts again as it meets them (Posts already stored are
-     * not stored twice), so `loaded` still counts each Post once.
+     * not stored twice), so `loaded` still counts each Post once. That
+     * restart is always tried: this failure never makes the load unreachable.
      */
     failFromStart(error: string, now: Date): SourceHistory {
         const failed = this.fail(error, now)
         return new SourceHistory({
             rssLink: failed.rssLink,
-            state: failed.state,
+            state: "failed",
             pages: failed.pages,
             loaded: 0,
+            failures: Math.min(failed.failures, OLDER_POSTS_MAX_FAILURES - 1),
             startedAt: failed.startedAt,
             updatedAt: failed.updatedAt,
             error,

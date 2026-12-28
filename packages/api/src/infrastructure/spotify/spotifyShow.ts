@@ -1,11 +1,11 @@
-import { createSourceFetch } from "./sourceTransport.js"
+import { createSourceFetch } from "../rss/sourceTransport.js"
 import type {
     FetchedFeed,
     FetchedFeedItem,
 } from "../../application/feeds/feedFetcher.js"
 import { UnreadableSpotifyShow } from "../../domain/sources/source.js"
 import { showIdFromLink } from "../../domain/sources/sourceLink.js"
-import { feedText } from "./feedText.js"
+import { feedText } from "../rss/feedText.js"
 
 export async function fetchSpotifyShow(
     showLink: string,

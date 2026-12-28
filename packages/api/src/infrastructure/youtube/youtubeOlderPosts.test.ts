@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
 import { YouTubeApiError, YouTubeOlderPosts } from "./youtubeOlderPosts.js"
-import { fetchYoutubeFeed } from "../rss/youtubeFeed.js"
+import { fetchYoutubeFeed } from "./youtubeFeed.js"
 
 const CHANNEL_ID = "UCQXaIyeRqHjK9EK41b8J3yQ"
 const RSS_LINK = `https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL_ID}`

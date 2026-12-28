@@ -61,6 +61,8 @@ export async function startLoad(
     const { queue, runPages } = pageQueue(await testQueues())
     const deps: OlderPostsDeps = {
         histories: store.sourceHistories,
+        sources: store.sources,
+        siteWaits: store.siteWaits,
         posts: store.posts,
         readers,
         queue,

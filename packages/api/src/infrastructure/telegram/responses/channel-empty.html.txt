@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><body class="widget_frame_base">
+<div class="tgme_channel_info">
+<div class="tgme_channel_info_header">
+<i class="tgme_page_photo_image bgcolor4" data-content="TN"><img src="https://cdn1.telesco.pe/file/U3kHJIlnGYgq.jpg"></i>
+<div class="tgme_channel_info_header_title_wrap">
+<div class="tgme_channel_info_header_title"><span dir="auto">Telegram News</span></div>
+<div class="tgme_channel_info_header_labels"><i class="verified-icon"> ✔</i></div>
+</div>
+<div class="tgme_channel_info_header_username"><a href="https://t.me/telegram">@telegram</a></div>
+</div>
+</div>
+<section class="tgme_channel_history js-message_history">
+<div class="tgme_widget_message_centered"><div class="tme_no_messages_found">No posts found</div></div>
+</section></body></html>

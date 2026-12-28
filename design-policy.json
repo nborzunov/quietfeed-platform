@@ -51,6 +51,12 @@
 			"reason": "Incumbent layout/control value captured in DESIGN.md; preserve until an intentional documented system change."
 		},
 		{
+			"file": "packages/web/src/lib/components/media-player.svelte",
+			"rule": "arbitrary-utility",
+			"value": "h-[166px]",
+			"reason": "SoundCloud's own fixed height for one track in its embedded player."
+		},
+		{
 			"file": "packages/web/src/lib/components/post-row.svelte",
 			"rule": "arbitrary-utility",
 			"value": "grid-cols-[minmax(0,1fr)_auto]",

@@ -22,6 +22,7 @@ const olderPosts: OlderPostsHook = {
     async hurry() {
         return []
     },
+    async retry() {},
 }
 
 const olderPostsQueue: OlderPostsQueue = {
@@ -46,6 +47,15 @@ export const featuresOff = {
     sourceHistories: {
         async statesByLinks() {
             return new Map<string, SourceHistoryState>()
+        },
+        async find() {
+            return null
+        },
+    },
+    siteWaits: {
+        async hold() {},
+        async heldUntil() {
+            return undefined
         },
     },
     events: { async publish() {} },

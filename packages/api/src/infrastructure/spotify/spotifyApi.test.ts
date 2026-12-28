@@ -241,3 +241,21 @@ test("a caller that has already left starts no token request", async () => {
     )
     assert.equal(fetchApi.calls.length, 0)
 })
+
+test("a wait Spotify asks for is a day at most: it holds every show", async () => {
+    const now = Date.parse("2026-12-28T12:00:00Z")
+    const api = new SpotifyApi(
+        CREDENTIALS,
+        async (input) =>
+            String(input).includes("/api/token")
+                ? Response.json({ access_token: "t", expires_in: 3600 })
+                : new Response("{}", {
+                      status: 429,
+                      headers: { "retry-after": "9999999" },
+                  }),
+        () => now,
+    )
+    await assert.rejects(api.show(SHOW_ID), {
+        retryAt: now + 24 * 3_600_000,
+    })
+})

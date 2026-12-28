@@ -25,10 +25,13 @@ import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import {
     InvalidRawRssLink,
     InvalidSource,
+    InvalidProfileLink,
     InvalidSpotifyShow,
     InvalidYouTubeChannel,
     MissingSource,
+    PrivateProfile,
     SourceNotLoaded,
+    UnreadableProfile,
     UnreadableSpotifyShow,
     UnreadableYouTubeChannel,
 } from "../domain/sources/source.js"
@@ -103,6 +106,14 @@ const userTriggerable: Array<[string, Error, number, string]> = [
         422,
         "spotify-unreadable",
     ],
+    [
+        "InvalidProfileLink",
+        new InvalidProfileLink(),
+        400,
+        "invalid-profile-link",
+    ],
+    ["UnreadableProfile", new UnreadableProfile(), 422, "profile-unreadable"],
+    ["PrivateProfile", new PrivateProfile(), 422, "profile-private"],
     [
         "SourceUnavailable",
         new SourceUnavailable("Provider unavailable (503)"),

@@ -89,11 +89,33 @@ export function initials(email: string): string {
 	return local.slice(0, 2).toUpperCase()
 }
 
+/** Real HTML only: people also write "<3", "a < b" and "<two>". */
+const HTML_TAG =
+	/<!--.*?-->|<!doctype[^>]*>|<\/?(?:[a-z]\w*[:-][\w:-]*|a|abbr|acronym|address|area|base|big|body|canvas|caption|center|circle|col|colgroup|data|datalist|dfn|dialog|dir|fieldset|frame|frameset|g|head|hgroup|html|input|ins|label|legend|line|link|map|math|menu|meta|meter|noframes|noscript|optgroup|option|output|param|path|polygon|polyline|progress|rect|rp|rt|ruby|samp|search|select|slot|template|text|textarea|title|track|tt|var|wbr|article|aside|audio|b|blockquote|br|button|cite|code|dd|del|details|div|dl|dt|em|embed|figcaption|figure|font|footer|form|h[1-6]|header|hr|i|iframe|img|kbd|li|main|mark|nav|object|ol|p|picture|pre|q|s|script|section|small|source|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|tfoot|th|thead|time|tr|u|ul|video)(?:\s[^>]*|\/)?>/gis
+
 export function plainSnippet(value: string): string {
-	return value
-		.replace(/<[^>]+>/g, ' ')
+	const text = value
+		.replace(/<!\[CDATA\[(.*?)(?:\]\]>|$)/gs, '$1')
+		.replace(HTML_TAG, ' ')
 		.replace(/\s+/g, ' ')
 		.trim()
+	// The feed parser removes CDATA's opening as a tag, not its closing, which
+	// then has no brackets of the author's to close.
+	const opened = text.split('[').length >= text.split(']').length
+	return opened ? text : text.replace(/\s*(?:\/\/\s*)?\]\]>$/, '')
+}
+
+/**
+ * The snippet a Post shows. Feeds may send HTML in theirs; a short social
+ * Post's is the plain text its author typed, angle brackets included.
+ */
+export function postSnippet(post: {
+	contentSnippet: string
+	short?: boolean
+}): string {
+	return post.short
+		? post.contentSnippet.replace(/\s+/g, ' ').trim()
+		: plainSnippet(post.contentSnippet)
 }
 
 export function httpLink(value: string): string | null {

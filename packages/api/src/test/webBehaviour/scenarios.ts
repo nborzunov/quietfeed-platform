@@ -1025,6 +1025,45 @@ export const scenarios: Scenario[] = [
         },
     },
     {
+        name: "a Source's platform says when its Posts are short and its history partial",
+        world: (() => {
+            const links = [
+                NEWS,
+                "https://bsky.app/profile/did:plc:abc",
+                "https://medium.com/feed/@ada",
+            ]
+            return {
+                sources: links.map((rssLink) => ({ rssLink })),
+                subscriptions: links.map((rssLink) => ({ rssLink })),
+                posts: links.map((link, index) =>
+                    post(`p${index}`, link, index + 1, { unread: true }),
+                ),
+            }
+        })(),
+        async run(api) {
+            const { feeds } = await api.ok("GET /feed")
+            assert.deepEqual(
+                feeds.map((feed: { partialHistory?: string }) =>
+                    String(feed.partialHistory),
+                ),
+                ["undefined", "undefined", "medium"],
+            )
+            for (const [id, short] of [
+                ["p0", undefined],
+                ["p1", true],
+                ["p2", undefined],
+            ] as const) {
+                const opened = await api.ok("GET /feed/post", { postId: id })
+                assert.equal(opened.post.short, short, id)
+            }
+            const { posts } = await api.ok("GET /feed/posts", { list: "new" })
+            assert.deepEqual(
+                posts.map((item: { short?: true }) => item.short),
+                [undefined, true, undefined],
+            )
+        },
+    },
+    {
         name: "another account's data is refused",
         world: library,
         async run(api) {

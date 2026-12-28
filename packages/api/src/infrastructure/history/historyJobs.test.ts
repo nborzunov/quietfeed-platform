@@ -15,6 +15,7 @@ import {
     type TestQueues,
 } from "../../test/support/testQueues.js"
 import {
+    nextPageJob,
     reconcileOlderPosts,
     type OlderPostsPageJob,
 } from "../../application/sources/olderPosts.js"
@@ -41,6 +42,24 @@ async function eventually(
         }
     }
 }
+
+test("a page a reader waits for gives up within a minute, any other after about an hour", async () => {
+    const queues = await testQueues()
+    const queue = bullmqOlderPostsQueue(queues.jobs)
+    const page = { rssLink: "https://example.com/feed", load: 1, page: 1 }
+    await queue.enqueuePage({ ...page, retryOf: 2, readerWaiting: true })
+    await queue.enqueuePage({ ...page, retryOf: 3 })
+    const [readerWaits, later] = (
+        await queues.waiting<OlderPostsPageJob>("history")
+    )
+        .sort((a, b) => a.data.retryOf! - b.data.retryOf!)
+        .map(({ opts }) => {
+            const { delay } = opts.backoff as { delay: number }
+            return delay * (2 ** (opts.attempts! - 1) - 1)
+        })
+    assert.ok(readerWaits! > 0 && readerWaits! <= 60_000, String(readerWaits))
+    assert.ok(later! > 3_600_000)
+})
 
 test("page rates become BullMQ limiter windows", () => {
     assert.deepEqual(pageRate(2), { max: 2, duration: 1_000 })
@@ -121,6 +140,8 @@ async function loads(
         deps(queue: OlderPostsDeps["queue"]): OlderPostsDeps {
             return {
                 histories: store.sourceHistories,
+                sources: store.sources,
+                siteWaits: store.siteWaits,
                 posts: store.posts,
                 readers,
                 queue,
@@ -176,6 +197,36 @@ describe("older-Posts queue", () => {
             )
     })
 
+    test("a page waits out its site's wait without spending an attempt", async () => {
+        const queues = await testQueues()
+        const world = await loads(1)
+        Object.defineProperty(world.control, "now", { get: () => new Date() })
+        const [link] = world.links
+        const until = new Date(Date.now() + 700)
+        await world.store.siteWaits.hold("youtube.com", until)
+        const jobs = queues.instance()
+        const queue = bullmqOlderPostsQueue(jobs)
+        registerHistoryJobs(jobs, world.deps(queue), {
+            log: quietLog,
+            pagesPerSecond: 100,
+        })
+        jobs.start()
+        await queue.enqueuePage(pageOf(link!))
+        await eventually(() => assert.equal(world.runs.length, 1))
+        assert.ok(world.runs[0]!.start >= until.getTime())
+        await eventually(async () => {
+            const job = await jobs
+                .queue("history")
+                .getJob(historyPageJobId(pageOf(link!)))
+            assert.equal(await job?.getState(), "completed")
+            assert.equal(job?.attemptsMade, 1)
+        })
+        assert.equal(
+            (await world.store.sourceHistories.find(link!))?.state,
+            "complete",
+        )
+    })
+
     test("a hurried page runs before the other waiting pages, at most two pages a second", async (t) => {
         const queues = await testQueues()
         const world = await loads(5)
@@ -210,6 +261,36 @@ describe("older-Posts queue", () => {
             ...waiting.slice(0, -1),
         ])
         await assertPaced(queues, 5)
+    })
+
+    test("a retry a reader waits for runs before the waiting pages, its second try too", async () => {
+        const queues = await testQueues()
+        const world = await loads(8, { pageMs: 100, fail: true })
+        const jobs = queues.instance()
+        const queue = bullmqOlderPostsQueue(jobs, {
+            attempts: 2,
+            backoffMs: 300,
+        })
+        registerHistoryJobs(jobs, world.deps(queue), {
+            log: quietLog,
+            pagesPerSecond: 4,
+        })
+        const [stopped, ...others] = world.links
+        const failed = [1, 2, 3, 4].reduce(
+            (load) => load.fail("down", STARTED_AT),
+            SourceHistory.start(stopped!, STARTED_AT),
+        )
+        const retry = failed.retryForReader(STARTED_AT)!
+        await world.store.sourceHistories.save(retry)
+        for (const rssLink of others) await queue.enqueuePage(pageOf(rssLink))
+        await queue.enqueuePage(nextPageJob(retry))
+        jobs.start()
+        await jobs.schedulersReady()
+
+        await eventually(() => assert.ok(world.order.length >= 6))
+        assert.equal(world.order[0], stopped)
+        const second = world.order.indexOf(stopped!, 1)
+        assert.ok(second > 0 && second <= 4, world.order.join(" "))
     })
 
     test("a hurried page whose job was lost is queued again at the front", async () => {

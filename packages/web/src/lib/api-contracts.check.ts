@@ -3,7 +3,10 @@
  * Nothing here runs; `pnpm check` fails when a contract and its client type drift.
  */
 import type * as C from '../../../api/src/api/contracts/index.ts'
+import type { PlatformName } from '../../../api/src/infrastructure/platforms/sourcePlatforms.ts'
+import type { PartialHistory } from '../../../api/src/domain/sources/sourceLink.ts'
 import type * as api from './api.ts'
+import type { IntegrationSlug } from './help/integrations.ts'
 
 /** `T` with intersections and `Omit`s written out, so equal shapes compare equal. */
 type Plain<T> = T extends object ? { [K in keyof T]: Plain<T[K]> } : T
@@ -25,6 +28,9 @@ type Result<F extends (...args: never[]) => Promise<unknown>> = Awaited<
 >
 
 export type ContractChecks = [
+	/** Every platform the API reads has a page in Help, and so has every notice's. */
+	Expect<PlatformName | PartialHistory extends IntegrationSlug ? true : false>,
+	Expect<Same<api.PartialHistory, PartialHistory>>,
 	// Sign-in and the account
 	Expect<Same<api.Account, C.AccountView>>,
 	Expect<Same<api.Account, C.ContractResponse<typeof C.getAccountContract>>>,

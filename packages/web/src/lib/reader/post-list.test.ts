@@ -878,6 +878,61 @@ test('the end of a Topic names its Sources whose older Posts failed, in its Kind
 	)
 })
 
+test('older Posts the app stopped trying have a note of their own, beside the ones it still retries', () => {
+	const notes = (view: string) =>
+		olderPostsNotes({
+			view,
+			state: state({ view }),
+			filters: filters(),
+			kind: 'all',
+			feeds: [
+				{ rssLink: 'a', feedTitle: 'Alpha', olderPosts: 'unreachable' },
+				{ rssLink: 'b', feedTitle: 'Beta', olderPosts: 'failed' },
+			],
+		})
+	assert.deepEqual(notes('a'), [{ kind: 'unreachable', sources: [] }])
+	assert.deepEqual(notes('topic:tech'), [
+		{ kind: 'failed', sources: ['Beta'] },
+		{ kind: 'unreachable', sources: ['Alpha'] },
+	])
+})
+
+test('a platform that keeps only part of the history says so at the end of the Subscription, once nothing older is on its way', () => {
+	const notes = (
+		view: string,
+		olderPosts?: 'loading' | 'complete' | 'failed' | 'unreachable',
+		items = [row('c')],
+	) =>
+		olderPostsNotes({
+			view,
+			state: state({ view, items }),
+			filters: filters(),
+			kind: 'all',
+			feeds: [
+				{
+					rssLink: 'a',
+					feedTitle: 'Alpha',
+					partialHistory: 'medium',
+					...(olderPosts ? { olderPosts } : {}),
+				},
+				{ rssLink: 'b', olderPosts: 'complete' },
+			],
+		})
+	const partial = [{ kind: 'partial', platform: 'medium' }]
+	assert.deepEqual(notes('a', 'complete'), partial)
+	// Followed before older Posts were loaded at all.
+	assert.deepEqual(notes('a'), partial)
+	assert.deepEqual(notes('a', 'loading'), [])
+	assert.deepEqual(notes('a', 'failed'), [{ kind: 'failed', sources: [] }])
+	assert.deepEqual(notes('a', 'unreachable'), [
+		{ kind: 'unreachable', sources: [] },
+	])
+	assert.deepEqual(notes('b'), [])
+	assert.deepEqual(notes('topic:tech', 'complete'), [])
+	// Without Posts the list keeps its own empty state.
+	assert.deepEqual(notes('a', 'complete', []), [])
+})
+
 /** A Post published `day` days into 2026, so rows sort by their day. */
 const dated = (postId: string, day: number, patch: Partial<PostSummary> = {}) =>
 	row(postId, {
