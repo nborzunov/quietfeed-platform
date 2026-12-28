@@ -226,31 +226,6 @@ test('Settings lists the browsers while push work elsewhere never ends', async (
 	assert.equal(get(push).others.length, 1)
 })
 
-test('Settings reads the browsers while no other tab changes them', async () => {
-	let locked = false
-	const seen: boolean[] = []
-	const push = createPushState('u1', {
-		browser: {
-			...fakeBrowser().browser,
-			async exclusive(work) {
-				locked = true
-				try {
-					return await work()
-				} finally {
-					locked = false
-				}
-			},
-		},
-		settle: async () => {},
-		list: async () => {
-			seen.push(locked)
-			return { publicKey: 'KEY', devices: [] }
-		},
-	})
-	await push.load()
-	assert.deepEqual(seen, [true])
-})
-
 test('turning on while push work still runs leaves no old entry of this browser', async () => {
 	clearToasts()
 	let devices = [device('old')]
@@ -279,4 +254,118 @@ test('turning on while push work still runs leaves no old entry of this browser'
 	await new Promise((resolve) => setTimeout(resolve, 5))
 	assert.equal(get(push).here?.deviceId, 'new')
 	assert.deepEqual(get(push).others, [])
+})
+
+const soon = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))
+
+test('a browser whose address another tab is replacing is shown right once that ends', async () => {
+	let devices = [device('old')]
+	let otherTab = Promise.resolve()
+	let finish = () => {}
+	const push = createPushState('u1', {
+		browser: {
+			...fakeBrowser({ holds: 'https://push.test/new' }).browser,
+			exclusive: async (work) => {
+				await otherTab
+				return work()
+			},
+		},
+		settle: async () => {},
+		list: async () => {
+			// The other tab starts just before the list is read.
+			otherTab = new Promise((resolve) => (finish = resolve))
+			return { publicKey: 'KEY', devices }
+		},
+	})
+	await push.load()
+	assert.equal(get(push).status, 'ready')
+	devices = [device('new')]
+	finish()
+	await soon()
+	assert.equal(get(push).here?.deviceId, 'new')
+	assert.deepEqual(get(push).others, [])
+})
+
+test('a list that fails or never comes is an error to retry, whatever else goes on', async () => {
+	for (const list of [
+		() => Promise.reject(new ApiError(503, 'unavailable')),
+		() => new Promise<never>(() => {}),
+	]) {
+		const push = createPushState('u1', {
+			browser: fakeBrowser().browser,
+			waitMs: 5,
+			listMs: 5,
+			settle: () => new Promise(() => {}),
+			list,
+		})
+		await Promise.race([push.load(), soon(200)])
+		assert.equal(get(push).status, 'error')
+	}
+})
+
+test('Settings lists the browsers also where the browser refuses the lock', async () => {
+	const push = createPushState('u1', {
+		browser: {
+			...fakeBrowser().browser,
+			exclusive: () => Promise.reject(new Error('SecurityError')),
+		},
+		settle: async () => {},
+		list: async () => ({ publicKey: 'KEY', devices: [device('phone')] }),
+	})
+	await push.load()
+	assert.equal(get(push).status, 'ready')
+	assert.equal(get(push).others.length, 1)
+})
+
+test('a list that couldn’t be read again is read after the reader’s next change', async () => {
+	clearToasts()
+	let devices = [device('old'), device('phone')]
+	let settled = () => {}
+	let fails = false
+	const push = createPushState('u1', {
+		browser: fakeBrowser({ holds: 'https://push.test/new' }).browser,
+		waitMs: 5,
+		settle: () => new Promise<void>((resolve) => (settled = resolve)),
+		list: async () => {
+			if (fails) throw new ApiError(503, 'unavailable')
+			return { publicKey: 'KEY', devices }
+		},
+		remove: async () => ({ ok: true }),
+	})
+	await push.load()
+	fails = true
+	settled()
+	await soon()
+	fails = false
+	devices = [device('new')]
+	push.askRemove(device('phone'))
+	await push.confirmRemove()
+	await soon()
+	assert.equal(get(push).here?.deviceId, 'new')
+	assert.deepEqual(get(push).others, [])
+})
+
+test('the list is never read while holding other tabs up', async () => {
+	let locked = false
+	const seen: boolean[] = []
+	const push = createPushState('u1', {
+		browser: {
+			...fakeBrowser().browser,
+			async exclusive(work) {
+				locked = true
+				try {
+					return await work()
+				} finally {
+					locked = false
+				}
+			},
+		},
+		settle: async () => {},
+		list: async () => {
+			seen.push(locked)
+			return { publicKey: 'KEY', devices: [] }
+		},
+	})
+	await push.load()
+	assert.deepEqual(seen, [false])
 })

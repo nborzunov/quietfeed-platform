@@ -272,58 +272,6 @@ test('an address the push service gave up on is given up here too, for a new one
 	assert.deepEqual(offline.remembered(), mine)
 })
 
-test('a browser whose storage can’t be read stays, but gets nobody’s pushes meanwhile', async () => {
-	const removed: string[] = []
-	const fake = fakeBrowser({
-		holds: 'https://push.test/unknown',
-		remembers: mine,
-		storageFails: true,
-	})
-	await settlePush('u1', {
-		browser: fake.browser,
-		list: async () => ({ publicKey: 'KEY', devices: [device('mine')] }),
-		// It moves here from the account that had it, if any.
-		register: async ({ endpoint }) => device('moved', endpoint),
-		remove: async (deviceId) => removed.push(deviceId),
-	})
-	assert.equal(fake.held(), 'https://push.test/unknown')
-	assert.deepEqual(removed, ['moved'])
-	assert.deepEqual(fake.remembered(), mine)
-})
-
-test('with unreadable storage no other browser is pushed out, and none removed comes back', async () => {
-	const settleUnread = async (listed: number, removing: () => void) => {
-		const fake = fakeBrowser({
-			holds: 'https://push.test/unknown',
-			remembers: mine,
-			storageFails: true,
-		})
-		const registered: string[] = []
-		await settlePush('u1', {
-			browser: fake.browser,
-			list: async () => ({
-				publicKey: 'KEY',
-				devices: Array.from({ length: listed }, (_, i) => device(String(i))),
-			}),
-			register: async ({ endpoint }) => {
-				registered.push(endpoint)
-				return device('moved', endpoint)
-			},
-			remove: async () => removing(),
-		})
-		return { held: fake.held(), registered }
-	}
-	// One more would make the API drop the oldest.
-	assert.deepEqual(await settleUnread(20, () => {}), {
-		held: null,
-		registered: [],
-	})
-	const failed = await settleUnread(1, () => {
-		throw new Error('offline')
-	})
-	assert.equal(failed.held, null)
-})
-
 test('a lost subscription is not forgotten when storage fails for a moment', async () => {
 	const fake = fakeBrowser({ permission: 'granted', remembers: mine })
 	await settlePush('u1', {
@@ -334,4 +282,40 @@ test('a lost subscription is not forgotten when storage fails for a moment', asy
 		list: async () => ({ publicKey: 'KEY', devices: [device('mine')] }),
 	})
 	assert.deepEqual(fake.remembered(), mine)
+})
+
+test('with unreadable storage an unknown subscription ends here, and comes back once storage works', async () => {
+	const options = {
+		holds: 'https://push.test/replacement',
+		permission: 'granted' as const,
+		remembers: mine,
+		storageFails: true,
+		subscribesTo: 'https://push.test/again',
+	}
+	const fake = fakeBrowser(options)
+	// Whose it is can't be told, so nothing may arrive here; the API isn't involved.
+	assert.deepEqual(await settle(fake), ['list'])
+	assert.equal(fake.held(), null)
+	assert.deepEqual(fake.remembered(), mine)
+
+	options.storageFails = false
+	assert.deepEqual(await settle(fake), [
+		'list',
+		'register:https://push.test/again',
+	])
+	assert.equal(fake.held(), 'https://push.test/again')
+})
+
+test('with unreadable storage a browser removed elsewhere stays off for good', async () => {
+	const options = {
+		holds: 'https://push.test/replacement',
+		permission: 'granted' as const,
+		remembers: mine,
+		storageFails: true,
+	}
+	const fake = fakeBrowser(options)
+	await settle(fake, [])
+	options.storageFails = false
+	assert.deepEqual(await settle(fake, []), ['list'])
+	assert.deepEqual([fake.held(), fake.remembered()], [null, null])
 })

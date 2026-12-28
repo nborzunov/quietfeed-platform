@@ -32,8 +32,10 @@ type Effects = {
 	list: () => Promise<api.PushDevices>
 	register: (registration: api.PushRegistration) => Promise<PushDeviceView>
 	remove: (deviceId: string) => Promise<unknown>
-	/** How long the list waits for `settle` and for other tabs' push work. */
+	/** How long the list waits for `settle`, which waits for other tabs' push work. */
 	waitMs: number
+	/** How long the API may take to answer with the list. */
+	listMs: number
 }
 
 /**
@@ -52,6 +54,7 @@ export function createPushState(
 		register: (registration) => api.registerPushDevice(registration),
 		remove: (deviceId) => api.removePushDevice(deviceId),
 		waitMs: 3000,
+		listMs: 15_000,
 		...overrides,
 	}
 	const { browser } = deps
@@ -72,7 +75,7 @@ export function createPushState(
 	let publicKey: string | null = null
 	let dismissed = false
 	let disposed = false
-	/** The list was read before other push work ended. */
+	/** The list was read before other push work ended, or couldn't be read again since. */
 	let outdated = false
 
 	const patch = (change: Partial<PushViewState>) => {
@@ -124,34 +127,34 @@ export function createPushState(
 
 	async function readDevices() {
 		const [answer, held] = await Promise.all([
-			deps.list(),
+			atMost(deps.listMs, deps.list(), () => {
+				throw new Error('the list did not come')
+			}),
 			browser.current().catch(() => null),
 		])
 		publicKey = answer.publicKey
 		const mine = (device: PushDeviceView) => device.endpoint === held?.endpoint
+		const here = answer.devices.find(mine) ?? null
 		return {
-			here: answer.devices.find(mine) ?? null,
-			others: answer.devices.filter((device) => !mine(device)),
+			/** This browser has a subscription the list doesn't know (yet). */
+			unlisted: held !== null && here === null,
+			shown: { here, others: answer.devices.filter((d) => !mine(d)) },
 		}
 	}
 
-	/** Shows what push work that outlasted `load` changed; after the reader's own change, if one is under way. */
+	/** Reads the list again; after the reader's own change, if one is under way. */
 	async function refresh() {
 		outdated = true
-		if (current.busy || current.removeBusy) return
-		outdated = false
-		const { here, others } = current
-		const read = await browser.exclusive(readDevices)
-		if (disposed) return
-		// The reader changed something meanwhile, so this may be from before.
-		if (
-			current.busy ||
-			current.removeBusy ||
-			current.here !== here ||
-			current.others !== others
-		)
-			return refresh()
-		patch(read)
+		while (outdated && !disposed && !current.busy && !current.removeBusy) {
+			const { here, others } = current
+			const { shown } = await readDevices()
+			if (current.busy || current.removeBusy) return
+			// Otherwise the reader changed something meanwhile: this may be from before.
+			if (current.here === here && current.others === others) {
+				outdated = false
+				patch(shown)
+			}
+		}
 	}
 	const refreshIfOutdated = () => {
 		if (outdated && !disposed) void refresh().catch(() => {})
@@ -162,17 +165,20 @@ export function createPushState(
 		async load() {
 			patch({ status: 'loading' })
 			try {
-				const settled = deps
-					.settle()
-					.catch(() => {})
-					.then(() => browser.exclusive(readDevices))
 				let late = false
-				const read = await atMost(deps.waitMs, settled, () => {
+				const settled = deps.settle().catch(() => {})
+				await atMost(deps.waitMs, settled, () => {
 					late = true
-					return Promise.any([settled, readDevices()])
 				})
-				patch({ status: 'ready', ...read, problem: problem() })
-				if (late) void settled.then(refresh).catch(() => {})
+				const { shown, unlisted } = await readDevices()
+				patch({ status: 'ready', ...shown, problem: problem() })
+				if (!late && !unlisted) return
+				// Push work still runs, here or in another tab: show what it changes.
+				void settled
+					.then(() => browser.exclusive(async () => {}))
+					.catch(() => {})
+					.then(refresh)
+					.catch(() => {})
 			} catch {
 				patch({ status: 'error' })
 			}

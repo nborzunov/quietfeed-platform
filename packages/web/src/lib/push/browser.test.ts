@@ -84,7 +84,7 @@ function env(
 			? { PushManager: class {}, Notification: { permission: 'granted' } }
 			: {}),
 	}
-	return { log, browser: createPushBrowser(window as never, 'classic', 5) }
+	return { log, browser: createPushBrowser(window as never, 'classic', 5, 5) }
 }
 
 test('nothing is registered until the browser subscribes', async () => {
@@ -174,4 +174,17 @@ test('unreadable storage is told apart from nothing remembered', async () => {
 
 test('a push service that never answers doesn’t hold everything else up', async () => {
 	await assert.rejects(env({ silent: true }).browser.subscribe(key([4, 1, 2])))
+})
+
+test('work that never ends gives way to the next', async () => {
+	const { browser } = env()
+	await assert.rejects(browser.exclusive(() => new Promise(() => {})))
+	assert.equal(await browser.exclusive(async () => 'next'), 'next')
+})
+
+test('a subscription can end without unsubscribing for good', async () => {
+	const { browser } = env()
+	await browser.subscribe(key([4, 1, 2]))
+	await browser.end()
+	assert.equal(await browser.current(), null)
 })

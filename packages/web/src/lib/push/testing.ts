@@ -47,6 +47,10 @@ export function fakeBrowser(
 			held = options.subscribesTo ?? held ?? 'https://push.test/here'
 			return registration(held)
 		},
+		async end() {
+			calls.push('unsubscribe')
+			held = null
+		},
 		async unsubscribe() {
 			calls.push('unsubscribe')
 			held = null

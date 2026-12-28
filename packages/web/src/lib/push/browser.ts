@@ -20,6 +20,8 @@ export type PushBrowser = {
 	current(): Promise<PushRegistration | null>
 	/** Subscribes, or keeps the held subscription when it uses this key. Fails when the push service doesn't answer. */
 	subscribe(publicKey: string): Promise<PushRegistration>
+	/** Ends the subscription; what is remembered can bring Push back. */
+	end(): Promise<void>
 	/** Ends the subscription and forgets its registration. */
 	unsubscribe(): Promise<void>
 	/** The registration the API last confirmed, kept beside the subscription. */
@@ -27,7 +29,7 @@ export type PushBrowser = {
 	/** The same, telling unreadable storage from nothing remembered. */
 	recall(): Promise<Recalled>
 	remember(registration: Remembered): Promise<void>
-	/** One tab at a time: a check in one never undoes a registration under way in another. */
+	/** One tab at a time, and for a limited time: a check in one never undoes a registration under way in another. */
 	exclusive<T>(work: () => Promise<T>): Promise<T>
 }
 
@@ -67,12 +69,16 @@ export function createPushBrowser(
 	workerType: WorkerType = 'classic',
 	/** Others wait for `exclusive` work, so a silent push service must not hold it. */
 	subscribeMs = 20_000,
+	exclusiveMs = 30_000,
 ): PushBrowser {
 	const memory = pushMemory(window?.caches)
 	const held = async () => {
 		const container = window?.navigator.serviceWorker
 		const registration = await container?.getRegistration()
 		return (await registration?.pushManager?.getSubscription()) ?? null
+	}
+	const end = async () => {
+		await (await held())?.unsubscribe()
 	}
 	const subscribe = async (publicKey: string) => {
 		if (!window) throw new Error('no window')
@@ -134,17 +140,23 @@ export function createPushBrowser(
 			atMost(subscribeMs, subscribe(publicKey), () => {
 				throw new Error('the push service did not answer')
 			}),
+		end,
 		async unsubscribe() {
 			await memory.clear()
-			await (await held())?.unsubscribe()
+			await end()
 		},
 		remembered: async () => (await memory.read()).remembered,
 		recall: memory.read,
 		remember: memory.write,
-		exclusive: async (work) =>
-			window?.navigator.locks
-				? window.navigator.locks.request(PUSH_LOCK, work)
-				: work(),
+		exclusive: async (work) => {
+			const limited = () =>
+				atMost(exclusiveMs, work(), () => {
+					throw new Error('push work took too long')
+				})
+			return window?.navigator.locks
+				? window.navigator.locks.request(PUSH_LOCK, limited)
+				: limited()
+		},
 	}
 }
 
