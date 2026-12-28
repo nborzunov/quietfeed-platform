@@ -9,8 +9,8 @@ export type CrawlSourcesDeps = RefreshSourceDeps
 export const SITES_AT_ONCE = 8
 /** A site rests this long between two of its Sources. */
 const SITE_REST_MS = 1000
-/** Due Sources read at a time, with a few of each site so that none fills the list. */
-const DUE_AT_A_TIME = { limit: 200, perSite: 10 }
+/** Due Sources read at a time. */
+const DUE_AT_A_TIME = { limit: 500, perSite: 10 }
 /**
  * A Source still due after its check, because storing the outcome failed, is
  * left alone this long, so it cannot keep the sweep busy.
@@ -38,10 +38,15 @@ export async function crawlSources(
     const clock = options.clock ?? (() => new Date())
     const sitesAtOnce = options.sitesAtOnce ?? SITES_AT_ONCE
     const siteRestMs = options.siteRestMs ?? SITE_REST_MS
-    /** The check, and the rest after it, of each site in use. */
-    const busy = new Map<string, Promise<void>>()
+    // Before a site, with its rests, can use up its share of the list.
+    const readDueEveryMs = (DUE_AT_A_TIME.perSite * siteRestMs) / 2
+    const checking = new Set<Promise<void>>()
+    const resting = new Set<Promise<void>>()
+    /** Sites whose Source is being checked, or that rest after one. */
+    const busy = new Set<string>()
     const tried = new Map<string, number>()
     let due: DueSource[] = []
+    let readAt = -Infinity
 
     const takeNext = () => {
         const index = due.findIndex(({ site }) => !busy.has(site))
@@ -52,11 +57,14 @@ export async function crawlSources(
         for (const [rssLink, at] of tried)
             if (now.getTime() - at >= TRIED_AGAIN_AFTER_MS)
                 tried.delete(rssLink)
-        const listed = await deps.sources.listDue(now, {
-            ...DUE_AT_A_TIME,
-            exceptSites: [...busy.keys()],
-        })
+        const listed = await deps.sources.listDue(now, DUE_AT_A_TIME)
+        readAt = performance.now()
         due = listed.filter(({ rssLink }) => !tried.has(rssLink))
+    }
+    const rest = async (site: string) => {
+        // A shutdown does not wait for it.
+        await pause(siteRestMs, undefined, { signal }).catch(() => {})
+        busy.delete(site)
     }
     const check = async ({ rssLink, site }: DueSource) => {
         const now = clock()
@@ -66,20 +74,32 @@ export async function crawlSources(
         } catch (error) {
             onFeedError(rssLink, error)
         }
-        // A shutdown does not wait for the rest.
-        await pause(siteRestMs, undefined, { signal }).catch(() => {})
-        busy.delete(site)
+        kept(resting, rest(site))
     }
 
     while (!signal?.aborted) {
-        let next = busy.size < sitesAtOnce ? takeNext() : undefined
-        if (!next && busy.size < sitesAtOnce) {
+        if (checking.size >= sitesAtOnce) {
+            await Promise.race(checking)
+            continue
+        }
+        let next =
+            performance.now() - readAt < readDueEveryMs ? takeNext() : undefined
+        if (!next) {
             await readDue()
             next = takeNext()
         }
-        if (next && !signal?.aborted) busy.set(next.site, check(next))
-        else if (busy.size > 0) await Promise.race(busy.values())
+        if (next && !signal?.aborted) {
+            busy.add(next.site)
+            kept(checking, check(next))
+        } else if (busy.size > 0) await Promise.race([...checking, ...resting])
         else break
     }
-    await Promise.all(busy.values())
+    await Promise.all(checking)
+    await Promise.all(resting)
+}
+
+/** Holds a promise in the set until it settles. */
+function kept(set: Set<Promise<void>>, work: Promise<void>): void {
+    const held = work.finally(() => set.delete(held))
+    set.add(held)
 }

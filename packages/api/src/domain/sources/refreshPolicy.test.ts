@@ -168,7 +168,9 @@ test("a reader who opens the app makes a Source due when nobody checked it for a
     assert.equal(checked(5).paced("popular").dueForReader(now), false)
     assert.equal(checked(5).failed(now, "down").dueForReader(now), false)
     assert.equal(
-        checked(5).held(new Date(+now + 1)).dueForReader(now),
+        checked(5)
+            .held(new Date(+now + 1))
+            .dueForReader(now),
         false,
     )
 })

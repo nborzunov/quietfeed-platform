@@ -214,10 +214,13 @@ describe("older-Posts queue", () => {
         await queue.enqueuePage(pageOf(link!))
         await eventually(() => assert.equal(world.runs.length, 1))
         assert.ok(world.runs[0]!.start >= until.getTime())
-        const job = await jobs
-            .queue("history")
-            .getJob(historyPageJobId(pageOf(link!)))
-        assert.equal(job?.attemptsMade, 1)
+        await eventually(async () => {
+            const job = await jobs
+                .queue("history")
+                .getJob(historyPageJobId(pageOf(link!)))
+            assert.equal(await job?.getState(), "completed")
+            assert.equal(job?.attemptsMade, 1)
+        })
         assert.equal(
             (await world.store.sourceHistories.find(link!))?.state,
             "complete",

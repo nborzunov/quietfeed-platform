@@ -239,7 +239,9 @@ export async function loadOlderPostsPage(
         return { status: "skipped" }
     }
     const site = siteOf(rssLink)
-    const until = await ownWork(() => deps.siteWaits.heldUntil(site, deps.now()))
+    const until = await ownWork(() =>
+        deps.siteWaits.heldUntil(site, deps.now()),
+    )
     if (until) return { status: "held", until }
     let page: OlderPostsPage
     try {

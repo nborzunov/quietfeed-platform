@@ -85,22 +85,23 @@ async function seed() {
         Array.from({ length: Math.ceil(count / size) }, (_, n) =>
             indexes.slice(n * size, (n + 1) * size),
         )
-    await db
-        .insert(schema.users)
-        .values(
-            Array.from({ length: 40 }, (_, n) => ({
-                id: `u${n}`,
-                email: `u${n}@example.com`,
-                createdAt: now,
-            })),
-        )
+    await db.insert(schema.users).values(
+        Array.from({ length: 40 }, (_, n) => ({
+            id: `u${n}`,
+            email: `u${n}@example.com`,
+            createdAt: now,
+        })),
+    )
     for (const batch of batches(500)) {
         await db.insert(schema.sources).values(
             batch.map((index) => ({
                 rssLink: linkOf(index),
                 site: siteOf(linkOf(index)),
                 lastFetchAt: new Date(0),
-                dueAt: new Date(now.getTime() - chance(index) * 60_000),
+                dueAt: new Date(
+                    // Not by the same chance as how slowly it answers.
+                    now.getTime() - chance(index + count) * 60_000,
+                ),
                 popular: index % 20 < 1,
             })),
         )
@@ -164,7 +165,6 @@ for (let run = 0; run < 20; run += 1)
     await storage.sources.listDue(new Date(), {
         limit: 200,
         perSite: 10,
-        exceptSites: [],
     })
 console.log({
     sources: count,
@@ -176,9 +176,9 @@ console.log({
     poolQueries: queries.count,
     findDueMs: Math.round((performance.now() - started) / 20),
     cpuPercent: Math.round(
-        (process.cpuUsage().user + process.cpuUsage().system) /
+        ((process.cpuUsage().user + process.cpuUsage().system) /
             1000 /
-            performance.now() *
+            performance.now()) *
             100,
     ),
 })

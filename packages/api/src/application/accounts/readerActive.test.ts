@@ -37,7 +37,6 @@ test("opening the app makes the reader's own Sources due when they were not chec
     const due = await store.sources.listDue(now, {
         limit: 10,
         perSite: 10,
-        exceptSites: [],
     })
     assert.deepEqual(
         due.map((row) => row.rssLink),

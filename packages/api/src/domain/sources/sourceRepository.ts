@@ -21,16 +21,12 @@ export interface SourceRepository {
     /**
      * Followed Sources whose next check is due, the longest overdue first;
      * popular ones count as due an hour earlier, so they go ahead but never
-     * keep the others from their turn. Leaves out `exceptSites` and sites that
-     * asked for a wait, and gives at most `perSite` of one site.
+     * keep the others from their turn. Leaves out sites that asked for a
+     * wait, and gives at most `perSite` of one site.
      */
     listDue(
         now: Date,
-        options: {
-            limit: number
-            perSite: number
-            exceptSites: readonly string[]
-        },
+        options: { limit: number; perSite: number },
     ): Promise<DueSource[]>
     /** Makes these due at `at`, those that would be due later. */
     bringForward(rssLinks: readonly string[], at: Date): Promise<void>

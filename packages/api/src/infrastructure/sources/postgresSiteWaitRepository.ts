@@ -12,7 +12,9 @@ export class PostgresSiteWaitRepository implements SiteWaitRepository {
             .values({ site, until })
             .onConflictDoUpdate({
                 target: siteWaits.site,
-                set: { until: sql`greatest(${siteWaits.until}, excluded.until)` },
+                set: {
+                    until: sql`greatest(${siteWaits.until}, excluded.until)`,
+                },
             })
     }
 

@@ -126,7 +126,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             OLDER_POSTS_PAGES_PER_SECOND: "50",
             // Without a DNS lookup: the blogs only exist here.
             DEV_TRUSTED_FEED_HOSTS:
-                "older.example,state.example,images.example,email.example,digest.example,live.example,search.example",
+                "older.example,state.example,images.example,email.example,digest.example,live.example,search.example,waiting.example",
         })
         app = await buildApp(config, {
             tracking: undefined,
@@ -379,6 +379,28 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         assert.partialDeepStrictEqual(me, {
             searchEnabled: true,
             searchText: false,
+        })
+    })
+
+    test("opening the app makes a Source that was not checked for hours due", async () => {
+        const ada = await reader("waiting.example")
+        await ada.preview()
+        await ada.subscribe()
+        const later = new Date(Date.now() + 6 * 3_600_000)
+        await app.pg.query(
+            `update sources set due_at = $2, refresh_state =
+                (refresh_state::jsonb || jsonb_build_object(
+                    'attemptAt', $3::bigint, 'dueAt', $4::bigint))::text
+             where rss_link = $1`,
+            [ada.rssLink, later, hoursAgo(3).getTime(), later.getTime()],
+        )
+        await ada.call("GET", "/auth/me")
+        await eventually(async () => {
+            const { rows } = await app.pg.query<{ due_at: Date }>(
+                "select due_at from sources where rss_link = $1",
+                [ada.rssLink],
+            )
+            assert.ok(rows[0]!.due_at < later)
         })
     })
 })

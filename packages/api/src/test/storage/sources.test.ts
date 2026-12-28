@@ -63,7 +63,11 @@ storageScenario(
         const link = (name: string) => `https://${name}.example/feed`
         const links = ["later", "short", "popular", "long", "stopped"].map(link)
         const [later, short, popular, long, stopped] = links as [
-            string, string, string, string, string,
+            string,
+            string,
+            string,
+            string,
+            string,
         ]
         const { sources } = await open({
             users: [testUser(ada)],
@@ -80,7 +84,6 @@ storageScenario(
         const due = await sources.listDue(NOW, {
             limit: 10,
             perSite: 10,
-            exceptSites: [],
         })
         assert.deepEqual(
             due.map((row) => row.rssLink),
@@ -90,15 +93,12 @@ storageScenario(
 )
 
 storageScenario(
-    "due Sources leave out busy and waiting sites and hold a few of each",
+    "due Sources leave out waiting sites and hold a few of each",
     async ({ open, id }) => {
         const ada = id("ada")
         const many = [1, 2, 3].map((n) => `https://a${n}.bandcamp.com/music`)
-        const [busy, waits] = [
-            "https://busy.example/feed",
-            "https://waits.example/feed",
-        ]
-        const all = [...many, busy!, waits!]
+        const waits = "https://waits.example/feed"
+        const all = [...many, waits]
         const { sources, siteWaits } = await open({
             users: [testUser(ada)],
             sources: all.map((link) => dueIn(link, -1)),
@@ -109,7 +109,6 @@ storageScenario(
             sources.listDue(now, {
                 limit: 10,
                 perSite: 2,
-                exceptSites: ["busy.example"],
             })
         assert.deepEqual(await due(NOW), [
             { rssLink: many[0], site: "bandcamp.com" },

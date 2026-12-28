@@ -171,7 +171,6 @@ storageScenario(
         const due = await sources.listDue(new Date(), {
             limit: 10,
             perSite: 10,
-            exceptSites: [],
         })
         assert.deepEqual(
             due.map((row) => row.rssLink),

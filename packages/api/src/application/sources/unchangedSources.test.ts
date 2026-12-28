@@ -36,7 +36,8 @@ async function followedFeed(etag: boolean) {
             }
             seen.whole += 1
             const items = feed.titles.map(
-                (title) => `<item><guid>${title}</guid><title>${title}</title></item>`,
+                (title) =>
+                    `<item><guid>${title}</guid><title>${title}</title></item>`,
             )
             return new Response(
                 `<rss version="2.0"><channel><title>Feed</title>${items.join("")}</channel></rss>`,

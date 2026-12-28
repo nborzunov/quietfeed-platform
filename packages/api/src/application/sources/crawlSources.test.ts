@@ -180,3 +180,27 @@ test("a Source whose outcome cannot be stored does not keep a crawl going", asyn
     )
     assert.equal(tries, 1)
 })
+
+test("a big site is asked again as soon as it has rested, however many others are due", async () => {
+    // More than one reading of the due Sources gives of one site.
+    const big = Array.from({ length: 15 }, (_, n) => `https://big.example/${n}`)
+    const small = Array.from(
+        { length: 150 },
+        (_, n) => `https://small${n}.example/feed`,
+    )
+    const { crawl, checked } = await crawlOf([...big, ...small], () =>
+        sleep(10),
+    )
+    await crawl({ sitesAtOnce: 2, siteRestMs: 10 })
+    const last = checked.indexOf(checked.findLast((l) => big.includes(l))!)
+    assert.ok(last < 100, `the big site's last Source was number ${last}`)
+})
+
+test("a site's rest leaves its place to another site", async () => {
+    const links = Array.from({ length: 6 }, (_, n) => `https://s${n}.example/f`)
+    const { crawl, checked } = await crawlOf(links, async () => {})
+    const done = crawl({ sitesAtOnce: 1, siteRestMs: 2_000 })
+    await sleep(1_000)
+    assert.equal(checked.length, links.length)
+    await done
+})

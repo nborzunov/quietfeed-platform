@@ -3,7 +3,9 @@ import { test } from "node:test"
 import { siteOf } from "./site.js"
 
 test("Sources of one service share a site; any other Source's site is its host", () => {
-    const youtube = siteOf("https://www.youtube.com/feeds/videos.xml?channel_id=a")
+    const youtube = siteOf(
+        "https://www.youtube.com/feeds/videos.xml?channel_id=a",
+    )
     assert.equal(siteOf("https://youtube.com/feeds/videos.xml?user=b"), youtube)
     assert.equal(
         siteOf("https://one.bandcamp.com/music"),

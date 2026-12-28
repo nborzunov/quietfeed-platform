@@ -41,9 +41,7 @@ test(
 test("a poll writes only new and changed Posts", { skip }, async () => {
     const { db, handle } = await connect()
     const rssLink = `https://a.example/${randomUUID()}`
-    await db
-        .insert(schema.sources)
-        .values({ rssLink, lastFetchAt: new Date() })
+    await db.insert(schema.sources).values({ rssLink, lastFetchAt: new Date() })
     const posts = new PostgresPostRepository(handle)
     const post = (name: string, fields: Partial<Post> = {}) =>
         new Post({

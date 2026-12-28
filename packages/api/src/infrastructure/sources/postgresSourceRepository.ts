@@ -10,7 +10,6 @@ import {
     lte,
     ne,
     not,
-    notInArray,
     or,
     sql,
 } from "drizzle-orm"
@@ -90,11 +89,7 @@ export class PostgresSourceRepository implements SourceRepository {
 
     async listDue(
         now: Date,
-        options: {
-            limit: number
-            perSite: number
-            exceptSites: readonly string[]
-        },
+        options: { limit: number; perSite: number },
     ): Promise<DueSource[]> {
         const db = this.database.current
         const site = sql<string>`coalesce(${sources.site}, ${sources.rssLink})`
@@ -125,9 +120,6 @@ export class PostgresSourceRepository implements SourceRepository {
             .where(
                 and(
                     lte(sources.dueAt, now),
-                    options.exceptSites.length > 0
-                        ? notInArray(site, [...options.exceptSites])
-                        : undefined,
                     exists(followed),
                     not(exists(waiting)),
                 ),

@@ -127,7 +127,10 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                 if (!user) return reply.code(401).send(SIGNED_OUT)
                 // The app asks this when it opens; the answer does not wait.
                 options.readerActive?.(user.id).catch((error: unknown) => {
-                    request.log.warn({ err: error }, "reader not noted as active")
+                    request.log.warn(
+                        { err: error },
+                        "reader not noted as active",
+                    )
                 })
                 return accountView(user)
             },
