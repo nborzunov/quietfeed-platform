@@ -18,6 +18,7 @@ import {
     type RequestImageArchiveDeps,
 } from "../../application/images/requestImageArchive.js"
 import type { ImageUse } from "../../domain/images/imageSizes.js"
+import { batches } from "../db/batches.js"
 import type { JobLog, JobRuntime, JobSchedule } from "../queue/jobRuntime.js"
 import { deterministicJobId } from "../queue/jobs.js"
 import { originUrlHash } from "./postgresImageAssetRepository.js"
@@ -63,6 +64,9 @@ export const DEFAULT_IMAGE_JOB_SETTINGS: ImageJobSettings = {
  */
 const LOW_PRIORITY = 100
 
+/** Jobs added to Redis at the same time: a Source may have 20,000 images. */
+const ENQUEUE_BATCH = 100
+
 /** One archive job per origin URL: later adds, whatever their uses, collapse into it. */
 export function archiveJobId(originUrl: string): string {
     return deterministicJobId("image.archive", originUrlHash(originUrl))
@@ -73,23 +77,24 @@ export function bullmqImageArchiveQueue(jobs: JobRuntime): ImageArchiveQueue {
         async enqueue(originUrls, options = {}) {
             const priority =
                 options.priority === "low" ? LOW_PRIORITY : undefined
-            await Promise.all(
-                originUrls.map((originUrl) => {
-                    const uses = options.uses?.get(originUrl)
-                    return jobs.enqueue<ArchiveJobData>(
-                        "image.archive",
-                        {
-                            originUrl,
-                            // No uses, like an empty list: every size.
-                            ...(uses?.length ? { uses: [...uses] } : {}),
-                        },
-                        {
-                            jobId: archiveJobId(originUrl),
-                            ...(priority ? { priority } : {}),
-                        },
-                    )
-                }),
-            )
+            for (const batch of batches(originUrls, ENQUEUE_BATCH))
+                await Promise.all(
+                    batch.map((originUrl) => {
+                        const uses = options.uses?.get(originUrl)
+                        return jobs.enqueue<ArchiveJobData>(
+                            "image.archive",
+                            {
+                                originUrl,
+                                // No uses, like an empty list: every size.
+                                ...(uses?.length ? { uses: [...uses] } : {}),
+                            },
+                            {
+                                jobId: archiveJobId(originUrl),
+                                ...(priority ? { priority } : {}),
+                            },
+                        )
+                    }),
+                )
         },
     }
 }
