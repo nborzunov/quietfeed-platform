@@ -128,6 +128,53 @@ describe(
             assert.equal(await count(), 4)
         })
 
+        test("a short outage in the middle is waited out", async (t) => {
+            const world = await searchWorld(t, elastic)
+            await world.save("a", {
+                one: { title: "Battery one" },
+                two: { title: "Battery two" },
+                three: { title: "Battery three" },
+            })
+            const waits: number[] = []
+            const result = await rebuildSearchIndex({
+                ...rebuildDeps(world, async () => elastic.stop()),
+                wait: async (ms) => {
+                    waits.push(ms)
+                    if (waits.length === 2) elastic.start()
+                },
+            })
+            assert.deepEqual(result, { indexed: 3, refused: [] })
+            assert.equal(waits.length, 2)
+            assert.ok(waits[1]! > waits[0]!)
+            assert.equal((await world.search("anna", "battery")).count, 3)
+        })
+
+        test("one that gives up leaves no second index to write to", async (t) => {
+            const world = await searchWorld(t, elastic)
+            await world.save("a", { one: { title: "Battery one" } })
+            await assert.rejects(
+                rebuildSearchIndex(
+                    rebuildDeps(world, async () => {
+                        throw new Error("stopped")
+                    }),
+                ),
+                /stopped/,
+            )
+            const written: string[] = []
+            elastic.beforeRequest(async (path) => {
+                if (path.includes("_bulk")) written.push(path)
+            })
+            assert.deepEqual(await world.sync(), { written: 1, refused: 0 })
+            assert.equal(written.length, 1)
+        })
+
+        test("an index says whether it follows this version's text rules", async (t) => {
+            await searchWorld(t, elastic)
+            assert.equal(await elastic.index.state(), "current")
+            await elastic.index.drop()
+            await assert.rejects(elastic.index.state(), /no live index/)
+        })
+
         test("the first build indexes Posts stored before there was an index", async (t) => {
             const world = await searchWorld(t, elastic)
             await elastic.index.drop()

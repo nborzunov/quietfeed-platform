@@ -42,11 +42,12 @@ export type SearchHits = {
 
 /** Finds Posts by their words. It never decides what a reader may see: `visible` does. */
 export interface PostSearchIndex {
-    /** Throws `SearchUnavailable`. */
+    /** Throws `SearchUnavailable`, also when `signal` ends the search. */
     search(
         query: SearchQuery,
         visible: SearchVisibility,
         page: SearchPage,
+        signal?: AbortSignal,
     ): Promise<SearchHits>
 }
 

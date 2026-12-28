@@ -30,6 +30,8 @@ export type SearchPostsInput = {
     order: SearchOrder
     limit: number
     cursor?: string
+    /** The reader gave up: the index stops too. */
+    signal?: AbortSignal
 }
 
 export type FoundPost = { post: PostListItem; title: Piece[]; excerpt: Piece[] }
@@ -76,10 +78,12 @@ export async function searchPosts(
         return NOTHING
 
     const find = (similar: boolean) =>
-        deps.index.search({ terms, order, titlesOnly, similar }, visible, {
-            limit: input.limit,
-            after: cursor?.position,
-        })
+        deps.index.search(
+            { terms, order, titlesOnly, similar },
+            visible,
+            { limit: input.limit, after: cursor?.position },
+            input.signal,
+        )
     let approximate = cursor?.approximate ?? false
     let found = await find(approximate)
     const hasWord = terms.words.length > 0 || terms.beginning !== undefined

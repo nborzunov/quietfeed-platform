@@ -462,7 +462,13 @@ export async function buildApp(
             posts: app.repositories.posts,
             copies: postIndex,
         },
-        { log: app.log.child({ component: "search" }) },
+        {
+            log: app.log.child({ component: "search" }),
+            report:
+                tracking &&
+                ((problem) =>
+                    tracking.capture(new Error("Search problem"), problem)),
+        },
     )
     const digestLog = app.log.child({ component: "digests" })
     const emptyDigestPeriods: EmptyDigestPeriods = new Map()

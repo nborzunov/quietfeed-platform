@@ -16,7 +16,10 @@ import type { SearchIndexBuild } from "../../application/search/rebuildSearchInd
 import type { Post } from "../../domain/posts/post.js"
 import { errorType, type ElasticsearchClient } from "./elasticsearchClient.js"
 import { postDocument } from "./postDocument.js"
-import { postIndexDefinition } from "./postIndexDefinition.js"
+import {
+    definitionVersion,
+    postIndexDefinition,
+} from "./postIndexDefinition.js"
 import { pieces, postSearchRequest } from "./postSearchRequest.js"
 
 const SEARCH_TIMEOUT_MS = 3_000
@@ -57,6 +60,7 @@ export class ElasticsearchPostIndex
         query: SearchQuery,
         visible: SearchVisibility,
         page: SearchPage,
+        signal?: AbortSignal,
     ): Promise<SearchHits> {
         const { status, body } = await this.client.request(
             "POST",
@@ -68,6 +72,7 @@ export class ElasticsearchPostIndex
                     limit: page.limit + 1,
                 }),
                 timeoutMs: SEARCH_TIMEOUT_MS,
+                signal,
             },
         )
         if (status === 404)
@@ -127,13 +132,35 @@ export class ElasticsearchPostIndex
         })
     }
 
+    async state(): Promise<"current" | "outdated"> {
+        const { status, body } = await this.client.request(
+            "GET",
+            `/${this.#live}/_mapping`,
+        )
+        if (status !== 200)
+            throw new SearchUnavailable("there is no live index")
+        const [index] = Object.values(
+            body as Record<
+                string,
+                { mappings: { _meta?: { version?: string } } }
+            >,
+        )
+        return index?.mappings._meta?.version === definitionVersion
+            ? "current"
+            : "outdated"
+    }
+
     /** Makes everything written so far searchable now. */
     async refresh(): Promise<void> {
         await this.client.request("POST", `/${this.#live}/_refresh`)
     }
 
-    async startBuilding(): Promise<void> {
+    async abandonBuilding(): Promise<void> {
         await this.#remove((await this.#indexesByAlias()).get(this.#building))
+    }
+
+    async startBuilding(): Promise<void> {
+        await this.abandonBuilding()
         await this.#expectOk(
             this.client.request("PUT", `/${this.name}-${Date.now()}`, {
                 body: {

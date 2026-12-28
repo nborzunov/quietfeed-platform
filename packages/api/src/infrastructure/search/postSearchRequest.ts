@@ -89,24 +89,22 @@ export function postSearchRequest(
         return ways.length === 1 ? ways[0]! : anyOf(ways)
     }
     const time = order === "oldest" ? "asc" : "desc"
+    const asked = {
+        must: [
+            ...terms.words.map((text) => looked(text)),
+            ...(terms.beginning ? [looked(terms.beginning, true)] : []),
+            ...terms.phrases.map(phrase),
+        ],
+        must_not: [
+            ...terms.excluded.words.map(word),
+            ...terms.excluded.phrases.map(phrase),
+        ],
+    }
     return {
         size: limit,
         _source: false,
         track_total_hits: true,
-        query: {
-            bool: {
-                filter: [visibleTo(visible)],
-                must: [
-                    ...terms.words.map((text) => looked(text)),
-                    ...(terms.beginning ? [looked(terms.beginning, true)] : []),
-                    ...terms.phrases.map(phrase),
-                ],
-                must_not: [
-                    ...terms.excluded.words.map(word),
-                    ...terms.excluded.phrases.map(phrase),
-                ],
-            },
-        },
+        query: { bool: { filter: [visibleTo(visible)], ...asked } },
         sort: [
             ...(order === "best" ? [{ _score: "desc" }] : []),
             { sortAt: time },
@@ -115,6 +113,8 @@ export function postSearchRequest(
         ...(after ? { search_after: after } : {}),
         highlight: {
             type: "unified",
+            // Else each hit goes through the whole list in `visible` again.
+            highlight_query: { bool: asked },
             pre_tags: [HIT_START],
             post_tags: [HIT_END],
             max_analyzed_offset: MAX_HIGHLIGHTED_LENGTH,

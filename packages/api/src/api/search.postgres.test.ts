@@ -550,7 +550,14 @@ describe("global search", { skip: skipWithoutElasticsearch() }, () => {
                 log: { ...log, warn() {} },
             })
             const { log: _log, ...deps } = world.deps
-            registerSearchJobs(jobs, deps, { log, everyMs: 3_600_000 })
+            let time = 0
+            const reported: string[] = []
+            registerSearchJobs(jobs, deps, {
+                log,
+                everyMs: 3_600_000,
+                now: () => time,
+                report: (problem) => void reported.push(problem),
+            })
             jobs.start()
             t.after(async () => {
                 await jobs.close()
@@ -581,6 +588,11 @@ describe("global search", { skip: skipWithoutElasticsearch() }, () => {
             assert.deepEqual(warnings, [
                 "search index is behind: Elasticsearch is unavailable",
             ])
+
+            assert.deepEqual(reported, [])
+            time += 600_000
+            assert.equal(await run(), "completed")
+            assert.deepEqual(reported, ["search_index_unavailable"])
 
             elastic.start()
             assert.equal(await run(), "completed")

@@ -75,7 +75,17 @@ To set it up again:
 
 **Rollback:** set `SEARCH_ENABLED=false`. The migrations and the index can stay.
 
-**Watch** `media_crawler_search_oldest_change_seconds`. A value that keeps growing means changes aren't reaching the index. If Elasticsearch loses its data, run the rebuild again.
+A rebuild waits out an outage of about a minute. One that gives up removes its unfinished index and changes nothing readers see.
+
+**After a release that changes how text is indexed** (`postIndexDefinition.ts`), run the rebuild. Search works meanwhile; the API logs `search needs attention` and reports `search_index_outdated` until it is done.
+
+**Alerts:** an outage fails no job and no health check, so `search.sync` reports to Sentry instead, and again every hour while it lasts:
+
+- `search_index_unavailable`: for 10 minutes Elasticsearch didn't answer or had no index. Check that the service runs (Railway stops restarting it after 10 failures). If its data is gone, rebuild.
+- `search_index_behind`: Elasticsearch answers, but a change has waited over 10 minutes. The API log says why.
+- `search_index_outdated`: rebuild.
+
+`media_crawler_search_oldest_change_seconds` shows the same delay.
 
 Go back to the owner if 1 GB isn't enough with production's Posts, or if typical searches take over 300 ms.
 
@@ -125,7 +135,7 @@ For a local archive, mount it read-only and use `restore-file /tmp/backup.dump` 
 
 Compare counts for Sources, Posts, subscriptions, users, saved Post state and the migration journal with the snapshot or incident evidence. Counts from a changing live source can differ after the dump. Check selected saved Posts and their image links with an isolated API, with production jobs and email disabled. Restrict access to restored personal data and destroy disposable copies after the drill. Repeat after changing PostgreSQL major, storage provider or backup configuration.
 
-For incident cutover, pause app writers and outbound jobs, retain the affected database for investigation if feasible, and validate the recovered database before changing the API connection. Reconcile accounts erased since the snapshot and delivery state since the snapshot before resuming access or sending mail. Start the compatible app revision and verify readiness, then resume workers. Review Redis separately for stale jobs. [ADR 0002](adr/0002-erase-deleted-accounts.md) covers erasure.
+For incident cutover, pause app writers and outbound jobs, retain the affected database for investigation if feasible, and validate the recovered database before changing the API connection. After changing it, rebuild the search index ("Global search" above): the restored database counts its changes from an earlier number, so the old index would ignore later edits and keep copies of Posts that are gone. Reconcile accounts erased since the snapshot and delivery state since the snapshot before resuming access or sending mail. Start the compatible app revision and verify readiness, then resume workers. Review Redis separately for stale jobs. [ADR 0002](adr/0002-erase-deleted-accounts.md) covers erasure.
 
 ## Image archive capacity
 
@@ -181,6 +191,7 @@ Create [Sentry issue alerts](https://docs.sentry.io/api/monitors/create-an-alert
 
 - **Dead-lettered jobs** (Node project, `signal=job_dead_lettered`). Notify on a new issue or regression and on another occurrence, with a 30-minute notification interval. This includes Email jobs that exhaust their retries. A retryable `job_attempt_failed` stays in Sentry for diagnosis.
 - **Failed email** (Node project, `signal=email_delivery_failed`). Use the same rule. This covers direct mail provider failures and notification or Digest deliveries marked failed without a remaining retry, including when reconciliation marks them failed.
+- **Search** (Node project, `signal` is `search_index_unavailable`, `search_index_behind` or `search_index_outdated`). Notify on a new issue or regression and on another occurrence. Each comes at most hourly per API replica. What to do is in "Global search" above.
 - **API 5xx** (Node project, `signal=request_5xx`). Notify when an issue is seen more than five times in an hour, with a 30-minute notification interval.
 - **Process and browser errors** (both projects, `signal=unhandled_error`, and `process_startup_failed` on Node). Notify on new issues and regressions.
 

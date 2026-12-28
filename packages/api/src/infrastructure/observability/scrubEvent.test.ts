@@ -2,6 +2,18 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { scrubEvent } from "./scrubEvent.js"
 
+test("a search problem keeps its own label", () => {
+    for (const signal of [
+        "search_index_unavailable",
+        "search_index_behind",
+        "search_index_outdated",
+    ])
+        assert.equal(
+            scrubEvent({ type: undefined, tags: { signal } }).tags?.signal,
+            signal,
+        )
+})
+
 test("Sentry only receives allowlisted fields, even when secrets are embedded in text", () => {
     const secrets = [
         "reader@example.com",
