@@ -119,10 +119,10 @@ export function createPushState(
 			outdated = true
 			const read = await readDevices().catch(() => null)
 			if (read?.shown.here) {
-				outdated = false
-				const { endpoint } = read.shown.here
-				await browser.remember({ accountId, endpoint })
-				patch(read.shown)
+				const { here } = read.shown
+				await browser.remember({ accountId, endpoint: here.endpoint })
+				// The others are read again below: one may have been removed meanwhile.
+				patch({ here })
 				return true
 			}
 			toasts.error(

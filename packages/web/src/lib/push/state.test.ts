@@ -465,3 +465,38 @@ test('leaving Settings does not stop a new address from being registered', async
 	await push.load()
 	assert.ok(requests.includes('PUT'))
 })
+
+test('a browser removed while turning on recovers from a lost answer stays removed', async () => {
+	const devices = [device('phone')]
+	let reads = 0
+	let answer = () => {}
+	const push = createPushState('u1', {
+		browser: fakeBrowser().browser,
+		settle: async () => {},
+		list: async () => {
+			const seen = [...devices]
+			// The read after the lost answer is slow.
+			if (++reads === 2)
+				await new Promise<void>((resolve) => (answer = resolve))
+			return { publicKey: 'KEY', devices: seen }
+		},
+		register: async ({ endpoint }) => {
+			devices.push(device('here', endpoint))
+			throw new ApiError(503, 'unavailable')
+		},
+		remove: async () => {
+			devices.shift()
+			return { ok: true }
+		},
+	})
+	await push.load()
+	const turningOn = push.turnOn()
+	await soon()
+	push.askRemove(device('phone'))
+	await push.confirmRemove()
+	answer()
+	assert.equal(await turningOn, true)
+	await soon()
+	assert.equal(get(push).here?.deviceId, 'here')
+	assert.deepEqual(get(push).others, [])
+})

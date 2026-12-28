@@ -29,6 +29,21 @@ export async function forgetPush(browser: PushBrowser = pushBrowser) {
 	await browser.exclusive(() => browser.unsubscribe()).catch(() => {})
 }
 
+/** Aborted when the signed-in account's session ends here. */
+let session = new AbortController()
+
+/** The app opened, or an account signed in; returns what ends its push work. */
+export function startPushSession(
+	accountId: string,
+	options: Parameters<typeof settlePush>[1] = {},
+): () => void {
+	// Settings, opened directly, may have started its work a moment before.
+	if (session.signal.aborted) session = new AbortController()
+	const mine = session
+	void settlePush(accountId, options)
+	return () => mine.abort()
+}
+
 /**
  * On opening the app signed in: makes this browser's subscription agree with
  * the account. One the account doesn't have is dropped: it is another account's
@@ -41,7 +56,7 @@ export async function forgetPush(browser: PushBrowser = pushBrowser) {
 export async function settlePush(
 	accountId: string,
 	{
-		signal,
+		signal = session.signal,
 		browser = pushBrowser,
 		list = () => api.listPushDevices(fetchWithin(REQUEST_MS)),
 		register = (registration) =>
@@ -66,9 +81,9 @@ export async function settlePush(
 		await browser.exclusive(async () => {
 			const held = await browser.current()
 			const { failed, remembered } = await browser.recall()
-			signal?.throwIfAborted()
+			signal.throwIfAborted()
 			const { publicKey, devices, gone = [] } = await list()
-			signal?.throwIfAborted()
+			signal.throwIfAborted()
 			if (!publicKey) return
 			const at = (known: typeof gone, endpoint: string | undefined) =>
 				known.find((device) => device.endpoint === endpoint)
@@ -89,7 +104,7 @@ export async function settlePush(
 			}
 			// The server's key may be new; the browser then subscribes again.
 			const next = await browser.subscribe(publicKey)
-			signal?.throwIfAborted()
+			signal.throwIfAborted()
 			if (!at(devices, next.endpoint)) await register(next)
 			await browser.remember({ accountId, endpoint: next.endpoint })
 			if (old.endpoint !== next.endpoint) await remove(old.deviceId)

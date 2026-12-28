@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { settlePush, signOutHere } from './account.ts'
+import { settlePush, signOutHere, startPushSession } from './account.ts'
 import { device, fakeBrowser } from './testing.ts'
 
 test('signing out sends this browser’s push address, then forgets it here', async () => {
@@ -349,4 +349,49 @@ test('nothing is registered for an account that is no longer signed in', async (
 	})
 	assert.deepEqual(registered, [])
 	assert.deepEqual(fake.remembered(), mine)
+})
+
+test('push work started anywhere stops when the account’s session ends', async (t) => {
+	const { fetch } = globalThis
+	t.after(() => {
+		globalThis.fetch = fetch
+	})
+	const requests: string[] = []
+	globalThis.fetch = async (_url, init) => {
+		requests.push(init?.method ?? 'GET')
+		return Response.json(
+			init?.method === 'PUT'
+				? { ok: true, device: device('new') }
+				: { ok: true, publicKey: 'KEY', devices: [device('mine')] },
+		)
+	}
+	const idle = fakeBrowser().browser
+	const settleDuring = async (work: () => void) => {
+		const { browser } = fakeBrowser({
+			holds: 'https://push.test/new',
+			remembers: mine,
+		})
+		requests.length = 0
+		await settlePush('u1', {
+			browser: {
+				...browser,
+				subscribe: async (key) => {
+					work()
+					return browser.subscribe(key)
+				},
+			},
+		})
+		return requests.includes('PUT')
+	}
+	// Settings may start its work before the app's own start.
+	let endSession = () => {}
+	assert.equal(
+		await settleDuring(() => {
+			endSession = startPushSession('u1', { browser: idle })
+			endSession()
+			startPushSession('u2', { browser: idle })
+		}),
+		false,
+	)
+	assert.equal(await settleDuring(() => {}), true)
 })

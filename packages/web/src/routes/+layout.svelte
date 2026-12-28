@@ -14,7 +14,7 @@
 	import { sharedRealtime } from '#lib/realtime/state.ts'
 	import { SESSION_ENDED_PARAM } from '#lib/auth/session.ts'
 	import { page } from '$app/state'
-	import { settlePush } from '#lib/push/account.ts'
+	import { startPushSession } from '#lib/push/account.ts'
 	import { followPushClicks } from '#lib/push/clicks.ts'
 	import SearchOverlay from '#lib/components/search/search-overlay.svelte'
 	import { glide } from '#lib/navigation/view-transition.ts'
@@ -106,8 +106,7 @@
 		if (!accountId) return
 		const release = sharedRealtime().connect()
 		notificationFeed.start()
-		const session = new AbortController()
-		void settlePush(accountId, { signal: session.signal })
+		const endPushSession = startPushSession(accountId)
 		// The account's keyboard shortcuts, and the ones that work on every page.
 		void shortcuts.load()
 		const stopListening = listenForShortcuts()
@@ -131,7 +130,7 @@
 			)
 		})
 		return () => {
-			session.abort()
+			endPushSession()
 			stopAppShortcuts()
 			stopListening()
 			shortcuts.clear()

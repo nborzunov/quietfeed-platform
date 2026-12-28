@@ -139,7 +139,7 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Not checked** with a real push service: the owner waived that manual check on 2026-12-28. The tests drive the real service worker in Chromium but stand in for the push service.
 - **Placeholder**: the notification and Home Screen icon (`static/icons`, from `lib/assets/app-icon.svg`) is the Subscriptions glyph; there is no logo yet.
 - **Decided** on 2026-12-28: the API records why a browser no longer gets pushes (gone or removed), so Push survives a replaced address and stays off after a removal.
-- **Next** is owner review of PR #152.
+- **Next**: after the merge deploys, the owner sets the `VAPID_*` variables on `api`; until then Push stays off and Settings doesn't offer it.
 
 ## Phase and iteration
 
