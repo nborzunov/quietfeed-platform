@@ -98,7 +98,7 @@ export default defineRailway(() => {
 		deploy: {
 			restartPolicyType: 'ON_FAILURE',
 			restartPolicyMaxRetries: 10,
-			limitOverride: { containers: { cpu: 2, memoryBytes: 1_000_000_000 } },
+			limitOverride: { containers: { cpu: 2, memoryBytes: 1_073_741_824 } },
 		},
 		replicas: { 'europe-west4-drams3a': 1 },
 		volumeMounts: { '/data': searchVolume },
