@@ -1,4 +1,8 @@
-import type { PlatformGroup, RefreshResultName } from "./platformHealth.js"
+import type {
+    PlatformAttempts,
+    PlatformGroup,
+    RefreshResultName,
+} from "./platformHealth.js"
 
 /** Refreshes of one platform that ended one way. */
 export type RefreshCount = {
@@ -19,4 +23,18 @@ export interface PlatformHealthRepository {
     countsSince(since: Date): Promise<RefreshCount[]>
     /** Deletes the counts from before `before`. */
     forgetBefore(before: Date): Promise<void>
+    /**
+     * Each platform's Sources that loaded before and were tried after `since`,
+     * by how the last attempt of each ended.
+     */
+    attemptsSince(since: Date): Promise<PlatformAttempts[]>
+    /**
+     * Notes that the operator is told about the platform now. False when they
+     * were told after `toldBefore`; of several instances asking, one gets true.
+     */
+    claimAlert(
+        platform: PlatformGroup,
+        now: Date,
+        toldBefore: Date,
+    ): Promise<boolean>
 }

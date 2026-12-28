@@ -47,6 +47,7 @@ import type { ErrorTracking } from "./infrastructure/observability/errorTracking
 import { onlyIfChanged } from "./infrastructure/http/onlyIfChanged.js"
 import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
 import { eventsPlugin } from "./infrastructure/events/eventsPlugin.js"
+import { registerPlatformWatch } from "./infrastructure/crawl/platformWatch.js"
 import { registerDigestTick } from "./infrastructure/queue/digestTick.js"
 import { queuePlugin } from "./infrastructure/queue/queuePlugin.js"
 import {
@@ -469,6 +470,17 @@ export async function buildApp(
         }),
     )
     await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
+    registerPlatformWatch(app.jobs, app.repositories.platformHealth, {
+        log: app.log.child({ component: "platforms" }),
+        report:
+            tracking &&
+            ((platform) =>
+                tracking.capture(
+                    new Error("Platform failing"),
+                    "platform_failing",
+                    { platform },
+                )),
+    })
     registerHistoryJobs(app.jobs, olderPosts, {
         log: historyLog,
         pagesPerSecond: config.OLDER_POSTS_PAGES_PER_SECOND,

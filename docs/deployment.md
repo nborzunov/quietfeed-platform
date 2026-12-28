@@ -185,13 +185,14 @@ Create separate **Node.js** and **Browser JavaScript** projects in Sentry. Use t
 
 Redeploy both services after setting the DSNs. Browser variables take effect on rebuild. Releases fall back to `unknown` when there is no commit SHA. If that occurs on Railway, set the release override to the deployed commit SHA and update it on each deploy. The production CSP allows the browser project’s ingest origin, `https://o4512570889666560.ingest.de.sentry.io`. If the project moves to another ingest origin, update `connect-src` before switching DSNs. The API only needs outbound HTTPS to its ingest host.
 
-Sentry receives fixed error labels, release and environment, status codes, registered API route templates and job names, and stack line/column numbers. Exception text, frame paths, requests, breadcrumbs and user fields are discarded, including sign-in codes and tokens wherever they appeared. Stack coordinates can identify a failure within a release. Use Railway logs and Bull Board for diagnosis. Sentry captures browser exceptions and unhandled rejections, plus errors handled by SvelteKit's client error hook. The API reports thrown and explicit 5xx responses and job failures, including retryable attempts.
+Sentry receives fixed error labels, release and environment, status codes, registered API route templates, job and platform names, and stack line/column numbers. Exception text, frame paths, requests, breadcrumbs and user fields are discarded, including sign-in codes and tokens wherever they appeared. Stack coordinates can identify a failure within a release. Use Railway logs and Bull Board for diagnosis. Sentry captures browser exceptions and unhandled rejections, plus errors handled by SvelteKit's client error hook. The API reports thrown and explicit 5xx responses and job failures, including retryable attempts.
 
 Create [Sentry issue alerts](https://docs.sentry.io/api/monitors/create-an-alert-for-an-organization/) in the `production` environment and send them to the owner's verified email:
 
 - **Dead-lettered jobs** (Node project, `signal=job_dead_lettered`). Notify on a new issue or regression and on another occurrence, with a 30-minute notification interval. This includes Email jobs that exhaust their retries. A retryable `job_attempt_failed` stays in Sentry for diagnosis.
 - **Failed email** (Node project, `signal=email_delivery_failed`). Use the same rule. This covers direct mail provider failures and notification or Digest deliveries marked failed without a remaining retry, including when reconciliation marks them failed.
 - **Search** (Node project, `signal` is `search_index_unavailable`, `search_index_behind` or `search_index_outdated`). Notify on a new issue or regression and on another occurrence. Each comes at most hourly per API replica. What to do is in "Global search" above.
+- **Platforms** (Node project, `signal=platform_failing`; the `platform` tag names it, one issue per platform). Notify on a new issue or regression and on another occurrence. It comes at most every six hours for a platform, from all API replicas together. What to do is in "Platforms" below.
 - **API 5xx** (Node project, `signal=request_5xx`). Notify when an issue is seen more than five times in an hour, with a 30-minute notification interval.
 - **Process and browser errors** (both projects, `signal=unhandled_error`, and `process_startup_failed` on Node). Notify on new issues and regressions.
 
@@ -226,6 +227,8 @@ curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
 curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
   https://web-production-f949fa7e.up.railway.app/api/metrics | grep 'source_refreshes.* [1-9]'
 ```
+
+**When `platform_failing` arrives**, most of that platform's Sources tried in the last six hours failed. The counts above say why. `blocked`, `rate-limited` and `unreadable` do not pass by themselves.
 
 ### External readiness monitor
 

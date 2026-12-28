@@ -1,4 +1,5 @@
 import type { ErrorEvent } from "@sentry/node"
+import { PLATFORM_GROUPS } from "../../domain/sources/platformHealth.js"
 
 const signals = [
     "request_5xx",
@@ -8,6 +9,7 @@ const signals = [
     "search_index_unavailable",
     "search_index_behind",
     "search_index_outdated",
+    "platform_failing",
     "process_startup_failed",
     "unhandled_error",
 ] as const
@@ -26,6 +28,9 @@ export function scrubEvent(
     const route = event.tags?.route
     const job = event.tags?.job
     const status = event.tags?.status
+    const platform = PLATFORM_GROUPS.find(
+        (group) => group === event.tags?.platform,
+    )
     const tags = {
         signal,
         ...(typeof route === "string" && routes.has(route) ? { route } : {}),
@@ -36,6 +41,7 @@ export function scrubEvent(
         status <= 599
             ? { status }
             : {}),
+        ...(platform ? { platform } : {}),
     }
     const original = event.exception?.values?.at(-1)
     const frames = original?.stacktrace?.frames
@@ -64,7 +70,7 @@ export function scrubEvent(
         },
         fingerprint: [
             signal,
-            String(tags.route ?? tags.job ?? ""),
+            String(tags.route ?? tags.job ?? tags.platform ?? ""),
             String(tags.status ?? ""),
             ...(signal === "unhandled_error" ||
             signal === "process_startup_failed"

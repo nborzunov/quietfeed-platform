@@ -1,9 +1,13 @@
 import { SourceUnavailable, type FailureReason } from "./refreshPolicy.js"
 import { PrivateProfile } from "./source.js"
-import { platformOf, type PlatformName } from "./sourceLink.js"
+import { platformOf, PLATFORM_NAMES, type PlatformName } from "./sourceLink.js"
 
 /** What refreshes are counted by: a platform, or `rss` for every other Source. */
 export type PlatformGroup = PlatformName | "rss"
+export const PLATFORM_GROUPS: readonly PlatformGroup[] = [
+    ...PLATFORM_NAMES,
+    "rss",
+]
 
 /** How a refresh ended: it worked, or why it did not. */
 export type RefreshResultName = "worked" | FailureReason
@@ -26,3 +30,27 @@ export function failureReasonOf(error: unknown): FailureReason {
 export const REFRESHES_COUNTED_OVER_MS = 24 * 60 * 60 * 1000
 /** Counts older than this are deleted. */
 export const REFRESHES_KEPT_MS = 7 * 24 * 60 * 60 * 1000
+
+/** A platform's Sources tried lately, and those whose last attempt failed. */
+export type PlatformAttempts = {
+    platform: PlatformGroup
+    tried: number
+    failed: number
+}
+
+/** Whether a platform fails is judged by the Sources tried this recently. */
+export const PLATFORM_JUDGED_OVER_MS = 6 * 60 * 60 * 1000
+/** While it goes on failing, the operator is told again this often. */
+export const PLATFORM_ALERT_AGAIN_AFTER_MS = 6 * 60 * 60 * 1000
+/** Fewer failing Sources than this say nothing about their platform. */
+const FAILING_SOURCES_AT_LEAST = 3
+
+/**
+ * Most refreshes of the platform fail. It counts Sources, not refreshes: a
+ * failing Source is tried far more often than one that works, so a few broken
+ * ones would soon outnumber the rest.
+ */
+export function mostRefreshesFail(attempts: PlatformAttempts): boolean {
+    const { tried, failed } = attempts
+    return failed >= FAILING_SOURCES_AT_LEAST && failed * 2 > tried
+}

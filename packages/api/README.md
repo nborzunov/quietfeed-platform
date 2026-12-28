@@ -76,6 +76,7 @@ A Source's first Subscription ever (`SourceHistory.startOnSubscribe`: no Subscri
 A platform is one of `PLATFORM_NAMES` (`domain/sources/sourceLink.ts`); every other Source is RSS and counts as the group `rss`. `sources.platform` stores the group (`platformGroupOf`), so changing which links a platform owns needs a migration of the stored ones.
 
 - **Counts** (#129): each refresh, by the crawl or a reader, adds one to `platform_refreshes` for its hour, platform and result: `worked`, or one of the few reasons in `FAILURE_REASONS` (`domain/sources/refreshPolicy.ts`), never an error's text or a link. A link that never loaded is not counted while it fails, because it may be a reader's mistake. `/metrics` shows the last 24 hours as `media_crawler_source_refreshes{platform,result}`, summed over all instances.
+- **Alert**: the `platforms.watch` job looks every five minutes at each platform's Sources tried in the last six hours (`watchPlatforms`). When the last attempt of more than half of them failed, and of at least three (`mostRefreshesFail`), it logs `most refreshes of a platform fail` and reports `platform_failing` with the platform to Sentry, again every six hours while it lasts. It counts Sources, not refreshes, so one broken Source raises nothing however often it is tried. `platform_alerts` holds when the operator was last told, for all instances.
 
 ## Redis, jobs and events
 

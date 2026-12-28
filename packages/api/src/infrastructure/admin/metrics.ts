@@ -4,19 +4,17 @@ import type { FastifyInstance } from "fastify"
 import type { SearchBacklog } from "../../application/search/searchChangeRepository.js"
 import {
     REFRESHES_COUNTED_OVER_MS,
-    type PlatformGroup,
+    PLATFORM_GROUPS,
     type RefreshResultName,
 } from "../../domain/sources/platformHealth.js"
 import type { RefreshCount } from "../../domain/sources/platformHealthRepository.js"
 import { FAILURE_REASONS } from "../../domain/sources/refreshPolicy.js"
-import { PLATFORM_NAMES } from "../../domain/sources/sourceLink.js"
 import { emailDeliveries } from "../db/schema.js"
 import type { QueueName } from "../../domain/events/catalog.js"
 
 const EMAIL_STATUSES = ["pending", "sending", "failed"] as const
 type EmailStatus = (typeof EMAIL_STATUSES)[number]
 
-const PLATFORMS: readonly PlatformGroup[] = [...PLATFORM_NAMES, "rss"]
 const RESULTS: readonly RefreshResultName[] = ["worked", ...FAILURE_REASONS]
 
 export interface QueueMetrics {
@@ -73,7 +71,7 @@ export function prometheusMetrics(metrics: QueueMetrics): string {
         lines.push(
             "# HELP media_crawler_source_refreshes Refreshes of each platform's Sources in the last 24 hours, by how they ended.",
             "# TYPE media_crawler_source_refreshes gauge",
-            ...PLATFORMS.flatMap((platform) =>
+            ...PLATFORM_GROUPS.flatMap((platform) =>
                 RESULTS.map((result) => {
                     const counted = refreshes.find(
                         (count) =>

@@ -7,6 +7,8 @@ import sharp from "sharp"
 import { buildApp } from "./app.js"
 import type { OutgoingEmail } from "./application/delivery/deliveryDeps.js"
 import { Digest } from "./domain/digests/digest.js"
+import { Source } from "./domain/sources/source.js"
+import { telegramChannelLink } from "./domain/sources/sourceLink.js"
 import {
     configFrom,
     type Config,
@@ -272,6 +274,27 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             body,
             /source_refreshes\{platform="rss",result="worked"\} [1-9]/,
         )
+    })
+
+    test("a platform whose Sources fail is noted for the operator", async () => {
+        for (const name of ["one", "two", "three"])
+            await app.repositories.sources.save(
+                new Source({
+                    rssLink: telegramChannelLink(`${name}_channel`),
+                    lastFetchAt: hoursAgo(24),
+                    refreshState: {
+                        attemptAt: hoursAgo(1).getTime(),
+                        error: "Provider unavailable (403)",
+                    },
+                }),
+            )
+        await app.jobs.enqueue("platforms.watch", {})
+        await eventually(async () => {
+            const { rows } = await app.pg.query(
+                "select platform from platform_alerts",
+            )
+            assert.deepEqual(rows, [{ platform: "telegram" }])
+        })
     })
 
     test("GET /feed says how loading a Source's older Posts stands", async () => {

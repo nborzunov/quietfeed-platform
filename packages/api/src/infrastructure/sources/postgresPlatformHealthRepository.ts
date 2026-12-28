@@ -1,5 +1,6 @@
-import { gt, lt, sql } from "drizzle-orm"
+import { and, gt, isNotNull, lt, lte, sql } from "drizzle-orm"
 import type {
+    PlatformAttempts,
     PlatformGroup,
     RefreshResultName,
 } from "../../domain/sources/platformHealth.js"
@@ -8,7 +9,7 @@ import type {
     RefreshCount,
 } from "../../domain/sources/platformHealthRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { platformRefreshes } from "../db/schema.js"
+import { platformAlerts, platformRefreshes, sources } from "../db/schema.js"
 
 const HOUR_MS = 60 * 60 * 1000
 
@@ -52,5 +53,43 @@ export class PostgresPlatformHealthRepository implements PlatformHealthRepositor
         await this.database.current
             .delete(platformRefreshes)
             .where(lt(platformRefreshes.hour, before))
+    }
+
+    async attemptsSince(since: Date): Promise<PlatformAttempts[]> {
+        // A state stored long ago may hold a NUL, which jsonb refuses.
+        const state = sql`case when position('\\u0000' in ${sources.refreshState}) = 0 then ${sources.refreshState}::jsonb end`
+        const rows = await this.database.current
+            .select({
+                platform: sources.platform,
+                tried: sql<number>`count(*)::int`,
+                failed: sql<number>`(count(*) filter (where ${state} ->> 'error' is not null))::int`,
+            })
+            .from(sources)
+            .where(
+                and(
+                    isNotNull(sources.platform),
+                    gt(sources.lastFetchAt, new Date(0)),
+                    sql`(${state} ->> 'attemptAt')::numeric > ${since.getTime()}`,
+                ),
+            )
+            .groupBy(sources.platform)
+        return rows as PlatformAttempts[]
+    }
+
+    async claimAlert(
+        platform: PlatformGroup,
+        now: Date,
+        toldBefore: Date,
+    ): Promise<boolean> {
+        const claimed = await this.database.current
+            .insert(platformAlerts)
+            .values({ platform, alertedAt: now })
+            .onConflictDoUpdate({
+                target: platformAlerts.platform,
+                set: { alertedAt: now },
+                setWhere: lte(platformAlerts.alertedAt, toldBefore),
+            })
+            .returning({ platform: platformAlerts.platform })
+        return claimed.length > 0
     }
 }
