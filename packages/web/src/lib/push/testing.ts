@@ -65,6 +65,7 @@ export function fakeBrowser(
 			remembered = next
 		},
 		exclusive: (work) => work(),
+		idle: async () => true,
 	}
 	return {
 		browser,

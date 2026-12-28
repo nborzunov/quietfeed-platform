@@ -5,7 +5,7 @@ import { messages as m } from '../i18n/en.ts'
 import { toasts } from '../toasts/toasts.ts'
 import { settlePush } from './account.ts'
 import { pushBrowser, type PushBrowser } from './browser.ts'
-import { atMost } from './time.ts'
+import { atMost, fetchWithin, REQUEST_MS } from './time.ts'
 
 /** Why this browser can't get push now; the page says what to do about it. */
 export type PushProblem = 'blocked' | 'dismissed' | 'unsupported' | 'install'
@@ -47,12 +47,15 @@ export function createPushState(
 	accountId: string,
 	overrides: Partial<Effects> = {},
 ) {
+	const leaving = new AbortController()
 	const deps: Effects = {
 		browser: pushBrowser,
-		settle: () => settlePush(accountId),
+		settle: () => settlePush(accountId, { signal: leaving.signal }),
 		list: () => api.listPushDevices(),
-		register: (registration) => api.registerPushDevice(registration),
-		remove: (deviceId) => api.removePushDevice(deviceId),
+		register: (registration) =>
+			api.registerPushDevice(registration, fetchWithin(REQUEST_MS)),
+		remove: (deviceId) =>
+			api.removePushDevice(deviceId, fetchWithin(REQUEST_MS)),
 		waitMs: 3000,
 		listMs: 15_000,
 		...overrides,
@@ -113,6 +116,8 @@ export function createPushState(
 			patch({ here })
 			return true
 		} catch (error) {
+			// The API may have saved it all the same, when only its answer was lost.
+			outdated = true
 			toasts.error(
 				error instanceof api.ApiError
 					? api.errorMessage(error)
@@ -170,9 +175,12 @@ export function createPushState(
 				await atMost(deps.waitMs, settled, () => {
 					late = true
 				})
+				const idle = () => browser.idle().catch(() => true)
+				const idleBefore = await idle()
 				const { shown, unlisted } = await readDevices()
+				const undisturbed = idleBefore && (await idle())
 				patch({ status: 'ready', ...shown, problem: problem() })
-				if (!late && !unlisted) return
+				if (!late && !unlisted && undisturbed) return
 				// Push work still runs, here or in another tab: show what it changes.
 				void settled
 					.then(() => browser.exclusive(async () => {}))
@@ -201,6 +209,7 @@ export function createPushState(
 				})
 				patch({ here: null })
 			} catch (error) {
+				outdated = true
 				toasts.error(api.errorMessage(error))
 			} finally {
 				patch({ busy: false })
@@ -232,6 +241,7 @@ export function createPushState(
 		},
 		dispose() {
 			disposed = true
+			leaving.abort()
 			stopWatching()
 		},
 	}

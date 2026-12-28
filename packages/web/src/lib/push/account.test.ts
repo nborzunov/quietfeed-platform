@@ -319,3 +319,34 @@ test('with unreadable storage a browser removed elsewhere stays off for good', a
 	assert.deepEqual(await settle(fake, []), ['list'])
 	assert.deepEqual([fake.held(), fake.remembered()], [null, null])
 })
+
+test('a given-up address is remembered for the next start, also when nothing was', async () => {
+	const fake = fakeBrowser({ holds: mine.endpoint, fails: true })
+	await settle(fake, [], 'KEY', undefined, undefined, goneMine)
+	assert.equal(fake.held(), null)
+	assert.deepEqual(fake.remembered(), mine)
+})
+
+test('nothing is registered for an account that is no longer signed in', async () => {
+	const session = new AbortController()
+	const fake = fakeBrowser({
+		holds: 'https://push.test/new',
+		remembers: mine,
+	})
+	const registered: string[] = []
+	await settlePush('u1', {
+		signal: session.signal,
+		browser: {
+			...fake.browser,
+			subscribe: async (key) => {
+				const made = await fake.browser.subscribe(key)
+				session.abort()
+				return made
+			},
+		},
+		list: async () => ({ publicKey: 'KEY', devices: [device('mine')] }),
+		register: async ({ endpoint }) => registered.push(endpoint),
+	})
+	assert.deepEqual(registered, [])
+	assert.deepEqual(fake.remembered(), mine)
+})

@@ -369,3 +369,48 @@ test('the list is never read while holding other tabs up', async () => {
 	await push.load()
 	assert.deepEqual(seen, [false])
 })
+
+test('a registration whose answer was lost shows as on', async () => {
+	clearToasts()
+	const devices: PushDeviceView[] = []
+	const push = createPushState('u1', {
+		browser: fakeBrowser().browser,
+		settle: async () => {},
+		list: async () => ({ publicKey: 'KEY', devices: [...devices] }),
+		register: async ({ endpoint }) => {
+			devices.push(device('here', endpoint))
+			throw new ApiError(503, 'unavailable')
+		},
+	})
+	await push.load()
+	assert.equal(await push.turnOn(), false)
+	await soon()
+	assert.equal(get(push).here?.deviceId, 'here')
+	clearToasts()
+})
+
+test('a list read between adding a new address and removing the old one is read again', async () => {
+	let devices = [device('new'), device('old')]
+	let finish = () => {}
+	const otherTab = new Promise<void>((resolve) => (finish = resolve))
+	let working = true
+	const push = createPushState('u1', {
+		browser: {
+			...fakeBrowser({ holds: 'https://push.test/new' }).browser,
+			idle: async () => !working,
+			exclusive: async (work) => {
+				await otherTab
+				return work()
+			},
+		},
+		settle: async () => {},
+		list: async () => ({ publicKey: 'KEY', devices }),
+	})
+	await push.load()
+	assert.equal(get(push).status, 'ready')
+	devices = [device('new')]
+	working = false
+	finish()
+	await soon()
+	assert.deepEqual(get(push).others, [])
+})

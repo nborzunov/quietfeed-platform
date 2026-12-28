@@ -31,6 +31,8 @@ export type PushBrowser = {
 	remember(registration: Remembered): Promise<void>
 	/** One tab at a time, and for a limited time: a check in one never undoes a registration under way in another. */
 	exclusive<T>(work: () => Promise<T>): Promise<T>
+	/** Whether no `exclusive` work runs now, in any tab or the worker. */
+	idle(): Promise<boolean>
 }
 
 /** Built from `src/service-worker`; it only shows and opens notifications. */
@@ -69,7 +71,8 @@ export function createPushBrowser(
 	workerType: WorkerType = 'classic',
 	/** Others wait for `exclusive` work, so a silent push service must not hold it. */
 	subscribeMs = 20_000,
-	exclusiveMs = 30_000,
+	/** Longer than any work's own limits together, so it ends only what is stuck. */
+	exclusiveMs = 90_000,
 ): PushBrowser {
 	const memory = pushMemory(window?.caches)
 	const held = async () => {
@@ -148,6 +151,12 @@ export function createPushBrowser(
 		remembered: async () => (await memory.read()).remembered,
 		recall: memory.read,
 		remember: memory.write,
+		idle: async () =>
+			(await window?.navigator.locks?.request(
+				PUSH_LOCK,
+				{ ifAvailable: true },
+				async (lock) => lock !== null,
+			)) ?? true,
 		exclusive: async (work) => {
 			const limited = () =>
 				atMost(exclusiveMs, work(), () => {

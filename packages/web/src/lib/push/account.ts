@@ -1,6 +1,6 @@
 import * as api from '../api.ts'
 import { pushBrowser, type PushBrowser } from './browser.ts'
-import { atMost } from './time.ts'
+import { atMost, fetchWithin, REQUEST_MS } from './time.ts'
 
 /** Signing out never waits longer than this for the browser, before or after. */
 const WAIT_MS = 1000
@@ -41,16 +41,19 @@ export async function forgetPush(browser: PushBrowser = pushBrowser) {
 export async function settlePush(
 	accountId: string,
 	{
+		signal,
 		browser = pushBrowser,
-		list = () => api.listPushDevices(),
-		register = (registration) => api.registerPushDevice(registration),
-		remove = (deviceId) => api.removePushDevice(deviceId),
+		list = () => api.listPushDevices(fetchWithin(REQUEST_MS)),
+		register = (registration) =>
+			api.registerPushDevice(registration, fetchWithin(REQUEST_MS)),
+		remove = (deviceId) =>
+			api.removePushDevice(deviceId, fetchWithin(REQUEST_MS)),
 	}: {
+		/** Aborted when the account is no longer signed in here. */
+		signal?: AbortSignal
 		browser?: PushBrowser
 		list?: () => Promise<api.PushDevices>
-		register?: (
-			registration: api.PushRegistration,
-		) => Promise<api.PushDeviceView>
+		register?: (registration: api.PushRegistration) => Promise<unknown>
 		remove?: (deviceId: string) => Promise<unknown>
 	} = {},
 ) {
@@ -63,7 +66,9 @@ export async function settlePush(
 		await browser.exclusive(async () => {
 			const held = await browser.current()
 			const { failed, remembered } = await browser.recall()
+			signal?.throwIfAborted()
 			const { publicKey, devices, gone = [] } = await list()
+			signal?.throwIfAborted()
 			if (!publicKey) return
 			const at = (known: typeof gone, endpoint: string | undefined) =>
 				known.find((device) => device.endpoint === endpoint)
@@ -79,10 +84,12 @@ export async function settlePush(
 				return failed ? browser.end() : browser.unsubscribe()
 			}
 			if (held && at(gone, held.endpoint)) {
+				await browser.remember({ accountId, endpoint: held.endpoint })
 				await browser.end()
 			}
 			// The server's key may be new; the browser then subscribes again.
 			const next = await browser.subscribe(publicKey)
+			signal?.throwIfAborted()
 			if (!at(devices, next.endpoint)) await register(next)
 			await browser.remember({ accountId, endpoint: next.endpoint })
 			if (old.endpoint !== next.endpoint) await remove(old.deviceId)

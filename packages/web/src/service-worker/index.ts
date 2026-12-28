@@ -20,6 +20,7 @@ import {
 	type PushNotice,
 } from '../lib/push/worker.ts'
 import { pushMemory } from '../lib/push/memory.ts'
+import { fetchWithin, REQUEST_MS } from '../lib/push/time.ts'
 
 const API = '/api'
 
@@ -119,7 +120,10 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 const memory = pushMemory(self.caches)
 
 const devices = (path = '', init?: RequestInit) =>
-	fetch(`${API}/push/devices${path}`, { credentials: 'include', ...init })
+	fetchWithin(REQUEST_MS)(`${API}/push/devices${path}`, {
+		credentials: 'include',
+		...init,
+	})
 
 /** The signed-in account's push registration, for `followAddress`. */
 const account: Parameters<typeof followAddress>[1] = {

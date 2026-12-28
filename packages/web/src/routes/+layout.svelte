@@ -106,7 +106,8 @@
 		if (!accountId) return
 		const release = sharedRealtime().connect()
 		notificationFeed.start()
-		void settlePush(accountId)
+		const session = new AbortController()
+		void settlePush(accountId, { signal: session.signal })
 		// The account's keyboard shortcuts, and the ones that work on every page.
 		void shortcuts.load()
 		const stopListening = listenForShortcuts()
@@ -130,6 +131,7 @@
 			)
 		})
 		return () => {
+			session.abort()
 			stopAppShortcuts()
 			stopListening()
 			shortcuts.clear()
