@@ -12,7 +12,13 @@ import { m } from '../copy'
  * The real service worker, given a push through the browser's own debugging
  * protocol. The default headless shell can't show notifications; full Chromium can.
  */
-test.use({ channel: 'chromium' })
+test.use({
+	channel: 'chromium',
+	// On Linux it would hand them to the developer's own desktop, and depend on it.
+	launchOptions: {
+		env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:' },
+	},
+})
 
 test('a push shows a notification; a click goes to its Post in the open tab and marks it read', async ({
 	page,

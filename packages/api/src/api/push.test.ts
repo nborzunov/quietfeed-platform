@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { MAX_PUSH_DEVICES } from "../domain/push/pushDevice.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { testBrowser } from "../test/support/testPushDevice.js"
+import { testBrowser, testPushDevice } from "../test/support/testPushDevice.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import type { PushDeviceView } from "./contracts/index.js"
@@ -207,4 +207,41 @@ test("only the latest gone browsers are kept", async (t) => {
     const { gone } = await list("ada")
     assert.equal(gone?.length, MAX_PUSH_DEVICES)
     assert.ok(!gone.some(({ endpoint }) => endpoint === at("0")))
+})
+
+test("a browser that becomes gone while the list is read is still in the answer", async (t) => {
+    const { pushDevices } = await testStorage({ users: [testUser("ada")] })
+    const device = await pushDevices.save(testPushDevice({ userId: "ada" }))
+    let goneRead = () => {}
+    const afterGoneRead = new Promise<void>((resolve) => (goneRead = resolve))
+    const app = await createRouteTestApp(
+        t,
+        pushRoutes({
+            deps: {
+                now: () => new Date(),
+                // Between two reads, a push gets a 410.
+                pushDevices: Object.assign(Object.create(pushDevices), {
+                    async listGoneByUser(userId: string) {
+                        const gone = await pushDevices.listGoneByUser(userId)
+                        goneRead()
+                        return gone
+                    },
+                    async listByUser(userId: string) {
+                        await afterGoneRead
+                        await pushDevices.markGone("ada", device.id, new Date())
+                        return pushDevices.listByUser(userId)
+                    },
+                }) as typeof pushDevices,
+            },
+            publicKey: "public-key",
+            sessionUserId: async (token) => token,
+        }),
+    )
+    const answer = (
+        await app.inject({
+            url: "/push/devices",
+            headers: { cookie: "session=ada" },
+        })
+    ).json<{ devices: unknown[]; gone?: unknown[] }>()
+    assert.equal(answer.devices.length + (answer.gone?.length ?? 0), 1)
 })

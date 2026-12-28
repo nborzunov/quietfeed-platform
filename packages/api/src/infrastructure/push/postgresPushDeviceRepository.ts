@@ -124,6 +124,23 @@ export class PostgresPushDeviceRepository implements PushDeviceRepository {
         return rows.map(toDevice)
     }
 
+    async listWithGone(userId: string) {
+        const rows = await this.database.current
+            .select()
+            .from(pushDevices)
+            .where(eq(pushDevices.userId, userId))
+            .orderBy(
+                desc(pushDevices.goneAt),
+                desc(pushDevices.createdAt),
+                pushDevices.id,
+            )
+        const isGone = (row: (typeof rows)[number]) => row.goneAt !== null
+        return {
+            devices: rows.filter((row) => !isGone(row)).map(toDevice),
+            gone: rows.filter(isGone).map(toDevice),
+        }
+    }
+
     async deleteByEndpoint(endpoint: string): Promise<void> {
         await this.database.current
             .delete(pushDevices)

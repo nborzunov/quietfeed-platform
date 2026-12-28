@@ -225,3 +225,58 @@ test('Settings lists the browsers while push work elsewhere never ends', async (
 	assert.equal(get(push).here?.deviceId, 'new')
 	assert.equal(get(push).others.length, 1)
 })
+
+test('Settings reads the browsers while no other tab changes them', async () => {
+	let locked = false
+	const seen: boolean[] = []
+	const push = createPushState('u1', {
+		browser: {
+			...fakeBrowser().browser,
+			async exclusive(work) {
+				locked = true
+				try {
+					return await work()
+				} finally {
+					locked = false
+				}
+			},
+		},
+		settle: async () => {},
+		list: async () => {
+			seen.push(locked)
+			return { publicKey: 'KEY', devices: [] }
+		},
+	})
+	await push.load()
+	assert.deepEqual(seen, [true])
+})
+
+test('turning on while push work still runs leaves no old entry of this browser', async () => {
+	clearToasts()
+	let devices = [device('old')]
+	let settled = () => {}
+	let registered = () => {}
+	const fake = fakeBrowser({ holds: 'https://push.test/new' })
+	const push = createPushState('u1', {
+		browser: fake.browser,
+		waitMs: 5,
+		settle: () => new Promise<void>((resolve) => (settled = resolve)),
+		list: async () => ({ publicKey: 'KEY', devices }),
+		register: () =>
+			new Promise((resolve) => (registered = () => resolve(device('new')))),
+	})
+	await push.load()
+	assert.deepEqual(
+		get(push).others.map((d) => d.deviceId),
+		['old'],
+	)
+	const turningOn = push.turnOn()
+	devices = [device('new')]
+	settled()
+	await new Promise((resolve) => setTimeout(resolve, 5))
+	registered()
+	await turningOn
+	await new Promise((resolve) => setTimeout(resolve, 5))
+	assert.equal(get(push).here?.deviceId, 'new')
+	assert.deepEqual(get(push).others, [])
+})

@@ -2,7 +2,7 @@ import type { PushDevice } from "./pushDevice.js"
 
 /**
  * A gone browser is one its push service gave up on (404 or 410). Only
- * `listGoneByUser` still answers with it: the browser may have a new address,
+ * `listGoneByUser` and `listWithGone` still answer with it: the browser may have a new address,
  * and must not take this for its reader having removed it.
  */
 export interface PushDeviceRepository {
@@ -23,6 +23,13 @@ export interface PushDeviceRepository {
     markGone(userId: string, id: string, at: Date): Promise<void>
     /** The latest first. */
     listGoneByUser(userId: string): Promise<PushDevice[]>
+    /**
+     * Both lists as of one moment. Read apart, a browser that becomes gone in
+     * between would be in neither, as if its reader had removed it.
+     */
+    listWithGone(
+        userId: string,
+    ): Promise<{ devices: PushDevice[]; gone: PushDevice[] }>
     /** The browser signed out. */
     deleteByEndpoint(endpoint: string): Promise<void>
 }

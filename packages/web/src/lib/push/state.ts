@@ -72,6 +72,8 @@ export function createPushState(
 	let publicKey: string | null = null
 	let dismissed = false
 	let disposed = false
+	/** The list was read before other push work ended. */
+	let outdated = false
 
 	const patch = (change: Partial<PushViewState>) => {
 		if (!disposed) state.update((s) => ({ ...s, ...change }))
@@ -116,6 +118,7 @@ export function createPushState(
 			return false
 		} finally {
 			patch({ busy: false, problem: problem() })
+			refreshIfOutdated()
 		}
 	}
 
@@ -132,12 +135,26 @@ export function createPushState(
 		}
 	}
 
-	/** Shows what push work that outlasted `load` changed, unless the reader changed something meanwhile. */
+	/** Shows what push work that outlasted `load` changed; after the reader's own change, if one is under way. */
 	async function refresh() {
+		outdated = true
+		if (current.busy || current.removeBusy) return
+		outdated = false
 		const { here, others } = current
-		const read = await readDevices()
-		if (current.here === here && current.others === others && !current.busy)
-			patch(read)
+		const read = await browser.exclusive(readDevices)
+		if (disposed) return
+		// The reader changed something meanwhile, so this may be from before.
+		if (
+			current.busy ||
+			current.removeBusy ||
+			current.here !== here ||
+			current.others !== others
+		)
+			return refresh()
+		patch(read)
+	}
+	const refreshIfOutdated = () => {
+		if (outdated && !disposed) void refresh().catch(() => {})
 	}
 
 	return {
@@ -147,14 +164,13 @@ export function createPushState(
 			try {
 				const settled = deps
 					.settle()
-					.then(() => browser.exclusive(async () => {}))
 					.catch(() => {})
-				const late = await atMost(
-					deps.waitMs,
-					settled.then(() => false),
-					() => true,
-				)
-				const read = await readDevices()
+					.then(() => browser.exclusive(readDevices))
+				let late = false
+				const read = await atMost(deps.waitMs, settled, () => {
+					late = true
+					return Promise.any([settled, readDevices()])
+				})
 				patch({ status: 'ready', ...read, problem: problem() })
 				if (late) void settled.then(refresh).catch(() => {})
 			} catch {
@@ -182,6 +198,7 @@ export function createPushState(
 				toasts.error(api.errorMessage(error))
 			} finally {
 				patch({ busy: false })
+				refreshIfOutdated()
 			}
 		},
 		askRemove(device: PushDeviceView) {
@@ -204,6 +221,7 @@ export function createPushState(
 				patch({ removeMessage: api.errorMessage(error) })
 			} finally {
 				patch({ removeBusy: false })
+				refreshIfOutdated()
 			}
 		},
 		dispose() {

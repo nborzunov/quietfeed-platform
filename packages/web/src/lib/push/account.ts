@@ -5,6 +5,9 @@ import { atMost } from './time.ts'
 /** Signing out never waits longer than this for the browser, before or after. */
 const WAIT_MS = 1000
 
+/** The API's `MAX_PUSH_DEVICES`: registering one more removes the oldest. */
+const MAX_DEVICES = 20
+
 /** Signs out, and stops this browser's push notifications for the account. */
 export async function signOutHere({
 	browser = pushBrowser,
@@ -54,6 +57,20 @@ export async function settlePush(
 		remove?: (deviceId: string) => Promise<unknown>
 	} = {},
 ) {
+	/**
+	 * Keeps the subscription, but has the API send it nothing: registering takes
+	 * it from any other account, and then it is removed. Where that can't be done
+	 * safely the subscription ends, so nobody's notifications arrive here.
+	 */
+	const pause = async (held: api.PushRegistration, registered: number) => {
+		if (registered >= MAX_DEVICES) return browser.unsubscribe()
+		const { deviceId } = await register(held)
+		try {
+			await remove(deviceId)
+		} catch {
+			await browser.unsubscribe()
+		}
+	}
 	const nothingToDo = async () => {
 		if (await browser.current()) return false
 		return !(await browser.remembered()) || browser.permission() !== 'granted'
@@ -74,11 +91,9 @@ export async function settlePush(
 					? at(known, remembered.endpoint)
 					: undefined)
 			if (!old) {
-				if (!held || !failed) return browser.unsubscribe()
-				// Whose it is can't be told until storage works again. Registering
-				// takes it from any other account; removing it then sends it nothing.
-				const { deviceId } = await register(held)
-				await remove(deviceId)
+				if (!failed) return browser.unsubscribe()
+				// Whose this browser's push is can't be told until storage works again.
+				if (held) await pause(held, devices.length)
 				return
 			}
 			if (held && at(gone, held.endpoint)) {
