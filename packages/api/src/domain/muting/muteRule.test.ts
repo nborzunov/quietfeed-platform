@@ -46,6 +46,12 @@ test("a phrase matches whole words in any letter case", () => {
         ["2026", "In 12026", false],
         // These scripts put no spaces between words.
         ["広告", "新しい広告です", true],
+        ["AI", "新しいAIツール", true],
+        ["AI", "データーAI", true],
+        ["AI", "新しいRAIDツール", false],
+        ["e-mail", "Your E-Mail is full", true],
+        ["give-away", "A give away", false],
+        ["a/b|c", "Test a/b|c now", true],
     ] as const)
         assert.equal(
             rule(phrase).matches(post(title)),

@@ -233,6 +233,9 @@ async function store(
                 playbackPosition: row.playback?.position ?? null,
                 playbackDuration: row.playback?.duration ?? null,
                 playbackUpdatedAt: row.playback?.updatedAt ?? null,
+                mutedAt: row.mute?.at ?? null,
+                muteReason: row.mute?.kind ?? null,
+                muteRuleId: row.mute?.kind === "rule" ? row.mute.ruleId : null,
             })),
         )
     for (const digest of state.digests ?? [])

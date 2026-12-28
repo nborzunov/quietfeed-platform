@@ -1,16 +1,26 @@
 import { Parser } from "htmlparser2"
-import type {
-    FeedChoice,
-    FeedPages,
-    FoundFeeds,
-} from "../../application/feeds/feedPages.js"
+import type { Validator } from "../../application/feeds/feedFetcher.js"
+import type { FeedChoice } from "../../application/feeds/feedPages.js"
 import {
     canonicalizeRssLink,
     type TrustedFeedHosts,
 } from "../../domain/sources/canonicalizeRssLink.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { InvalidRawRssLink, NoFeedFound } from "../../domain/sources/source.js"
-import { FEED_ACCEPT, readRssFeed } from "./rssFeed.js"
+import { readIfChanged } from "../http/onlyIfChanged.js"
+import { complete } from "../platforms/readSource.js"
+import { FEED_ACCEPT, parseRssFeed } from "./rssFeed.js"
+
+/** What an address answered, to be read again without asking it again. */
+export type SiteAnswer = {
+    /** Gives the answer to any request, or throws the refusal. */
+    fetchPage: typeof fetch
+    validators: Validator[]
+}
+
+/** `answer` is what `rssLink` said, when it was asked. */
+export type SiteFeeds =
+    { rssLink: string; answer?: SiteAnswer } | { choices: FeedChoice[] }
 
 /** The time one preview has; the page and every address tried share it. */
 const BUDGET_MS = 15_000
@@ -35,48 +45,77 @@ function isWebPage(text: string): boolean {
     return page >= 0 && (feed < 0 || page < feed)
 }
 
+async function isFeed(response: Response, link: string): Promise<boolean> {
+    try {
+        await parseRssFeed(await response.text(), link)
+        return response.ok
+    } catch {
+        return false
+    }
+}
+
 /** Reads a site's pages through the guarded Source transport. */
-export class SiteFeedPages implements FeedPages {
+export class SiteFeedPages {
     constructor(
         private readonly fetchPage: typeof fetch,
         private readonly trustedHosts?: TrustedFeedHosts,
         private readonly budgetMs = BUDGET_MS,
     ) {}
 
-    async feedsAt(link: string): Promise<FoundFeeds> {
+    /**
+     * `link` itself when it is a feed, or when only loading it can say what is
+     * wrong with it; else the feeds of the page it opens. Throws `NoFeedFound`.
+     */
+    async feedsAt(link: string): Promise<SiteFeeds> {
         const deadline = AbortSignal.timeout(this.budgetMs)
-        const page = await this.#page(link, deadline)
-        if (!page) return { rssLink: link }
-        const announced = this.#announced(page.html, page.address).filter(
+        const { answer, response } = await this.#ask(
+            link,
+            `${FEED_ACCEPT}, text/html;q=0.5`,
+            deadline,
+        )
+        // Loading it as a feed would only wait as long again.
+        if (!response && deadline.aborted)
+            throw new SourceUnavailable("Provider could not be reached")
+        const html = response ? await response.text() : ""
+        if (!isWebPage(html)) return { rssLink: link, answer }
+        const address = response?.url || link
+        const announced = this.#announced(html, address).filter(
             (choice) => choice.link !== link,
         )
         if (announced.length > 1) return { choices: announced }
-        const found =
-            announced[0]?.link ??
-            (await this.#atCommonPath(page.address, deadline))
+        if (announced[0]) return { rssLink: announced[0].link }
+        const found = await this.#atCommonPath(address, deadline)
         if (!found) throw new NoFeedFound()
-        return { rssLink: found }
+        return found
     }
 
-    /** The web page at `link`; undefined for anything else, refusals included. */
-    async #page(
+    /** Asks an address once; without a response it refused, as `answer` tells. */
+    async #ask(
         link: string,
+        accept: string,
         signal: AbortSignal,
-    ): Promise<{ html: string; address: string } | undefined> {
+    ): Promise<{ answer: SiteAnswer; response?: Response; error?: unknown }> {
         try {
-            const response = await this.fetchPage(link, {
-                headers: { accept: `${FEED_ACCEPT}, text/html;q=0.5` },
-                signal,
-            })
-            const html = await response.text()
-            if (!isWebPage(html)) return undefined
-            return { html, address: response.url || link }
+            const { value, validators } = await readIfChanged([], async () =>
+                complete(
+                    await this.fetchPage(link, { headers: { accept }, signal }),
+                ),
+            )
+            const response = value!
+            const copy = () =>
+                Object.defineProperty(response.clone(), "url", {
+                    value: response.url,
+                })
+            return {
+                answer: { fetchPage: async () => copy(), validators },
+                response: copy(),
+            }
         } catch (error) {
             if (error instanceof InvalidRawRssLink) throw error
-            // Loading it as a feed would only wait as long again.
-            if (signal.aborted)
-                throw new SourceUnavailable("Provider could not be reached")
-            return undefined
+            const refuse = async () => {
+                throw error
+            }
+            return { answer: { fetchPage: refuse, validators: [] }, error }
         }
     }
 
@@ -107,20 +146,33 @@ export class SiteFeedPages implements FeedPages {
         return [...choices.values()]
     }
 
+    /**
+     * The first common address with a feed. One that is down is passed over, but
+     * then the site may have a feed after all, so its refusal is what is thrown.
+     */
     async #atCommonPath(
         address: string,
         signal: AbortSignal,
-    ): Promise<string | undefined> {
+    ): Promise<{ rssLink: string; answer: SiteAnswer } | undefined> {
+        let down: SourceUnavailable | undefined
         for (const path of COMMON_PATHS) {
             const link = this.#canonical(path, address)
-            if (!link || signal.aborted) return undefined
-            try {
-                await readRssFeed(this.fetchPage, link, signal)
-                return link
-            } catch {
-                // Not here: a missing page, or one that is no feed.
+            if (!link) continue
+            const { answer, response, error } = await this.#ask(
+                link,
+                FEED_ACCEPT,
+                signal,
+            )
+            if (signal.aborted) return undefined
+            if (error instanceof SourceUnavailable) {
+                // It asked us to wait: no more requests now.
+                if (error.status === 429) throw error
+                if (!error.status || error.status >= 500) down ??= error
             }
+            if (response && (await isFeed(response, link)))
+                return { rssLink: link, answer }
         }
+        if (down) throw down
         return undefined
     }
 

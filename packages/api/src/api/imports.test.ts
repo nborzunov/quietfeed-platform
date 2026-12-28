@@ -4,6 +4,7 @@ import { listSubscriptionOutline } from "../application/accounts/exportAccount.j
 import type { RunImportDeps } from "../application/imports/runImport.js"
 import { storedSourceLinks } from "../application/sources/storedSourceLinks.js"
 import type { EventPayloads } from "../domain/events/payloads.js"
+import { opmlSubscriptions } from "../domain/imports/opmlSubscriptions.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { TopicTree } from "../domain/topics/topicTree.js"
@@ -449,4 +450,61 @@ test("a site that asked us to wait is not asked again by the import", async (t) 
     await work()
     assert.equal((await run()).failed, 2)
     assert.ok(!site.calls.includes("https://busy.example/2"))
+})
+
+test("a file with the feed addresses of followed accounts follows none a second time", async (t) => {
+    const creator = "https://vimeo.com/user123"
+    const now = new Date()
+    const { preview, start, work, run, site, store } = await world(t, {
+        state: {
+            sources: [new Source({ rssLink: creator, lastFetchAt: now })],
+            subscriptions: [
+                new Subscription({
+                    userId: "ada",
+                    rssLink: creator,
+                    subscribedAt: now,
+                }),
+            ],
+        },
+    })
+    // As our export wrote it before it named the Source link.
+    const old = file(
+        `<outline type="rss" text="Ada" xmlUrl="${creator}/videos/rss"/>`,
+    )
+    assert.equal((await preview(old)).body.alreadySubscribed, 1)
+    await start(old)
+    await work()
+    assert.equal((await run()).alreadySubscribed, 1)
+    assert.deepEqual(site.calls, [])
+    assert.equal((await store.subscriptions.listByUser("ada")).length, 1)
+})
+
+test("accounts whose feed has another address keep their Source links through an export", async (t) => {
+    const links = [
+        "https://mastodon.example/api/v1/accounts/42",
+        "https://api.soundcloud.com/users/42",
+        "https://vimeo.com/user123",
+    ]
+    const now = new Date()
+    const { opml } = await world(t, {
+        state: {
+            sources: links.map(
+                (rssLink) => new Source({ rssLink, lastFetchAt: now }),
+            ),
+            subscriptions: links.map(
+                (rssLink) =>
+                    new Subscription({
+                        userId: "ada",
+                        rssLink,
+                        subscribedAt: now,
+                    }),
+            ),
+        },
+    })
+    const { outlines, ownExport } = readOpml(await opml())
+    const { feeds } = opmlSubscriptions(outlines, { maxFeeds: 9, ownExport })
+    assert.deepEqual(
+        feeds.map((entry) => entry.link).toSorted(),
+        links.toSorted(),
+    )
 })

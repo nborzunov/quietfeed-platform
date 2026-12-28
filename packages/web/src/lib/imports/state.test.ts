@@ -206,3 +206,32 @@ test('signing out forgets the import', async () => {
 		[false, null, null],
 	)
 })
+
+test('a slow file given up for another never takes its place', async () => {
+	let readSlow = (_: string) => {}
+	const started: string[] = []
+	const { state, view } = setup({
+		preview: async (text) => ({
+			feeds: text === 'slow' ? 9 : 3,
+			groups: 0,
+			alreadySubscribed: 0,
+		}),
+		start: async (text) => {
+			started.push(text)
+			return run()
+		},
+	})
+	await state.openDialog()
+	const slow = state.pick({
+		...file('slow'),
+		text: () => new Promise((resolve) => (readSlow = resolve)),
+	})
+	state.requestClose()
+	await state.openDialog()
+	await state.pick(file('quick'))
+	readSlow('slow')
+	await slow
+	assert.equal(view().summary?.feeds, 3)
+	await state.confirm()
+	assert.deepEqual(started, ['quick'])
+})

@@ -188,6 +188,13 @@ export function createImportState(overrides: Partial<Effects> = {}) {
 				patch({ discarding: true })
 			else close()
 		},
+		/** Leaving Settings with a picked file asks first; true when it did. */
+		askBeforeLeaving() {
+			if (!current.open || current.step !== 'file' || !current.summary)
+				return false
+			if (current.busy !== 'starting') patch({ discarding: true })
+			return true
+		},
 		keepEditing: () => patch({ discarding: false }),
 		discard: close,
 		showReport() {
@@ -202,10 +209,11 @@ export function createImportState(overrides: Partial<Effects> = {}) {
 			opml = ''
 			patch({ summary: null, fileName: file.name })
 			await step('reading', async () => {
+				const mine = revision
 				if (file.size > UNREADABLE_FILE_BYTES)
 					return { message: m.errors.opmlTooLarge }
 				const text = await file.text()
-				const mine = revision
+				if (mine !== revision) return {}
 				const summary = await deps.preview(text)
 				if (mine === revision) opml = text
 				return { summary }

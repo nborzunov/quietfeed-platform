@@ -84,9 +84,18 @@ export class RssFeedFetcher
         // A platform's own Source is read by its adapter.
         if (platformOfSource(this.#platforms, link)) return { rssLink: link }
         const found = await this.#pages.feedsAt(link)
-        return "choices" in found || found.rssLink === link
-            ? found
-            : { rssLink: await this.resolve(found.rssLink) }
+        if ("choices" in found) return found
+        const { rssLink: address, answer } = found
+        const rssLink = address === link ? link : await this.resolve(address)
+        if (!answer || rssLink !== address) return { rssLink }
+        const { fetchPage, validators } = answer
+        return {
+            rssLink,
+            feed: async () => ({
+                ...(await this.#readFeed(fetchPage, rssLink)),
+                validators,
+            }),
+        }
     }
 
     async fetch(
@@ -114,8 +123,15 @@ export class RssFeedFetcher
     ): Promise<FetchedFeed> {
         const platform = platformOfSource(this.#platforms, rssLink)
         if (platform) return platform.latest(rssLink, options)
+        return this.#readFeed(this.fetchPage, rssLink)
+    }
+
+    async #readFeed(
+        fetchPage: typeof fetch,
+        rssLink: string,
+    ): Promise<FetchedFeed> {
         const feed = await readSource(
-            this.fetchPage,
+            fetchPage,
             async (fetchPage) => (await readRssFeed(fetchPage, rssLink)).feed,
         )
         return { ...feed, items: withFeedPostIds(feed.items, rssLink) }

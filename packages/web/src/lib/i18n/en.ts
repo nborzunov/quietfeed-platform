@@ -1251,6 +1251,8 @@ export const messages = {
 		digestSettings: 'Digest settings',
 		showOlder: 'Show older Digests',
 		loadingOlder: 'Loading older Digests…',
+		allMutedDescription:
+			'To see them, open one of its Subscriptions and turn on Show muted in Filters.',
 		allReadTitle: 'All caught up',
 		allReadDescription: 'Every Post in this Digest is read.',
 		missingTitle: 'Digest unavailable',

@@ -117,13 +117,15 @@ export async function previewFeed(
         const askedAt = performance.now()
         const found = await deps.feedPages.feedsAt(rssLink)
         if ("choices" in found) return found
+        const feeds = found.feed ? { fetch: found.feed } : deps.feeds
+        load = () => refreshSource(rssLink, { ...deps, feeds })
         if (found.rssLink !== rssLink) {
             rssLink = found.rssLink
             source = await deps.sources.findByLink(rssLink)
             load = () =>
                 within(
                     PREVIEW_BUDGET_MS - (performance.now() - askedAt),
-                    refreshSource(rssLink, deps),
+                    refreshSource(rssLink, { ...deps, feeds }),
                 )
         }
     }

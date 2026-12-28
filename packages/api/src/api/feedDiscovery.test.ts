@@ -143,3 +143,29 @@ test("a page that announces a YouTube channel leads to the channel's Source", as
     assert.equal(found.json().rssLink, channel)
     assert.equal(found.json().kind, "video")
 })
+
+test("adding a feed asks its site for each address once, also when it refuses", async (t) => {
+    const { preview, calls, store } = await site(t, {
+        "https://blog.example/feed": feed("Direct"),
+        "https://quiet.example/": page(""),
+        "https://quiet.example/feed": feed("Found"),
+        "https://busy.example/feed": {
+            status: 429,
+            headers: { "retry-after": "3600" },
+        },
+    })
+    const direct = await preview("https://blog.example/feed")
+    assert.equal(direct.json().feedTitle, "Direct")
+    const found = await preview("https://quiet.example")
+    assert.equal(found.json().feedTitle, "Found")
+    const refused = await preview("https://busy.example/feed")
+    assert.equal(refused.json().error, "source-unavailable")
+    assert.deepEqual(calls, [
+        "https://blog.example/feed",
+        "https://quiet.example/",
+        "https://quiet.example/feed",
+        "https://busy.example/feed",
+    ])
+    // Its wait is known, as after any refusal.
+    assert.ok(await store.siteWaits.heldUntil("busy.example", new Date()))
+})

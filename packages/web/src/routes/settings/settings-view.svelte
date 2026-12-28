@@ -110,8 +110,16 @@
 		if (type !== 'enter') tab = tabFromUrl()
 	})
 	onDestroy(shortcuts.cancelRecording)
+	// An import goes on without its dialog, and ends in a toast.
+	onDestroy(subscriptionImport.discard)
 
 	beforeNavigate((navigation) => {
+		if (
+			navigation.type !== 'leave' &&
+			!isForcedNavigation() &&
+			subscriptionImport.askBeforeLeaving()
+		)
+			return navigation.cancel()
 		if (!notifications.hasUnsaved()) return
 		// The session ended or the account was deleted: nothing left to save to.
 		if (isForcedNavigation()) return

@@ -74,19 +74,19 @@ export function normalized(text: string): string {
     return text.normalize("NFC").replace(/[\u2018\u2019\u02BC]/g, "'")
 }
 
-const WORD = "[\\p{L}\\p{M}\\p{N}_]"
-/** Scripts written without spaces: a phrase there has no word edge to find. */
+/** Scripts written without spaces: a word there has no edge to find. */
 const UNSPACED =
-    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
-const isWordEdge = (char: string) =>
-    new RegExp(WORD, "u").test(char) && !UNSPACED.test(char)
+    /[\p{scx=Hani}\p{scx=Hira}\p{scx=Kana}\p{scx=Thai}\p{scx=Laoo}\p{scx=Khmr}\p{scx=Mymr}]/u
+/** A letter, mark or digit that a word could go on with. */
+const WORD = `(?!${UNSPACED.source})[\\p{L}\\p{M}\\p{N}_]`
+const isWordEdge = (char: string) => new RegExp(WORD, "u").test(char)
 
 function phrasePattern(phrase: string): RegExp {
     const text = normalized(phrase)
     const chars = [...text]
     const body = text
         .split(" ")
-        .map((word) => word.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"))
+        .map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"))
         .join("\\s+")
     return new RegExp(
         `${isWordEdge(chars[0]!) ? `(?<!${WORD})` : ""}${body}${

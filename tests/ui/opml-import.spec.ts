@@ -137,6 +137,46 @@ test('an import that finishes after its dialog closed shows a toast', async ({
 	).toBeVisible()
 })
 
+/** Leaves Settings while a dialog covers the page, as the browser's buttons can. */
+const leave = (page: Page) =>
+	page.evaluate(() =>
+		document.querySelector<HTMLAnchorElement>('main a[href="/"]')!.click(),
+	)
+
+test('leaving during an import leaves it running; its end is a toast, and the dialog stays closed', async ({
+	page,
+}) => {
+	const { api, dialog, pick, progress } = await openData(page)
+	await pick()
+	await dialog.getByRole('button', { name: m.imports.confirm(3) }).click()
+	await expect(dialog.getByText(m.imports.running(0, 3))).toBeVisible()
+	await leave(page)
+	await expect(page).toHaveURL(/\/$/)
+	api.run = finished
+	progress('finished', finished)
+	await expect(
+		page
+			.getByRole('region', { name: m.toast.region })
+			.getByText(m.toast.imported(finished)),
+	).toBeVisible()
+	await page.goBack()
+	await expect(
+		page.getByRole('button', { name: m.imports.action }),
+	).toBeVisible()
+	await expect(dialog).toHaveCount(0)
+})
+
+test('leaving with a file picked asks first', async ({ page }) => {
+	const { dialog, pick } = await openData(page)
+	await pick()
+	await expect(dialog.getByText(m.imports.summary(3, 1))).toBeVisible()
+	await leave(page)
+	const question = page.getByRole('dialog', { name: m.saveBar.leaveTitle })
+	await question.getByRole('button', { name: m.saveBar.keepEditing }).click()
+	await expect(dialog.getByText(m.imports.summary(3, 1))).toBeVisible()
+	await expect(page).toHaveURL(/tab=data/)
+})
+
 test('closing with a file picked asks first, and a refused file says why', async ({
 	page,
 }) => {

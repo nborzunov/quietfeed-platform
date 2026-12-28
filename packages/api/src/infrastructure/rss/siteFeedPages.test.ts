@@ -47,3 +47,49 @@ test("feed links are read against the address a redirect ended at", async () => 
         { rssLink: "https://new.example/blog/feed.xml" },
     )
 })
+
+/** A homepage that announces nothing, and the paths that answer. */
+function quietSite(paths: Record<string, number | string>) {
+    const asked: string[] = []
+    const fetchPage: typeof fetch = async (input) => {
+        const { pathname } = new URL(String(input))
+        asked.push(pathname)
+        if (pathname === "/")
+            return new Response("<!doctype html><html></html>")
+        const answer = paths[pathname] ?? 404
+        if (typeof answer === "string") return new Response(answer)
+        throw new SourceUnavailable(
+            `HTTP ${answer}`,
+            answer === 429 ? 5000 : undefined,
+            false,
+            answer,
+        )
+    }
+    return { pages: new SiteFeedPages(fetchPage), asked }
+}
+
+test("a site that asks us to wait is asked nothing more, and says so", async () => {
+    const { pages, asked } = quietSite({ "/feed": 429 })
+    await assert.rejects(
+        pages.feedsAt("https://busy.example"),
+        (error) =>
+            error instanceof SourceUnavailable &&
+            error.status === 429 &&
+            error.retryAt === 5000,
+    )
+    assert.deepEqual(asked, ["/", "/feed"])
+})
+
+test("an address that is down does not hide a feed at another, nor pass for none", async () => {
+    const xml = "<rss version='2.0'><channel><title>B</title></channel></rss>"
+    const found = await quietSite({
+        "/feed": 503,
+        "/rss.xml": xml,
+    }).pages.feedsAt("https://down.example")
+    assert.ok("rssLink" in found)
+    assert.equal(found.rssLink, "https://down.example/rss.xml")
+    await assert.rejects(
+        quietSite({ "/feed": 503 }).pages.feedsAt("https://down.example"),
+        (error) => error instanceof SourceUnavailable && error.status === 503,
+    )
+})

@@ -58,6 +58,11 @@ function canonical(link: string): string {
     }
 }
 
+/** What a file may call a followed Source: its link, or the feed our export names. */
+export function followedAddresses(rssLink: string): string[] {
+    return [rssLink, exportedFeedLink(rssLink) ?? rssLink]
+}
+
 /**
  * What a file holds, before anything is imported. Nothing is asked outside, so
  * a followed account written in an unusual way may not count as subscribed yet.
@@ -69,10 +74,7 @@ export async function previewImport(
     const { feeds, groups } = read(opml, deps)
     const { subscriptions } = await deps.topics.load(userId)
     const followed = new Set(
-        subscriptions.flatMap(({ rssLink }) => [
-            rssLink,
-            exportedFeedLink(rssLink) ?? rssLink,
-        ]),
+        subscriptions.flatMap(({ rssLink }) => followedAddresses(rssLink)),
     )
     return {
         feeds: feeds.length,

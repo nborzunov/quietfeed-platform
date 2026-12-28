@@ -14,6 +14,7 @@ import {
 import type { TopicRepository } from "../../domain/topics/topicRepository.js"
 import type { PreviewFeedDeps } from "../feeds/previewFeed.js"
 import { previewFeed } from "../feeds/previewFeed.js"
+import { followedAddresses } from "./importSubscriptions.js"
 import type { StoredSourceLinks } from "../sources/storedSourceLinks.js"
 import {
     subscribeToSource,
@@ -77,7 +78,13 @@ async function follow(
 ): Promise<ImportOutcome> {
     const follows = async (rssLink: string) => {
         const known = await deps.subscriptions.find(userId, rssLink)
-        return known !== null && !known.removedAt
+        if (known && !known.removedAt) return true
+        // Or the feed's address of an account followed by another link.
+        return (await deps.subscriptions.listByUser(userId)).some(
+            (own) =>
+                !own.removedAt &&
+                followedAddresses(own.rssLink).includes(rssLink),
+        )
     }
     let asked = false
     const turn = async () => {
