@@ -129,7 +129,8 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Before it works in production**: the owner sets the `VAPID_*` variables (docs/deployment.md → Variables).
 - **Open verification**: a real push on desktop Chrome, desktop Firefox, Android and an iPhone's Home Screen app. The tests drive the real service worker in Chromium but stand in for the push service.
 - **Placeholder**: the notification and Home Screen icon (`static/icons`, from `lib/assets/app-icon.svg`) is the Subscriptions glyph; there is no logo yet.
-- **Next** is owner review of PR #152.
+- **Open review findings** (four, after the third and last round) are listed in PR #152; the first needs an owner decision.
+- **Next**: the owner decides on that finding, then the other three are fixed and the PR is reviewed.
 
 ## Phase and iteration
 
