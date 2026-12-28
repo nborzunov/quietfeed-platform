@@ -31,12 +31,14 @@ const EXPORT_COLUMNS: Record<string, string[]> = {
         "digestEmail",
         "digestEnabled",
         "digestFrequency",
+        "digestPush",
         "digestTime",
         "digestWeekday",
         "email",
         "emailEnabled",
         "id",
         "lastActiveAt",
+        "pushEnabled",
         "searchText",
         "shortcuts",
         "timezone",
@@ -60,6 +62,7 @@ const EXPORT_COLUMNS: Record<string, string[]> = {
         "hideShorts",
         "notify",
         "notifyEmail",
+        "notifyPush",
         "position",
         "removedAt",
         "rssLink",
@@ -123,6 +126,7 @@ const EXPORT_COLUMNS: Record<string, string[]> = {
         "type",
         "userId",
     ],
+    pushDevices: ["browser", "createdAt", "id", "os"],
 }
 
 const tableName = (table: PgTable) => getTableConfig(table).name
@@ -288,6 +292,7 @@ test(
                     digests: [],
                     digestPosts: [],
                     notifications: [],
+                    pushDevices: [],
                 })
             },
         )

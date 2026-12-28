@@ -16,7 +16,7 @@ CI has a full-source Localization guardrails job, and `pnpm verify` includes the
 
 The checker reads the web app (`packages/web/src`) and the API (`packages/api/src`) as two programs and applies three rules:
 
-- `inline-text`: a literal that can reach a place where text is shown. `scripts/localization-trace.mjs` starts at each such place (markup, `title`, `aria-label` and similar attributes, `document.title`, dialogs, generated CSS content, email subject/text/HTML) and follows the value back through variables, component props, stores, callbacks, lookup maps, classes and imports. Object fields are matched by name across the program.
+- `inline-text`: a literal that can reach a place where text is shown. `scripts/localization-trace.mjs` starts at each such place (markup, `title`, `aria-label` and similar attributes, `document.title`, dialogs, generated CSS content, email subject/text/HTML, push title/body) and follows the value back through variables, component props, stores, callbacks, lookup maps, classes and imports. Object fields are matched by name across the program.
 - `unlisted-text`: a literal that reads like a sentence or a label but whose use the tracer can't explain. Unknown is reported, not skipped. Known technical uses (exceptions, logs, SQL, comparisons, class lists, selectors, headers) are accepted.
 - `raw-error`: an exception's own message inside `packages/api/src/api/`.
 

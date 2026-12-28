@@ -40,6 +40,7 @@ export const timelineFeed = z.object({
     unreadCount: z.number(),
     notify: z.boolean(),
     notifyEmail: z.boolean(),
+    notifyPush: z.boolean(),
     /** Loading the Source's older Posts; `loading` shows as refreshing. */
     olderPosts: olderPostsState.optional(),
     /** The platform keeps only part of the Source's history. */

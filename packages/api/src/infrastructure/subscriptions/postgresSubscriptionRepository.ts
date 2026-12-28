@@ -17,7 +17,7 @@ import {
     joinedSourceColumns,
     toSource,
 } from "../sources/postgresSourceRepository.js"
-import { sources, subscriptions, users } from "../db/schema.js"
+import { pushDevices, sources, subscriptions, users } from "../db/schema.js"
 
 function toSubscription(row: typeof subscriptions.$inferSelect): Subscription {
     return new Subscription({
@@ -28,6 +28,7 @@ function toSubscription(row: typeof subscriptions.$inferSelect): Subscription {
         notify: row.notify,
         notifyEmail: row.notifyEmail,
         hideShorts: row.hideShorts,
+        notifyPush: row.notifyPush,
     })
 }
 
@@ -133,10 +134,19 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
             .select({
                 subscribers: count(),
                 lastActiveAt: max(users.lastActiveAt),
-                emailed: sql<boolean | null>`bool_or(${users.emailEnabled} and (
-                    (${subscriptions.notify} and ${subscriptions.notifyEmail})
-                    or (${users.digestEnabled} and ${users.digestEmail})
-                ))`,
+                notified: sql<boolean | null>`bool_or(
+                    (${users.emailEnabled} and (
+                        (${subscriptions.notify} and ${subscriptions.notifyEmail})
+                        or (${users.digestEnabled} and ${users.digestEmail})
+                    )) or (${users.pushEnabled} and (
+                        (${subscriptions.notify} and ${subscriptions.notifyPush})
+                        or (${users.digestEnabled} and ${users.digestPush})
+                    ) and exists (
+                        select 1 from ${pushDevices}
+                        where ${pushDevices.userId} = ${users.id}
+                        and ${pushDevices.goneAt} is null
+                    ))
+                )`,
             })
             .from(subscriptions)
             .innerJoin(users, eq(users.id, subscriptions.userId))
@@ -149,7 +159,7 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
         return {
             subscribers: row!.subscribers,
             lastActiveAt: row!.lastActiveAt ?? undefined,
-            emailed: row!.emailed ?? false,
+            notified: row!.notified ?? false,
         }
     }
 
@@ -229,14 +239,22 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
         rssLink: string,
         change: NotifyChange,
     ): Promise<Subscription> {
-        if (change.notify === undefined && change.email === undefined) {
+        if (
+            change.notify === undefined &&
+            change.email === undefined &&
+            change.push === undefined
+        ) {
             const existing = await this.find(userId, rssLink)
             if (!existing) throw new NotSubscribed()
             return existing
         }
         const rows = await this.database.current
             .update(subscriptions)
-            .set({ notify: change.notify, notifyEmail: change.email })
+            .set({
+                notify: change.notify,
+                notifyEmail: change.email,
+                notifyPush: change.push,
+            })
             .where(
                 and(
                     eq(subscriptions.userId, userId),

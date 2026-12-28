@@ -34,6 +34,7 @@ import {
     InvalidPostList,
 } from "../domain/posts/postList.js"
 import { InvalidPost } from "../domain/posts/post.js"
+import { InvalidPushDevice } from "../domain/push/pushDevice.js"
 import { PlatformOff } from "../domain/sources/platformsOff.js"
 import {
     RefreshesBusy,
@@ -212,6 +213,12 @@ const userTriggerable: Array<[string, Error, number, string]> = [
         new InvalidNotificationSettings("Time zone is invalid"),
         400,
         "invalid-settings",
+    ],
+    [
+        "InvalidPushDevice",
+        new InvalidPushDevice("Push key is invalid"),
+        400,
+        "invalid-push-device",
     ],
     ["ErasureNotConfirmed", new ErasureNotConfirmed(), 400, "not-confirmed"],
     [

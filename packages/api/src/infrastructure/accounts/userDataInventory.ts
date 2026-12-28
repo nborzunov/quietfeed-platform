@@ -15,6 +15,7 @@ import {
     platformRefreshes,
     notificationSequences,
     posts,
+    pushDevices,
     searchIndexChanges,
     sessions,
     siteWaits,
@@ -308,6 +309,25 @@ export const userDataInventory: InventoryEntry[] = [
             db
                 .delete(emailDeliveries)
                 .where(eq(emailDeliveries.userId, scope.userId)),
+    },
+    {
+        table: pushDevices,
+        export: {
+            section: "pushDevices",
+            // Without the address and keys: whoever has them can send to the browser.
+            rows: (db, scope) =>
+                db
+                    .select({
+                        id: pushDevices.id,
+                        browser: pushDevices.browser,
+                        os: pushDevices.os,
+                        createdAt: pushDevices.createdAt,
+                    })
+                    .from(pushDevices)
+                    .where(eq(pushDevices.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db.delete(pushDevices).where(eq(pushDevices.userId, scope.userId)),
     },
     {
         table: imageAssets,

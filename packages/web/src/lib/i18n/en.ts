@@ -490,7 +490,7 @@ export const messages = {
 						steps: [
 							'Open the Subscription.',
 							'Choose the bell above its Posts.',
-							'Turn on Notify me about new Posts, and choose if you want an email too.',
+							'Turn on Notify me about new Posts, and choose if you want a push notification or an email too.',
 						],
 						paragraphs: [
 							'Notify is off until you turn it on. Posts published before you subscribed never notify you.',
@@ -508,6 +508,18 @@ export const messages = {
 							'Settings → Notifications lists all your Subscriptions. Turning off Email me there pauses every email and keeps your choices.',
 						],
 					},
+					{
+						heading: 'Get them while the app is closed',
+						steps: [
+							'Open Settings → Notifications on the device you want them on.',
+							'Turn on Push and allow notifications when your browser asks.',
+							'Turn on Push for your Subscriptions or your Digest.',
+							'Choose Save changes.',
+						],
+						paragraphs: [
+							'Do this in every browser you want them in. On an iPhone or iPad, add the app to your Home Screen first. Signing out stops them in that browser.',
+						],
+					},
 				],
 				action: 'Notification settings',
 			},
@@ -520,7 +532,7 @@ export const messages = {
 						steps: [
 							'Open Settings → Notifications.',
 							'Turn on Send me a Digest.',
-							'Choose how often and at what time, and if you want it by email.',
+							'Choose how often and at what time, and if you want it by push or email.',
 							'Choose Save changes.',
 						],
 						paragraphs: [
@@ -905,7 +917,7 @@ export const messages = {
 		timezone: 'Time zone',
 		timezoneDescription: 'Your Digest arrives at its time in this zone.',
 		/** Section heading; its anchor stays `#channels` for email links. */
-		channels: 'Email',
+		channels: 'Channels',
 		emailChannel: 'Email me',
 		emailChannelDescription:
 			'Get notifications and Digests by email too. Turning this off pauses every email and keeps your choices.',
@@ -936,6 +948,10 @@ export const messages = {
 		digestEmail: 'Email me my Digest',
 		emailOff: 'Emails are paused; your choices are kept.',
 		turnOnInChannels: 'Resume emails',
+		pushOption: 'By push',
+		digestPush: 'Push my Digest',
+		pushOff: 'Push is off; your choices are kept.',
+		turnOnPush: 'Turn on Push',
 		digestHistory: 'Digest history',
 		weekdays: [
 			'Monday',
@@ -957,6 +973,8 @@ export const messages = {
 		emailFor: (title: string) => `Email me about new Posts from ${title}`,
 		notifyCaption: 'Notify',
 		emailCaption: 'Email',
+		pushFor: (title: string) => `Push new Posts from ${title}`,
+		pushCaption: 'Push',
 		loading: 'Loading notification settings…',
 		loadFailed: 'Couldn’t load your notification settings.',
 		bellOn: (title: string) => `Notifications on for ${title}`,
@@ -967,6 +985,38 @@ export const messages = {
 		notificationsMenu: 'Notifications',
 		popoverTitle: 'Notifications',
 		notificationsOn: 'Notifications on',
+	},
+	/** Settings → Notifications → Channels: Push and the browsers it reaches. */
+	push: {
+		channel: 'Push',
+		channelDescription:
+			'Get notifications even while the app is closed. Turning this off pauses Push in every browser and keeps your choices.',
+		turningOn: 'Waiting for your browser…',
+		thisBrowser: 'This browser',
+		thisBrowserDescription: 'Applies at once, to this browser only.',
+		otherBrowsers: 'Other browsers',
+		on: (browser: string, os: string) => `${browser} on ${os}`,
+		browserOn: (os: string) => `A browser on ${os}`,
+		unknownBrowser: 'Unknown browser',
+		added: (date: string) => `Added ${date}`,
+		remove: 'Remove',
+		removing: 'Removing…',
+		removeFor: (name: string) => `Remove ${name}`,
+		removeTitle: (name: string) => `Remove ${name}?`,
+		removeDescription:
+			'It stops getting your notifications. To undo this, turn Push on again in that browser.',
+		keepBrowser: 'Keep browser',
+		blocked: 'Your browser blocks notifications from this site.',
+		blockedSteps:
+			'To unblock them, open the site settings beside the address (on a phone, in the browser’s menu), allow Notifications, then turn this on again.',
+		dismissed:
+			'Your browser didn’t get permission. Turn this on again and choose Allow.',
+		unsupported: 'This browser can’t get push notifications.',
+		install:
+			'On an iPhone or iPad, first add the app to your Home Screen: choose Share, then Add to Home Screen. Open it from there and turn this on.',
+		turnOnFailed:
+			'Couldn’t turn on Push in this browser. Check your connection, then try again.',
+		loadFailed: 'Couldn’t load your browsers.',
 	},
 	/** Save and Discard on Settings tabs, and the unsaved-changes confirmation. */
 	saveBar: {
@@ -1171,7 +1221,7 @@ export const messages = {
 					heading: 'Your account and reading activity',
 					paragraphs: [
 						'We use your email address to create your account and send sign-in codes. We store sign-in challenge records and use a session cookie to keep you signed in. Your browser also stores preferences such as your theme.',
-						'We store your Subscriptions and Topics, what you have read, your Favorites, Later list, and playback progress. We store when you last opened the app, to check your Sources more often while you use it. We also store your settings, Notifications and Digests, and delivery records for their emails. The service uses IP addresses to limit sign-in requests and help prevent abuse.',
+						'We store your Subscriptions and Topics, what you have read, your Favorites, Later list, and playback progress. We store when you last opened the app, to check your Sources more often while you use it. We also store your settings, Notifications and Digests, and delivery records for their emails. If you turn on Push, we store the address your browser’s push service gave it, its encryption keys, and the browser’s and system’s names, until you turn it off, sign out or delete your account. The service uses IP addresses to limit sign-in requests and help prevent abuse.',
 						'TODO: Confirm the legal basis for each use of personal data and add the retention periods for security logs and expired sign-in records.',
 					],
 				},
@@ -1179,6 +1229,7 @@ export const messages = {
 					heading: 'Providers and content',
 					paragraphs: [
 						'The app and its data are hosted on Railway in EU West. Resend receives your address and email contents to deliver sign-in codes, account deletion notices and optional Digests and Notifications.',
+						'If you turn on Push, notifications go through your browser’s push service, such as Google’s, Mozilla’s or Apple’s. They are encrypted, so that service can’t read them, but it sees when one is sent.',
 						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies. Twitch’s player also receives the address of the page it’s opened on, which names the Post and the list you opened it from.',
 						'TODO: Confirm Resend’s processing locations, retention and any safeguards for transfers outside the European Economic Area.',
 					],
@@ -1328,6 +1379,8 @@ export const messages = {
 		invalidTimezone: 'Choose a time zone from the list.',
 		invalidDigestSettings: 'Choose a day and time for your Digest.',
 		invalidSettings: 'Some settings aren’t valid. Check them, then save again.',
+		invalidPushDevice:
+			'This browser can’t be registered for push notifications. Try another browser.',
 		invalidShortcut: 'This key can’t be used. Choose another key.',
 		shortcutReserved: 'This key is reserved. Choose another key.',
 		shortcutConflict:

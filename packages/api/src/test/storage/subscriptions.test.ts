@@ -12,7 +12,11 @@ import { replacing } from "../support/testStorage.js"
 import { testUser } from "../support/testUser.js"
 import { hoursAfter, PAST, source, storageScenario } from "./storageScenario.js"
 
-const notifying = { notify: true, notifyEmail: true }
+const notifying = {
+    notify: true,
+    notifyEmail: true,
+    notifyPush: true,
+}
 
 storageScenario(
     "the Notify count holds the reader's active Subscriptions only",
@@ -73,10 +77,12 @@ storageScenario(
         assert.deepEqual(await preference(grace, first), {
             notify: true,
             email: true,
+            push: true,
         })
         assert.deepEqual(await preference(ada, second), {
             notify: true,
             email: true,
+            push: true,
         })
         // Resubscribing keeps Notify on and Email off.
         await subscriptions.create(
@@ -85,6 +91,7 @@ storageScenario(
         assert.deepEqual(await preference(ada, first), {
             notify: true,
             email: false,
+            push: true,
         })
     },
 )
@@ -127,10 +134,15 @@ storageScenario(
             (await subscriptions.find(ada, news))?.notifyPreference
         assert.equal(await subscriptions.subscribedBefore(news), false)
         await follow()
-        assert.deepEqual(await preference(), { notify: false, email: false })
+        assert.deepEqual(await preference(), {
+            notify: false,
+            email: false,
+            push: false,
+        })
 
         await subscriptions.saveNotify(ada, news, { notify: true })
         await subscriptions.saveNotify(ada, news, { email: true })
+        await subscriptions.saveNotify(ada, news, { push: true })
         const ended = await subscriptions.delete(ada, news)
         assert.ok(ended.removedAt)
         assert.equal(await subscriptions.find(ada, news), null)
@@ -142,7 +154,11 @@ storageScenario(
         )
 
         await follow()
-        assert.deepEqual(await preference(), { notify: true, email: true })
+        assert.deepEqual(await preference(), {
+            notify: true,
+            email: true,
+            push: true,
+        })
     },
 )
 
@@ -213,7 +229,7 @@ storageScenario(
         )
         assert.deepEqual(
             (await subscriptions.find(ada, left))?.notifyPreference,
-            { notify: false, email: true },
+            { notify: false, email: true, push: true },
         )
     },
 )

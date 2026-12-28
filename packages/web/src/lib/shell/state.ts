@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store'
 import * as api from '../api.ts'
+import { signOutHere } from '../push/account.ts'
 import { ADD_SOURCE_HREF } from '../reader/href.ts'
 import { toasts } from '../toasts/toasts.ts'
 
@@ -14,7 +15,7 @@ export function createShellState(deps: {
 	) => Promise<void>
 	signOut?: () => Promise<unknown>
 }) {
-	const signOut = deps.signOut ?? (() => api.signOut())
+	const signOut = deps.signOut ?? (() => signOutHere())
 	const signingOut = writable(false)
 	let busy = false
 	return {

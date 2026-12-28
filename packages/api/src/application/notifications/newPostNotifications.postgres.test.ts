@@ -115,6 +115,8 @@ test(
                     transaction: repositories.transaction,
                     events,
                     emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
+                    pushDevices: featuresOff.pushDevices,
+                    pushQueue: featuresOff.pushQueue,
                     log: { info() {}, warn() {} },
                     now: () => new Date(),
                 }
@@ -281,6 +283,8 @@ test(
                 transaction: crawlRepositories.transaction,
                 events,
                 emailQueue: featuresOff.emailQueue,
+                pushDevices: featuresOff.pushDevices,
+                pushQueue: featuresOff.pushQueue,
                 log: { info() {}, warn() {} },
                 now: () => new Date(),
             }

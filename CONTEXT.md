@@ -35,7 +35,7 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 ## Reader control (#74)
 
-- [#74](https://github.com/nborzunov/quietfeed-platform/issues/74) came in through PR [#153](https://github.com/nborzunov/quietfeed-platform/pull/153), migration 0025 (import runs and muting). Reviewed range and checks are recorded in the PR.
+- [#74](https://github.com/nborzunov/quietfeed-platform/issues/74) came in through PR [#153](https://github.com/nborzunov/quietfeed-platform/pull/153), migration 0026 (import runs and muting). Reviewed range and checks are recorded in the PR.
 - **Muting** (`domain/muting`, `application/muting`): a rule's reason wins over Short. Undo of a new rule brings the Posts back and keeps the rule; Undo of Hide Shorts also turns it off. A rule whose Topic was deleted stays and covers nothing. A video told as a Short only later isn't muted retroactively.
 - **Import and #131**: a feed of our own export is followed by its `mc:sourceLink`, then `xmlUrl`, then `url`.
 - **Owner decision (2026-12-28)**: a site too slow to search for a feed is "unavailable", not "no feed found".
@@ -138,6 +138,16 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Next action:** the owner searches once as a reader and sees a newly published Post become findable, then [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30) can close.
 - **Open follow-ups**, when two people use one browser tab: a save still on its way can show on the next account's open Post (`lib/search/session.ts`), and a video can resume at the earlier account's position (`sentPositions` in `lib/reader/playback.ts`, older than search). The end-to-end test "a burst of more than three new Posts" failed once in CI and passed on a rerun and 12 times locally.
 - **Known limits**: a Post id over 512 bytes can be read but not found; middle-of-word matching works only in the title filters; transcripts aren't searched.
+
+## Web push handoff (#17)
+
+- [#17](https://github.com/nborzunov/quietfeed-platform/issues/17) is on branch `nborzunov/web-push-notifications` from `main`, migration 0025, [PR #152](https://github.com/nborzunov/quietfeed-platform/pull/152), which records the reviewed range and checks. `packages/api/README.md` → Push describes the server; DESIGN.md → Settings the interface.
+- **In the browser**: `packages/web/src/lib/push` and the service worker `src/service-worker`, which only shows and opens notifications and is registered when the reader first turns Push on. A subscription the signed-in account doesn't have is dropped when the app opens (`settlePush`).
+- **Before it works in production**: the owner sets the `VAPID_*` variables (docs/deployment.md → Variables).
+- **Not checked** with a real push service: the owner waived that manual check on 2026-12-28. The tests drive the real service worker in Chromium but stand in for the push service.
+- **Placeholder**: the notification and Home Screen icon (`static/icons`, from `lib/assets/app-icon.svg`) is the Subscriptions glyph; there is no logo yet.
+- **Decided** on 2026-12-28: the API records why a browser no longer gets pushes (gone or removed), so Push survives a replaced address and stays off after a removal.
+- **Next**: after the merge deploys, the owner sets the `VAPID_*` variables on `api`; until then Push stays off and Settings doesn't offer it.
 
 ## Phase and iteration
 
@@ -243,16 +253,28 @@ A personal collection of Posts intended for future consumption, independent of F
 _Avoid_: Read later, queue, bookmark
 
 **Notify**:
-An on/off property of a Subscription, shown as a bell and off by default. When on, each new Post that starts unread creates a Notification; more than three in one crawl become one grouped Notification. Kept across unsubscribe and resubscribe. Its Email choice is saved even while the global Email channel is off.
+An on/off property of a Subscription, shown as a bell and off by default. When on, each new Post that starts unread creates a Notification; more than three in one crawl become one grouped Notification. Kept across unsubscribe and resubscribe. Its Email and Push choices are saved even while that global channel is off.
 _Avoid_: Alert, watch, follow
 
 **Digest**:
-A fixed list of Posts covering one daily or weekly period for a user, delivered in-app and optionally by email. It holds every Post discovered while subscribed since the previous Digest, read or unread; empty periods produce no Digest. Read, Favorite and Later show their current state.
+A fixed list of Posts covering one daily or weekly period for a user, delivered in-app and optionally by email or push. It holds every Post discovered while subscribed since the previous Digest, read or unread; empty periods produce no Digest. Read, Favorite and Later show their current state.
 _Avoid_: Newsletter, summary, roundup
 
 **Notification**:
 An in-app feed item: a Digest is ready, a new Post from a Notify Subscription, or several new Posts from one Source in one crawl. Kept forever; read by clicking it (or, for a single new Post, by opening the Post).
 _Avoid_: Alert, message, push
+
+**Channel**:
+A way a Notification reaches a user: in the app (always on), Email or Push. Turning a channel off for the account pauses it everywhere and keeps each saved choice.
+_Avoid_: Medium, transport
+
+**Push**:
+The channel that shows Notifications through the browser or phone while the app is closed. It reaches only the browsers the user registered.
+_Avoid_: Web push (in the interface), alert
+
+**Push device**:
+One browser registered for a user's Push; the interface says “browser”. Removed by its user or on sign-out there. When its push service says it is gone it gets no more pushes, but may come back at a new address.
+_Avoid_: Endpoint, token, subscription
 
 **Sign-in challenge**:
 A single-use email code with an expiry, resend cooldown, and failed-attempt limit.

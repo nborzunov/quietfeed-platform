@@ -374,6 +374,8 @@ test(
                 },
             },
             emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
+            pushDevices: featuresOff.pushDevices,
+            pushQueue: featuresOff.pushQueue,
             log: { warn() {}, info() {} },
             now: () => now,
         }
@@ -581,8 +583,8 @@ test(
                 createdAt: now,
             }),
         )
-        // One query per exported section .
-        assert.equal(queries.length, 13)
+        // One query per exported section.
+        assert.equal(queries.length, 14)
         assert.equal(exported.subscriptions?.length, 2)
         assert.equal(exported.sources?.length, 2)
     },

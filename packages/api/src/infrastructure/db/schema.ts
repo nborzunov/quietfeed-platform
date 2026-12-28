@@ -40,6 +40,8 @@ export const users = pgTable(
         timezone: text("timezone"),
         /** Global Email channel. Masks per-item email choices without changing them. */
         emailEnabled: boolean("email_enabled").notNull().default(true),
+        /** Global Push channel. Masks per-item push choices without changing them. */
+        pushEnabled: boolean("push_enabled").notNull().default(false),
         digestEnabled: boolean("digest_enabled").notNull().default(false),
         digestFrequency: text("digest_frequency").notNull().default("daily"),
         /** ISO weekday for weekly Digests: 1 = Monday … 7 = Sunday. */
@@ -47,6 +49,7 @@ export const users = pgTable(
         /** Local delivery time, `HH:MM` in the user's time zone. */
         digestTime: text("digest_time").notNull().default("12:00"),
         digestEmail: boolean("digest_email").notNull().default(false),
+        digestPush: boolean("digest_push").notNull().default(false),
         /**
          * Keyboard shortcut overrides: a JSON object mapping an action id to its
          * key binding (for example `{"post.next": "j", "nav.newPosts": "g n"}`).
@@ -357,6 +360,8 @@ export const subscriptions = pgTable(
         notifyEmail: boolean("notify_email").notNull().default(false),
         /** Mutes this Source's Shorts for the reader. */
         hideShorts: boolean("hide_shorts").notNull().default(false),
+        /** Push choice for Notify; persisted even while the global Push channel masks it. */
+        notifyPush: boolean("notify_push").notNull().default(false),
         /** The Topic that holds this Subscription; null at the root. */
         topicId: text("topic_id"),
         /** Order among its siblings in the organized list. */
@@ -760,6 +765,37 @@ export const emailDeliveries = pgTable(
         ),
         check("email_deliveries_attempts_check", sql`${table.attempts} >= 0`),
     ],
+)
+
+/** Browsers a user receives push notifications in (`PushDevice`). */
+export const pushDevices = pgTable(
+    "push_devices",
+    {
+        id: text("id").primaryKey(),
+        userId: text("user_id")
+            .notNull()
+            .references(() => users.id),
+        /**
+         * The browser's address at its push service. Unique: a browser belongs
+         * to the account that registered it last.
+         */
+        endpoint: text("endpoint").notNull().unique(),
+        /** The browser's public key and secret, which payloads are encrypted with. */
+        p256dh: text("p256dh").notNull(),
+        auth: text("auth").notNull(),
+        /** From the User-Agent at registration; null when it names none we know. */
+        browser: text("browser"),
+        os: text("os"),
+        createdAt: timestamp("created_at", {
+            withTimezone: true,
+            mode: "date",
+        })
+            .notNull()
+            .defaultNow(),
+        /** When its push service answered that the browser is gone; see `PushDeviceRepository`. */
+        goneAt: timestamp("gone_at", { withTimezone: true, mode: "date" }),
+    },
+    (table) => [index("push_devices_user_id_idx").on(table.userId)],
 )
 
 export const imageAssets = pgTable(

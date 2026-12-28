@@ -52,10 +52,12 @@ export const verifySignInCodeContract = {
     },
 } as const
 
+/** Ends this browser's session and, given its push address, its push notifications. */
 export const signOutContract = {
     method: "POST",
     url: "/auth/sign-out",
     schema: {
+        body: z.object({ pushEndpoint: z.string().optional() }).nullish(),
         response: {
             200: z.object({ ok: z.literal(true) }),
         },

@@ -27,6 +27,9 @@
 	import { subscriptionImport } from '#lib/imports/state.ts'
 	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte'
 	import { createNotificationSettingsState } from '#lib/notifications/state.ts'
+	import { createPushState } from '#lib/push/state.ts'
+	import { forgetPush } from '#lib/push/account.ts'
+	import type { PushActions } from '#lib/components/notifications/push-actions.ts'
 	import NotificationsTab from '#lib/components/notifications/notifications-tab.svelte'
 	import TimezoneSelect from '#lib/components/notifications/timezone-select.svelte'
 	import SettingsRow from '#lib/components/settings-row.svelte'
@@ -66,10 +69,12 @@
 	const account = createAccountState({
 		email,
 		save: saveFile,
-		onDeleted: () =>
-			navigateForced(() =>
+		onDeleted: () => {
+			void forgetPush()
+			return navigateForced(() =>
 				goto('/sign-in', { refreshAll: true, replace: true }),
-			),
+			)
+		},
 	})
 	onDestroy(account.dispose)
 
@@ -78,11 +83,23 @@
 		onSearchSaved: () => void invalidateAll(),
 	})
 	onDestroy(notifications.dispose)
+	const push = createPushState(untrack(() => signedIn?.id ?? ''))
+	onDestroy(push.dispose)
+	const pushActions: PushActions = {
+		async onChannel(on) {
+			if (!on || (await push.turnOnChannel())) notifications.setPushChannel(on)
+		},
+		onThisBrowser: (on) => void (on ? push.turnOn() : push.turnOff()),
+		onAskRemove: push.askRemove,
+		onCancelRemove: push.cancelRemove,
+		onConfirmRemove: () => void push.confirmRemove(),
+		onRetry: () => void push.load(),
+	}
 	onMount(() => {
-		if (untrack(() => signedIn)) {
-			void notifications.load()
-			void muting.load()
-		}
+		if (!untrack(() => signedIn)) return
+		void notifications.load()
+		void push.load()
+		void muting.load()
 	})
 	const tabs = [
 		'general',
@@ -229,6 +246,8 @@
 			<Tabs.Content value="notifications" class="mt-0">
 				<NotificationsTab
 					view={$notifications}
+					push={$push}
+					{pushActions}
 					onEmailChannel={notifications.setEmailChannel}
 					onDigest={notifications.setDigest}
 					onNotify={notifications.setNotify}

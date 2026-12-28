@@ -1,5 +1,5 @@
 {
-  "id": "60b184da-64ac-4597-89b3-2e0faa43b97c",
+  "id": "2a22f779-7ad6-46b3-a831-f95d23805c81",
   "prevId": "51e10536-a3ed-4268-821a-725636b2bf79",
   "version": "7",
   "dialect": "postgresql",
@@ -441,320 +441,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.import_entries": {
-      "name": "import_entries",
-      "schema": "",
-      "columns": {
-        "run_id": {
-          "name": "run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "link": {
-          "name": "link",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "topic_id": {
-          "name": "topic_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "import_entries_topic_id_idx": {
-          "name": "import_entries_topic_id_idx",
-          "columns": [
-            {
-              "expression": "topic_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "import_entries_run_id_import_runs_id_fk": {
-          "name": "import_entries_run_id_import_runs_id_fk",
-          "tableFrom": "import_entries",
-          "tableTo": "import_runs",
-          "columnsFrom": ["run_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "import_entries_topic_id_topics_id_fk": {
-          "name": "import_entries_topic_id_topics_id_fk",
-          "tableFrom": "import_entries",
-          "tableTo": "topics",
-          "columnsFrom": ["topic_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "import_entries_run_id_position_pk": {
-          "name": "import_entries_run_id_position_pk",
-          "columns": ["run_id", "position"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "import_entries_outcome_check": {
-          "name": "import_entries_outcome_check",
-          "value": "\"import_entries\".\"outcome\" in ('subscribed', 'alreadySubscribed', 'failed')"
-        },
-        "import_entries_error_check": {
-          "name": "import_entries_error_check",
-          "value": "(\"import_entries\".\"outcome\" is not distinct from 'failed') = (\"import_entries\".\"error\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.import_runs": {
-      "name": "import_runs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "round": {
-          "name": "round",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "import_runs_user_id_users_id_fk": {
-          "name": "import_runs_user_id_users_id_fk",
-          "tableFrom": "import_runs",
-          "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "import_runs_user_id_unique": {
-          "name": "import_runs_user_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["user_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.mute_rules": {
-      "name": "mute_rules",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phrase": {
-          "name": "phrase",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "field": {
-          "name": "field",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "topic_id": {
-          "name": "topic_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rss_link": {
-          "name": "rss_link",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "mute_rules_user_id_idx": {
-          "name": "mute_rules_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "mute_rules_topic_id_idx": {
-          "name": "mute_rules_topic_id_idx",
-          "columns": [
-            {
-              "expression": "topic_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "mute_rules_rss_link_idx": {
-          "name": "mute_rules_rss_link_idx",
-          "columns": [
-            {
-              "expression": "rss_link",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "mute_rules_user_id_users_id_fk": {
-          "name": "mute_rules_user_id_users_id_fk",
-          "tableFrom": "mute_rules",
-          "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "mute_rules_topic_id_topics_id_fk": {
-          "name": "mute_rules_topic_id_topics_id_fk",
-          "tableFrom": "mute_rules",
-          "tableTo": "topics",
-          "columnsFrom": ["topic_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "mute_rules_rss_link_sources_rss_link_fk": {
-          "name": "mute_rules_rss_link_sources_rss_link_fk",
-          "tableFrom": "mute_rules",
-          "tableTo": "sources",
-          "columnsFrom": ["rss_link"],
-          "columnsTo": ["rss_link"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "mute_rules_field_check": {
-          "name": "mute_rules_field_check",
-          "value": "\"mute_rules\".\"field\" in ('title', 'titleAndText')"
-        },
-        "mute_rules_scope_check": {
-          "name": "mute_rules_scope_check",
-          "value": "\"mute_rules\".\"scope\" in ('all', 'topic', 'subscription')\n            and (\"mute_rules\".\"scope\" = 'subscription') = (\"mute_rules\".\"rss_link\" is not null)\n            and (\"mute_rules\".\"scope\" = 'topic' or \"mute_rules\".\"topic_id\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.notification_sequences": {
       "name": "notification_sequences",
       "schema": "",
@@ -1135,12 +821,6 @@
           "primaryKey": false,
           "notNull": false,
           "default": "now()"
-        },
-        "is_short": {
-          "name": "is_short",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -1225,6 +905,106 @@
           "name": "posts_id_rss_link_unique",
           "nullsNotDistinct": false,
           "columns": ["id", "rss_link"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.push_devices": {
+      "name": "push_devices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "browser": {
+          "name": "browser",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "os": {
+          "name": "os",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "gone_at": {
+          "name": "gone_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "push_devices_user_id_idx": {
+          "name": "push_devices_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "push_devices_user_id_users_id_fk": {
+          "name": "push_devices_user_id_users_id_fk",
+          "tableFrom": "push_devices",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "push_devices_endpoint_unique": {
+          "name": "push_devices_endpoint_unique",
+          "nullsNotDistinct": false,
+          "columns": ["endpoint"]
         }
       },
       "policies": {},
@@ -1674,8 +1454,8 @@
           "notNull": true,
           "default": false
         },
-        "hide_shorts": {
-          "name": "hide_shorts",
+        "notify_push": {
+          "name": "notify_push",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -1968,24 +1748,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "muted_at": {
-          "name": "muted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mute_reason": {
-          "name": "mute_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mute_rule_id": {
-          "name": "mute_rule_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -2075,50 +1837,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "user_posts_user_id_muted_idx": {
-          "name": "user_posts_user_id_muted_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "rss_link",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "post_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"user_posts\".\"muted_at\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "user_posts_mute_rule_id_idx": {
-          "name": "user_posts_mute_rule_id_idx",
-          "columns": [
-            {
-              "expression": "mute_rule_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"user_posts\".\"mute_rule_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2127,15 +1845,6 @@
           "tableFrom": "user_posts",
           "tableTo": "users",
           "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "user_posts_mute_rule_id_mute_rules_id_fk": {
-          "name": "user_posts_mute_rule_id_mute_rules_id_fk",
-          "tableFrom": "user_posts",
-          "tableTo": "mute_rules",
-          "columnsFrom": ["mute_rule_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -2162,10 +1871,6 @@
         "user_posts_read_state_check": {
           "name": "user_posts_read_state_check",
           "value": "\"user_posts\".\"read_state\" in ('read', 'unread')"
-        },
-        "user_posts_mute_check": {
-          "name": "user_posts_mute_check",
-          "value": "(\"user_posts\".\"muted_at\" is null) = (\"user_posts\".\"mute_reason\" is null)\n            and (\"user_posts\".\"muted_at\" is null or \"user_posts\".\"read_state\" = 'read')\n            and (\"user_posts\".\"mute_reason\" is null or \"user_posts\".\"mute_reason\" in ('rule', 'short'))\n            and (\"user_posts\".\"mute_reason\" is not distinct from 'rule') = (\"user_posts\".\"mute_rule_id\" is not null)"
         },
         "user_posts_playback_check": {
           "name": "user_posts_playback_check",
@@ -2216,6 +1921,13 @@
           "notNull": true,
           "default": true
         },
+        "push_enabled": {
+          "name": "push_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "digest_enabled": {
           "name": "digest_enabled",
           "type": "boolean",
@@ -2246,6 +1958,13 @@
         },
         "digest_email": {
           "name": "digest_email",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "digest_push": {
+          "name": "digest_push",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

@@ -3,10 +3,12 @@ import type {
     EmailDelivery,
 } from "../../domain/notifications/emailDelivery.js"
 import {
+    channelChoiceOf,
+    type ChannelChoice,
+} from "../../domain/notifications/channelChoice.js"
+import {
     emailAllowed,
-    emailChoiceOf,
     unsubscribeTargetOf,
-    type EmailChoice,
 } from "../../domain/notifications/emailChannel.js"
 import type { EmailDeliveryRepository } from "../../domain/notifications/emailDeliveryRepository.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
@@ -80,7 +82,7 @@ type Prepared =
 type Resolved<K extends EmailKind = EmailKind> = {
     kind: K
     subject: EmailSubjects[K]
-    choice: EmailChoice
+    choice: ChannelChoice
 }
 
 /**
@@ -319,7 +321,7 @@ async function resolve(
         target.notificationId,
     )
     if (!notification) return null
-    const choice = emailChoiceOf(notification)
+    const choice = channelChoiceOf(notification)
     const about = notification.target
     switch (about.type) {
         case "new_post":

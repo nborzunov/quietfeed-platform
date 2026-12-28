@@ -132,6 +132,7 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
                 crawl: 0,
                 digest: 0,
                 email: 1,
+                push: 0,
                 images: 0,
                 reconcile: 0,
                 history: 0,

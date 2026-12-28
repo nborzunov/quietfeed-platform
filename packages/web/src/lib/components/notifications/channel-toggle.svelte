@@ -1,31 +1,34 @@
 <script lang="ts">
-	import EmailMaskNote from './email-mask-note.svelte'
+	import type { Channel } from '#lib/notifications/rules.ts'
+	import ChannelMaskNote from './channel-mask-note.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	/**
-	 * An Email choice. While global Email is off the switch is disabled, keeps the
-	 * saved value, and links to the Email setting.
+	 * An Email or Push choice. While that channel is off for the account the switch
+	 * is disabled, keeps the saved value, and links to the channels.
 	 */
 	let {
+		channel,
 		checked,
 		label,
 		accessibleLabel,
 		masked,
 		disabled = false,
 		showMaskNote = true,
-		emailSettingHref = '/settings?tab=notifications#channels',
+		channelsHref = '/settings?tab=notifications#channels',
 		onChange,
 	}: {
+		channel: Channel
 		checked: boolean
 		label: string
 		/** A fuller accessible name when the visible label is short. */
 		accessibleLabel?: string
-		/** Global Email is off. */
+		/** The channel is off for the account. */
 		masked: boolean
 		disabled?: boolean
 		showMaskNote?: boolean
 		/** Where the note's link goes; on the Settings page, its own anchor. */
-		emailSettingHref?: string
+		channelsHref?: string
 		onChange: (checked: boolean) => void
 	} = $props()
 </script>
@@ -39,6 +42,6 @@
 		{onChange}
 	/>
 	{#if masked && showMaskNote}
-		<EmailMaskNote href={emailSettingHref} />
+		<ChannelMaskNote {channel} href={channelsHref} />
 	{/if}
 </span>

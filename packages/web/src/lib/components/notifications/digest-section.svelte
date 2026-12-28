@@ -4,17 +4,18 @@
 	import type { DigestFrequency, DigestSettings } from '#lib/api.ts'
 	import SettingsRow from '#lib/components/settings-row.svelte'
 	import { fieldClass } from '#lib/reader/styles.ts'
-	import EmailToggle from './email-toggle.svelte'
+	import type { Channels } from '#lib/notifications/rules.ts'
+	import ChannelToggle from './channel-toggle.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	let {
 		digest,
-		emailEnabled,
+		channels,
 		onChange,
 	}: {
 		digest: DigestSettings
-		/** The global Email channel. */
-		emailEnabled: boolean
+		/** The global channels. */
+		channels: Channels
 		onChange: (change: Partial<DigestSettings>) => void
 	} = $props()
 </script>
@@ -83,12 +84,24 @@
 		<fieldset class="grid gap-1 sm:min-w-56">
 			<legend class="sr-only">{m.notify.deliverTo}</legend>
 			<ToggleSwitch checked label={m.notify.inAppAlways} disabled />
-			<EmailToggle
+			{#if channels.push !== null}
+				<ChannelToggle
+					channel="push"
+					checked={digest.push}
+					label={m.notify.pushOption}
+					accessibleLabel={m.notify.digestPush}
+					masked={!channels.push}
+					channelsHref="#channels"
+					onChange={(push) => onChange({ push })}
+				/>
+			{/if}
+			<ChannelToggle
+				channel="email"
 				checked={digest.email}
 				label={m.notify.emailOption}
 				accessibleLabel={m.notify.digestEmail}
-				masked={!emailEnabled}
-				emailSettingHref="#channels"
+				masked={!channels.email}
+				channelsHref="#channels"
 				onChange={(email) => onChange({ email })}
 			/>
 		</fieldset>

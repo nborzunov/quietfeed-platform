@@ -5,11 +5,11 @@ import { withDatabaseBefore } from "../../test/support/scratchDatabase.js"
 const skip = !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL is not set"
 
 test(
-    "migration 0025 keeps stored rows unmuted, and lets no muted row be unread or without its reason (#74)",
+    "migration 0026 keeps stored rows unmuted, and lets no muted row be unread or without its reason (#74)",
     { skip },
     async () => {
         await withDatabaseBefore(
-            "0025_reader_control",
+            "0026_reader_control",
             async (pool, migrateRest) => {
                 const link = "https://blog.example/feed"
                 await pool.query(

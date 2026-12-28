@@ -9,7 +9,10 @@
 		dangerButtonClass,
 		settingsListClass as listClass,
 	} from '#lib/reader/styles.ts'
-	import EmailMaskNote from './email-mask-note.svelte'
+	import type { NotifyChange } from '#lib/notifications/rules.ts'
+	import type { PushViewState } from '#lib/push/state.ts'
+	import ChannelMaskNote from './channel-mask-note.svelte'
+	import type { PushActions } from './push-actions.ts'
 	import { Dialog } from 'bits-ui'
 	import { TrashIcon } from 'phosphor-svelte'
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
@@ -21,6 +24,8 @@
 
 	let {
 		view,
+		push,
+		pushActions,
 		onEmailChannel,
 		onDigest,
 		onNotify,
@@ -32,12 +37,11 @@
 		onDiscard,
 	}: {
 		view: NotificationSettingsViewState
+		push: PushViewState
+		pushActions: PushActions
 		onEmailChannel: (email: boolean) => void
 		onDigest: (change: Partial<DigestSettings>) => void
-		onNotify: (
-			rssLink: string,
-			change: { notify?: boolean; email?: boolean },
-		) => void
+		onNotify: (rssLink: string, change: NotifyChange) => void
 		onQuery: (query: string) => void
 		onTurnOffAllOpen: (open: boolean) => void
 		onTurnOffAllConfirm: () => void
@@ -75,7 +79,9 @@
 			<h2 id="channels-heading" class={headingClass}>{m.notify.channels}</h2>
 			<div class={listClass}>
 				<ChannelsSection
-					email={settings.channels.email}
+					channels={settings.channels}
+					{push}
+					{pushActions}
 					onEmailChange={onEmailChannel}
 				/>
 			</div>
@@ -85,7 +91,7 @@
 			<div class={listClass}>
 				<DigestSection
 					digest={settings.digest}
-					emailEnabled={settings.channels.email}
+					channels={settings.channels}
 					onChange={onDigest}
 				/>
 			</div>
@@ -97,15 +103,19 @@
 			<p class="-mt-2 mb-3 text-sm leading-relaxed text-muted">
 				{m.notify.subscriptionsDescription}
 			</p>
-			{#if !settings.channels.email && view.subscriptions.length > 0}
-				<p class="mb-3"><EmailMaskNote href="#channels" /></p>
+			{#if view.subscriptions.length > 0}
+				{#each ['push', 'email'] as const as channel (channel)}
+					{#if settings.channels[channel] === false}
+						<p class="mb-3"><ChannelMaskNote {channel} href="#channels" /></p>
+					{/if}
+				{/each}
 			{/if}
 			<div class={listClass}>
 				<SubscriptionNotifyList
 					subscriptions={visible}
 					total={view.subscriptions.length}
 					query={view.query}
-					emailEnabled={settings.channels.email}
+					channels={settings.channels}
 					{onQuery}
 					onChange={onNotify}
 				/>

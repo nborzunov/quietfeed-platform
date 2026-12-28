@@ -85,7 +85,7 @@ function saveOutcome(failures: unknown[], writes: number): Partial<ScopeSave> {
 }
 
 /**
- * Owns the Settings workflows for time zone, search, Email, Digest and per-Subscription
+ * Owns the Settings workflows for time zone, search, channels, Digest and per-Subscription
  * Notify. Edits change a draft; `save` sends one tab's differences through the
  * existing endpoints. Turn off all is a confirmed action that applies at once.
  */
@@ -166,6 +166,15 @@ export function createNotificationSettingsState(
 		if (values) apply({ draft: change(values) })
 	}
 
+	const setChannels = (change: { email?: boolean; push?: boolean }) =>
+		edit((values) => ({
+			...values,
+			settings: {
+				...values.settings,
+				channels: { ...values.settings.channels, ...change },
+			},
+		}))
+
 	/**
 	 * The browser's zone is saved the first time the user has none. It is a default,
 	 * not an edit, so it never shows as unsaved.
@@ -242,12 +251,8 @@ export function createNotificationSettingsState(
 				settings: { ...values.settings, search: { text } },
 			}))
 		},
-		setEmailChannel(email: boolean) {
-			edit((values) => ({
-				...values,
-				settings: { ...values.settings, channels: { email } },
-			}))
-		},
+		setEmailChannel: (email: boolean) => setChannels({ email }),
+		setPushChannel: (push: boolean) => setChannels({ push }),
 		setDigest(change: Partial<api.DigestSettings>) {
 			edit((values) => ({
 				...values,
@@ -322,7 +327,7 @@ export function createNotificationSettingsState(
 						...into,
 						subscriptions: into.subscriptions.map((s) =>
 							s.rssLink === row.rssLink
-								? { ...s, notify: row.notify, email: row.email }
+								? { ...s, notify: row.notify, email: row.email, push: row.push }
 								: s,
 						),
 					})),

@@ -50,6 +50,7 @@ function setup(overrides: Overrides = {}) {
 				unreadCount: 0,
 				notify: false,
 				notifyEmail: false,
+				notifyPush: false,
 			},
 		],
 		topics: async () => ({

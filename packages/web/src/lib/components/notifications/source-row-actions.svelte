@@ -3,6 +3,7 @@
 	import UnsubscribeMenu from '#lib/components/unsubscribe-menu.svelte'
 	import NotifyPopover from './notify-popover.svelte'
 	import type { MoveTarget } from '#lib/topics/tree.ts'
+	import type { Channels, NotifyChange } from '#lib/notifications/rules.ts'
 
 	/** A Source row's menu: Notifications (opens the Notify popover), muting and Unsubscribe. */
 	let {
@@ -10,7 +11,8 @@
 		sourceName,
 		notify,
 		email,
-		emailEnabled,
+		push,
+		channels,
 		disabled,
 		onNotifyChange,
 		onUnsubscribe,
@@ -23,9 +25,11 @@
 		sourceName: string
 		notify: boolean
 		email: boolean
-		emailEnabled: boolean
+		push: boolean
+		/** The global channels. */
+		channels: Channels
 		disabled: boolean
-		onNotifyChange: (change: { notify?: boolean; email?: boolean }) => void
+		onNotifyChange: (change: NotifyChange) => void
 		onUnsubscribe: () => void
 		/** Move to… a Topic (the Subscriptions column). */
 		move?: {
@@ -70,7 +74,8 @@
 	{anchor}
 	{notify}
 	{email}
-	{emailEnabled}
+	{push}
+	{channels}
 	{disabled}
 	onChange={onNotifyChange}
 />

@@ -17,6 +17,8 @@
 	import { sharedRealtime } from '#lib/realtime/state.ts'
 	import { SESSION_ENDED_PARAM } from '#lib/auth/session.ts'
 	import { page } from '$app/state'
+	import { startPushSession } from '#lib/push/account.ts'
+	import { followPushClicks } from '#lib/push/clicks.ts'
 	import SearchOverlay from '#lib/components/search/search-overlay.svelte'
 	import { glide } from '#lib/navigation/view-transition.ts'
 	import { searchOverlay } from '#lib/search/overlay.ts'
@@ -96,6 +98,9 @@
 	/** Another tab signed in or out: read the account again so this one never shows the old one. */
 	const followOtherTabs: Attachment = () =>
 		onAccountChangedElsewhere(() => void invalidateAll())
+	/** A push notification was clicked: the service worker focused this tab and says where to go. */
+	const openPushClicks: Attachment = () =>
+		followPushClicks((href) => goto(href))
 	/**
 	 * The signed-in app shell: holds the shared live stream open and runs the
 	 * Notification feed on it, both released on sign-out. Other live consumers
@@ -108,6 +113,7 @@
 		notificationFeed.start()
 		const stopImports = subscriptionImport.connect(invalidateAll)
 		const stopMuting = muting.connect(accountId)
+		const endPushSession = startPushSession(accountId)
 		// The account's keyboard shortcuts, and the ones that work on every page.
 		void shortcuts.load()
 		const stopListening = listenForShortcuts()
@@ -131,6 +137,7 @@
 			)
 		})
 		return () => {
+			endPushSession()
 			stopAppShortcuts()
 			stopListening()
 			shortcuts.clear()
@@ -152,6 +159,7 @@
 	{@attach holdSearch}
 	{@attach retryWhileDown}
 	{@attach followOtherTabs}
+	{@attach openPushClicks}
 	class="min-h-[100dvh] bg-canvas text-ink antialiased"
 >
 	<a

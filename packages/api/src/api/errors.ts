@@ -23,6 +23,7 @@ import {
     CannotMarkListRead,
     InvalidPostList,
 } from "../domain/posts/postList.js"
+import { InvalidPushDevice } from "../domain/push/pushDevice.js"
 import { PlatformOff } from "../domain/sources/platformsOff.js"
 import {
     RefreshesBusy,
@@ -273,6 +274,7 @@ export const domainFailures: ReadonlyArray<
     [ShortsNotSupported, 400, { error: "shorts-not-supported" }],
     // Settings and account
     [InvalidNotificationSettings, 400, { error: "invalid-settings" }],
+    [InvalidPushDevice, 400, { error: "invalid-push-device" }],
     [
         ErasureNotConfirmed,
         400,

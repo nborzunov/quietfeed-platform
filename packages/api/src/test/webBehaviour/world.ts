@@ -14,6 +14,10 @@ import type { TopicNode } from "../../domain/topics/topicTree.js"
 /** The one reader of a world. */
 export const READER = { id: "ada", email: "ada@example.com" } as const
 
+/** The VAPID public key both servers name; a real point, so a browser accepts it. */
+export const PUSH_KEY =
+    "BEFCbSCtw9_Wyf_t6peA4fMkcr83nojLuvjigiGmREGssNlYyeo8m56npnwFYbEcG3Q0fb6hICgoykL37JEAxBA"
+
 export type WorldSource = {
     rssLink: string
     title?: string

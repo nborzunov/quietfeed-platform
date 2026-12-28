@@ -21,13 +21,21 @@ export const digestSettings = z.object({
     time: digestTime,
     /** Saved Digest Email choice. Applies only while `channels.email` is on (masking). */
     email: z.boolean(),
+    /** Saved Digest Push choice. Applies only while `channels.push` is on (masking). */
+    push: z.boolean(),
 })
 
 export const notificationSettings = z.object({
     /** Null until the browser detects it or the user picks one; schedules use UTC meanwhile. */
     timezone: timezone.nullable(),
-    /** Global channels. In-app is always on and not listed. */
-    channels: z.object({ email: z.boolean() }),
+    /**
+     * Global channels. In-app is always on and not listed. `push` is null while
+     * this server has no push keys: there is no Push channel to show.
+     */
+    channels: z.object({
+        email: z.boolean(),
+        push: z.boolean().nullable(),
+    }),
     digest: digestSettings,
     /** Global search. `text`: also look in the text of Posts, not only their titles. */
     search: z.object({ text: z.boolean() }),
@@ -60,13 +68,16 @@ export const updateTimezoneContract = {
     },
 } as const
 
-/** Changes only the global channel; Digest and Subscription Email choices are never changed. */
+/** Changes only the given global channels; Digest and Subscription choices are never changed. */
 export const updateChannelsContract = {
     method: "PUT",
     url: "/settings/channels",
     schema: {
-        body: z.object({ email: z.boolean() }),
-        response: { 200: settingsResponse, 401: failure },
+        body: z
+            .object({ email: z.boolean(), push: z.boolean() })
+            .partial()
+            .refine((value) => Object.keys(value).length > 0),
+        response: { 200: settingsResponse, 400: failure, 401: failure },
     },
 } as const
 
@@ -92,7 +103,7 @@ export const updateDigestSettingsContract = {
     },
 } as const
 
-/** One active Subscription's Notify state. `email` is the saved choice, even while masked. */
+/** One active Subscription's Notify state. `email` and `push` are the saved choices, even while masked. */
 export const subscriptionNotify = z.object({
     rssLink: z.string(),
     feedTitle: z.string().optional(),
@@ -100,6 +111,7 @@ export const subscriptionNotify = z.object({
     imageUrl: z.string().optional(),
     notify: z.boolean(),
     email: z.boolean(),
+    push: z.boolean(),
 })
 
 export type SubscriptionNotifyView = z.infer<typeof subscriptionNotify>
@@ -120,8 +132,8 @@ export const listSubscriptionNotifyContract = {
 } as const
 
 /**
- * Changes Notify and/or Email on one active Subscription. Turning Notify on without
- * `email` preselects the current global Email channel. 400 `not-subscribed` otherwise.
+ * Changes Notify, Email and/or Push on one active Subscription. Turning Notify on
+ * preselects each channel left out with the current global one. 400 `not-subscribed` otherwise.
  */
 export const updateSubscriptionNotifyContract = {
     method: "PATCH",
@@ -132,10 +144,13 @@ export const updateSubscriptionNotifyContract = {
                 rssLink: z.string().min(1),
                 notify: z.boolean().optional(),
                 email: z.boolean().optional(),
+                push: z.boolean().optional(),
             })
             .refine(
                 (value) =>
-                    value.notify !== undefined || value.email !== undefined,
+                    value.notify !== undefined ||
+                    value.email !== undefined ||
+                    value.push !== undefined,
             ),
         response: {
             200: z.object({

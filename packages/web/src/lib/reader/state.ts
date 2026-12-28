@@ -3,6 +3,8 @@ import * as api from '../api.ts'
 import { messages as m } from '../i18n/en.ts'
 import { readerHref, SUBSCRIPTIONS_VIEW, type KindFilter } from './href.ts'
 import { cleanLink, linkCandidates, looksLikeLink } from './link.ts'
+import type { NotifyChange } from '../notifications/rules.ts'
+import { signOutHere } from '../push/account.ts'
 import { postThumbnail } from './media.ts'
 import { sourceKind, sourceTitle } from './text.ts'
 import { toasts } from '../toasts/toasts.ts'
@@ -52,7 +54,7 @@ type ReaderEffects = {
 	/** A manual refresh succeeded and the page data is fresh: look for new Posts. */
 	onRefreshed: () => void
 	updateNotify: typeof api.updateSubscriptionNotify
-	signOut: typeof api.signOut
+	signOut: () => Promise<unknown>
 	navigate: (href: string, options?: { reset: boolean }) => Promise<void>
 	reload: () => Promise<void>
 	fetchArtwork: (source: string) => Promise<string | undefined>
@@ -111,7 +113,7 @@ export function createReaderState(
 		onSubscribed: () => {},
 		onRefreshed: () => {},
 		updateNotify: api.updateSubscriptionNotify,
-		signOut: api.signOut,
+		signOut: () => signOutHere(),
 		fetchArtwork,
 		...effects,
 	}
@@ -392,10 +394,7 @@ export function createReaderState(
 				() => m.toast.unsubscribed(name),
 			)
 		},
-		async changeNotify(
-			rssLink: string,
-			change: { notify?: boolean; email?: boolean },
-		) {
+		async changeNotify(rssLink: string, change: NotifyChange) {
 			await mutate(async () => {
 				await deps.updateNotify({ rssLink, ...change })
 				if (!disposed) await deps.reload()

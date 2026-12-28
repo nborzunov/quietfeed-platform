@@ -47,6 +47,7 @@ export const featureSpecs = {
 	],
 	digests: ['digests.spec.ts'],
 	notifications: ['notifications.spec.ts', 'notification-feed.spec.ts'],
+	push: ['push.spec.ts', 'push-worker.spec.ts'],
 	unsubscribe: ['unsubscribe.spec.ts'],
 	legal: ['legal.spec.ts'],
 	onboarding: ['onboarding.spec.ts'],
@@ -58,6 +59,7 @@ export const featureSpecs = {
 /** Web directories, routes and API features that share another feature's specs. */
 const featureAlias = {
 	posts: 'reader',
+	'service-worker': 'push',
 	settings: 'reader',
 	privacy: 'legal',
 	terms: 'legal',
