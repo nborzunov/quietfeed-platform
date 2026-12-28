@@ -38,7 +38,8 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - [#74](https://github.com/nborzunov/quietfeed-platform/issues/74) is on branch `nborzunov/reader-control-feed-discovery-and-playlists-opml`, draft PR [#153](https://github.com/nborzunov/quietfeed-platform/pull/153), migration 0025 (import runs and muting). Reviewed range and checks are recorded in the PR.
 - **Muting** (`domain/muting`, `application/muting`): a rule's reason wins over Short. Undo of a new rule brings the Posts back and keeps the rule; Undo of Hide Shorts also turns it off. A rule whose Topic was deleted stays and covers nothing. A video told as a Short only later isn't muted retroactively.
 - **Import and #131**: a feed of our own export is followed by its `mc:sourceLink`, then `xmlUrl`, then `url`.
-- **Next action**: owner review and merge of PR #153.
+- **Open**: two findings of the third review round, listed in the PR: an import retries at once when no refresh turn is free, and a Latin word after a kana with a separate voicing mark isn't muted.
+- **Next action**: the owner decides on those two, then reviews and merges PR #153.
 
 ## Issue batch of 2026-12-28 (#73, #82, #83, #123, #129, #130, #131)
 
