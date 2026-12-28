@@ -178,6 +178,19 @@ export class RefreshPolicy {
             ),
         })
     }
+    /**
+     * The operator lets an unreachable Source be tried again: at `at`, and
+     * from then on as if it had not failed before. What readers see of its
+     * last failure stays until then.
+     */
+    triedAgain(at: Date) {
+        return new RefreshPolicy({
+            ...this.state,
+            failures: 0,
+            automaticFailures: 0,
+            dueAt: at.getTime(),
+        })
+    }
     /** `counts`: the failure is the Source's own (see `FailureFault`). */
     failed(
         now: Date,

@@ -31,6 +31,20 @@ export const REFRESHES_COUNTED_OVER_MS = 24 * 60 * 60 * 1000
 /** Counts older than this are deleted. */
 export const REFRESHES_KEPT_MS = 7 * 24 * 60 * 60 * 1000
 
+/** The operator's retries of one platform start this far apart, */
+const RETRY_EVERY_MS = 60 * 1000
+/** or closer, so that the last one starts within this long. */
+const RETRIES_WITHIN_MS = 3 * 60 * 60 * 1000
+
+/** When to try each of `count` Sources again, so that they are not all due at once. */
+export function retryTimes(count: number, now: Date): Date[] {
+    const step = Math.min(RETRY_EVERY_MS, RETRIES_WITHIN_MS / count)
+    return Array.from(
+        { length: count },
+        (_, index) => new Date(Math.round(now.getTime() + index * step)),
+    )
+}
+
 /** A platform's Sources tried lately, and those whose last attempt failed. */
 export type PlatformAttempts = {
     platform: PlatformGroup

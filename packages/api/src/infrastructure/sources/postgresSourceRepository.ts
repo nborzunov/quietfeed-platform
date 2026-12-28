@@ -18,7 +18,10 @@ import {
     Source,
     type SourceKind,
 } from "../../domain/sources/source.js"
-import { platformGroupOf } from "../../domain/sources/platformHealth.js"
+import {
+    platformGroupOf,
+    type PlatformGroup,
+} from "../../domain/sources/platformHealth.js"
 import { siteOf } from "../../domain/sources/site.js"
 import type { PlatformName } from "../../domain/sources/sourceLink.js"
 import type {
@@ -162,6 +165,15 @@ export class PostgresSourceRepository implements SourceRepository {
                     inArray(sources.platform, [...platforms]),
                 ),
             )
+    }
+
+    async listUnreachable(platform: PlatformGroup): Promise<string[]> {
+        const rows = await this.database.current
+            .select({ rssLink: sources.rssLink })
+            .from(sources)
+            .where(and(isNull(sources.dueAt), eq(sources.platform, platform)))
+            .orderBy(sources.rssLink)
+        return rows.map((row) => row.rssLink)
     }
 
     async bringForward(rssLinks: readonly string[], at: Date): Promise<void> {

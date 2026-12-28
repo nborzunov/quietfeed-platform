@@ -1,4 +1,5 @@
 import type { RefreshMode } from "./refreshPolicy.js"
+import type { PlatformGroup } from "./platformHealth.js"
 import type { PlatformName } from "./sourceLink.js"
 import type { Source } from "./source.js"
 
@@ -45,6 +46,8 @@ export interface SourceRepository {
         now: Date,
         withinMs: number,
     ): Promise<void>
+    /** The links of the unreachable Sources of a platform (or `rss`). */
+    listUnreachable(platform: PlatformGroup): Promise<string[]>
     /** Makes these due at `at`, those that would be due later. */
     bringForward(rssLinks: readonly string[], at: Date): Promise<void>
     listByLinks(rssLinks: string[]): Promise<Source[]>

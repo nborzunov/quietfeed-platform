@@ -80,6 +80,8 @@ A platform is one of `PLATFORM_NAMES` (`domain/sources/sourceLink.ts`); every ot
 
 - **Off switch**: `PLATFORMS_OFF` (comma-separated names) becomes `PlatformsOff` (`domain/sources/platformsOff.ts`), which every use case asks; an unknown name stops the start. The adapters stay registered, so a Source of that platform is never read as RSS. `resolveSourceLink` refuses its links (`platform-off`), before asking the site unless it takes the site to tell, as for Mastodon; `refreshSource` does nothing in the crawl and refuses a reader. The sweep gives its due Sources new times spread over three hours (`postponeDue`), which keeps them out of the due list and spreads them for the moment it is switched on. Its pages of older Posts wait in the queue without spending an attempt, and the reconciler passes its loads over.
 
+- **Retry**: `pnpm --filter api sources:retry <platform>` (in production `node dist/infrastructure/sources/retrySources.js <platform>`; `rss` works too) lets the unreachable Sources of one platform be tried again, and its loads of older Posts that stopped as unreachable, for example after a fix (`retryPlatform`). It forgives their failures and gives each a time of its own, a minute apart or closer, all within three hours; the crawl and the reconciler do the rest. It prints how many it changed, and is safe to repeat.
+
 ## Redis, jobs and events
 
 Redis coordinates API instances; PostgreSQL stays the source of truth. `src/infrastructure/redis/` opens connections per role (`command` and `producer` fail fast while Redis is down, `worker` and `subscriber` wait and reconnect) and accepts `redis://`, `rediss://` and `redis+sentinel://` URLs. Sign-in rate limits use the Redis store and fail closed (503); account export limits fail open.

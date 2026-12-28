@@ -6,6 +6,7 @@ import {
     type SourceHistoryState,
 } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
+import type { PlatformGroup } from "../../domain/sources/platformHealth.js"
 import type { PlatformName } from "../../domain/sources/sourceLink.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { sourceHistories, sources } from "../db/schema.js"
@@ -149,6 +150,21 @@ export class PostgresSourceHistoryRepository implements SourceHistoryRepository 
             .orderBy(asc(sourceHistories.updatedAt))
             .limit(limit)
         return rows.map(toHistory)
+    }
+
+    async listUnreachable(platform: PlatformGroup): Promise<string[]> {
+        const rows = await this.database.current
+            .select({ rssLink: sourceHistories.rssLink })
+            .from(sourceHistories)
+            .innerJoin(sources, eq(sources.rssLink, sourceHistories.rssLink))
+            .where(
+                and(
+                    eq(sourceHistories.state, "unreachable"),
+                    eq(sources.platform, platform),
+                ),
+            )
+            .orderBy(asc(sourceHistories.rssLink))
+        return rows.map((row) => row.rssLink)
     }
 
     async listLoadingOf(rssLinks: string[]): Promise<SourceHistory[]> {

@@ -11,6 +11,7 @@
     "db:studio": "drizzle-kit studio",
     "images:prune": "tsx src/infrastructure/images/pruneImages.ts",
     "search:rebuild": "tsx src/infrastructure/search/rebuildIndex.ts",
+    "sources:retry": "tsx src/infrastructure/sources/retrySources.ts",
     "test": "node --import tsx --test --test-global-setup=src/test/support/testServers.ts \"src/**/*.test.ts\"",
     "check": "tsc --noEmit"
   },

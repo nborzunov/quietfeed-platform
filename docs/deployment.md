@@ -239,6 +239,8 @@ curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
 
 Remove the name and redeploy to switch it on. Its Sources come back over about three hours, not all at once, and their older Posts go on within the hour. Feeds that readers follow as plain RSS, such as a SoundCloud or Vimeo RSS link, count as `rss` and aren't switched off with the platform.
 
+**Once a platform works again**, Sources that became unreachable meanwhile stay so until a reader refreshes them. To try them all, run `node dist/infrastructure/sources/retrySources.js telegram` (any of the names, or `rss`) in an `api` container, as for the search rebuild above. It spreads the checks over up to three hours and prints how many Sources and stopped loads of older Posts it changed.
+
 ### External readiness monitor
 
 In [UptimeRobot](https://uptimerobot.com/free-uptime-monitoring/), create a keyword monitor for `https://web-production-f949fa7e.up.railway.app/api/health/ready`. Require the exact case-sensitive keyword `"ready"` (including quotes). Set a five-minute interval and enable down and recovery notifications to the owner's verified email. Its free plan supports this body check and email notifications. The public check exercises Caddy, the API and PostgreSQL, and also detects Redis degradation, which the API deliberately reports as HTTP 200 with `"status":"degraded"`. Keep Railway's deployment probe alongside it.
