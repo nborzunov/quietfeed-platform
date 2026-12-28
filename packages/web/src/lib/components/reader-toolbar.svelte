@@ -58,7 +58,9 @@
 			? Number(value.unread)
 			: collection
 				? Number(value.kind !== 'all') + Number(!!value.source)
-				: Number(value.favorites) + Number(postUnread && value.unread),
+				: Number(value.favorites) +
+					Number(postUnread && value.unread) +
+					Number(postUnread && !!value.showMuted),
 	)
 	let sorts = $derived(
 		sortOptions(scope, view, { showTopics: value.showTopics }),
@@ -161,6 +163,15 @@
 									size="sm"
 									onChange={(favorites) => onChange({ favorites })}
 								/>
+								{#if postUnread}
+									<!-- New posts holds no muted Post; collections always show theirs. -->
+									<ToggleSwitch
+										checked={!!value.showMuted}
+										label={m.muting.showMuted}
+										size="sm"
+										onChange={(showMuted) => onChange({ showMuted })}
+									/>
+								{/if}
 							{:else}
 								<label class="grid gap-2 text-xs font-semibold text-muted">
 									{m.source}<select
@@ -207,7 +218,9 @@
 														favorites: false,
 														kind: 'all',
 														source: '',
-														...(postUnread ? { unread: false } : {}),
+														...(postUnread
+															? { unread: false, showMuted: false }
+															: {}),
 													},
 										)}
 								>

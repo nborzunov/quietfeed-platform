@@ -97,3 +97,19 @@ test("an article keeps no playback position", () => {
         InvalidUserPost,
     )
 })
+
+test("a muted Post is read until the reader unmutes it or marks it unread", () => {
+    const muted = post().muted({ kind: "rule", ruleId: "r" }, at)
+    assert.equal(muted.readState, "read")
+    assert.deepEqual(muted.mute, { kind: "rule", ruleId: "r", at })
+    assert.equal(muted.isDefault, false)
+    assert.throws(
+        () => post({ readState: "unread", mute: { kind: "short", at } }),
+        InvalidUserPost,
+    )
+    assert.equal(muted.unmuted().isDefault, true)
+    const unread = muted.toggleRead()
+    assert.deepEqual([unread.readState, unread.mute], ["unread", undefined])
+    // Saving a muted Post doesn't unmute it.
+    assert.ok(muted.toggleCollection("later").mute)
+})

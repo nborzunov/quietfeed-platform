@@ -64,6 +64,12 @@
 		onCollection,
 		heading,
 		onUnsubscribe,
+		narrowed,
+		onMute,
+		onMuteSource,
+		onUnmute,
+		hideShorts,
+		onHideShorts,
 		notify,
 		notifyEmail,
 		notifyPush,
@@ -124,6 +130,16 @@
 		onToggle: (postId: string) => void
 		heading: 'h1' | 'h2'
 		onUnsubscribe: () => void
+		/** The reader narrowed the list; muted Posts alone don't. */
+		narrowed: boolean
+		/** Opens the Mute rule form for a Post's Subscription. */
+		onMute: (item: FeedItem) => void
+		/** Opens it for the open Subscription. */
+		onMuteSource: () => void
+		onUnmute: (postId: string) => void
+		/** The open Subscription's switch; undefined without Shorts. */
+		hideShorts: boolean | undefined
+		onHideShorts: (hide: boolean) => void
 		notify: boolean
 		notifyEmail: boolean
 		notifyPush: boolean
@@ -154,7 +170,11 @@
 		newPosts ? m.unreadPostCount(value) : postCountLabel(value)
 	let listHref = $derived(readerHref({ kind, source: SUBSCRIPTIONS_VIEW }))
 	/** A search or filter narrows the list: the count then stays in view. */
-	let filtered = $derived(count !== listCount)
+	let filtered = $derived(narrowed && count !== listCount)
+	/** The list has Posts, all of them muted and hidden. */
+	let allMuted = $derived(
+		(subscription || topic) && !narrowed && count === 0 && listCount > 0,
+	)
 
 	/** After leaving a Post, its row (or the next unread one) is selected and in view. */
 	function revealSelected(postId: string): Attachment<HTMLElement> {
@@ -268,6 +288,9 @@
 							label={m.unsubscribeSource(sourceName)}
 							{sourceName}
 							{onUnsubscribe}
+							onMute={onMuteSource}
+							{hideShorts}
+							{onHideShorts}
 						/>
 					{/if}
 				</div>
@@ -313,27 +336,31 @@
 					: view === 'later'
 						? 'later'
 						: 'posts'}
-			title={listCount > 0
-				? m.noMatchingPosts
-				: newPosts
-					? m.allCaughtUp
-					: view === 'favorite'
-						? m.noFavoritesYet
-						: view === 'later'
-							? m.nothingSavedForLater
-							: m.noPostsYet}
-			description={listCount > 0
-				? m.clearYourFilters
-				: (emptyDescription ??
-					(newPosts
-						? m.allCaughtUpDescription
-						: topic
-							? m.topics.topicHasNoPostsYet
-							: view === 'favorite'
-								? m.addAPostToFavoritesFromItsOptionsMenu
-								: view === 'later'
-									? m.saveAPostForLaterFromItsOptionsMenu
-									: m.thisSubscriptionHasNoPostsYet))}
+			title={allMuted
+				? m.muting.allMuted
+				: listCount > 0
+					? m.noMatchingPosts
+					: newPosts
+						? m.allCaughtUp
+						: view === 'favorite'
+							? m.noFavoritesYet
+							: view === 'later'
+								? m.nothingSavedForLater
+								: m.noPostsYet}
+			description={allMuted
+				? m.muting.allMutedDescription
+				: listCount > 0
+					? m.clearYourFilters
+					: (emptyDescription ??
+						(newPosts
+							? m.allCaughtUpDescription
+							: topic
+								? m.topics.topicHasNoPostsYet
+								: view === 'favorite'
+									? m.addAPostToFavoritesFromItsOptionsMenu
+									: view === 'later'
+										? m.saveAPostForLaterFromItsOptionsMenu
+										: m.thisSubscriptionHasNoPostsYet))}
 		>
 			{#if listCount === 0}{@render emptyAction?.()}{/if}
 		</EmptyState>
@@ -362,6 +389,8 @@
 							artwork={withArtwork}
 							{busy}
 							onToggle={() => onToggle(item.postId)}
+							onMute={item.subscribed ? () => onMute(item) : undefined}
+							onUnmute={() => onUnmute(item.postId)}
 							onCollection={(collection) =>
 								onCollection(item.postId, collection)}
 						/>

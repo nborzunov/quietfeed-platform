@@ -6,7 +6,7 @@ import {
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
-import { type Post, PREVIEW_POSTS } from "../../domain/posts/post.js"
+import { Post, PREVIEW_POSTS } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     PrivateProfile,
@@ -27,6 +27,7 @@ import {
 } from "../../domain/sources/platformsOff.js"
 import { checkPace } from "../../domain/sources/audience.js"
 import { siteOf } from "../../domain/sources/site.js"
+import { youtubeVideo } from "../../domain/sources/youtubeVideo.js"
 import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
@@ -42,8 +43,10 @@ import {
     sourceImageOrigins,
 } from "../../domain/images/imageOrigins.js"
 import type { Transaction } from "../transaction.js"
+import { arrivalMutes, type ArrivalMuteDeps } from "../muting/muteArrivals.js"
 import type { NewPostsHook } from "../notifications/newPostNotifications.js"
 import { failureCounts } from "./failureCounts.js"
+import { tellShorts, type ShortsCheck } from "./tellShorts.js"
 import { publishRefreshState, type RefreshEvents } from "./refreshEvents.js"
 
 export class InvalidRssLink extends Error {
@@ -63,6 +66,11 @@ export interface RefreshSourceDeps {
     posts: PostRepository
     subscriptions: SubscriptionRepository
     userPosts: UserPostRepository
+    /** Mutes new Posts for the readers whose Mute rules match them. */
+    muteRules: ArrivalMuteDeps["muteRules"]
+    topics: ArrivalMuteDeps["topics"]
+    /** Tells YouTube Shorts apart. */
+    shorts: ShortsCheck
     feeds: FeedFetcher
     transaction: Transaction
     /** Archives images of newly stored Posts and the Source; `noImageArchive` when the archive is off. */
@@ -106,6 +114,43 @@ async function countsAgainst(
     )
 }
 
+/** How long a video whose format nobody could tell is asked for again. */
+const SHORTS_RETRY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Tells which videos are Shorts, once for each: the Posts new to the Source,
+ * returned with the answer, and recent ones nobody could tell before. YouTube
+ * is asked only for a Source someone follows, so a preview stays quick.
+ */
+async function withShorts(
+    rssLink: string,
+    posts: Post[],
+    stored: ReadonlySet<string>,
+    deps: RefreshSourceDeps,
+    now: Date,
+    followed: boolean,
+): Promise<Post[]> {
+    const videos = posts.filter((post) => youtubeVideo(post.link))
+    if (videos.length === 0) return posts
+    const unknown = new Set(
+        await deps.posts.shortUnknown(
+            rssLink,
+            videos.flatMap(({ id }) => (stored.has(id) ? [id] : [])),
+            new Date(now.getTime() - SHORTS_RETRY_MS),
+        ),
+    )
+    const wanted = videos.filter(({ id }) => !stored.has(id) || unknown.has(id))
+    if (wanted.length === 0) return posts
+    const told = await tellShorts(wanted, deps.shorts, followed)
+    await deps.posts.recordShorts(
+        new Map([...told].filter(([id]) => unknown.has(id))),
+    )
+    return posts.map((post) => {
+        const isShort = told.get(post.id)
+        return isShort === undefined ? post : new Post({ ...post, isShort })
+    })
+}
+
 /**
  * Counts how a refresh ended. A Source that was never read is left out while
  * it fails: its link may only be a reader's mistake. Never rejects.
@@ -130,6 +175,7 @@ async function fetchAndStoreSource(
     attemptedSource: Source,
     deps: RefreshSourceDeps,
     now: Date,
+    followed: boolean,
 ) {
     const { rssLink } = attemptedSource
     const { feeds } = deps
@@ -167,7 +213,7 @@ async function fetchAndStoreSource(
             lastAnswer,
         }
 
-    const posts = fetched.items.map((item) => fetchedPost(rssLink, item))
+    const listed = fetched.items.map((item) => fetchedPost(rssLink, item))
     const withdrawn = (fetched.withdrawn ?? []).map((item) =>
         fetchedPost(rssLink, item),
     )
@@ -181,8 +227,9 @@ async function fetchAndStoreSource(
     })
     const before = await deps.posts.storedIds(
         rssLink,
-        [...posts, ...withdrawn].map((post) => post.id),
+        [...listed, ...withdrawn].map((post) => post.id),
     )
+    const posts = await withShorts(rssLink, listed, before, deps, now, followed)
     const answer: LastAnswer = {
         fingerprint: feedFingerprint(fetched),
         readAt: now.getTime(),
@@ -210,13 +257,29 @@ async function fetchAndStoreSource(
             ...withdrawn.filter((post) => before.has(post.id)),
         ])
         const subscribers = await deps.subscriptions.listByLink(rssLink)
+        const mutes = await arrivalMutes(
+            {
+                rssLink,
+                // Nothing to mute without new Posts.
+                userIds:
+                    newPosts.length > 0
+                        ? subscribers.map(({ userId }) => userId)
+                        : [],
+                now,
+            },
+            deps,
+        )
         const created = await deps.userPosts.addMissing(
-            postsForSubscribers(subscribers, newPosts),
+            postsForSubscribers(subscribers, newPosts, mutes, now),
         )
         // In the same transaction, so a crawl's Posts and their notifications commit together.
         return {
             newPosts,
-            discovery: await deps.newPosts.record(created, subscribers),
+            discovery: await deps.newPosts.record(
+                // A muted Post tells its reader nothing.
+                created.filter((post) => !post.mute),
+                subscribers,
+            ),
         }
     })
     const own = new Set([...before, ...newPosts.map((post) => post.id)])
@@ -362,6 +425,7 @@ export async function refreshPostsAndSource(
                 attemptedSource,
                 deps,
                 now,
+                audience.subscribers > 0,
             )
             const { newPosts, storedSource, discovery, retryAt } = fetched
             // The crawl, which has no use for them, does not read them again.

@@ -17,10 +17,17 @@ import {
 } from "@fastify/type-provider-zod"
 import { z } from "zod"
 import { authRoutes, SESSION_COOKIE } from "./api/auth.js"
-import { registerErrorHandling } from "./api/errors.js"
+import { domainFailure, registerErrorHandling } from "./api/errors.js"
 import { accountRoutes } from "./api/account.js"
 import { eventRoutes, subscriptionChangeHook } from "./api/events.js"
 import { RealtimeHub } from "./application/realtime/realtimeHub.js"
+import { importRoutes } from "./api/imports.js"
+import {
+    bullmqImportQueue,
+    registerImportJobs,
+} from "./infrastructure/imports/importJobs.js"
+import { readOpml } from "./infrastructure/imports/readOpml.js"
+import { sitePace } from "./infrastructure/imports/sitePace.js"
 import { feedRoutes } from "./api/feed.js"
 import { unsubscribeRoutes } from "./api/unsubscribe.js"
 import { youtubeNoticeTrialRoutes } from "./api/youtubeNoticeTrial.js"
@@ -77,6 +84,8 @@ import {
     noPostIndex,
     postIndexFromConfig,
 } from "./infrastructure/search/searchConfig.js"
+import { youtubeShorts } from "./infrastructure/youtube/youtubeShorts.js"
+import { muteRuleRoutes } from "./api/muteRules.js"
 import { registerSearchJobs } from "./infrastructure/search/searchJobs.js"
 import { olderPostsHook } from "./application/sources/olderPosts.js"
 import { olderPostsReaders } from "./infrastructure/history/olderPostsReaders.js"
@@ -240,6 +249,12 @@ export async function buildApp(
         off,
     )
 
+    const fetchSource = createSourceFetch({
+        fetchPage: outside.fetch,
+        trustedHosts,
+        userAgent: crawlerUserAgent(config.WEB_ORIGIN),
+    })
+
     const policy = deliveryPolicy({
         maxAttempts: DEFAULT_ATTEMPTS,
         stuckAfterMs: config.DELIVERY_STUCK_AFTER_MS,
@@ -302,11 +317,7 @@ export async function buildApp(
             youtubeApiKey: config.YOUTUBE_API_KEY,
             spotify,
             fetchApi: outside.fetch,
-            fetchSource: createSourceFetch({
-                fetchPage: outside.fetch,
-                trustedHosts,
-                userAgent: crawlerUserAgent(config.WEB_ORIGIN),
-            }),
+            fetchSource,
             log: historyLog,
         }),
         queue: bullmqOlderPostsQueue(app.jobs),
@@ -327,8 +338,11 @@ export async function buildApp(
         userPosts: app.repositories.userPosts,
         users: app.repositories.users,
         topics: app.repositories.topics,
+        muteRules: app.repositories.muteRules,
+        shorts: youtubeShorts(fetchSource),
         feeds: sourceReader,
         sourceLinks: sourceReader,
+        feedPages: sourceReader,
         followedLinks: storedSourceLinks(
             app.repositories.sources,
             sourceReader,
@@ -353,6 +367,21 @@ export async function buildApp(
         events: app.events,
         log: app.log.child({ component: "live-events" }),
         now: () => new Date(),
+    }
+
+    const importLog = app.log.child({ component: "imports" })
+    const importDeps = {
+        ...deps,
+        importRuns: app.repositories.importRuns,
+        importQueue: bullmqImportQueue(app.jobs),
+        importLimits: {
+            maxBytes: config.OPML_IMPORT_MAX_BYTES,
+            maxFeeds: config.OPML_IMPORT_MAX_FEEDS,
+        },
+        readOpml,
+        takeTurn: sitePace(1_000),
+        errorCode: (error: unknown) => domainFailure(error)?.body.error,
+        log: importLog,
     }
 
     const postIndex = postIndexFromConfig(config)
@@ -505,6 +534,18 @@ export async function buildApp(
             sessionUserId,
         }),
     )
+    await app.register(muteRuleRoutes({ deps, sessionUserId }))
+    await app.register(
+        importRoutes({
+            deps: importDeps,
+            sessionUserId,
+            rateLimit: redisRateLimit(app.redis.command, {
+                nameSpace: "media-crawler:rate-limit:import:",
+                failClosed: false,
+            }),
+        }),
+    )
+    registerImportJobs(app.jobs, importDeps, { log: importLog })
     await app.register(
         digestRoutes({
             deps: {

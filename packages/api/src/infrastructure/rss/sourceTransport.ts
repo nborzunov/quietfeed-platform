@@ -127,7 +127,8 @@ export function createSourceFetch(
             if (![301, 302, 303, 307, 308].includes(response.status))
                 return response
             const location = response.headers.get("location")
-            if (!location) return response
+            // `redirect: "manual"`: where it leads is the answer.
+            if (!location || init?.redirect === "manual") return response
             await response.body?.cancel()
             if (redirects === 5) throw new InvalidRawRssLink()
             target = new URL(location, target)

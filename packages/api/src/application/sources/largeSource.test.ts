@@ -140,6 +140,7 @@ test("a refresh that takes nothing new, and the preview, read only the newest Po
         { userId: "user", rawRssLink: rssLink, now },
         deps,
     )
+    assert.ok("posts" in preview)
     assert.deepEqual(
         preview.posts.map(({ postId }) => postId),
         newest,
@@ -186,6 +187,7 @@ test("the preview of a feed just read has as many Posts as a stored one", async 
             },
         },
     )
+    assert.ok("posts" in preview)
     assert.deepEqual(
         preview.posts.map(({ postId }) => postId),
         manyPosts(PREVIEW_POSTS).map(({ id }) => id),
@@ -303,6 +305,8 @@ test("a load that starts again from the newest page writes and archives only wha
                'hash', '{"160": "key"}', case when id = ${largeSourcePostId(1)} then 'failed' else 'ready' end
         from posts
     `)
+    // Autovacuum may have seen the table empty, and a plan for no rows takes minutes.
+    await storage.db.execute(sql`analyze image_assets`)
     const writes = async () =>
         (
             await storage.db.execute(sql`

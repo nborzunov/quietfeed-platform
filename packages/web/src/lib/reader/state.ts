@@ -13,6 +13,10 @@ export type AddSourceState = {
 	open: boolean
 	link: string
 	preview: api.PreviewFeed | null
+	/** The feeds of a pasted page that has several, to pick from. */
+	choices: api.FeedChoice[] | null
+	/** The feed picked from `choices`. */
+	chosen: string
 	action: 'preview' | 'add' | null
 	message: string
 	/** The latest check started by itself after a paste, so its failure is shown quietly. */
@@ -82,6 +86,8 @@ function emptyAdd(open = false): AddSourceState {
 		open,
 		link: '',
 		preview: null,
+		choices: null,
+		chosen: '',
 		action: null,
 		message: '',
 		automatic: false,
@@ -153,6 +159,8 @@ export function createReaderState(
 		patchAdd({
 			link,
 			preview: null,
+			choices: null,
+			chosen: '',
 			message: '',
 			action: null,
 			automatic: false,
@@ -192,7 +200,7 @@ export function createReaderState(
 		let first: unknown
 		for (const link of linkCandidates(text)) {
 			try {
-				return { link, preview: await deps.preview(userId, link) }
+				return { link, answer: await deps.preview(userId, link) }
 			} catch (error) {
 				first ??= error
 				if (!wrongLink(error) || !active(revision)) break
@@ -221,6 +229,31 @@ export function createReaderState(
 		}
 	}
 
+	const found = (answer: api.PreviewAnswer): Partial<AddSourceState> =>
+		'choices' in answer ? { choices: answer.choices } : { preview: answer }
+
+	/** Previews one of the feeds a page offers; the others stay to pick from. */
+	async function chooseFeed(chosen: string) {
+		const account = context().account
+		if (disposed || saving || !account || !current.add.choices) return
+		const revision = ++addRevision
+		patchAdd({
+			chosen,
+			action: 'preview',
+			preview: null,
+			message: '',
+			automatic: false,
+		})
+		try {
+			const answer = await deps.preview(account.id, chosen)
+			if (active(revision)) patchAdd(found(answer))
+		} catch (error) {
+			if (active(revision)) patchAdd({ message: api.errorMessage(error) })
+		} finally {
+			if (active(revision)) patchAdd({ action: null })
+		}
+	}
+
 	async function addSource(action: 'preview' | 'add', text = current.add.link) {
 		const account = context().account
 		// A Source already found keeps the link it was found by.
@@ -244,17 +277,17 @@ export function createReaderState(
 			link,
 			action,
 			message: '',
-			...(action === 'preview' ? { preview: null } : { automatic: false }),
+			...(action === 'preview'
+				? { preview: null, choices: null, chosen: '' }
+				: { automatic: false }),
 		})
 		try {
-			const found =
-				action === 'add' && cached
-					? { link, preview: cached }
-					: await findSource(account.id, text, revision)
-			if (!active(revision)) return
-			patchAdd(found)
-			const { preview } = found
-			if (action === 'preview') return
+			if (action === 'preview' || !cached) {
+				const { link, answer } = await findSource(account.id, text, revision)
+				if (active(revision)) patchAdd({ link, ...found(answer) })
+				return
+			}
+			const preview = cached
 			const subscribed = await save(account.id, preview.rssLink)
 			if (!disposed) deps.onSubscribed(subscribed.rssLink)
 			if (!active(revision)) return
@@ -320,6 +353,7 @@ export function createReaderState(
 			setAddOpen(false)
 		},
 		previewSource,
+		chooseFeed,
 		subscribeToSource: () => addSource('add'),
 		async selectKind(next: string) {
 			if (disposed || !['all', 'posts', 'video', 'podcast'].includes(next))

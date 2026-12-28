@@ -3,6 +3,18 @@
 	"description": "Exact incumbent exceptions scoped by file. New exceptions require a reason and design review; no automatic baseline-update command.",
 	"exceptions": [
 		{
+			"file": "packages/web/src/lib/components/muting/mute-rule-dialog.svelte",
+			"rule": "arbitrary-utility",
+			"value": "w-[min(34rem,calc(100vw-1.5rem))]",
+			"reason": "Same width as the import and Add a subscription dialogs."
+		},
+		{
+			"file": "packages/web/src/lib/components/import-dialog.svelte",
+			"rule": "arbitrary-utility",
+			"value": "w-[min(34rem,calc(100vw-1.5rem))]",
+			"reason": "The Add a subscription dialog's documented width: importing is its sibling, with the same content width."
+		},
+		{
 			"file": "packages/web/src/lib/components/add-source-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "w-[min(34rem,calc(100vw-1.5rem))]",
@@ -354,12 +366,6 @@
 			"file": "packages/web/src/routes/layout.css",
 			"rule": "literal-style",
 			"value": "padding-bottom: max(env(safe-area-inset-bottom), 0.25rem)",
-			"reason": "Incumbent prose spacing, embed geometry or motion setting; preserve the documented reading and media layout."
-		},
-		{
-			"file": "packages/web/src/routes/layout.css",
-			"rule": "literal-style",
-			"value": "font-size: 1.125rem",
 			"reason": "Incumbent prose spacing, embed geometry or motion setting; preserve the documented reading and media layout."
 		},
 		{

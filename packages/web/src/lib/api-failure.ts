@@ -44,8 +44,9 @@ export function failureKind(failure: ApiFailure): FailureKind {
 	// A 401 with another code (a wrong sign-in code) is the form's own failure.
 	if (code === 'signed-out' || (status === 401 && !code)) return 'signed-out'
 	if (status === 429) return 'rate-limited'
-	if (status === 503) return 'unavailable'
-	if (status >= 500) return 'server'
+	// Import reports keep only the code.
+	if (status === 503 || code === 'unavailable') return 'unavailable'
+	if (status >= 500 || code === 'internal') return 'server'
 	if (status === 403) return 'forbidden'
 	if (status === 404 || code === 'not-subscribed') return 'not-found'
 	return 'invalid'
@@ -79,8 +80,10 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	// Adding a Source
 	'invalid-link': () => m.errors.invalidLink,
 	'invalid-youtube-link': () => m.errors.invalidYouTubeLink,
+	'invalid-youtube-playlist': () => m.errors.invalidYouTubePlaylist,
 	'invalid-spotify-link': () => m.errors.invalidSpotifyLink,
 	'not-a-feed': () => m.errors.notAFeed,
+	'no-feed-found': () => m.errors.noFeedFound,
 	'youtube-unreadable': () => m.errors.youtubeUnreadable,
 	'spotify-unreadable': () => m.errors.spotifyUnreadable,
 	'invalid-profile-link': () => m.errors.invalidProfileLink,
@@ -103,6 +106,17 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	'topic-not-found': () => m.errors.topicNotFound,
 	'invalid-topic': () => m.errors.invalidTopic,
 	'stale-topic-structure': () => m.errors.staleTopicStructure,
+	// Importing Subscriptions
+	'invalid-opml': () => m.errors.invalidOpml,
+	'opml-too-large': () => m.errors.opmlTooLarge,
+	'opml-too-many-feeds': () => m.errors.opmlTooManyFeeds,
+	'opml-empty': () => m.errors.opmlEmpty,
+	'mute-rule-not-found': () => m.errors.muteRuleNotFound,
+	'invalid-mute-rule': () => m.errors.invalidMuteRule,
+	'too-many-mute-rules': () => m.errors.tooManyMuteRules,
+	'shorts-not-supported': () => m.errors.shortsNotSupported,
+	'import-running': () => m.errors.importRunning,
+	'several-feeds': () => m.errors.severalFeeds,
 	// Settings and account
 	'invalid-timezone': () => m.errors.invalidTimezone,
 	'invalid-digest-settings': () => m.errors.invalidDigestSettings,

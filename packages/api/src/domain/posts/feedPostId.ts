@@ -8,7 +8,16 @@ const PLATFORM_IDS = [
     "telegram:",
     "twitch:",
     "vimeo:",
+    "youtube:",
 ]
+
+/**
+ * A video's id in a playlist's Source. Its channel's Source lists the same
+ * video under the plain id, and a Post belongs to one Source.
+ */
+export function playlistPostId(playlistId: string, videoId: string): string {
+    return `youtube:${playlistId}/${videoId}`
+}
 
 /**
  * The id of an RSS feed's Post. Post ids are shared by all Sources, and a feed

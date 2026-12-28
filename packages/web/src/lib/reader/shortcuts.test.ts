@@ -51,6 +51,7 @@ function setup(patch: Partial<ReaderShortcutView> = {}) {
 		selectKind: (kind) => calls.push(`kind ${kind}`),
 		focusSearch: () => calls.push('search'),
 		openOriginal: (url) => calls.push(`open ${url}`),
+		copyLink: (url) => calls.push(`copy ${url}`),
 		markAllRead: () => calls.push('mark all'),
 		undo: () => calls.push('undo'),
 		loadMore: () => calls.push('more'),
@@ -116,6 +117,7 @@ test('Post actions need an open Post and an idle reader', () => {
 	run('post.favorite')
 	run('post.later')
 	run('post.openOriginal')
+	run('post.copyLink')
 	set({ busy: true })
 	run('post.toggleRead')
 	assert.deepEqual(calls, [
@@ -123,6 +125,7 @@ test('Post actions need an open Post and an idle reader', () => {
 		'favorite two',
 		'later two',
 		'open https://example.com/two',
+		'copy https://example.com/two',
 	])
 })
 

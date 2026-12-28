@@ -36,7 +36,16 @@ const summaryColumns = {
     periodStart: digests.periodStart,
     periodEnd: digests.periodEnd,
     createdAt: digests.createdAt,
-    postCount: sql<number>`(select cast(count(*) as int) from ${digestPosts} where ${digestPosts.digestId} = ${digests.id})`,
+    // Written out: a select from one table drops the table names Drizzle adds.
+    postCount: sql<number>`(
+        select cast(count(*) as int) from digest_posts
+        where digest_posts.digest_id = digests.id and not exists (
+            select 1 from user_posts
+            where user_posts.user_id = digests.user_id
+                and user_posts.post_id = digest_posts.post_id
+                and user_posts.muted_at is not null
+        )
+    )`,
 }
 
 type SummaryRow = {
@@ -133,7 +142,7 @@ export class PostgresDigestRepository implements DigestRepository {
         const first = rows[0]
         if (!first) return null
         const entries = rows.flatMap(({ ref, post, source, state }) =>
-            ref && post
+            ref && post && !state?.mutedAt
                 ? [
                       {
                           rssLink: ref.rssLink,

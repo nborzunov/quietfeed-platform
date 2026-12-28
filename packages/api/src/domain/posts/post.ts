@@ -24,6 +24,8 @@ export class Post {
     readonly imageWithheld?: true
     /** When a crawl first stored this Post; unknown for Posts stored before tracking began. */
     readonly discoveredAt?: Date
+    /** A YouTube video in the Shorts format; absent while nobody could tell. */
+    readonly isShort?: boolean
 
     constructor(input: {
         id: string
@@ -37,6 +39,7 @@ export class Post {
         imageUrl?: string
         imageWithheld?: boolean
         discoveredAt?: Date
+        isShort?: boolean
     }) {
         const id = input.id.trim()
         const rssLink = input.rssLink.trim()
@@ -55,6 +58,7 @@ export class Post {
         if (input.imageUrl) this.imageUrl = input.imageUrl
         else if (input.imageWithheld) this.imageWithheld = true
         if (input.discoveredAt) this.discoveredAt = input.discoveredAt
+        if (input.isShort !== undefined) this.isShort = input.isShort
     }
 }
 

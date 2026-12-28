@@ -25,6 +25,7 @@ function setup(open: string, focused = '') {
 			toggleRead: (id) => calls.push(`read ${id}`),
 			toggleCollection: (id, list) => calls.push(`${list} ${id}`),
 			openOriginal: (url) => calls.push(url),
+			copyLink: (url) => calls.push(`copy ${url}`),
 		},
 	)
 	return { calls, keys }
@@ -50,6 +51,7 @@ test('the open Post answers to its keys; without one they do nothing', () => {
 		'post.favorite',
 		'post.later',
 		'post.openOriginal',
+		'post.copyLink',
 	] as const
 	const open = setup('a')
 	for (const id of ids) open.keys[id]!()
@@ -58,6 +60,7 @@ test('the open Post answers to its keys; without one they do nothing', () => {
 		'favorite a',
 		'later a',
 		'https://a.example/a',
+		'copy https://a.example/a',
 	])
 	const closed = setup('')
 	for (const id of ids) closed.keys[id]!()

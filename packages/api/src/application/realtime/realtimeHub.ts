@@ -165,7 +165,10 @@ export class RealtimeHub {
         if ("userId" in audience) {
             const entry = this.#users.get(audience.userId)
             if (!entry) return
-            this.#noticeLinks(audience.userId, entry, event)
+            // An import subscribes in the background, on any instance.
+            if (event.name === "import.progress")
+                this.invalidate(audience.userId)
+            else this.#noticeLinks(audience.userId, entry, event)
             for (const sink of entry.sinks) sink.send(event)
             return
         }

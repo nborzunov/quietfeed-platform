@@ -29,6 +29,7 @@
 	} from '#lib/reader/session.ts'
 	import {
 		awaitsOlderPosts,
+		isNarrowed,
 		olderPostsNotes,
 		listSummary,
 		NEW_POSTS,
@@ -57,6 +58,7 @@
 		olderPostsLoading,
 		pendingPostCount,
 	} from '#lib/reader/live.ts'
+	import { muting } from '#lib/muting/state.ts'
 	import NewPostsBar from '#lib/components/new-posts-bar.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import {
@@ -72,6 +74,7 @@
 		textButtonClass,
 	} from '#lib/reader/styles.ts'
 	import { sourceHost, sourceKind, sourceTitle } from '#lib/reader/text.ts'
+	import { postLinks } from '#lib/reader/post-link.ts'
 	import { readerShortcuts } from '#lib/reader/shortcuts.ts'
 	import {
 		arrowsFree,
@@ -124,6 +127,13 @@
 	} = session
 	/** The Post list the page shows; the mobile Subscriptions list keeps New posts beside it. */
 	let listView = $derived(listViewOf(data.source))
+	/** Mute posts like this…, for a Post's or a list row's Subscription. */
+	const muteLike = (post: { rssLink: string; sourceTitle?: string }) =>
+		muting.startRule({ rssLink: post.rssLink, title: post.sourceTitle })
+	const followed = (feed: { rssLink: string; feedTitle?: string }) => ({
+		rssLink: feed.rssLink,
+		title: feed.feedTitle,
+	})
 	/** The open Topic's id, when the list is a Topic's. */
 	let openTopicId = $derived(topicIdOf(listView))
 	const player = createPagePlayer(playback)
@@ -232,6 +242,7 @@
 					focusSearch: focusVisibleSearch,
 					openOriginal: (url) =>
 						void window.open(url, '_blank', 'noopener,noreferrer'),
+					copyLink: (url) => void postLinks.copy(url),
 					markAllRead: () => void postList.markAllRead(),
 					undo: () => void postList.undo(),
 					loadMore: () => void postList.loadMore(),
@@ -531,6 +542,9 @@
 							channels={data.channels}
 							onNotify={reader.changeNotify}
 							onUnsubscribe={reader.unsubscribe}
+							onMute={(feed) => muting.startRule(followed(feed))}
+							onHideShorts={(feed, hide) =>
+								void muting.hideShorts(followed(feed), hide)}
 						>
 							{#snippet toolbar()}
 								<ReaderToolbar
@@ -606,6 +620,7 @@
 									items={liveItems}
 									count={summary.count}
 									listCount={summary.listCount}
+									narrowed={isNarrowed(listView, data.kind, summary)}
 									podcastArtwork={$reader.artwork}
 									sourceName={openTitle}
 									sourceKind={selectedFeed?.kind}
@@ -634,6 +649,16 @@
 									channels={data.channels}
 									onNotify={(change) => reader.changeNotify(listView, change)}
 									onUnsubscribe={() => reader.unsubscribe(listView)}
+									onMute={muteLike}
+									onMuteSource={() => {
+										if (selectedFeed) muting.startRule(followed(selectedFeed))
+									}}
+									onUnmute={(postId) => void muting.unmutePost(postId)}
+									hideShorts={selectedFeed?.hideShorts}
+									onHideShorts={(hide) => {
+										if (selectedFeed)
+											void muting.hideShorts(followed(selectedFeed), hide)
+									}}
 									emptyDescription={continueFeed
 										? m.onboarding.newPostsDescription
 										: undefined}
@@ -725,6 +750,9 @@
 												reader.setAddLink(selectedPost!.rssLink)
 											}}
 											sourceKind={selectedPost.kind ?? selectedFeed?.kind}
+											onMute={() => muteLike(selectedPost!)}
+											onUnmute={() =>
+												void muting.unmutePost(selectedPost!.postId)}
 											{backHref}
 											busy={$reader.busy}
 											onCollection={(collection) =>
@@ -807,6 +835,7 @@
 		onLinkInput={reader.setAddLink}
 		onLinkPaste={reader.pasteAddLink}
 		onPreview={reader.previewSource}
+		onChooseFeed={reader.chooseFeed}
 		onAdd={reader.subscribeToSource}
 	/>
 {/if}

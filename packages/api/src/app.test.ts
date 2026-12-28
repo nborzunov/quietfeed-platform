@@ -67,6 +67,14 @@ function feedXml(host: string, items: Item[]): string {
         ${entries.join("")}</channel></rss>`
 }
 
+function channelXml(id: string): string {
+    return `<feed xmlns="http://www.w3.org/2005/Atom"><title>Channel</title>
+        <entry><id>yt:video:shortvideo1</id><title>A video</title>
+        <link rel="alternate" href="https://www.youtube.com/watch?v=shortvideo1"/>
+        <published>${hoursAgo(1).toISOString()}</published></entry>
+        <author><name>${id}</name></author></feed>`
+}
+
 async function eventually<T>(
     check: () => T | Promise<T>,
     timeoutMs = 10_000,
@@ -99,6 +107,10 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
 
     const providers: typeof fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input)
+        // Every video of the channel is a Short.
+        if (url.pathname.startsWith("/shorts/")) return new Response("")
+        if (url.pathname === "/feeds/videos.xml")
+            return new Response(channelXml(url.searchParams.get("channel_id")!))
         if (url.host === "push.example") {
             pushes.set(url.pathname, init!.body as Uint8Array)
             return new Response(null, { status: 201 })
@@ -143,7 +155,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             VAPID_SUBJECT: "mailto:push@example.com",
             // Without a DNS lookup: the blogs only exist here.
             DEV_TRUSTED_FEED_HOSTS:
-                "older.example,state.example,push-news.example,images.example,email.example,digest.example,live.example,search.example,waiting.example",
+                "older.example,state.example,push-news.example,images.example,email.example,digest.example,live.example,search.example,waiting.example,import.example,muting.example,www.youtube.com",
         })
         app = await buildApp(config, {
             tracking: undefined,
@@ -506,6 +518,90 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             searchEnabled: true,
             searchText: false,
         })
+    })
+
+    test("a confirmed import subscribes in the background and tells the open event stream", async (t) => {
+        const ada = await reader("import.example")
+        const { port } = app.addresses()[0]!
+        const stream = await StreamClient.open(`http://127.0.0.1:${port}`, {
+            cookie: ada.cookie,
+        })
+        t.after(() => stream.close())
+        await ada.call("POST", "/import", {
+            opml: `<opml version="2.0"><body><outline text="Blog" xmlUrl="${ada.rssLink}"/></body></opml>`,
+        })
+        await eventually(async () => {
+            const { run } = (await ada.call("GET", "/import")).json() as {
+                run: { finishedAt?: string; subscribed: number }
+            }
+            assert.ok(run.finishedAt)
+            assert.equal(run.subscribed, 1)
+        })
+        assert.ok(await ada.subscription())
+        await eventually(() =>
+            assert.ok(stream.events("import.progress").length > 0),
+        )
+    })
+
+    test("new Posts arrive muted by a Mute rule, and as Shorts YouTube is asked about", async () => {
+        const ada = await reader("muting.example")
+        await ada.preview()
+        await ada.subscribe()
+        await ada.call("POST", "/mute-rules", {
+            phrase: "giveaway",
+            field: "title",
+            scope: { kind: "all" },
+            duration: "forever",
+        })
+        ada.blog.latest.unshift({ id: "giveaway", publishedAt: new Date() })
+        await app.pg.query(
+            "update sources set refresh_state = null where rss_link = $1",
+            [ada.rssLink],
+        )
+        await ada.call("POST", "/feed/refresh", {
+            userId: ada.userId,
+            rawRssLink: ada.rssLink,
+        })
+        const { rules } = (await ada.call("GET", "/mute-rules")).json() as {
+            rules: { mutedCount: number }[]
+        }
+        assert.equal(rules[0]?.mutedCount, 1)
+
+        const source = {
+            userId: ada.userId,
+            rawRssLink:
+                "https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa",
+        }
+        await ada.call("POST", "/feed/preview", source)
+        const { rssLink } = (
+            await ada.call("POST", "/feed", source)
+        ).json() as {
+            rssLink: string
+        }
+        await ada.call("POST", "/mute-rules/hide-shorts", {
+            rssLink,
+            hide: true,
+        })
+        // The next refresh reads the feed as if the video were new.
+        await app.pg.query("delete from posts where rss_link = $1", [rssLink])
+        await app.pg.query(
+            "update sources set refresh_state = null where rss_link = $1",
+            [rssLink],
+        )
+        await ada.call("POST", "/feed/refresh", source)
+        const query = new URLSearchParams({
+            userId: ada.userId,
+            list: "subscription",
+            rssLink,
+            muted: "1",
+        })
+        const { posts } = (
+            await ada.call("GET", `/feed/posts?${query}`)
+        ).json() as { posts: { muted?: object }[] }
+        assert.deepEqual(
+            posts.map(({ muted }) => muted),
+            [{ reason: "short" }],
+        )
     })
 
     test("opening the app makes a Source that was not checked for hours due", async () => {

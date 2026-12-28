@@ -17,6 +17,9 @@ import {
     uniqueIndex,
 } from "drizzle-orm/pg-core"
 
+/** Foreign keys to a Topic that may be deleted. */
+const SET_NULL = "set null"
+
 export const users = pgTable(
     "users",
     {
@@ -252,6 +255,8 @@ export const posts = pgTable(
             withTimezone: true,
             mode: "date",
         }).defaultNow(),
+        /** A YouTube video in the Shorts format; null while nobody could tell. */
+        isShort: boolean("is_short"),
     },
     (table) => [
         unique("posts_id_rss_link_unique").on(table.id, table.rssLink),
@@ -353,6 +358,8 @@ export const subscriptions = pgTable(
         notify: boolean("notify").notNull().default(false),
         /** Email choice for Notify; persisted even while the global Email channel masks it. */
         notifyEmail: boolean("notify_email").notNull().default(false),
+        /** Mutes this Source's Shorts for the reader. */
+        hideShorts: boolean("hide_shorts").notNull().default(false),
         /** Push choice for Notify; persisted even while the global Push channel masks it. */
         notifyPush: boolean("notify_push").notNull().default(false),
         /** The Topic that holds this Subscription; null at the root. */
@@ -380,6 +387,50 @@ export const subscriptions = pgTable(
             columns: [table.userId, table.rssLink],
         }),
         index("subscriptions_rss_link_idx").on(table.rssLink),
+    ],
+)
+
+/** Mute rules: words and phrases that mute a reader's matching new Posts. */
+export const muteRules = pgTable(
+    "mute_rules",
+    {
+        id: text("id").primaryKey(),
+        userId: text("user_id")
+            .notNull()
+            .references(() => users.id),
+        phrase: text("phrase").notNull(),
+        field: text("field").notNull(),
+        scope: text("scope").notNull(),
+        /** For the scope `topic`; null once the Topic is deleted. */
+        topicId: text("topic_id").references(() => topics.id, {
+            onDelete: SET_NULL,
+        }),
+        /** For the scope `subscription`, which may have ended since. */
+        rssLink: text("rss_link").references(() => sources.rssLink),
+        /** Null for a rule that lasts forever. */
+        expiresAt: timestamp("expires_at", {
+            withTimezone: true,
+            mode: "date",
+        }),
+        createdAt: timestamp("created_at", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+    },
+    (table) => [
+        index("mute_rules_user_id_idx").on(table.userId),
+        index("mute_rules_topic_id_idx").on(table.topicId),
+        index("mute_rules_rss_link_idx").on(table.rssLink),
+        check(
+            "mute_rules_field_check",
+            sql`${table.field} in ('title', 'titleAndText')`,
+        ),
+        check(
+            "mute_rules_scope_check",
+            sql`${table.scope} in ('all', 'topic', 'subscription')
+            and (${table.scope} = 'subscription') = (${table.rssLink} is not null)
+            and (${table.scope} = 'topic' or ${table.topicId} is null)`,
+        ),
     ],
 )
 
@@ -411,6 +462,11 @@ export const userPosts = pgTable(
         }),
         /** The Mark all as read that made this Post read, so its Undo can find it; cleared by any other read change. */
         readBatch: text("read_batch"),
+        /** Muted for this reader since then; muted implies read. */
+        mutedAt: timestamp("muted_at", { withTimezone: true, mode: "date" }),
+        /** `rule` or `short` (Hide Shorts). */
+        muteReason: text("mute_reason"),
+        muteRuleId: text("mute_rule_id").references(() => muteRules.id),
     },
     (table) => [
         primaryKey({
@@ -440,6 +496,21 @@ export const userPosts = pgTable(
         index("user_posts_user_id_later_at_idx")
             .on(table.userId, table.laterAt)
             .where(sql`${table.laterAt} is not null`),
+        // Rows a list hides, and what Hide Shorts gives back.
+        index("user_posts_user_id_muted_idx")
+            .on(table.userId, table.rssLink, table.postId)
+            .where(sql`${table.mutedAt} is not null`),
+        // What a Mute rule muted: its count, and deleting it.
+        index("user_posts_mute_rule_id_idx")
+            .on(table.muteRuleId)
+            .where(sql`${table.muteRuleId} is not null`),
+        check(
+            "user_posts_mute_check",
+            sql`(${table.mutedAt} is null) = (${table.muteReason} is null)
+            and (${table.mutedAt} is null or ${table.readState} = 'read')
+            and (${table.muteReason} is null or ${table.muteReason} in ('rule', 'short'))
+            and (${table.muteReason} is not distinct from 'rule') = (${table.muteRuleId} is not null)`,
+        ),
         // A position and the time it was saved come together; a duration only with a position.
         check(
             "user_posts_playback_check",
@@ -447,6 +518,59 @@ export const userPosts = pgTable(
             and (${table.playbackDuration} is null or ${table.playbackDuration} > 0)
             and (${table.playbackPosition} is null) = (${table.playbackUpdatedAt} is null)
             and (${table.playbackDuration} is null or ${table.playbackPosition} is not null)`,
+        ),
+    ],
+)
+
+/** A reader's latest OPML import; the next one takes its place. */
+export const importRuns = pgTable("import_runs", {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+        .notNull()
+        .unique()
+        .references(() => users.id),
+    /** Raised by each retry of the failed feeds. */
+    round: integer("round").notNull().default(0),
+    startedAt: timestamp("started_at", {
+        withTimezone: true,
+        mode: "date",
+    }).notNull(),
+    /** Null while feeds wait for their turn. */
+    finishedAt: timestamp("finished_at", {
+        withTimezone: true,
+        mode: "date",
+    }),
+})
+
+/** The feeds of an import run, in file order. */
+export const importEntries = pgTable(
+    "import_entries",
+    {
+        runId: text("run_id")
+            .notNull()
+            .references(() => importRuns.id, { onDelete: "cascade" }),
+        position: integer("position").notNull(),
+        link: text("link").notNull(),
+        title: text("title"),
+        /** Null for the root, also once the Topic is deleted. */
+        topicId: text("topic_id").references(() => topics.id, {
+            onDelete: SET_NULL,
+        }),
+        /** Null until the feed's turn came. */
+        outcome: text("outcome"),
+        /** Why it failed, as an API error code. */
+        error: text("error"),
+    },
+    (table) => [
+        primaryKey({ columns: [table.runId, table.position] }),
+        index("import_entries_topic_id_idx").on(table.topicId),
+        check(
+            "import_entries_outcome_check",
+            sql`${table.outcome} in ('subscribed', 'alreadySubscribed', 'failed')`,
+        ),
+        check(
+            "import_entries_error_check",
+            sql`(${table.outcome} is not distinct from 'failed') = (${table.error} is not null)`,
         ),
     ],
 )

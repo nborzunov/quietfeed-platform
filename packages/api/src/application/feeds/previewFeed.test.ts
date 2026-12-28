@@ -46,6 +46,7 @@ test("a stored feed is previewed newest first", async () => {
         },
     )
 
+    assert.ok("posts" in preview)
     assert.deepEqual(
         preview.posts.map((item) => item.title),
         ["november", "january"],

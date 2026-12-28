@@ -308,3 +308,24 @@ test("a shutdown aborts the request as an abort, not a provider failure", async 
         },
     )
 })
+
+test("a playlist's own videos load without asking for a channel, under the ids polling gives", async () => {
+    const list = "PLZHQObOWTQDPD3MizzM2xVFitgF8hE_ab"
+    const fetchApi = recordedChannel()
+    const page = await new YouTubeOlderPosts(KEY, fetchApi).readPage(
+        `https://www.youtube.com/feeds/videos.xml?playlist_id=${list}`,
+        undefined,
+    )
+    assert.deepEqual(
+        fetchApi.urls.map((url) => [
+            url.pathname,
+            url.searchParams.get("playlistId"),
+        ]),
+        [["/youtube/v3/playlistItems", list]],
+    )
+    const [first] = pageItems("playlist-page-1.json")
+    assert.equal(
+        page.items[0]?.id,
+        `youtube:${list}/${first!.contentDetails.videoId}`,
+    )
+})

@@ -14,7 +14,8 @@ export const digestSummary = z.object({
     periodStart: isoDateTime,
     periodEnd: isoDateTime,
     createdAt: isoDateTime,
-    postCount: z.number().int().min(1),
+    /** Without Posts muted since, so it can be 0. */
+    postCount: z.number().int().min(0),
 })
 
 /** Posts of one Source within a Digest, in Digest order. */

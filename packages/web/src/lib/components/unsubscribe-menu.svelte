@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
 	import { Dialog, DropdownMenu } from 'bits-ui'
-	import { BellIcon, DotsThreeIcon, TrashIcon } from 'phosphor-svelte'
+	import {
+		BellIcon,
+		CheckIcon,
+		DotsThreeIcon,
+		SpeakerSlashIcon,
+		TrashIcon,
+		VideoCameraSlashIcon,
+	} from 'phosphor-svelte'
 	import ConfirmDialog from './confirm-dialog.svelte'
 	import MoveToMenu from './topics/move-to-menu.svelte'
 	import type { MoveTarget } from '#lib/topics/tree.ts'
@@ -21,6 +28,9 @@
 		onUnsubscribe,
 		onNotifications,
 		move,
+		onMute,
+		hideShorts,
+		onHideShorts,
 	}: {
 		disabled: boolean
 		label?: string
@@ -34,6 +44,11 @@
 			onMove: (parentId: string | null) => void
 			onNewTopic: () => void
 		}
+		/** Opens the Mute rule form for this Subscription. */
+		onMute: () => void
+		/** The Hide Shorts switch; undefined for a Source without Shorts. */
+		hideShorts: boolean | undefined
+		onHideShorts: (hide: boolean) => void
 	} = $props()
 
 	let confirmOpen = $state(false)
@@ -82,8 +97,28 @@
 						move?.onNewTopic()
 					}}
 				/>
-				<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 			{/if}
+			<DropdownMenu.Item class={menuItemClass} onSelect={onMute} {disabled}>
+				<SpeakerSlashIcon size={18} aria-hidden="true" />
+				{m.muting.likeThis}
+			</DropdownMenu.Item>
+			{#if hideShorts !== undefined}
+				<DropdownMenu.CheckboxItem
+					class={menuItemClass}
+					checked={hideShorts}
+					onCheckedChange={onHideShorts}
+					{disabled}
+				>
+					<VideoCameraSlashIcon size={18} aria-hidden="true" />
+					<span class="flex-1">{m.muting.hideShorts}</span>
+					{#if hideShorts}<CheckIcon
+							size={16}
+							class="text-accent"
+							aria-hidden="true"
+						/>{/if}
+				</DropdownMenu.CheckboxItem>
+			{/if}
+			<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 			<DropdownMenu.Item
 				class={dangerMenuItemClass}
 				onSelect={() => (confirmOpen = true)}

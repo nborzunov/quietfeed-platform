@@ -167,6 +167,42 @@ export function accountFixtures(
             ],
             other: [post(p("other-only-post"), ids.otherOnlySource)],
         },
+        import_runs: {
+            owner: [
+                {
+                    id: p("owner-import"),
+                    userId: ids.owner,
+                    round: 1,
+                    startedAt: at,
+                    finishedAt: later,
+                },
+            ],
+            shared: [],
+            other: [
+                { id: p("other-import"), userId: ids.other, startedAt: at },
+            ],
+        },
+        import_entries: {
+            owner: [
+                {
+                    runId: p("owner-import"),
+                    position: 0,
+                    link: ids.ownerOnlySource,
+                    title: "Owner only",
+                    topicId: p("owner-tech"),
+                    outcome: "failed",
+                    error: "source-unavailable",
+                },
+            ],
+            shared: [],
+            other: [
+                {
+                    runId: p("other-import"),
+                    position: 0,
+                    link: ids.otherOnlySource,
+                },
+            ],
+        },
         topics: {
             owner: [
                 topic(p("owner-tech"), ids.owner, null, "Tech"),
@@ -193,6 +229,7 @@ export function accountFixtures(
                     rssLink: ids.sharedSource,
                     subscribedAt: at,
                     removedAt: null,
+                    hideShorts: true,
                     topicId: p("owner-code"),
                     position: 1,
                 },
@@ -227,6 +264,30 @@ export function accountFixtures(
                 },
             ],
         },
+        mute_rules: {
+            owner: [
+                {
+                    id: p("owner-rule"),
+                    userId: ids.owner,
+                    phrase: "giveaway",
+                    field: "title",
+                    scope: "subscription",
+                    rssLink: ids.sharedSource,
+                    createdAt: at,
+                },
+            ],
+            shared: [],
+            other: [
+                {
+                    id: p("other-rule"),
+                    userId: ids.other,
+                    phrase: "live",
+                    field: "titleAndText",
+                    scope: "all",
+                    createdAt: at,
+                },
+            ],
+        },
         user_posts: {
             owner: [
                 {
@@ -236,6 +297,9 @@ export function accountFixtures(
                     readState: "read",
                     favoriteAt: later,
                     laterAt: null,
+                    mutedAt: later,
+                    muteReason: "rule",
+                    muteRuleId: p("owner-rule"),
                 },
                 {
                     userId: ids.owner,

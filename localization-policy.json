@@ -1,6 +1,12 @@
 {
 	"exceptions": [
 		{
+			"file": "packages/api/src/infrastructure/db/schema.ts",
+			"rule": "unlisted-text",
+			"value": "set null",
+			"reason": "SQL foreign key action, not text for a reader."
+		},
+		{
 			"file": "packages/api/src/domain/push/pushDevice.ts",
 			"rule": "unlisted-text",
 			"within": "BROWSERS",

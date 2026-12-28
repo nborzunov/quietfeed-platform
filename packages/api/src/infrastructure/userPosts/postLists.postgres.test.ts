@@ -87,6 +87,8 @@ async function seed() {
                 : {}),
             subscribed: rssLink !== links.gone,
         }
+        // Some read Posts are muted.
+        if (entry.read && index % 4 === 0) entry.muted = true
         entries.push(entry)
     }
     await db.insert(schema.posts).values(
@@ -111,6 +113,7 @@ async function seed() {
             readState: entry.read ? "read" : "unread",
             favoriteAt: entry.favoriteAt ?? null,
             laterAt: entry.laterAt ?? null,
+            ...(entry.muted ? { mutedAt: base, muteReason: "short" } : {}),
         })),
         // Another reader's states never leak into this user's lists.
         ...entries
@@ -137,6 +140,7 @@ async function seed() {
 function storesState(entry: PostListEntry): boolean {
     return (
         !entry.read ||
+        entry.muted === true ||
         entry.favoriteAt !== undefined ||
         entry.laterAt !== undefined
     )
@@ -187,6 +191,9 @@ test(
             { search: "_lang" },
             { favoritesOnly: true },
             { unreadOnly: true },
+            { showMuted: true },
+            { showMuted: true, search: "RUST" },
+            { showMuted: true, favoritesOnly: true },
             { rssLink: links.gone },
         ]
         // Ids sort by the database collation; compare membership and the time order.

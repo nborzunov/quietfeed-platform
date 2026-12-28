@@ -5,6 +5,7 @@ import {
     type SubscriptionPlace,
     type TopicNode,
 } from "../../domain/topics/topicTree.js"
+import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { subscriptions, topics, users } from "../db/schema.js"
 
@@ -37,6 +38,33 @@ function samePlace(left: SubscriptionPlace, right?: SubscriptionPlace) {
 
 export class PostgresTopicRepository implements TopicRepository {
     constructor(private readonly database: DatabaseHandle) {}
+
+    async holding(rssLink: string, userIds: string[]) {
+        const held = new Map<string, string[]>()
+        for (const ids of batches(userIds)) {
+            const { rows } = await this.database.current.execute<{
+                userId: string
+                topicId: string
+            }>(sql`
+                with recursive holding as (
+                    select user_id, topic_id, 0 as depth
+                    from subscriptions
+                    where rss_link = ${rssLink}
+                        and ${inArray(sql`user_id`, ids)}
+                        and removed_at is null and topic_id is not null
+                    union all
+                    select holding.user_id, topics.parent_id, depth + 1
+                    from holding join topics on topics.id = holding.topic_id
+                    where topics.parent_id is not null
+                )
+                select user_id as "userId", topic_id as "topicId"
+                from holding order by user_id, depth
+            `)
+            for (const { userId, topicId } of rows)
+                held.set(userId, [...(held.get(userId) ?? []), topicId])
+        }
+        return held
+    }
 
     async load(userId: string, { forUpdate = false } = {}): Promise<TopicTree> {
         const db = this.database.current

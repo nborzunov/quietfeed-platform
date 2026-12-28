@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { SourceKind } from '#lib/api.ts'
+	import type { MutedBy, SourceKind } from '#lib/api.ts'
 
 	/** What a Post row shows; feed items and Digest Posts both fit. */
 	export type PostRowItem = {
@@ -20,13 +20,16 @@
 		sourceTitle?: string
 		/** Where the reader stopped a video or podcast. */
 		playback?: { position: number; duration: number }
+		/** Why it is muted. */
+		muted?: MutedBy
 	}
 </script>
 
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
-	import { ClockIcon, HeartIcon } from 'phosphor-svelte'
+	import { ClockIcon, HeartIcon, SpeakerSlashIcon } from 'phosphor-svelte'
 	import PostActions from '#lib/components/post-actions.svelte'
+	import { mutedText } from '#lib/muting/text.ts'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
 	import Tip from '#lib/components/tip.svelte'
 	import type { Snippet } from 'svelte'
@@ -50,6 +53,8 @@
 		busy,
 		onToggle,
 		onCollection,
+		onMute,
+		onUnmute,
 	}: {
 		item: PostRowItem
 		/** Position in the list, for the staggered entrance. */
@@ -67,6 +72,9 @@
 		busy: boolean
 		onToggle: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
+		/** Adds Mute posts like this… to the menu. */
+		onMute?: () => void
+		onUnmute?: () => void
 	} = $props()
 
 	const descriptionId = $props.id()
@@ -133,7 +141,10 @@
 		{item.sourceTitle || sourceName}. {item.pubDate
 			? formatWhen(item.pubDate) + '.'
 			: ''}
-		{item.read ? m.read : m.unread}. {item.favoriteAt ? m.inFavorites : ''}
+		{item.read ? m.read : m.unread}. {item.muted
+			? mutedText(item.muted) + '.'
+			: ''}
+		{item.favoriteAt ? m.inFavorites : ''}
 		{item.laterAt ? m.savedForLaterDescription : ''}
 		{progress ? m.minutesLeftDescription(progress.minutesLeft) : ''}
 	</span>
@@ -163,7 +174,11 @@
 			<span
 				class={[
 					'line-clamp-2 text-[1.0625rem] leading-snug',
-					item.read ? 'font-semibold text-muted' : 'font-bold text-ink',
+					item.muted
+						? 'font-normal text-muted'
+						: item.read
+							? 'font-semibold text-muted'
+							: 'font-bold text-ink',
 				]}
 			>
 				{title}
@@ -180,6 +195,13 @@
 						</time>{/snippet}
 					{@render detail(formatFullDateTime(item.pubDate), date)}
 				{/if}
+				{#if item.muted}<span
+						class="inline-flex min-w-0 items-center gap-1"
+						data-muted
+					>
+						<SpeakerSlashIcon size={13} class="shrink-0" />
+						<span class="truncate">{mutedText(item.muted)}</span>
+					</span>{/if}
 				{#if item.favoriteAt}
 					{#snippet heart()}<HeartIcon size={13} weight="fill" />{/snippet}
 					{@render detail(m.inFavoritesMark, heart)}
@@ -210,9 +232,13 @@
 			read={item.read}
 			favorite={!!item.favoriteAt}
 			later={!!item.laterAt}
+			link={item.link}
 			{busy}
 			{onToggle}
 			{onCollection}
+			muted={!!item.muted}
+			{onMute}
+			{onUnmute}
 		/>
 	</div>
 </li>

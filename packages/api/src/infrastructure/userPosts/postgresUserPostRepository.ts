@@ -4,12 +4,14 @@ import {
     desc,
     eq,
     exists,
+    gt,
     ilike,
     inArray,
     isNotNull,
     isNull,
     lte,
     ne,
+    notExists,
     or,
     sql,
     type SQL,
@@ -28,18 +30,26 @@ import type { SearchVisibility } from "../../domain/search/postSearchIndex.js"
 import type { SourceKind } from "../../domain/sources/source.js"
 import {
     UserPost,
+    type Mute,
     type SavedPlayback,
 } from "../../domain/userPosts/userPost.js"
 import type {
     CollectionPost,
     ListedPage,
     ListedPost,
+    UnreadPost,
     UserPostRepository,
 } from "../../domain/userPosts/userPostRepository.js"
 import { batches } from "../db/batches.js"
 import { decodeNullablePageCursor, encodePageCursor } from "../db/pageCursor.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { posts, sources, subscriptions, userPosts } from "../db/schema.js"
+import {
+    muteRules,
+    posts,
+    sources,
+    subscriptions,
+    userPosts,
+} from "../db/schema.js"
 import { toPost, toPostSummary } from "../posts/postgresPostRepository.js"
 import { toSource } from "../sources/postgresSourceRepository.js"
 
@@ -54,6 +64,29 @@ export const joinedUserPostColumns = {
     playbackPosition: userPosts.playbackPosition,
     playbackDuration: userPosts.playbackDuration,
     playbackUpdatedAt: userPosts.playbackUpdatedAt,
+    mutedAt: userPosts.mutedAt,
+    muteReason: userPosts.muteReason,
+    muteRuleId: userPosts.muteRuleId,
+}
+
+/** The phrase of the rule that muted the joined UserPost. */
+const mutePhrase = sql<
+    string | null
+>`(select ${muteRules.phrase} from ${muteRules} where ${muteRules.id} = ${userPosts.muteRuleId})`
+
+const phrased = (phrase: string | null) =>
+    phrase === null ? {} : { mutePhrase: phrase }
+
+/** The columns of a row that is not muted. */
+const NOT_MUTED = { mutedAt: null, muteReason: null, muteRuleId: null }
+
+function muteColumns(mute: Mute | undefined) {
+    if (!mute) return NOT_MUTED
+    return {
+        mutedAt: mute.at,
+        muteReason: mute.kind,
+        muteRuleId: mute.kind === "rule" ? mute.ruleId : null,
+    }
 }
 
 function toReadState(value: string): "read" | "unread" {
@@ -73,6 +106,9 @@ export function toUserPost(
         | "playbackPosition"
         | "playbackDuration"
         | "playbackUpdatedAt"
+        | "mutedAt"
+        | "muteReason"
+        | "muteRuleId"
     >,
 ): UserPost {
     return new UserPost({
@@ -83,7 +119,20 @@ export function toUserPost(
         favoriteAt: row.favoriteAt ?? undefined,
         laterAt: row.laterAt ?? undefined,
         playback: toPlayback(row),
+        mute: toMute(row),
     })
+}
+
+function toMute(
+    row: Pick<
+        typeof userPosts.$inferSelect,
+        "mutedAt" | "muteReason" | "muteRuleId"
+    >,
+): Mute | undefined {
+    if (!row.mutedAt) return undefined
+    if (row.muteReason === "short") return { kind: "short", at: row.mutedAt }
+    if (!row.muteRuleId) throw new Error("A Post is muted by no rule")
+    return { kind: "rule", ruleId: row.muteRuleId, at: row.mutedAt }
 }
 
 /** A saved position needs all three columns; anything less is no position. */
@@ -137,6 +186,11 @@ function ofKind(kind: SourceKind | undefined): SQL | undefined {
         : eq(sources.kind, kind)
 }
 
+/** Muted Posts need leaving out; a muted Post is read, so an unread list has none. */
+function hidesMuted({ filters }: PostList): boolean {
+    return !filters.showMuted && !filters.unreadOnly
+}
+
 /** SQL form of the domain rule `isInPostList` (domain/posts/postList.ts). */
 function inPostList(list: PostList): SQL | undefined {
     const { scope, filters } = list
@@ -157,6 +211,7 @@ function inPostList(list: PostList): SQL | undefined {
                 : scope.list === "favorite"
                   ? isNotNull(userPosts.favoriteAt)
                   : isNotNull(userPosts.laterAt),
+        hidesMuted(list) ? isNull(userPosts.mutedAt) : undefined,
         filters.unreadOnly ? eq(userPosts.readState, "unread") : undefined,
         filters.favoritesOnly ? isNotNull(userPosts.favoriteAt) : undefined,
         ofKind(filters.kind),
@@ -194,6 +249,7 @@ const isDefaultState = and(
     isNull(userPosts.laterAt),
     // The playback check makes the other playback columns empty with it.
     isNull(userPosts.playbackPosition),
+    isNull(userPosts.mutedAt),
 )
 const isDefaultRow = and(isDefaultState, isNull(userPosts.readBatch))
 
@@ -285,6 +341,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 post: listedPostColumns,
                 source: sources,
                 subscribed: sql<boolean>`${subscriptions.userId} is not null`,
+                mutePhrase,
             })
             .from(userPosts)
             .innerJoin(posts, eq(posts.id, userPosts.postId))
@@ -293,11 +350,12 @@ export class PostgresUserPostRepository implements UserPostRepository {
             .where(and(inPostList(list), after && afterPosition(list, after)))
             .orderBy(direction(sortTime(list)), direction(posts.id))
             .limit(limit + 1)
-        return rows.map(({ userPost, post, source, subscribed }) => ({
-            userPost: toUserPost(userPost),
-            post: toPostSummary(post),
-            source: toSource(source),
-            subscribed,
+        return rows.map((row) => ({
+            userPost: toUserPost(row.userPost),
+            post: toPostSummary(row.post),
+            source: toSource(row.source),
+            subscribed: row.subscribed,
+            ...phrased(row.mutePhrase),
         }))
     }
 
@@ -365,6 +423,9 @@ export class PostgresUserPostRepository implements UserPostRepository {
                           and(
                               eq(userPosts.userId, userId),
                               eq(userPosts.rssLink, feed.rssLink),
+                              hidesMuted(list)
+                                  ? isNull(userPosts.mutedAt)
+                                  : undefined,
                               filters.unreadOnly
                                   ? eq(userPosts.readState, "unread")
                                   : undefined,
@@ -377,7 +438,15 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 : db
                       .select({ id: posts.id, at: at.as("at") })
                       .from(posts)
-                      .where(and(eq(posts.rssLink, feed.rssLink), pageFilters))
+                      .where(
+                          and(
+                              eq(posts.rssLink, feed.rssLink),
+                              filters.showMuted
+                                  ? undefined
+                                  : this.notMuted(userId),
+                              pageFilters,
+                          ),
+                      )
         )
             .orderBy(direction(at), direction(posts.id))
             .limit(limit + 1)
@@ -394,19 +463,38 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 userPost: joinedUserPostColumns,
                 post: listedPostColumns,
                 source: sources,
+                mutePhrase,
             })
             .from(merged)
             .innerJoin(posts, eq(posts.id, merged.id))
             .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
             .leftJoin(userPosts, storedRowOf(userId))
             .orderBy(direction(merged.at), direction(merged.id))
-        return rows.map(({ userPost, post, source }) => ({
-            userPost: stateOf(userId, userPost, post),
-            post: toPostSummary(post),
-            source: toSource(source),
+        return rows.map((row) => ({
+            userPost: stateOf(userId, row.userPost, row.post),
+            post: toPostSummary(row.post),
+            source: toSource(row.source),
             // Only followed Sources contribute.
             subscribed: true,
+            ...phrased(row.mutePhrase),
         }))
+    }
+
+    /** The Post in the enclosing query has no muted row of the user's. */
+    private notMuted(userId: string): SQL {
+        return notExists(
+            this.database.current
+                .select({ one: sql`1` })
+                .from(storedUserPost)
+                .where(
+                    and(
+                        eq(storedUserPost.userId, userId),
+                        eq(storedUserPost.rssLink, posts.rssLink),
+                        eq(storedUserPost.postId, posts.id),
+                        isNotNull(storedUserPost.mutedAt),
+                    ),
+                ),
+        )
     }
 
     async countList(list: PostList): Promise<number> {
@@ -422,17 +510,37 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 .where(inPostList(list))
             return row?.count ?? 0
         }
+        const db = this.database.current
         const feed = this.feedSources(list)
-        const [row] = await this.database.current
-            .select({ count: sql<number>`cast(count(*) as int)` })
+        const inTitle = list.filters.search
+            ? ilike(posts.title, containing(list.filters.search))
+            : undefined
+        const all = db
+            .select({ count: sql<number>`count(*)` })
             .from(feed)
             .innerJoin(posts, eq(posts.rssLink, feed.rssLink))
-            .where(
-                list.filters.search
-                    ? ilike(posts.title, containing(list.filters.search))
-                    : undefined,
+            .where(inTitle)
+        // Subtracted: asking each Post whether it is muted would cost far more.
+        const muted = db
+            .select({ count: sql<number>`count(*)` })
+            .from(feed)
+            .innerJoin(
+                userPosts,
+                and(
+                    eq(userPosts.userId, list.userId),
+                    eq(userPosts.rssLink, feed.rssLink),
+                    isNotNull(userPosts.mutedAt),
+                ),
             )
-        return row?.count ?? 0
+            .innerJoin(posts, eq(posts.id, userPosts.postId))
+            .where(inTitle)
+        const count = list.filters.showMuted
+            ? sql`(${all})`
+            : sql`(${all}) - (${muted})`
+        const { rows } = await db.execute<{ count: number }>(
+            sql`select cast(${count} as int) as count`,
+        )
+        return rows[0]?.count ?? 0
     }
 
     async searchableBy(
@@ -489,17 +597,19 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 post: listedPostColumns,
                 source: sources,
                 subscribed: sql<boolean>`${subscriptions.userId} is not null`,
+                mutePhrase,
             })
             .from(posts)
             .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
             .leftJoin(userPosts, storedRowOf(userId))
             .leftJoin(subscriptions, followsSourceOf(userId))
             .where(inArray(posts.id, postIds))
-        return rows.map(({ userPost, post, source, subscribed }) => ({
-            userPost: stateOf(userId, userPost, post),
-            post: toPostSummary(post),
-            source: toSource(source),
-            subscribed,
+        return rows.map((row) => ({
+            userPost: stateOf(userId, row.userPost, row.post),
+            post: toPostSummary(row.post),
+            source: toSource(row.source),
+            subscribed: row.subscribed,
+            ...phrased(row.mutePhrase),
         }))
     }
 
@@ -555,6 +665,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 post: posts,
                 source: sources,
                 subscribed: sql<boolean>`${subscriptions.userId} is not null`,
+                mutePhrase,
             })
             .from(posts)
             .innerJoin(sources, eq(sources.rssLink, posts.rssLink))
@@ -568,6 +679,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
             post: toPost(row.post),
             source: toSource(row.source),
             subscribed: row.subscribed,
+            ...phrased(row.mutePhrase),
         }
     }
 
@@ -631,7 +743,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
     async markUnread(userId: string, batchId: string): Promise<UserPost[]> {
         const rows = await this.database.current
             .update(userPosts)
-            .set({ readState: "unread", readBatch: null })
+            .set({ readState: "unread", readBatch: null, ...NOT_MUTED })
             .where(
                 and(
                     eq(userPosts.userId, userId),
@@ -641,6 +753,125 @@ export class PostgresUserPostRepository implements UserPostRepository {
             )
             .returning()
         return rows.map(toUserPost)
+    }
+
+    async unreadPage(
+        userId: string,
+        rssLinks: readonly string[] | undefined,
+        page: { withContent: boolean; afterId?: string; limit: number },
+    ): Promise<UnreadPost[]> {
+        if (rssLinks?.length === 0) return []
+        const rows = await this.database.current
+            .select({
+                id: posts.id,
+                title: posts.title,
+                link: posts.link,
+                isShort: posts.isShort,
+                content: page.withContent
+                    ? posts.content
+                    : sql<string | null>`null`,
+            })
+            .from(userPosts)
+            .innerJoin(subscriptions, activeSubscription)
+            .innerJoin(posts, eq(posts.id, userPosts.postId))
+            .where(
+                and(
+                    eq(userPosts.userId, userId),
+                    eq(userPosts.readState, "unread"),
+                    rssLinks && inArray(userPosts.rssLink, [...rssLinks]),
+                    page.afterId === undefined
+                        ? undefined
+                        : gt(posts.id, page.afterId),
+                ),
+            )
+            .orderBy(asc(posts.id))
+            .limit(page.limit)
+        return rows.map(({ content, ...post }) => ({
+            ...post,
+            ...(content === null ? {} : { content }),
+        }))
+    }
+
+    async muteUnread(
+        userId: string,
+        postIds: readonly string[],
+        mute: Mute,
+        batchId: string,
+    ): Promise<UserPost[]> {
+        return this.database.transaction(async () => {
+            const changed: UserPost[] = []
+            for (const ids of batches([...postIds])) {
+                const rows = await this.database.current
+                    .update(userPosts)
+                    .set({
+                        readState: "read",
+                        readBatch: batchId,
+                        ...muteColumns(mute),
+                    })
+                    .where(
+                        and(
+                            eq(userPosts.userId, userId),
+                            eq(userPosts.readState, "unread"),
+                            inArray(userPosts.postId, ids),
+                        ),
+                    )
+                    .returning()
+                changed.push(...rows.map(toUserPost))
+            }
+            if (changed.length > 0) await this.releaseBatches(userId, batchId)
+            return changed
+        })
+    }
+
+    async unmute(userId: string, postId: string): Promise<UserPost | null> {
+        const [changed] = await this.clearMute(
+            and(eq(userPosts.userId, userId), eq(userPosts.postId, postId)),
+        )
+        return changed ?? this.find(userId, postId)
+    }
+
+    unmuteAll(
+        userId: string,
+        muted: { ruleId: string } | { shortsOf: string },
+    ): Promise<UserPost[]> {
+        return this.clearMute(
+            and(
+                eq(userPosts.userId, userId),
+                "ruleId" in muted
+                    ? eq(userPosts.muteRuleId, muted.ruleId)
+                    : and(
+                          eq(userPosts.muteReason, "short"),
+                          eq(userPosts.rssLink, muted.shortsOf),
+                      ),
+            ),
+        )
+    }
+
+    /** Unmutes the rows; ones that are then equal to the default go. */
+    private async clearMute(which: SQL | undefined): Promise<UserPost[]> {
+        return this.database.transaction(async () => {
+            const rows = await this.database.current
+                .update(userPosts)
+                .set({ ...NOT_MUTED, readBatch: null })
+                .where(and(which, isNotNull(userPosts.mutedAt)))
+                .returning()
+            const changed = rows.map(toUserPost)
+            const [first] = changed
+            const gone = changed.flatMap((row) =>
+                row.isDefault ? [row.postId] : [],
+            )
+            for (const ids of batches(gone))
+                await this.database.current
+                    .delete(userPosts)
+                    .where(
+                        and(
+                            eq(userPosts.userId, first!.userId),
+                            inArray(userPosts.postId, ids),
+                            isDefaultRow,
+                        ),
+                    )
+            return changed
+        })
     }
 
     async setRead(
@@ -653,7 +884,7 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 userId,
                 postId,
                 { readState: "unread" },
-                { readState: "unread", readBatch: null },
+                { readState: "unread", readBatch: null, ...NOT_MUTED },
             )
         // Reading writes only over a stored row: with none the Post is already read.
         const [row] = await this.database.current
@@ -852,19 +1083,20 @@ export class PostgresUserPostRepository implements UserPostRepository {
         const rows = [...byKey.values()]
         if (rows.length === 0) return []
 
-        // Four bound values per UserPost. Keep large crawls below the bind limit.
-        const batchSize = 10_000
+        // Seven bound values per UserPost. Keep large crawls below the bind limit.
+        const batchSize = 9_000
         const insert = async () => {
             const created: UserPost[] = []
             for (const batch of batches(rows, batchSize)) {
                 const inserted = await this.database.current
                     .insert(userPosts)
                     .values(
-                        batch.map(({ userId, postId, rssLink, readState }) => ({
-                            userId,
-                            postId,
-                            rssLink,
-                            readState,
+                        batch.map((row) => ({
+                            userId: row.userId,
+                            postId: row.postId,
+                            rssLink: row.rssLink,
+                            readState: row.readState,
+                            ...muteColumns(row.mute),
                         })),
                     )
                     .onConflictDoNothing({
@@ -897,6 +1129,8 @@ export class PostgresUserPostRepository implements UserPostRepository {
             read: {
                 readState: sql`case when ${userPosts.readState} = 'read' then 'unread' else 'read' end`,
                 readBatch: null,
+                // A muted Post is read, so this marks it unread.
+                ...NOT_MUTED,
             },
             favorite: {
                 favoriteAt: sql`case when ${userPosts.favoriteAt} is null then ${time} end`,
@@ -967,6 +1201,9 @@ export class PostgresUserPostRepository implements UserPostRepository {
                 playbackDuration: sql`null`.as("playback_duration"),
                 playbackUpdatedAt: sql`null`.as("playback_updated_at"),
                 readBatch: sql`null`.as("read_batch"),
+                mutedAt: sql`null`.as("muted_at"),
+                muteReason: sql`null`.as("mute_reason"),
+                muteRuleId: sql`null`.as("mute_rule_id"),
             })
             .from(posts)
             .where(and(eq(posts.id, postId), this.inReadersFeed(userId)))

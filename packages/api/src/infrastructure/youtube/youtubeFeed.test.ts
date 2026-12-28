@@ -65,3 +65,29 @@ test("a channel's feed the parser crashes on does not make the next one fail", a
         assert.equal((await read(xml)).items.length, 1)
     }
 })
+
+test("a playlist's Posts are its own, with its title and its owner's picture", async () => {
+    const list = "PLZHQObOWTQDPD3MizzM2xVFitgF8hE_ab"
+    const avatar = "https://yt3.googleusercontent.com/owner"
+    const reader = new RssFeedFetcher(async (input) =>
+        String(input).includes("/channel/UCYO_jab_esuFRV4b17AJtAw")
+            ? new Response(`<meta property="og:image" content="${avatar}">`)
+            : new Response(
+                  xml.replace(
+                      "<title>Brett Codes</title>",
+                      "<yt:channelId>UCYO_jab_esuFRV4b17AJtAw</yt:channelId><title>Linear algebra</title>",
+                  ),
+              ),
+    )
+    const feed = await reader.fetch(
+        `https://www.youtube.com/feeds/videos.xml?playlist_id=${list}`,
+    )
+    assert.equal(feed.kind, "video")
+    assert.equal(feed.title, "Linear algebra")
+    assert.equal(feed.imageUrl, avatar)
+    assert.equal(feed.items[0]?.id, `youtube:${list}/C0GdnnJ7uTs`)
+    assert.equal(
+        feed.items[0]?.link,
+        "https://www.youtube.com/watch?v=C0GdnnJ7uTs",
+    )
+})

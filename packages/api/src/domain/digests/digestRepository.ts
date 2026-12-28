@@ -22,7 +22,7 @@ export interface DigestRepository {
     create(digest: Digest): Promise<boolean>
     /** The user's Digest with its ordered Posts, or null (also for another user's Digest). */
     findById(userId: string, digestId: string): Promise<Digest | null>
-    /** The owned Digest's Posts in saved order, with current Source and user state. */
+    /** The owned Digest's Posts in saved order, with current Source and user state; Posts muted since are left out. */
     readContent(userId: string, digestId: string): Promise<DigestContent | null>
     listPreviews(userId: string, digestIds: string[]): Promise<DigestPreview[]>
     /** The Digest with the latest period, used to start the next period where it ended. */

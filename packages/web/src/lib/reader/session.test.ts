@@ -4,6 +4,7 @@ import { afterEach, beforeEach, mock, test } from 'node:test'
 import { get } from 'svelte/store'
 import type { OpenedPost, PostSummary, TopicNode, TopicTree } from '../api.ts'
 import { StandInServer } from '../../../../../tests/stand-in/server.ts'
+import { muting } from '../muting/state.ts'
 import { createRealtime } from '../realtime/state.ts'
 import type { RealtimeEventName, RealtimeEvents } from '../realtime/events.ts'
 import { EMPTY_TREE } from '../topics/tree.ts'
@@ -516,6 +517,43 @@ test('Mark all as read of Sources outside the open Topic leaves its list alone',
 	server.change('n1', { read: true })
 	await reader.push('userPosts.readChanged', readIn(news))
 	assert.equal(get(reader.session.postList).items[0]?.read, true)
+})
+
+test('Unmute brings a muted Post back into the open list', async () => {
+	server.posts = [post('one', news), post('two', news)]
+	const { shown, open } = await openReader()
+	await open(news)
+	const release = muting.connect(user)
+	muting.startRule({ rssLink: news })
+	muting.change({ phrase: 'one' })
+	await muting.save()
+	await settle()
+	assert.deepEqual(shown(), ['two'])
+	assert.equal(get(unreadTotal), 1)
+	await muting.unmutePost('one')
+	await settle()
+	assert.deepEqual(shown().toSorted(), ['one', 'two'])
+	release()
+})
+
+test('Show muted reveals muted Posts; marking one unread drops the mark', async () => {
+	server.posts = [post('one', news), post('two', news)]
+	const { session, shown, open } = await openReader()
+	await open(news)
+	const release = muting.connect(user)
+	muting.startRule()
+	muting.change({ phrase: 'one' })
+	await muting.save()
+	await settle()
+	session.changeFilters({ showMuted: true })
+	await settle()
+	const row = () =>
+		get(session.postList).items.find(({ postId }) => postId === 'one')
+	assert.equal(shown().length, 2)
+	assert.equal(row()?.muted?.reason, 'rule')
+	await session.reader.toggleRead('one')
+	assert.deepEqual([row()?.read, row()?.muted], [false, undefined])
+	release()
 })
 
 test('older Posts of a shown Source continue the open list', async () => {

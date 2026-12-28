@@ -11,18 +11,22 @@ export interface SubscribeToSourceInput {
     userId: string
 }
 
+export interface SubscribeDeps {
+    sources: SourceRepository
+    subscriptions: SubscriptionRepository
+    transaction: Transaction
+    sourceLinks: SourceLinkResolver
+    /** Starts loading older Posts on a Source's first Subscription. */
+    olderPosts: OlderPostsHook
+    /** The clock the Subscription is stamped with; the system clock by default. */
+    now?: () => Date
+}
+
 export async function subscribeToSource(
     input: SubscribeToSourceInput,
-    deps: {
-        sources: SourceRepository
-        subscriptions: SubscriptionRepository
-        transaction: Transaction
-        sourceLinks: SourceLinkResolver
-        /** Starts loading older Posts on a Source's first Subscription. */
-        olderPosts: OlderPostsHook
-        /** The clock the Subscription is stamped with; the system clock by default. */
-        now?: () => Date
-    },
+    deps: SubscribeDeps,
+    /** Stored with the Subscription, or not at all. */
+    alsoStore?: (subscription: Subscription) => Promise<void>,
 ): Promise<Subscription> {
     const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
     const now = deps.now?.() ?? new Date()
@@ -38,6 +42,7 @@ export async function subscribeToSource(
         const history = await deps.olderPosts.record(rssLink)
         // Nothing else is stored: the Source's Posts start in the default state, read.
         await deps.subscriptions.create(subscription)
+        await alsoStore?.(subscription)
         return { history, quiet: source.refresh.dueForReader(now) }
     })
     // Nobody may have come for a while, so its next check may be a day away.

@@ -33,6 +33,17 @@ export interface PostRepository {
      */
     saveAll(posts: Post[]): Promise<Post[]>
     /**
+     * The Source's Posts found since then whose format nobody could tell yet
+     * (`Post.isShort`), of the given ones.
+     */
+    shortUnknown(
+        rssLink: string,
+        postIds: string[],
+        since: Date,
+    ): Promise<string[]>
+    /** Records which stored videos are Shorts; one already known stays as it is. */
+    recordShorts(isShort: ReadonlyMap<string, boolean>): Promise<void>
+    /**
      * Stores older Posts loaded from a Source's history that no Source has
      * stored yet, with no discovery time (they were never new, so no Digest
      * lists them); leaves stored ones untouched. Returns the ones it stored.
@@ -52,7 +63,7 @@ export interface PostRepository {
     /**
      * Posts discovered within the period from Sources the user was subscribed to at
      * discovery time, newest discovery first. Posts without a discovery time are
-     * never included. A Subscription keeps only its latest stretch (subscribed at,
+     * never included, nor are ones muted for the user. A Subscription keeps only its latest stretch (subscribed at,
      * removed at), so after unsubscribing and resubscribing, Posts from the earlier
      * stretch count as discovered while unsubscribed.
      */

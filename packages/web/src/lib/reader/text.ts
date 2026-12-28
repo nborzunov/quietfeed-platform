@@ -54,6 +54,11 @@ export function sourceHost(rssLink: string): string {
 	}
 }
 
+/** A feed's address without what every address has, to tell a site's feeds apart. */
+export function feedAddress(link: string): string {
+	return link.replace(/^https?:\/\/(?:www\.)?/, '')
+}
+
 export function sourceTitle(
 	title: string | undefined,
 	rssLink: string,

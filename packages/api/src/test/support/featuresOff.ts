@@ -42,8 +42,30 @@ const olderPostsQueue: OlderPostsQueue = {
  */
 export const featuresOff = {
     images: noImageArchive,
+    /** Every link is a feed's own. */
+    feedPages: {
+        async feedsAt(link: string) {
+            return { rssLink: link }
+        },
+    },
     archivedImages: noArchivedImages,
     newPosts,
+    muteRules: {
+        async listActive() {
+            return []
+        },
+    },
+    topics: {
+        async holding() {
+            return new Map<string, string[]>()
+        },
+    },
+    /** Nobody can tell a Short whose link doesn't say it. */
+    shorts: {
+        async isShort() {
+            return undefined
+        },
+    },
     olderPosts,
     sourceHistories: {
         async statesByLinks() {

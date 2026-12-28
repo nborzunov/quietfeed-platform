@@ -3,6 +3,8 @@
 	import { Dialog, Tabs } from 'bits-ui'
 	import { messages as m, languages } from '#lib/i18n/en.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
+	import { reading } from '#lib/reader/reading.svelte.ts'
+	import ReadingSettings from '#lib/components/reading-settings.svelte'
 	import {
 		fieldClass,
 		iconButtonClass,
@@ -21,6 +23,8 @@
 	import { page } from '$app/state'
 	import { createAccountState, confirmsEmail } from '#lib/account/state.ts'
 	import { saveFile } from '#lib/account/save-file.ts'
+	import ImportDialog from '#lib/components/import-dialog.svelte'
+	import { subscriptionImport } from '#lib/imports/state.ts'
 	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte'
 	import { createNotificationSettingsState } from '#lib/notifications/state.ts'
 	import { createPushState } from '#lib/push/state.ts'
@@ -31,6 +35,8 @@
 	import SettingsRow from '#lib/components/settings-row.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte'
+	import MutingTab from '#lib/components/muting/muting-tab.svelte'
+	import { muting } from '#lib/muting/state.ts'
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
 	import ShortcutsTab from '#lib/components/shortcuts-tab.svelte'
 	import { hiddenActions, shortcutSettingsGroups } from '#lib/shortcuts/list.ts'
@@ -41,11 +47,16 @@
 		navigateForced,
 	} from '#lib/auth/forced-navigation.ts'
 	import type { Account } from '#lib/api.ts'
-	import { ArrowLeftIcon, DownloadSimpleIcon, TrashIcon } from 'phosphor-svelte'
+	import {
+		ArrowLeftIcon,
+		DownloadSimpleIcon,
+		FileArrowUpIcon,
+		TrashIcon,
+	} from 'phosphor-svelte'
 
 	const groupClass = `mt-6 ${listClass}`
 	const tabClass =
-		'settings-tab shrink-0 rounded-xl px-3 py-3 font-semibold text-muted sm:px-4'
+		'settings-tab shrink-0 rounded-xl px-3 py-3 font-semibold text-muted'
 
 	/**
 	 * Settings for one account. The page keys this view on the account, so a
@@ -88,10 +99,12 @@
 		if (!untrack(() => signedIn)) return
 		void notifications.load()
 		void push.load()
+		void muting.load()
 	})
 	const tabs = [
 		'general',
 		'notifications',
+		'muting',
 		'appearance',
 		'shortcuts',
 		'data',
@@ -114,8 +127,16 @@
 		if (type !== 'enter') tab = tabFromUrl()
 	})
 	onDestroy(shortcuts.cancelRecording)
+	// An import goes on without its dialog, and ends in a toast.
+	onDestroy(subscriptionImport.discard)
 
 	beforeNavigate((navigation) => {
+		if (
+			navigation.type !== 'leave' &&
+			!isForcedNavigation() &&
+			subscriptionImport.askBeforeLeaving()
+		)
+			return navigation.cancel()
 		if (!notifications.hasUnsaved()) return
 		// The session ended or the account was deleted: nothing left to save to.
 		if (isForcedNavigation()) return
@@ -151,7 +172,7 @@
 	<Tabs.Root bind:value={tab} class="mt-8">
 		<Tabs.List
 			aria-label={m.settings}
-			class="flex flex-wrap gap-1 border-b border-line pb-3 sm:flex-nowrap sm:gap-2"
+			class="flex flex-wrap gap-1 border-b border-line pb-3"
 		>
 			<Tabs.Trigger value="general" class={tabClass}>
 				{m.general}
@@ -159,6 +180,9 @@
 			{#if signedIn}
 				<Tabs.Trigger value="notifications" class={tabClass}>
 					{m.notify.tab}
+				</Tabs.Trigger>
+				<Tabs.Trigger value="muting" class={tabClass}>
+					{m.muting.tab}
 				</Tabs.Trigger>
 			{/if}
 			<Tabs.Trigger value="appearance" class={tabClass}>
@@ -236,6 +260,19 @@
 				/>
 			</Tabs.Content>
 		{/if}
+		{#if signedIn}
+			<Tabs.Content value="muting" class="mt-6">
+				<MutingTab
+					view={$muting}
+					onRetry={() => void muting.load()}
+					onNew={() => muting.startRule()}
+					onEdit={muting.editRule}
+					onDelete={muting.requestDelete}
+					onCancelDelete={muting.cancelDelete}
+					onConfirmDelete={() => void muting.confirmDelete()}
+				/>
+			</Tabs.Content>
+		{/if}
 		<Tabs.Content value="appearance" class={groupClass}>
 			<SettingsRow id="theme" controlId="theme" title={m.colorTheme}>
 				<select
@@ -251,6 +288,12 @@
 					</option>
 				</select>
 			</SettingsRow>
+			<ReadingSettings
+				font={reading.font}
+				size={reading.size}
+				onFont={(font) => reading.chooseFont(font)}
+				onSize={(size) => reading.chooseSize(size)}
+			/>
 		</Tabs.Content>
 		{#if signedIn && $finePointer}
 			<Tabs.Content value="shortcuts">
@@ -273,6 +316,21 @@
 		{#if signedIn}
 			<Tabs.Content value="data" class="mt-6">
 				<div class={listClass}>
+					<SettingsRow
+						id="import-subscriptions"
+						title={m.imports.title}
+						description={m.imports.description}
+					>
+						<button
+							type="button"
+							class="{quietButtonClass} w-full sm:w-auto"
+							aria-describedby="import-subscriptions-description"
+							onclick={() => void subscriptionImport.openDialog()}
+						>
+							<FileArrowUpIcon size={18} aria-hidden="true" />
+							<span>{m.imports.action}</span>
+						</button>
+					</SettingsRow>
 					<SettingsRow
 						id="export-subscriptions"
 						title={m.exportSubscriptions}
@@ -351,6 +409,17 @@
 					</SettingsRow>
 				</div>
 			</Tabs.Content>
+			<ImportDialog
+				view={$subscriptionImport}
+				onRequestClose={subscriptionImport.requestClose}
+				onPick={(file) => void subscriptionImport.pick(file)}
+				onConfirm={() => void subscriptionImport.confirm()}
+				onRetry={() => void subscriptionImport.retry()}
+				onShowReport={subscriptionImport.showReport}
+				onAnother={subscriptionImport.importAnother}
+				onKeepEditing={subscriptionImport.keepEditing}
+				onDiscard={subscriptionImport.discard}
+			/>
 			<DeleteAccountDialog
 				open={$account.deleteOpen}
 				{email}

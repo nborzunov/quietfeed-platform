@@ -1,4 +1,5 @@
 import { browserAccountSync } from '#lib/auth/account-sync.ts'
+import type { ErrorCode } from '../../../api/src/api/errorCodes.ts'
 import {
 	failureKind,
 	failureMessage,
@@ -156,6 +157,8 @@ export type TimelineFeed = {
 	olderPosts?: OlderPostsState
 	/** The platform keeps only part of the Source's history. */
 	partialHistory?: PartialHistory
+	/** Hide Shorts; only for a Source that may hold Shorts. */
+	hideShorts?: boolean
 }
 
 export type PartialHistory = 'medium' | 'twitch'
@@ -180,6 +183,12 @@ export type PreviewFeed = {
 	posts: PreviewPost[]
 }
 
+/** One of the feeds a pasted web page offers. */
+export type FeedChoice = { title: string; link: string }
+
+/** What a pasted link leads to: a Source, or a page with several feeds. */
+export type PreviewAnswer = PreviewFeed | { choices: FeedChoice[] }
+
 /** A Post list row; lists never send Post content (`getPost` loads it). */
 export type PostSummary = {
 	postId: string
@@ -202,7 +211,12 @@ export type PostSummary = {
 	subscribed: boolean
 	/** A short social Post: its title is only the start of its plain text. */
 	short?: boolean
+	/** Why the Post is muted for the reader; absent when it is not. */
+	muted?: MutedBy
 }
+
+export type MutedBy =
+	{ reason: 'rule'; ruleId: string; phrase: string } | { reason: 'short' }
 
 export type Playback = { position: number; duration: number }
 
@@ -235,6 +249,8 @@ export type PostListQuery = {
 	search?: string
 	unread?: boolean
 	favorites?: boolean
+	/** Show muted Posts too (Subscription and Topic lists). */
+	muted?: boolean
 	/** One Source within a collection. */
 	source?: string
 }
@@ -472,7 +488,7 @@ export function previewFeed(
 	userId: string,
 	rawRssLink: string,
 	fetchImpl: typeof fetch = fetch,
-): Promise<PreviewFeed> {
+): Promise<PreviewAnswer> {
 	return request(
 		'/feed/preview',
 		jsonInit<SourceLinkRequest>('POST', { userId, rawRssLink }),
@@ -490,6 +506,166 @@ export function subscribeToSource(
 		jsonInit<SourceLinkRequest>('POST', { userId, rawRssLink }),
 		fetchImpl,
 	)
+}
+
+export type MuteScope =
+	| { kind: 'all' }
+	/** Null once the Topic is deleted. */
+	| { kind: 'topic'; topicId: string | null }
+	| { kind: 'subscription'; rssLink: string }
+
+/** A word or phrase that mutes the reader's matching new Posts. */
+export type MuteRule = {
+	id: string
+	phrase: string
+	field: 'title' | 'titleAndText'
+	scope: MuteScope
+	/** The Topic's name or the Source's title. */
+	scopeName?: string
+	/** Absent for a rule that lasts forever. */
+	expiresAt?: string
+	expired: boolean
+	/** Posts it mutes now. */
+	mutedCount: number
+}
+
+export type MuteDuration = '7d' | '30d' | 'forever'
+
+export type MuteRuleInput = Pick<MuteRule, 'phrase' | 'field' | 'scope'>
+
+/** Unread Posts muted at once; `markPostsUnread` with `batchId` undoes it. */
+export type MutedBatch = { batchId: string; count: number }
+
+export async function listMuteRules(
+	fetchImpl: typeof fetch = fetch,
+): Promise<MuteRule[]> {
+	const { rules } = await request<{ rules: MuteRule[] }>(
+		'/mute-rules',
+		undefined,
+		fetchImpl,
+	)
+	return rules
+}
+
+export function createMuteRule(
+	input: MuteRuleInput & { duration: MuteDuration },
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ ruleId: string } & MutedBatch> {
+	return request('/mute-rules', jsonInit('POST', input), fetchImpl)
+}
+
+/** Without `duration` the rule's end stays. */
+export async function editMuteRule(
+	ruleId: string,
+	input: MuteRuleInput & { duration?: MuteDuration },
+	fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+	await request(
+		`/mute-rules/${encodeURIComponent(ruleId)}`,
+		jsonInit('PUT', input),
+		fetchImpl,
+	)
+}
+
+export function deleteMuteRule(
+	ruleId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ unmuted: number }> {
+	return request(
+		`/mute-rules/${encodeURIComponent(ruleId)}`,
+		{ method: 'DELETE' },
+		fetchImpl,
+	)
+}
+
+/** Brings one muted Post back as a normal read Post. */
+export async function unmutePost(
+	postId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+	await request('/mute-rules/unmute', jsonInit('POST', { postId }), fetchImpl)
+}
+
+/** `muted`: the unread Shorts muted by turning it on. */
+export function setHideShorts(
+	rssLink: string,
+	hide: boolean,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ muted?: MutedBatch }> {
+	return request(
+		'/mute-rules/hide-shorts',
+		jsonInit('POST', { rssLink, hide }),
+		fetchImpl,
+	)
+}
+
+/** What a picked OPML file holds, before anything is imported. */
+export type ImportSummary = {
+	feeds: number
+	groups: number
+	alreadySubscribed: number
+}
+
+export type ImportEntry = {
+	link: string
+	title?: string
+	/** Absent until its turn came. */
+	outcome?: 'subscribed' | 'alreadySubscribed' | 'failed'
+	error?: ErrorCode
+}
+
+/** The reader's latest import, running or finished. */
+export type ImportRun = {
+	id: string
+	startedAt: string
+	finishedAt?: string
+	total: number
+	done: number
+	subscribed: number
+	alreadySubscribed: number
+	failed: number
+	entries: ImportEntry[]
+}
+
+export function previewImport(
+	opml: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ImportSummary> {
+	return request('/import/preview', jsonInit('POST', { opml }), fetchImpl)
+}
+
+export async function startImport(
+	opml: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ImportRun> {
+	const { run } = await request<{ run: ImportRun }>(
+		'/import',
+		jsonInit('POST', { opml }),
+		fetchImpl,
+	)
+	return run
+}
+
+export async function getImport(
+	fetchImpl: typeof fetch = fetch,
+): Promise<ImportRun | null> {
+	const { run } = await request<{ run: ImportRun | null }>(
+		'/import',
+		undefined,
+		fetchImpl,
+	)
+	return run
+}
+
+export async function retryImport(
+	fetchImpl: typeof fetch = fetch,
+): Promise<ImportRun> {
+	const { run } = await request<{ run: ImportRun }>(
+		'/import/retry',
+		jsonInit('POST'),
+		fetchImpl,
+	)
+	return run
 }
 
 export function unsubscribeFromSource(
@@ -525,6 +701,7 @@ function postListParams(userId: string, query: PostListQuery) {
 	if (query.search?.trim()) params.set('search', query.search.trim())
 	if (query.unread) params.set('unread', '1')
 	if (query.favorites) params.set('favorites', '1')
+	if (query.muted) params.set('muted', '1')
 	if (query.source) params.set('source', query.source)
 	return params
 }
@@ -641,7 +818,7 @@ export async function getPost(
 /** Mark all as read; returns the batch Undo names and how many Posts it changed. */
 export async function markListRead(
 	userId: string,
-	query: Omit<PostListQuery, 'unread'> & { foundBefore: string },
+	query: Omit<PostListQuery, 'unread' | 'muted'> & { foundBefore: string },
 	fetchImpl: typeof fetch = fetch,
 ): Promise<{ batchId: string; count: number }> {
 	const { ok: _ok, ...body } = await request<{

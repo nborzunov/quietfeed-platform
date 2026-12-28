@@ -583,8 +583,8 @@ test(
                 createdAt: now,
             }),
         )
-        // One query per exported section (browsers for Push made it eleven).
-        assert.equal(queries.length, 11)
+        // One query per exported section.
+        assert.equal(queries.length, 14)
         assert.equal(exported.subscriptions?.length, 2)
         assert.equal(exported.sources?.length, 2)
     },

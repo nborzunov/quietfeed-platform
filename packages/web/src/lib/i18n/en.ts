@@ -19,9 +19,81 @@ export const messages = {
 		topicMoved: (name: string, place: string) => `Moved ${name} to ${place}`,
 		structureSaved: 'Topics saved',
 		settingsSaved: 'Changes saved',
+		imported: ({
+			subscribed,
+			failed,
+		}: {
+			subscribed: number
+			failed: number
+		}) =>
+			`Import finished: ${subscribed} subscribed${failed > 0 ? `, ${failed} failed` : ''}`,
 		shortcutsReset: 'Shortcuts reset',
 		notifyAllOff: 'Subscription notifications turned off',
 		notificationsRead: 'All Notifications marked as read',
+		ruleCreated: (phrase: string, count: number) =>
+			count === 0
+				? `Muting “${phrase}” from now on`
+				: `Muting “${phrase}”: ${count} unread ${count === 1 ? 'Post' : 'Posts'} muted`,
+		ruleDeleted: (phrase: string, count: number) =>
+			count === 0
+				? `Deleted the rule “${phrase}”`
+				: `Deleted the rule “${phrase}”: ${count} ${count === 1 ? 'Post is' : 'Posts are'} back as read`,
+		postUnmuted: 'Unmuted. The Post is back as read.',
+		shortsHidden: (name: string, count: number) =>
+			`Hiding Shorts in ${name}${count > 0 ? `: ${count} unread muted` : ''}`,
+		shortsShown: (name: string) => `Showing Shorts in ${name}`,
+	},
+	/** Mute rules and Hide Shorts (`lib/muting/state.ts`). */
+	muting: {
+		tab: 'Muting',
+		description:
+			'A Mute rule is a word or phrase. New Posts with it aren’t unread, don’t notify you and stay out of Digests.',
+		newRule: 'New rule',
+		noRules: 'No rules yet.',
+		newTitle: 'New Mute rule',
+		editTitle: 'Edit Mute rule',
+		newDescription:
+			'Mutes matching new Posts, and the unread ones you have now.',
+		editDescription: 'Changes apply to new Posts only.',
+		phrase: 'Word or phrase',
+		phraseHint: 'Matches whole words, in any letter case.',
+		field: 'Look in',
+		fields: { title: 'Title only', titleAndText: 'Title and text' },
+		duration: 'For how long',
+		durations: { '7d': '7 days', '30d': '30 days', forever: 'Forever' },
+		until: (day: string) => `Until ${day}`,
+		expiredOn: (day: string) => `Expired ${day}`,
+		scope: 'Where',
+		allSubscriptions: 'All Subscriptions',
+		topicsGroup: 'Topics',
+		inTopic: (name: string) => `Topic ${name}`,
+		deletedTopic: 'A deleted Topic',
+		cancel: 'Cancel',
+		addRule: 'Mute',
+		saveRule: 'Save rule',
+		saving: 'Saving…',
+		discard: 'Your rule isn’t saved yet.',
+		quoted: (phrase: string) => `“${phrase}”`,
+		summary: (parts: string[]) => parts.join(' · '),
+		mutedCount: (count: number) =>
+			`${count} ${count === 1 ? 'Post' : 'Posts'} muted`,
+		actionsFor: (phrase: string) => `Options for “${phrase}”`,
+		edit: 'Edit',
+		deleteRule: 'Delete rule',
+		deleteConfirm: (phrase: string) => `Delete the rule “${phrase}”?`,
+		deleteDescription: (count: number) =>
+			count === 0
+				? 'New Posts with it will show as usual.'
+				: `${count === 1 ? 'The Post it muted comes' : `The ${count} Posts it muted come`} back as read. New Posts with it will show as usual.`,
+		keepRule: 'Keep rule',
+		likeThis: 'Mute posts like this…',
+		unmute: 'Unmute',
+		mutedBy: (phrase: string) => `Muted by “${phrase}”`,
+		short: 'Short',
+		showMuted: 'Show muted',
+		hideShorts: 'Hide Shorts',
+		allMuted: 'Every Post here is muted',
+		allMutedDescription: 'Turn on Show muted in Filters to see them.',
 	},
 	/** First run: from an empty library to the first opened Post (`lib/onboarding/state.ts`). */
 	onboarding: {
@@ -75,20 +147,22 @@ export const messages = {
 			pages: {
 				youtube: {
 					title: 'YouTube',
-					summary: 'Channels, with every public video.',
+					summary: 'Channels and playlists, with every public video.',
 					links: [
 						'A channel’s page: youtube.com/@name, or an older /channel, /c or /user link.',
-						'Links to a video or a playlist don’t work. Open the channel and copy its link.',
+						'A public playlist, or a video opened from one.',
+						'Links to a single video, Watch Later, Liked videos and Mixes don’t work.',
 					],
 					posts: [
 						'Every public video, Shorts included. You can’t hide Shorts yet.',
 					],
-					older: ['All of the channel’s public videos.'],
+					older: ['All public videos of the channel or playlist.'],
 					reading: [
 						'Videos play in the app, and you can continue where you stopped.',
 					],
 					limits: [
 						'Private and deleted videos don’t arrive.',
+						'YouTube tells us only about the first 15 videos of a playlist. When a longer one gets a video at its end, it doesn’t arrive.',
 						'Some creators don’t allow their videos to play outside YouTube. Open the original to watch those.',
 					],
 				},
@@ -259,8 +333,8 @@ export const messages = {
 					title: 'RSS feeds',
 					summary: 'Blogs, news sites, newsletters and podcasts.',
 					links: [
-						'The address of an RSS or Atom feed. A site’s own address works only if it’s the feed itself.',
-						'For a Substack, add /feed to its address.',
+						'A site’s ordinary address, or any page of it: we look for its feed. If it has several, you pick one.',
+						'The address of an RSS or Atom feed itself.',
 					],
 					posts: ['Everything the feed lists.'],
 					older: [
@@ -270,7 +344,10 @@ export const messages = {
 						'Articles open in the app, with as much text as the feed gives.',
 						'Podcast episodes show their notes. Open the original to listen.',
 					],
-					limits: ['Paid Substack posts show only their preview.'],
+					limits: [
+						'Paid Substack posts show only their preview.',
+						'Some sites have no feed, or keep it where we can’t find it.',
+					],
 				},
 			},
 		},
@@ -283,7 +360,8 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
+							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or to any site or blog. The Source shows up under it. If you type the link, choose Continue.',
+							'If a site has several feeds, such as posts and comments, pick the one you want.',
 							'Choose Subscribe.',
 						],
 						paragraphs: [
@@ -476,6 +554,95 @@ export const messages = {
 				],
 				action: 'Digest settings',
 			},
+			'mute-posts': {
+				title: 'Mute posts',
+				summary: 'Keep Posts you don’t want out of your lists.',
+				sections: [
+					{
+						heading: 'Mute a word or phrase',
+						steps: [
+							'Open a Post’s or a Subscription’s options menu.',
+							'Choose Mute posts like this…',
+							'Type the word or phrase, and choose where it applies and for how long.',
+							'Choose Mute.',
+						],
+						paragraphs: [
+							'Matching new Posts aren’t unread, don’t notify you and stay out of Digests. The unread ones you already have are muted too, and Undo brings them back.',
+							'Settings → Muting lists your rules. Deleting a rule brings the Posts it muted back as read.',
+						],
+					},
+					{
+						heading: 'Hide Shorts',
+						paragraphs: [
+							'A YouTube Subscription’s options menu has Hide Shorts. It mutes that channel’s Shorts and keeps its other videos.',
+						],
+					},
+					{
+						heading: 'See what was muted',
+						paragraphs: [
+							'Turn on Show muted in the Filters above a list. Each muted Post says why. Open it and choose Unmute to keep it.',
+							'Search finds muted Posts too.',
+						],
+					},
+				],
+				action: 'Mute rules',
+			},
+			'read-and-share': {
+				title: 'Read and share a Post',
+				summary: 'Make the text comfortable, and pass a Post on.',
+				sections: [
+					{
+						heading: 'Change the text',
+						paragraphs: [
+							'In Settings → Appearance, choose the font and the text size of an open Post. The preview below them shows your choice at once.',
+							'They’re kept on this device, so your phone and your computer can differ.',
+						],
+					},
+					{
+						heading: 'Pass on the original',
+						paragraphs: [
+							'Copy link is on the open Post, and in the options menu of every Post in a list. It copies the address of the original.',
+							'On devices that can share, Share is beside it and opens the device’s own share menu.',
+						],
+					},
+				],
+				action: 'Change the text',
+			},
+			'move-from-another-reader': {
+				title: 'Move from another reader',
+				summary: 'Import your feeds from a file, or take them with you.',
+				action: 'Open Data settings',
+				sections: [
+					{
+						heading: 'Import your feeds',
+						steps: [
+							'In your other reader, export your feeds. The file is called OPML.',
+							'Here, open Settings → Data and choose Import OPML.',
+							'Choose the file, check what it holds, then confirm.',
+						],
+						paragraphs: [
+							'Groups become Topics. A group with the name of a Topic you have fills that Topic.',
+							'Sources you already follow stay where they are.',
+							'New Subscriptions start with their existing Posts read and Notify off.',
+							'It runs in the background, so you can close the page.',
+						],
+					},
+					{
+						heading: 'If some feeds failed',
+						steps: [
+							'Open Settings → Data, choose Import OPML, then Show the last import.',
+							'Each failed feed says why. For sites that were down, wait a few minutes, then choose Try failed again.',
+						],
+					},
+					{
+						heading: 'Take your feeds with you',
+						steps: [
+							'Open Settings → Data and choose Download OPML.',
+							'Import the file in another reader, or here in another account.',
+						],
+					},
+				],
+			},
 			shortcuts: {
 				title: 'Keyboard shortcuts',
 				summary: 'Move through the reader without the mouse.',
@@ -583,6 +750,7 @@ export const messages = {
 			'post.favorite': 'Favorite',
 			'post.later': 'Later',
 			'post.openOriginal': 'Open the original',
+			'post.copyLink': 'Copy link',
 			'list.markAllRead': 'Mark all as read',
 			'list.undo': 'Undo Mark all as read',
 			'subscription.refresh': 'Refresh',
@@ -906,6 +1074,24 @@ export const messages = {
 	appearance: 'Appearance',
 	language: 'Language',
 	colorTheme: 'Color theme',
+	/** Reading settings: how the text of an open Post looks. */
+	reading: {
+		font: 'Post font',
+		description: 'Only for the text of an open Post.',
+		fonts: { sans: 'Sans serif', serif: 'Serif' },
+		size: 'Post text size',
+		sizes: {
+			1: 'Small',
+			2: 'Standard',
+			3: 'Large',
+			4: 'Larger',
+			5: 'Largest',
+		},
+		preview: 'Your text looks like this',
+		sampleHeading: 'A quiet morning',
+		sampleText:
+			'The kettle clicked off and the street was still empty. She opened the window, sat down with the long article she had saved on Tuesday, and read it to the end.',
+	},
 	light: 'Light',
 	dark: 'Dark',
 	close: 'Close',
@@ -915,6 +1101,12 @@ export const messages = {
 	subscriptionReadHistory:
 		'Existing Posts start read and new ones arrive unread. Resubscribing keeps your read history.',
 	openOriginal: 'Open original',
+	copyLink: 'Copy link',
+	linkCopied: 'Link copied',
+	linkNotCopied:
+		'Couldn’t copy the link. Open the original and copy it from there.',
+	share: 'Share',
+	linkNotShared: 'Couldn’t share the link. Copy it instead.',
 	backToSubscriptionList: 'Back to subscriptions',
 	backToPosts: 'Back to posts',
 	newPosts: 'New posts',
@@ -1110,6 +1302,8 @@ export const messages = {
 		digestSettings: 'Digest settings',
 		showOlder: 'Show older Digests',
 		loadingOlder: 'Loading older Digests…',
+		allMutedDescription:
+			'To see them, open one of its Subscriptions and turn on Show muted in Filters.',
 		allReadTitle: 'All caught up',
 		allReadDescription: 'Every Post in this Digest is read.',
 		missingTitle: 'Digest unavailable',
@@ -1137,10 +1331,15 @@ export const messages = {
 			'Search isn’t available right now. You can still filter any list by title.',
 		invalidRequest: 'That didn’t go through. Reload the page, then try again.',
 		invalidLink: 'Enter a public link that starts with https:// or http://.',
-		invalidYouTubeLink: 'Paste a link to a YouTube channel.',
+		invalidYouTubeLink: 'Paste a link to a YouTube channel or playlist.',
+		invalidYouTubePlaylist:
+			'Only public playlists can be followed, not Watch Later, Liked videos or a Mix. Paste a public YouTube playlist link.',
 		invalidSpotifyLink: 'Paste a link to a Spotify show.',
+		noFeedFound:
+			'We couldn’t find a feed on this page, so the site may not have one.',
 		notAFeed: 'This link isn’t a feed. Try the Source’s RSS link.',
-		youtubeUnreadable: 'Couldn’t read this YouTube channel. Check the link.',
+		youtubeUnreadable:
+			'Couldn’t read this YouTube channel or playlist. Check the link.',
 		spotifyUnreadable: 'Couldn’t read this Spotify show. Check the link.',
 		invalidProfileLink:
 			'This link isn’t an account or a channel. Paste a link to its page.',
@@ -1164,6 +1363,19 @@ export const messages = {
 		invalidTopic: 'A Topic needs a name and can’t go inside itself.',
 		staleTopicStructure:
 			'Your Topics changed while you were editing. Reload the page.',
+		invalidOpml: 'This isn’t an OPML file. Export one from your other reader.',
+		opmlTooLarge: 'This file is too large to import.',
+		opmlTooManyFeeds:
+			'This file has too many feeds to import. Split it, then import each part.',
+		opmlEmpty: 'There are no feeds in this file. Choose another one.',
+		muteRuleNotFound: 'This rule no longer exists.',
+		invalidMuteRule: 'Enter a word or phrase of up to 100 characters.',
+		tooManyMuteRules:
+			'You have 200 Mute rules, the most there can be. Delete one first.',
+		shortsNotSupported: 'Only YouTube Subscriptions have Shorts.',
+		importRunning: 'An import is still running. Wait until it finishes.',
+		severalFeeds:
+			'This site has several feeds. Paste its link in Add a subscription to pick one.',
 		invalidTimezone: 'Choose a time zone from the list.',
 		invalidDigestSettings: 'Choose a day and time for your Digest.',
 		invalidSettings: 'Some settings aren’t valid. Check them, then save again.',
@@ -1320,6 +1532,7 @@ export const messages = {
 	noPodcastSubscriptions: 'No podcast subscriptions',
 	subscriptionActions: 'Subscription actions',
 	signingOut: 'Signing out\u2026',
+	pickAFeed: 'This site has several feeds. Pick one:',
 	checkingLink: 'Checking link\u2026',
 	foundSource: (name: string) =>
 		`Found ${name}. Choose Subscribe to follow it.`,
@@ -1358,7 +1571,7 @@ export const messages = {
 	subscriptionPreviewEmptyDescription:
 		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
-		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
+		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or any site with an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,
@@ -1370,6 +1583,40 @@ export const messages = {
 	retrying: 'Retrying…',
 	data: 'Data',
 	account: 'Account',
+	imports: {
+		title: 'Import subscriptions',
+		description: 'From an OPML file that another reader exported.',
+		action: 'Import OPML',
+		dialogDescription:
+			'Most readers can export your feeds as an OPML file. Groups in it become Topics.',
+		chooseFile: 'Choose a file',
+		chooseAnother: 'Choose another file',
+		reading: 'Reading the file…',
+		lastReport: 'Show the last import',
+		summary: (feeds: number, groups: number) =>
+			`${feeds} ${feeds === 1 ? 'feed' : 'feeds'}${groups > 0 ? ` in ${groups} ${groups === 1 ? 'group' : 'groups'}` : ''}`,
+		summaryFollowed: (count: number) =>
+			`You already follow ${count} of them. They stay where they are.`,
+		summaryRules:
+			'New Subscriptions start with their existing Posts read and Notify off.',
+		confirm: (feeds: number) =>
+			`Import ${feeds} ${feeds === 1 ? 'feed' : 'feeds'}`,
+		starting: 'Starting…',
+		running: (done: number, total: number) => `${done} of ${total} feeds`,
+		runningTitle: 'Importing',
+		runningHint: 'You can close this and keep reading.',
+		finishedTitle: 'Import finished',
+		finished: (subscribed: number, failed: number) =>
+			`${subscribed} subscribed${failed > 0 ? `, ${failed} failed` : ''}`,
+		outcomes: {
+			failed: (count: number) => `Failed (${count})`,
+			subscribed: (count: number) => `Subscribed (${count})`,
+			alreadySubscribed: (count: number) => `Already subscribed (${count})`,
+		},
+		retry: 'Try failed again',
+		another: 'Import another file',
+		discard: 'The file you chose won’t be imported.',
+	},
 	exportSubscriptions: 'Export subscriptions',
 	exportSubscriptionsDescription: 'For importing into another reader.',
 	exportedAsLinks: (sources: string[]) =>

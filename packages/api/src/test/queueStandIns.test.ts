@@ -5,7 +5,7 @@ import { test } from "node:test"
 
 const SRC = path.resolve(import.meta.dirname, "..")
 /** What the queue interfaces of `src/application` ask for. */
-const METHODS = "enqueue|enqueuePage|hurryPage|pageFailed"
+const METHODS = "enqueue|enqueueImport|enqueuePage|hurryPage|pageFailed"
 /** A method, or a property holding a function, of one of those names; not a call. */
 const DEFINITION = new RegExp(
     `\\basync\\s+(?:${METHODS})\\s*(?:<[^>]*>)?\\(|\\b(?:${METHODS})\\s*:|^\\s*(?:${METHODS})\\s*\\([^)]*\\)\\s*(?::[^{;]+)?\\{`,

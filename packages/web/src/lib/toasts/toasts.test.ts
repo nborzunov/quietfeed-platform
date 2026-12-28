@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { get } from 'svelte/store'
 import { messages as m } from '../i18n/en.ts'
-import { createToasts, MAX_TOASTS, TOAST_MS } from './toasts.ts'
+import { createToasts, MAX_TOASTS, TOAST_MS, UNDO_TOAST_MS } from './toasts.ts'
 
 function fakeClock() {
 	let now = 0
@@ -73,4 +73,20 @@ test('only the newest few show; an empty message shows nothing', () => {
 		get(toasts).map((toast) => toast.message),
 		Array.from({ length: MAX_TOASTS }, (_, index) => `Saved ${index + 2}`),
 	)
+})
+
+test('a toast with Undo stays longer, and Undo runs once and closes it', () => {
+	const time = fakeClock()
+	const toasts = createToasts(time.clock)
+	let undone = 0
+	const id = toasts.success(m.toast.postUnmuted, { undo: () => undone++ })
+	time.advance(TOAST_MS.success)
+	assert.equal(get(toasts).length, 1)
+	toasts.undo(id)
+	toasts.undo(id)
+	assert.equal(undone, 1)
+	assert.deepEqual(get(toasts), [])
+	toasts.success(m.toast.postUnmuted, { undo: () => undone++ })
+	time.advance(UNDO_TOAST_MS)
+	assert.deepEqual(get(toasts), [])
 })

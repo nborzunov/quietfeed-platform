@@ -3,12 +3,24 @@ import type { Page, PageRequest } from "../pagination.js"
 import type { MarkAllAsRead, PostList } from "../posts/postList.js"
 import type { SearchVisibility } from "../search/postSearchIndex.js"
 import type { Source, SourceKind } from "../sources/source.js"
-import type { UserPost } from "./userPost.js"
+import type { Mute, UserPost } from "./userPost.js"
 
 export type FeedPost = { userPost: UserPost; post: Post }
 export type CollectionPost = FeedPost & {
     source: Source | null
     subscribed: boolean
+    /** The phrase of the Mute rule that muted it. */
+    mutePhrase?: string
+}
+
+/** An unread Post for a Mute rule or Hide Shorts to look at. */
+export type UnreadPost = {
+    id: string
+    title: string
+    link: string
+    /** Only when asked for. */
+    content?: string
+    isShort: boolean | null
 }
 
 /** One row of a Post list page: no Post content, which opening the Post loads. */
@@ -17,6 +29,8 @@ export type ListedPost = {
     post: PostSummary
     source: Source | null
     subscribed: boolean
+    /** The phrase of the Mute rule that muted it. */
+    mutePhrase?: string
 }
 
 /**
@@ -66,10 +80,37 @@ export interface UserPostRepository {
     markAllRead(marking: MarkAllAsRead, batchId: string): Promise<UserPost[]>
     /**
      * Undo of one Mark all as read: its Posts that are still read from it (no
-     * read change since) become unread; returns exactly the changed UserPosts.
+     * read change since) become unread and not muted; returns exactly the changed UserPosts.
      */
     markUnread(userId: string, batchId: string): Promise<UserPost[]>
-    /** Sets read state (idempotent). Null when the Post is not in the user's feed. */
+    /**
+     * A page, by Post id, of the unread Posts of the user's active
+     * Subscriptions, or of these Sources among them.
+     */
+    unreadPage(
+        userId: string,
+        rssLinks: readonly string[] | undefined,
+        page: { withContent: boolean; afterId?: string; limit: number },
+    ): Promise<UnreadPost[]>
+    /**
+     * Mutes those of the Posts that are still unread, as one batch that
+     * `markUnread` can undo like Mark all as read; returns the changed
+     * UserPosts.
+     */
+    muteUnread(
+        userId: string,
+        postIds: readonly string[],
+        mute: Mute,
+        batchId: string,
+    ): Promise<UserPost[]>
+    /** Null when the Post is not in the user's feed; one that isn't muted stays as it is. */
+    unmute(userId: string, postId: string): Promise<UserPost | null>
+    /** Everything a Mute rule muted, or Hide Shorts for one Source, is a normal read Post again. */
+    unmuteAll(
+        userId: string,
+        muted: { ruleId: string } | { shortsOf: string },
+    ): Promise<UserPost[]>
+    /** Sets read state (idempotent); unread unmutes. Null when the Post is not in the user's feed. */
     setRead(
         userId: string,
         postId: string,

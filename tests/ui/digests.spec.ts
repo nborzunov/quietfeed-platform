@@ -49,7 +49,10 @@ function post(
 }
 
 /** Serves `/api/digests…` and the Post actions for Digest Posts, on top of `readerFixture`. */
-async function digestFixture(page: Page, options: { empty?: boolean } = {}) {
+async function digestFixture(
+	page: Page,
+	options: { empty?: boolean; allMuted?: boolean } = {},
+) {
 	await readerFixture(page)
 	const history = options.empty
 		? []
@@ -92,6 +95,7 @@ async function digestFixture(page: Page, options: { empty?: boolean } = {}) {
 			},
 		],
 	}
+	if (options.allMuted) Object.assign(detail, { unreadCount: 0, groups: [] })
 	const all = detail.groups.flatMap((group) => group.posts)
 	await page.route(
 		(url) =>
@@ -348,4 +352,12 @@ test('pages outside the reader keep the rail, its count and Add', async ({
 		page.getByRole('textbox', { name: m.linkToSubscribe }),
 	).toBeVisible()
 	expect(new URL(page.url()).searchParams.has('add')).toBe(false)
+})
+
+test('a Digest whose Posts are all muted says so', async ({ page }) => {
+	await digestFixture(page, { allMuted: true })
+	await page.goto('/digests/d19')
+	await expect(page.getByText(m.muting.allMuted)).toBeVisible()
+	await expect(page.getByText(m.digests.allMutedDescription)).toBeVisible()
+	await expect(page.getByRole('tab')).toHaveCount(0)
 })

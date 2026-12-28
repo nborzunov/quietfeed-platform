@@ -130,6 +130,19 @@ A Post "starts unread" for a reader exactly when a refresh (scheduled crawl, man
 
 The feed routes are in `src/api/notifications.ts` (contracts in `api/contracts/notifications.ts`). Marking a notification read, marking all read, and opening a Post publish `unread.changed` (`kind: "notifications"`). Every unread count, pushed or answered, carries its unread sequence (`unreadSequence`): a per-user number that grows with every change to that user's notifications, so a client drops a count that is older than the last one it applied, whatever order they arrive in. Triggers on `notifications` raise it (`notification_sequences`, migration 0023) in the transaction of the change, whichever code or API version made it; the row lock makes one user's changes commit in number order, and `countUnread` reads the count and the number in one statement. The reader calls `POST /notifications/read-by-post` every time a Post opens (already read or not, its notification loaded or not); marking a Post read (`toggleUserPostRead`) does the same. Which notifications opening a Post reads is the domain's rule, `Notification.isReadByOpeningPost`: its `new_post`, never a burst that includes it. Email templates are `templates/newPost.ts` and `templates/newPostsBurst.ts`; when the image chain ends at the Kind icon they link the hosted PNGs in `packages/web/static/email/` on `WEB_ORIGIN` (`templates/emailImages.ts`, shared by every template; links come from `templates/appPaths.ts`). Links open `/?source=<rssLink>&post=<postId>` or `/?source=<rssLink>&unread=1` (the reader turns its Unread filter on for `unread=1`).
 
+## Muting
+
+A **Mute rule** is a reader's word or phrase that mutes matching new Posts (`domain/muting/muteRule.ts`). A muted Post has a stored UserPost that is read, with when, why (`rule` or `short`) and by which rule. It is never unread, so it never notifies, and Post lists and Digests leave it out; lists show it with `muted=1`.
+
+- **New Posts:** `arrivalMutes` (`application/muting/muteArrivals.ts`) runs inside the refresh transaction, before the new-Post hook, so a muted Post creates no Notification.
+- **Unread Posts:** creating a rule or turning Hide Shorts on also mutes matching unread Posts, as one read batch. `POST /feed/posts/unread` with its `batchId` undoes it. Editing a rule touches new Posts only.
+- **Shorts:** `tellShorts` (`application/sources/tellShorts.ts`) decides `posts.is_short`. A `/shorts/` link says so itself; other new videos are asked for at YouTube (`infrastructure/youtube/youtubeShorts.ts`). A video nobody can tell counts as a normal one.
+- **Counts:** a list's count subtracts its muted Posts instead of asking each Post, and `src/bench/postListPlans.ts` measures both with muted rows seeded.
+
+## Imports
+
+`POST /import/preview` and the confirmation, `POST /import`, read an OPML file (`domain/imports/opmlSubscriptions.ts`). The confirmation stores an **import run**, one confirmed import with an outcome per feed. Runs take turns on the `imports` queue, a few feeds per turn and three runs at once, so a large file never holds up another reader's. Requests to one site are spaced per API instance. The reconciler queues a run whose job was lost, and "Try failed again" gives only the failed feeds another turn.
+
 ## Digests
 
 The per-minute `digest.tick` scheduler (one run per tick across instances) calls `runDigestTick` (`src/application/digests/generateDigests.ts`) for every user with Digests on. `duePeriod` (`src/domain/digests/digestPeriod.ts`) decides what is due: the latest delivery time in the user's time zone (daily at the chosen time, weekly on the chosen ISO weekday), computed with DST-aware wall-clock math in `zonedTime.ts`. A time skipped by a spring DST change moves forward by the gap; a repeated time uses its first occurrence.

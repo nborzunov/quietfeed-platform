@@ -90,35 +90,44 @@
 	</div>
 {/snippet}
 
-<Tabs.Root
-	value={filter}
-	onValueChange={(value) => onFilter(value === 'unread' ? 'unread' : 'all')}
-	class="mt-6"
->
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<Tabs.List
-			class="grid grid-cols-2 gap-0.5 rounded-xl bg-sunken/60 p-1"
-			aria-label={m.digests.filterLabel}
-		>
-			<Tabs.Trigger value="all" class={tabClass}>{m.all}</Tabs.Trigger>
-			<Tabs.Trigger value="unread" class={tabClass}>{m.unread}</Tabs.Trigger>
-		</Tabs.List>
-		<p class="text-sm font-semibold text-muted" aria-live="polite">
-			{m.digests.unreadOf(counts.unread, counts.total)}
-		</p>
-	</div>
-	<Tabs.Content value="all" class="mt-4 outline-none">
-		{@render groups(detail.groups)}
-	</Tabs.Content>
-	<Tabs.Content value="unread" class="mt-4 outline-none">
-		{#if counts.unread === 0}
-			<EmptyState
-				illustration="posts"
-				title={m.digests.allReadTitle}
-				description={m.digests.allReadDescription}
-			/>
-		{:else}
-			{@render groups(visibleGroups(detail, 'unread'))}
-		{/if}
-	</Tabs.Content>
-</Tabs.Root>
+{#if detail.groups.length === 0}
+	<EmptyState
+		class="mt-6"
+		illustration="posts"
+		title={m.muting.allMuted}
+		description={m.digests.allMutedDescription}
+	/>
+{:else}
+	<Tabs.Root
+		value={filter}
+		onValueChange={(value) => onFilter(value === 'unread' ? 'unread' : 'all')}
+		class="mt-6"
+	>
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<Tabs.List
+				class="grid grid-cols-2 gap-0.5 rounded-xl bg-sunken/60 p-1"
+				aria-label={m.digests.filterLabel}
+			>
+				<Tabs.Trigger value="all" class={tabClass}>{m.all}</Tabs.Trigger>
+				<Tabs.Trigger value="unread" class={tabClass}>{m.unread}</Tabs.Trigger>
+			</Tabs.List>
+			<p class="text-sm font-semibold text-muted" aria-live="polite">
+				{m.digests.unreadOf(counts.unread, counts.total)}
+			</p>
+		</div>
+		<Tabs.Content value="all" class="mt-4 outline-none">
+			{@render groups(detail.groups)}
+		</Tabs.Content>
+		<Tabs.Content value="unread" class="mt-4 outline-none">
+			{#if counts.unread === 0}
+				<EmptyState
+					illustration="posts"
+					title={m.digests.allReadTitle}
+					description={m.digests.allReadDescription}
+				/>
+			{:else}
+				{@render groups(visibleGroups(detail, 'unread'))}
+			{/if}
+		</Tabs.Content>
+	</Tabs.Root>
+{/if}

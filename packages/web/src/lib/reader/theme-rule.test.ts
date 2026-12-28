@@ -12,6 +12,7 @@ function prePaint(stored: string | null, systemDark: boolean) {
 	const document = {
 		querySelector: () => meta,
 		documentElement: {
+			dataset: {},
 			classList: {
 				toggle: (name: string, on: boolean) =>
 					on ? classes.add(name) : classes.delete(name),

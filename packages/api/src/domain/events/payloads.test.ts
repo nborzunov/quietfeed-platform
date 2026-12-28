@@ -42,10 +42,21 @@ const samples: EventPayloads = {
         rssLinks: ["s"],
         count: 2,
     },
+    "import.progress": {
+        userId: "u",
+        runId: "r",
+        state: "running",
+        total: 3,
+        done: 2,
+        subscribed: 1,
+        alreadySubscribed: 0,
+        failed: 1,
+    },
 }
 
 test("every event has a schema, and samples round-trip", () => {
     assert.deepEqual(Object.keys(eventPayloadSchemas).sort(), [
+        "import.progress",
         "notification.created",
         "posts.discovered",
         "source.olderPosts",

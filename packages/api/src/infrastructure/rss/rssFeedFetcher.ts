@@ -25,12 +25,20 @@ import { readSource } from "../platforms/readSource.js"
 import { platformLinks, sourcePlatforms } from "../platforms/sourcePlatforms.js"
 import type { SpotifyApi } from "../spotify/spotifyApi.js"
 import { withFeedPostIds } from "../../application/feeds/feedPostIds.js"
+import type {
+    FeedPages,
+    FoundFeeds,
+} from "../../application/feeds/feedPages.js"
 import { readRssFeed } from "./rssFeed.js"
+import { SiteFeedPages } from "./siteFeedPages.js"
 
 /** Reads every Source: through its platform's adapter, or as an RSS feed. */
-export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
+export class RssFeedFetcher
+    implements FeedFetcher, SourceLinkResolver, FeedPages
+{
     readonly #platforms: SourcePlatform[]
     readonly #links: PlatformLinks[]
+    readonly #pages: SiteFeedPages
 
     constructor(
         private readonly fetchPage: typeof fetch = createSourceFetch(),
@@ -40,6 +48,7 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     ) {
         this.#platforms = sourcePlatforms({ fetchSource: fetchPage, spotify })
         this.#links = platformLinks(this.#platforms, fetchPage)
+        this.#pages = new SiteFeedPages(fetchPage, trustedHosts)
     }
 
     /** The production reader, optionally with dev/test-only trusted feed hosts. */
@@ -71,6 +80,24 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
         )
     }
 
+    async feedsAt(link: string): Promise<FoundFeeds> {
+        // A platform's own Source is read by its adapter.
+        if (platformOfSource(this.#platforms, link)) return { rssLink: link }
+        const found = await this.#pages.feedsAt(link)
+        if ("choices" in found) return found
+        const { rssLink: address, answer } = found
+        const rssLink = address === link ? link : await this.resolve(address)
+        if (!answer || rssLink !== address) return { rssLink }
+        const { fetchPage, validators } = answer
+        return {
+            rssLink,
+            feed: async () => ({
+                ...(await this.#readFeed(fetchPage, rssLink)),
+                validators,
+            }),
+        }
+    }
+
     async fetch(
         rssLink: string,
         options?: FeedFetchOptions,
@@ -96,8 +123,15 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     ): Promise<FetchedFeed> {
         const platform = platformOfSource(this.#platforms, rssLink)
         if (platform) return platform.latest(rssLink, options)
+        return this.#readFeed(this.fetchPage, rssLink)
+    }
+
+    async #readFeed(
+        fetchPage: typeof fetch,
+        rssLink: string,
+    ): Promise<FetchedFeed> {
         const feed = await readSource(
-            this.fetchPage,
+            fetchPage,
             async (fetchPage) => (await readRssFeed(fetchPage, rssLink)).feed,
         )
         return { ...feed, items: withFeedPostIds(feed.items, rssLink) }

@@ -69,6 +69,10 @@ const schema = Type.Object({
         default: 2,
         exclusiveMinimum: 0,
     }),
+    /** The largest OPML file a reader may import. */
+    OPML_IMPORT_MAX_BYTES: Type.Integer({ default: 2_000_000, minimum: 1 }),
+    /** The most feeds one OPML file may hold. */
+    OPML_IMPORT_MAX_FEEDS: Type.Integer({ default: 2_000, minimum: 1 }),
     /** Comma-separated platforms that are switched off (`PlatformsOff`). */
     PLATFORMS_OFF: Type.Optional(Type.String()),
     /** Elasticsearch for global search; without it nothing is indexed or searched. */

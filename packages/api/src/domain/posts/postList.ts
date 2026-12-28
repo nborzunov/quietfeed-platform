@@ -38,6 +38,8 @@ export type PostListFilters = {
     search?: string
     unreadOnly: boolean
     favoritesOnly: boolean
+    /** Muted Posts too; Favorites and Later always hold theirs. */
+    showMuted: boolean
     /** One Source's Posts within a collection. */
     rssLink?: string
 }
@@ -60,6 +62,7 @@ export type PostListEntry = {
     read: boolean
     favoriteAt?: Date
     laterAt?: Date
+    muted?: boolean
     /** The user has an active Subscription to the Post's Source. */
     subscribed: boolean
 }
@@ -117,6 +120,7 @@ export function postList(input: {
             favoritesOnly:
                 input.scope.list !== "favorite" &&
                 (input.filters?.favoritesOnly ?? false),
+            showMuted: collection || (input.filters?.showMuted ?? false),
             ...(collection && input.filters?.rssLink
                 ? { rssLink: input.filters.rssLink }
                 : {}),
@@ -158,6 +162,7 @@ export function isInPostList(list: PostList, entry: PostListEntry): boolean {
                   : entry.laterAt !== undefined
     return (
         inScope &&
+        (filters.showMuted || !entry.muted) &&
         (!filters.unreadOnly || !entry.read) &&
         (!filters.favoritesOnly || entry.favoriteAt !== undefined) &&
         (!filters.kind || kindOf(entry) === filters.kind) &&

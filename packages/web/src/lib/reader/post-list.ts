@@ -61,6 +61,7 @@ export function listQuery(
 			...favorites,
 		}
 	const topicId = topicIdOf(view)
+	const muted = filters.showMuted ? { muted: true } : {}
 	if (topicId)
 		return {
 			list: 'topic',
@@ -68,6 +69,7 @@ export function listQuery(
 			...(kindTab !== 'all' ? { kind: kindTab } : {}),
 			...searched,
 			...favorites,
+			...muted,
 			...(filters.unread ? { unread: true } : {}),
 		}
 	return {
@@ -75,6 +77,7 @@ export function listQuery(
 		rssLink: view,
 		...searched,
 		...favorites,
+		...muted,
 		...(filters.unread ? { unread: true } : {}),
 	}
 }
@@ -523,6 +526,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				const next = { ...item, ...change }
 				if ('favoriteAt' in change && !change.favoriteAt) delete next.favoriteAt
 				if ('laterAt' in change && !change.laterAt) delete next.laterAt
+				if (change.read === false) delete next.muted
 				return next
 			}),
 		})
@@ -761,7 +765,7 @@ export function createPostList(effects: Partial<Effects> = {}) {
 				return
 			update({ markingAll: true, message: '' })
 			try {
-				const { unread: _unread, ...query } = target.query
+				const { unread: _unread, muted: _muted, ...query } = target.query
 				const { batchId, count } = await deps.markListRead(target.userId, {
 					...query,
 					foundBefore,
@@ -898,6 +902,18 @@ export function listSummary(input: {
 			(!filtered || anyUnreadShown),
 		offersNewPosts,
 	}
+}
+
+/**
+ * The reader left some of the list's Posts out: with a filter, or in a Topic
+ * with a Kind tab. Hidden muted Posts alone don't narrow a list.
+ */
+export function isNarrowed(
+	view: string,
+	kind: KindFilter,
+	{ filtered }: Pick<ListSummary, 'filtered'>,
+): boolean {
+	return filtered || (topicIdOf(view) !== null && kind !== 'all')
 }
 
 /**

@@ -23,7 +23,8 @@ type Same<A, B> =
 		? true
 		: false
 type Expect<T extends true> = T
-type Ok<T> = Omit<T, 'ok'>
+/** The body without `ok`; of each answer, when there are several. */
+type Ok<T> = T extends unknown ? Omit<T, 'ok'> : never
 /** What a client function resolves to. */
 type Result<F extends (...args: never[]) => Promise<unknown>> = Awaited<
 	ReturnType<F>
@@ -74,6 +75,20 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<api.AccountDeletion, C.ContractBody<typeof C.deleteAccountContract>>
+	>,
+	// Importing Subscriptions
+	Expect<
+		Same<
+			Result<typeof api.previewImport>,
+			Ok<C.ContractResponse<typeof C.previewImportContract>>
+		>
+	>,
+	Expect<Same<api.ImportRun, C.ImportRunView>>,
+	Expect<
+		Same<
+			{ run: Result<typeof api.getImport> },
+			Ok<C.ContractResponse<typeof C.getImportContract>>
+		>
 	>,
 	// Subscriptions
 	Expect<
@@ -221,7 +236,7 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<
-			{ userId: string } & Omit<api.PostListQuery, 'unread'> & {
+			{ userId: string } & Omit<api.PostListQuery, 'unread' | 'muted'> & {
 					foundBefore: string
 				},
 			C.ContractBody<typeof C.markListReadContract>
@@ -237,6 +252,45 @@ export type ContractChecks = [
 		Same<
 			{ loading: string[] },
 			Ok<C.ContractResponse<typeof C.reachListEndContract>>
+		>
+	>,
+	// Mute rules and Hide Shorts
+	Expect<Same<api.MuteRule, C.MuteRuleView>>,
+	Expect<
+		Same<
+			Result<typeof api.createMuteRule>,
+			Ok<C.ContractResponse<typeof C.createMuteRuleContract>>
+		>
+	>,
+	Expect<
+		Same<
+			Parameters<typeof api.createMuteRule>[0],
+			C.ContractBody<typeof C.createMuteRuleContract>
+		>
+	>,
+	Expect<
+		Same<
+			Parameters<typeof api.editMuteRule>[1],
+			C.ContractBody<typeof C.editMuteRuleContract>
+		>
+	>,
+	Expect<
+		Same<
+			Result<typeof api.deleteMuteRule>,
+			Ok<C.ContractResponse<typeof C.deleteMuteRuleContract>>
+		>
+	>,
+	Expect<Same<{ postId: string }, C.ContractBody<typeof C.unmutePostContract>>>,
+	Expect<
+		Same<
+			Result<typeof api.setHideShorts>,
+			Ok<C.ContractResponse<typeof C.hideShortsContract>>
+		>
+	>,
+	Expect<
+		Same<
+			{ rssLink: string; hide: boolean },
+			C.ContractBody<typeof C.hideShortsContract>
 		>
 	>,
 	// Global search

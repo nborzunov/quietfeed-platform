@@ -58,6 +58,7 @@ export type ReaderShortcutActions = {
 	selectKind: (kind: KindFilter) => void
 	focusSearch: () => void
 	openOriginal: (url: string) => void
+	copyLink: (url: string) => void
 	markAllRead: () => void
 	undo: () => void
 	loadMore: () => void
@@ -75,12 +76,16 @@ export function openPostShortcuts(
 	view: () => Pick<ReaderShortcutView, 'openPost' | 'busy'>,
 	actions: Pick<
 		ReaderShortcutActions,
-		'toggleRead' | 'toggleCollection' | 'openOriginal'
+		'toggleRead' | 'toggleCollection' | 'openOriginal' | 'copyLink'
 	>,
 ): ShortcutHandlers {
 	const withOpenPost = (run: (post: { postId: string }) => void) => () => {
 		const { openPost, busy } = view()
 		if (openPost && !busy) run(openPost)
+	}
+	const withLink = (run: (link: string) => void) => () => {
+		const link = httpLink(view().openPost?.link ?? '')
+		if (link) run(link)
 	}
 	return {
 		'post.toggleRead': withOpenPost((post) => actions.toggleRead(post.postId)),
@@ -90,10 +95,8 @@ export function openPostShortcuts(
 		'post.later': withOpenPost((post) =>
 			actions.toggleCollection(post.postId, 'later'),
 		),
-		'post.openOriginal': () => {
-			const link = httpLink(view().openPost?.link ?? '')
-			if (link) actions.openOriginal(link)
-		},
+		'post.openOriginal': withLink(actions.openOriginal),
+		'post.copyLink': withLink(actions.copyLink),
 	}
 }
 

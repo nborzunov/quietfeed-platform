@@ -7,6 +7,9 @@
 		ClockIcon,
 		CheckCircleIcon,
 		KeyboardIcon,
+		LinkSimpleIcon,
+		ShareNetworkIcon,
+		SpeakerSlashIcon,
 	} from 'phosphor-svelte'
 	import type { OpenedPost, SourceKind } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
@@ -20,7 +23,9 @@
 	import { SEEK_SECONDS } from '#lib/reader/playback.ts'
 	import { articleHtml } from '#lib/reader/html.ts'
 	import { postMedia } from '#lib/reader/media.ts'
-	import { iconButtonClass } from '#lib/reader/styles.ts'
+	import { mutedText } from '#lib/muting/text.ts'
+	import { postLinks } from '#lib/reader/post-link.ts'
+	import { iconButtonClass, textButtonClass } from '#lib/reader/styles.ts'
 	import { isPlainClick } from '#lib/navigation/plain-click.ts'
 	import {
 		formatWhen,
@@ -41,6 +46,8 @@
 		onToggle,
 		onCollection,
 		onSubscribe,
+		onMute,
+		onUnmute,
 		playerStart = 0,
 		playerKeys = false,
 		onPlayerReport,
@@ -56,6 +63,9 @@
 		onBack?: () => void
 		busy: boolean
 		onSubscribe: () => void
+		/** Opens the Mute rule form for the Post's Subscription. */
+		onMute: () => void
+		onUnmute: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
 		onToggle: () => void
 		/** Where the player continues, in seconds. */
@@ -110,6 +120,20 @@
 		</span>
 		{#if when}
 			<time class="px-1" datetime={post.pubDate}>{when}</time>
+		{/if}
+		{#if post.muted}
+			<span class="inline-flex min-w-0 items-center gap-1.5 px-1" data-muted>
+				<SpeakerSlashIcon size={16} class="shrink-0" aria-hidden="true" />
+				{mutedText(post.muted)}
+				<button
+					type="button"
+					class={textButtonClass}
+					disabled={busy}
+					onclick={onUnmute}
+				>
+					{m.muting.unmute}
+				</button>
+			</span>
 		{/if}
 	</p>
 {/snippet}
@@ -210,6 +234,19 @@
 							/>
 						</button>{/snippet}
 				</Tip>
+				{#if post.subscribed}
+					<Tip content={m.muting.likeThis} side="bottom">
+						{#snippet trigger({ props })}<button
+								{...props}
+								type="button"
+								class={iconButtonClass}
+								aria-label={m.muting.likeThis}
+								onclick={onMute}
+							>
+								<SpeakerSlashIcon size={19} aria-hidden="true" />
+							</button>{/snippet}
+					</Tip>
+				{/if}
 				{#if original}
 					<Tip
 						content={m.openOriginal}
@@ -227,6 +264,31 @@
 								<ArrowSquareOutIcon size={19} aria-hidden="true" />
 							</a>{/snippet}
 					</Tip>
+					<Tip content={m.copyLink} side="bottom" shortcut="post.copyLink">
+						{#snippet trigger({ props })}<button
+								{...props}
+								type="button"
+								class={iconButtonClass}
+								aria-label={m.copyLink}
+								onclick={() => void postLinks.copy(original)}
+							>
+								<LinkSimpleIcon size={19} aria-hidden="true" />
+							</button>{/snippet}
+					</Tip>
+					{#if postLinks.canShare({ title, link: post.link })}
+						<Tip content={m.share} side="bottom">
+							{#snippet trigger({ props })}<button
+									{...props}
+									type="button"
+									class={iconButtonClass}
+									aria-label={m.share}
+									onclick={() =>
+										void postLinks.share({ title, link: post.link })}
+								>
+									<ShareNetworkIcon size={19} aria-hidden="true" />
+								</button>{/snippet}
+						</Tip>
+					{/if}
 				{/if}
 			</div>
 			<div class="shrink-0 @xl:hidden">
@@ -238,7 +300,11 @@
 					{busy}
 					{onToggle}
 					{onCollection}
-					original={original ?? undefined}
+					link={post.link}
+					showOriginal
+					muted={!!post.muted}
+					onMute={post.subscribed ? onMute : undefined}
+					{onUnmute}
 				/>
 			</div>
 		</header>
@@ -294,9 +360,7 @@
 				{@html html}
 			</div>
 		{:else if snippet}
-			<p class="mt-5 max-w-[75ch] text-lg leading-relaxed text-ink">
-				{snippet}
-			</p>
+			<div class="prose mt-5 max-w-[75ch]"><p>{snippet}</p></div>
 		{:else if !playable}
 			<EmptyState
 				title={m.noWrittenContent}

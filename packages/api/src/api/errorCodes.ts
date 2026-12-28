@@ -19,8 +19,10 @@ export const ERROR_CODES = [
     // Adding a Source
     "invalid-link",
     "invalid-youtube-link",
+    "invalid-youtube-playlist",
     "invalid-spotify-link",
     "not-a-feed",
+    "no-feed-found",
     "youtube-unreadable",
     "spotify-unreadable",
     "invalid-profile-link",
@@ -42,6 +44,18 @@ export const ERROR_CODES = [
     "topic-not-found",
     "invalid-topic",
     "stale-topic-structure",
+    // Importing Subscriptions
+    "invalid-opml",
+    "opml-too-large",
+    "opml-too-many-feeds",
+    "opml-empty",
+    "import-running",
+    "several-feeds",
+    // Muting
+    "mute-rule-not-found",
+    "invalid-mute-rule",
+    "too-many-mute-rules",
+    "shorts-not-supported",
     // Settings and account
     "invalid-timezone",
     "invalid-digest-settings",

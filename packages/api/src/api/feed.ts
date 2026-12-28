@@ -50,9 +50,12 @@ import type { SubscriptionRepository } from "../domain/subscriptions/subscriptio
 import type { PostRepository } from "../domain/posts/postRepository.js"
 import type { UserPostRepository } from "../domain/userPosts/userPostRepository.js"
 import type { TopicRepository } from "../domain/topics/topicRepository.js"
+import type { ArrivalMuteDeps } from "../application/muting/muteArrivals.js"
+import type { ShortsCheck } from "../application/sources/tellShorts.js"
 import type { FeedFetcher } from "../application/feeds/feedFetcher.js"
 import type { Transaction } from "../application/transaction.js"
 import type { StoredSourceLinks } from "../application/sources/storedSourceLinks.js"
+import type { FeedPages } from "../application/feeds/feedPages.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
@@ -75,10 +78,14 @@ export type FeedDeps = {
     users: UserRepository
     /** Resolves a Topic's Post list. */
     topics: TopicRepository
+    muteRules: ArrivalMuteDeps["muteRules"]
+    shorts: ShortsCheck
     feeds: FeedFetcher
     transaction: Transaction
     /** Resolves a pasted link, asking its platform: preview and subscribe. */
     sourceLinks: SourceLinkResolver
+    /** Finds the feeds of a pasted web page. */
+    feedPages: FeedPages
     /** Resolves the link of a Source already followed; `sourceLinks` by default. */
     followedLinks?: StoredSourceLinks
     /** Queues archiving of newly ingested images; `noImageArchive` when the archive is off. */
@@ -291,6 +298,8 @@ export function feedRoutes(
                 limitLinks(request, reply, previewLimit),
             handler: async (request) => {
                 const preview = await previewFeed(request.body, deps)
+                if ("choices" in preview)
+                    return { ok: true as const, choices: preview.choices }
                 return {
                     ok: true as const,
                     rssLink: preview.rssLink,
@@ -353,6 +362,7 @@ export function feedRoutes(
                         notifyPush: item.notifyPush,
                         olderPosts: item.olderPosts,
                         partialHistory: item.partialHistory,
+                        hideShorts: item.hideShorts,
                     })),
                 }
             },
@@ -390,6 +400,7 @@ export function feedRoutes(
                     search: query.search,
                     unreadOnly: query.unread,
                     favoritesOnly: query.favorites,
+                    showMuted: query.muted,
                     rssLink: query.source,
                 },
             }
@@ -484,6 +495,7 @@ export function feedRoutes(
                         ...query,
                         unread: true,
                         favorites: favorites ?? false,
+                        muted: false,
                     },
                     linksFor(request, reply),
                 )

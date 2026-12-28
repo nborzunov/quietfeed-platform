@@ -4,6 +4,19 @@ import { ErasureNotConfirmed } from "../domain/accounts/account.js"
 import { MissingDigest } from "../domain/digests/digest.js"
 import { MissingNotification } from "../domain/notifications/notification.js"
 import { InvalidNotificationSettings } from "../domain/notifications/notificationSettings.js"
+import { ImportRunning, MissingImportRun } from "../domain/imports/importRun.js"
+import {
+    InvalidMuteRule,
+    MissingMuteRule,
+    TooManyMuteRules,
+} from "../domain/muting/muteRule.js"
+import { ShortsNotSupported } from "../domain/sources/youtubeVideo.js"
+import {
+    InvalidOpml,
+    NoOpmlFeeds,
+    OpmlTooLarge,
+    TooManyOpmlFeeds,
+} from "../domain/imports/opmlSubscriptions.js"
 import { InvalidUnsubscribeToken } from "../domain/notifications/unsubscribeToken.js"
 import { InvalidPageCursor } from "../domain/pagination.js"
 import {
@@ -21,6 +34,8 @@ import {
     InvalidProfileLink,
     InvalidSpotifyShow,
     InvalidYouTubeChannel,
+    InvalidYouTubePlaylist,
+    NoFeedFound,
     SourceNotLoaded,
     PrivateProfile,
     UnreadableProfile,
@@ -135,6 +150,7 @@ export const domainFailures: ReadonlyArray<
             error: "invalid-youtube-link",
         },
     ],
+    [InvalidYouTubePlaylist, 400, { error: "invalid-youtube-playlist" }],
     [
         InvalidSpotifyShow,
         400,
@@ -143,6 +159,7 @@ export const domainFailures: ReadonlyArray<
         },
     ],
     [InvalidRssLink, 422, { error: "not-a-feed" }],
+    [NoFeedFound, 422, { error: "no-feed-found" }],
     [
         UnreadableYouTubeChannel,
         422,
@@ -243,6 +260,18 @@ export const domainFailures: ReadonlyArray<
             error: "not-subscribed",
         },
     ],
+    // Importing Subscriptions
+    [InvalidOpml, 400, { error: "invalid-opml" }],
+    [OpmlTooLarge, 413, { error: "opml-too-large" }],
+    [TooManyOpmlFeeds, 400, { error: "opml-too-many-feeds" }],
+    [NoOpmlFeeds, 400, { error: "opml-empty" }],
+    [ImportRunning, 409, { error: "import-running" }],
+    [MissingImportRun, 404, NOT_FOUND],
+    // Muting
+    [MissingMuteRule, 404, { error: "mute-rule-not-found" }],
+    [InvalidMuteRule, 400, { error: "invalid-mute-rule" }],
+    [TooManyMuteRules, 409, { error: "too-many-mute-rules" }],
+    [ShortsNotSupported, 400, { error: "shorts-not-supported" }],
     // Settings and account
     [InvalidNotificationSettings, 400, { error: "invalid-settings" }],
     [InvalidPushDevice, 400, { error: "invalid-push-device" }],

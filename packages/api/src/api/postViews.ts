@@ -36,5 +36,6 @@ export function postSummaryView(
         canSubscribe: item.canSubscribe,
         subscribed: item.subscribed,
         ...(item.short ? { short: true } : {}),
+        ...(item.muted ? { muted: item.muted } : {}),
     }
 }

@@ -104,6 +104,18 @@ export const userPostsReadChangedPayload = z.object({
     count: z.number().int().positive(),
 })
 
+/** A user's import run went on or finished; the report is read over REST. */
+export const importProgressPayload = z.object({
+    userId: z.string().min(1),
+    runId: z.string().min(1),
+    state: z.enum(["running", "finished"]),
+    total: z.number().int().nonnegative(),
+    done: z.number().int().nonnegative(),
+    subscribed: z.number().int().nonnegative(),
+    alreadySubscribed: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+})
+
 export const eventPayloadSchemas = {
     "notification.created": notificationCreatedPayload,
     "unread.changed": unreadChangedPayload,
@@ -112,6 +124,7 @@ export const eventPayloadSchemas = {
     "posts.discovered": postsDiscoveredPayload,
     "userPost.changed": userPostChangedPayload,
     "userPosts.readChanged": userPostsReadChangedPayload,
+    "import.progress": importProgressPayload,
 } as const
 
 export type NotificationCreatedPayload = z.infer<
@@ -128,6 +141,7 @@ export type UserPostChangedPayload = z.infer<typeof userPostChangedPayload>
 export type UserPostsReadChangedPayload = z.infer<
     typeof userPostsReadChangedPayload
 >
+export type ImportProgressPayload = z.infer<typeof importProgressPayload>
 
 export type EventPayloads = {
     "notification.created": NotificationCreatedPayload
@@ -137,6 +151,7 @@ export type EventPayloads = {
     "posts.discovered": PostsDiscoveredPayload
     "userPost.changed": UserPostChangedPayload
     "userPosts.readChanged": UserPostsReadChangedPayload
+    "import.progress": ImportProgressPayload
 }
 
 export type EventPayloadName = keyof EventPayloads

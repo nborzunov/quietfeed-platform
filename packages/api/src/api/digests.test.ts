@@ -263,3 +263,38 @@ test("another user's or an unknown Digest is not found", async (t) => {
         assert.equal(response.json().error, "digest-not-found")
     }
 })
+
+test("a Digest whose Posts are all muted still lists and opens, empty", async (t) => {
+    const repositories = await testStorage({
+        users: [reader],
+        sources: [
+            new Source({ rssLink: FEED, title: "Feed", lastFetchAt: now }),
+        ],
+        posts: [post("a", FEED)],
+        userPosts: [
+            new UserPost({
+                userId: "u1",
+                postId: "a",
+                rssLink: FEED,
+                readState: "read",
+                mute: { kind: "short", at: now },
+            }),
+        ],
+        digests: [digest("d", "2026-11-23", [{ postId: "a", rssLink: FEED }])],
+    })
+    const app = await createRouteTestApp(
+        t,
+        digestRoutes({
+            deps: { ...featuresOff, ...repositories },
+            sessionUserId: async () => reader.id,
+        }),
+    )
+    const get = (url: string) =>
+        app.inject({ method: "GET", url, headers: signedIn })
+    const history = await get("/digests")
+    assert.equal(history.statusCode, 200)
+    assert.equal(history.json().digests[0].postCount, 0)
+    const opened = await get("/digests/d")
+    assert.equal(opened.statusCode, 200)
+    assert.deepEqual(opened.json().groups, [])
+})

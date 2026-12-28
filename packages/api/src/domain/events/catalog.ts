@@ -13,6 +13,7 @@ export const EVENT_NAMES = [
     "posts.discovered",
     "userPost.changed",
     "userPosts.readChanged",
+    "import.progress",
 ] as const
 
 export type EventName = (typeof EVENT_NAMES)[number]
@@ -34,6 +35,7 @@ export const QUEUE_NAMES = [
     "reconcile",
     "history",
     "search",
+    "imports",
 ] as const
 
 export type QueueName = (typeof QUEUE_NAMES)[number]
@@ -49,6 +51,8 @@ export const JOB_NAMES = [
     "history.page",
     "history.reconcile",
     "search.sync",
+    "import.run",
+    "import.reconcile",
     "platforms.watch",
 ] as const
 

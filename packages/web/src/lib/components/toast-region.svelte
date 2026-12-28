@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { messages as m } from '#lib/i18n/en.ts'
-	import { CheckCircleIcon, WarningCircleIcon, XIcon } from 'phosphor-svelte'
-	import { iconButtonClass, toastClass } from '#lib/reader/styles.ts'
+	import {
+		ArrowCounterClockwiseIcon,
+		CheckCircleIcon,
+		WarningCircleIcon,
+		XIcon,
+	} from 'phosphor-svelte'
+	import {
+		iconButtonClass,
+		toastClass,
+		undoButtonClass,
+	} from '#lib/reader/styles.ts'
 	import type { Toast } from '#lib/toasts/toasts.ts'
 
 	/**
@@ -13,10 +22,12 @@
 	let {
 		toasts,
 		onDismiss,
+		onUndo,
 		onHold,
 	}: {
 		toasts: Toast[]
 		onDismiss: (id: number) => void
+		onUndo: (id: number) => void
 		onHold: (id: number, held: boolean) => void
 	} = $props()
 
@@ -62,6 +73,20 @@
 				/>
 			{/if}
 			<p class="min-w-0 flex-1 text-sm font-semibold">{toast.message}</p>
+			{#if toast.undo}
+				<button
+					type="button"
+					class={undoButtonClass}
+					onclick={() => onUndo(toast.id)}
+				>
+					<ArrowCounterClockwiseIcon
+						size={16}
+						weight="bold"
+						aria-hidden="true"
+					/>
+					{m.undo}
+				</button>
+			{/if}
 			<button
 				type="button"
 				class={iconButtonClass}

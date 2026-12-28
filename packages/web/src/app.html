@@ -8,9 +8,11 @@
 		<link rel="manifest" href="/manifest.json" />
 		<link rel="apple-touch-icon" href="/icons/icon-192.png" />
 		<script>
-			var stored
+			var stored, font, size
 			try {
 				stored = localStorage.getItem('theme')
+				font = localStorage.getItem('reading-font')
+				size = localStorage.getItem('reading-size')
 			} catch (e) {}
 			var explicit = stored === 'dark' || stored === 'light'
 			if (explicit)
@@ -19,6 +21,10 @@
 			var dark = stored === 'dark'
 			if (!explicit) dark = matchMedia('(prefers-color-scheme: dark)').matches
 			document.documentElement.classList.toggle('dark', dark)
+			// Same rule as reading-rule.ts; reading-rule.test.ts checks it.
+			var reading = document.documentElement.dataset
+			reading.readingFont = font === 'serif' ? 'serif' : 'sans'
+			reading.readingSize = /^[1-5]$/.test(size) ? size : '2'
 		</script>
 		%sveltekit.head%
 	</head>

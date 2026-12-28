@@ -579,3 +579,11 @@ test('signing in or out in another tab forgets the confirmed account here', asyn
 		forgetAccount()
 	}
 })
+
+test('a stored code of ours reads as ours, whatever status it is shown with', () => {
+	for (const [code, copy] of [
+		['unavailable', m.errors.unavailable],
+		['internal', m.errors.server],
+	] as const)
+		assert.equal(failureMessage({ status: 422, code }), copy)
+})
