@@ -1314,6 +1314,8 @@ export const messages = {
 	account: 'Account',
 	exportSubscriptions: 'Export subscriptions',
 	exportSubscriptionsDescription: 'For importing into another reader.',
+	exportedAsLinks: (sources: string[]) =>
+		`Saved as links, because other readers can’t follow them: ${listOf(sources)}.`,
 	downloadOpml: 'Download OPML',
 	exportAllData: 'Export all your data',
 	exportAllDataDescription: 'Everything we store for your account.',

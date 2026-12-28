@@ -316,6 +316,19 @@ function isMediumFeed(link: string): boolean {
     return isMediumHost(hostname) && /^\/feed(?:\/|$)/.test(pathname)
 }
 
+/** Every platform the app knows by name, as in its Help page's address. */
+export type PlatformName =
+    | "youtube"
+    | "spotify"
+    | "bluesky"
+    | "telegram"
+    | "soundcloud"
+    | "bandcamp"
+    | "vimeo"
+    | "twitch"
+    | "mastodon"
+    | "medium"
+
 /** The platforms that keep, or list, only the newest part of a Source's Posts. */
 export const PARTIAL_HISTORIES = ["medium", "twitch"] as const
 export type PartialHistory = (typeof PARTIAL_HISTORIES)[number]
@@ -326,66 +339,108 @@ type PlatformSources = {
     owns(rssLink: string): boolean
     /** Its Posts are Short Posts: text without a title of its own. */
     shortPosts: boolean
-    /** The Source's own RSS feed, when the platform has one. */
-    ownFeed?(rssLink: string): string
+    /**
+     * The RSS feed another reader can follow the Source by, which may be the
+     * Source link itself; null when the platform has none.
+     */
+    feed: ((rssLink: string) => string) | null
+    /**
+     * The Source's page, when the Source link is not one a person can open;
+     * undefined when the title does not tell its address.
+     */
+    page?(rssLink: string, title: string | undefined): string | undefined
     /** Its older Posts end before the Source's first one; readers are told so. */
     partialHistory?: PartialHistory
 }
 
-/** The platforms whose Sources differ from an RSS feed's in one of these. */
-const PLATFORM_SOURCES: readonly PlatformSources[] = [
-    {
+const itself = (rssLink: string) => rssLink
+
+/** Every platform's Sources; any other Source is an RSS feed. */
+const PLATFORM_SOURCES: Record<PlatformName, PlatformSources> = {
+    youtube: {
+        owns: (link) => isYoutubeHost(new URL(link).hostname),
+        shortPosts: false,
+        feed: itself,
+    },
+    spotify: {
+        owns: (link) => showIdFromLink(link) !== undefined,
+        shortPosts: false,
+        feed: null,
+    },
+    bluesky: {
         owns: (link) => blueskyDidFromLink(link) !== undefined,
         shortPosts: true,
-        ownFeed: (link) => `${link}/rss`,
+        feed: (link) => `${link}/rss`,
     },
-    {
+    mastodon: {
         owns: (link) => mastodonAccountFromLink(link) !== undefined,
         shortPosts: true,
-        ownFeed: (link) => {
+        feed: (link) => {
             const { origin, id } = mastodonAccountFromLink(link)!
             return `${origin}/ap/users/${id}.rss`
         },
     },
-    {
+    telegram: {
         owns: (link) => telegramChannelFromLink(link) !== undefined,
         shortPosts: true,
+        feed: null,
     },
-    {
+    soundcloud: {
         owns: (link) => soundCloudArtistFromLink(link) !== undefined,
         shortPosts: false,
-        ownFeed: (link) =>
+        feed: (link) =>
             `https://feeds.soundcloud.com/users/soundcloud:users:${soundCloudArtistFromLink(link)}/sounds.rss`,
     },
-    {
+    bandcamp: {
+        owns: (link) => bandcampSiteFromLink(link) !== undefined,
+        shortPosts: false,
+        feed: null,
+    },
+    vimeo: {
         owns: (link) => vimeoCreatorFromLink(link) !== undefined,
         shortPosts: false,
-        ownFeed: (link) => `${link}/videos/rss`,
+        feed: (link) => `${link}/videos/rss`,
     },
-    {
+    medium: {
         // Read as RSS: the feed holds the newest ten or so articles.
         owns: isMediumFeed,
         shortPosts: false,
+        feed: itself,
         partialHistory: "medium",
     },
-    {
+    twitch: {
         owns: (link) => twitchChannelFromLink(link) !== undefined,
         shortPosts: false,
+        feed: null,
+        // A display name in Latin letters is the channel's name, in any case.
+        page: (_link, title) =>
+            title && /^\w+$/.test(title)
+                ? `https://www.twitch.tv/${title.toLowerCase()}`
+                : undefined,
         partialHistory: "twitch",
     },
-]
+}
 
 function platformSources(rssLink: string): PlatformSources | undefined {
     if (!URL.canParse(rssLink)) return undefined
-    return PLATFORM_SOURCES.find((platform) => platform.owns(rssLink))
+    return Object.values(PLATFORM_SOURCES).find((platform) =>
+        platform.owns(rssLink),
+    )
 }
 
 /**
- * The feed another reader can open for this Source: the account's own RSS
- * feed when the Source link itself is not one.
+ * The feed another reader can follow this Source by: the account's own RSS
+ * feed when the Source link itself is not one; undefined when it has none.
  */
-export function exportedFeedLink(rssLink: string): string {
-    return platformSources(rssLink)?.ownFeed?.(rssLink) ?? rssLink
+export function exportedFeedLink(rssLink: string): string | undefined {
+    const platform = platformSources(rssLink)
+    if (!platform) return rssLink
+    return platform.feed?.(rssLink)
+}
+
+/** The page of a Source for a person to open; its Source link if unknown. */
+export function sourcePageLink(rssLink: string, title?: string): string {
+    return platformSources(rssLink)?.page?.(rssLink, title) ?? rssLink
 }
 
 /**

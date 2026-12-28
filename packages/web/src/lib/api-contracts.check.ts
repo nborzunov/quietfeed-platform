@@ -3,8 +3,10 @@
  * Nothing here runs; `pnpm check` fails when a contract and its client type drift.
  */
 import type * as C from '../../../api/src/api/contracts/index.ts'
-import type { PlatformName } from '../../../api/src/infrastructure/platforms/sourcePlatforms.ts'
-import type { PartialHistory } from '../../../api/src/domain/sources/sourceLink.ts'
+import type {
+	PartialHistory,
+	PlatformName,
+} from '../../../api/src/domain/sources/sourceLink.ts'
 import type * as api from './api.ts'
 import type { IntegrationSlug } from './help/integrations.ts'
 

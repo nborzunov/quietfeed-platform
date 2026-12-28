@@ -62,7 +62,7 @@ test("every link to a channel becomes its one Source link", async () => {
     ])
         assert.equal(await reader.resolve(link), CHANNEL_LINK, link)
     assert.equal(carriesShortPosts(CHANNEL_LINK), true)
-    assert.equal(exportedFeedLink(CHANNEL_LINK), CHANNEL_LINK)
+    assert.equal(exportedFeedLink(CHANNEL_LINK), undefined)
 })
 
 test("another name of a channel leads to the Source under its own name", async () => {

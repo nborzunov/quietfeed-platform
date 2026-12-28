@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { messages as m } from "../infrastructure/i18n/en.js"
 import { listSubscriptionOutline } from "../application/accounts/exportAccount.js"
+import type { PlatformName } from "../domain/sources/sourceLink.js"
 import { Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { TopicTree } from "../domain/topics/topicTree.js"
@@ -63,7 +64,7 @@ test("the OPML export lists active Subscriptions only, escaped, with title fallb
         opml,
         [
             '<?xml version="1.0" encoding="UTF-8"?>',
-            '<opml version="2.0">',
+            '<opml version="2.0" xmlns:mc="urn:media-crawler:opml">',
             "  <head>",
             `    <title>${m.subscriptionsExport}</title>`,
             "    <dateCreated>Mon, 23 Nov 2026 12:00:00 GMT</dateCreated>",
@@ -153,4 +154,74 @@ test("Mastodon and Bluesky accounts are exported by feeds other readers can open
         opml,
         /xmlUrl="https:\/\/bsky\.app\/profile\/did:plc:abc\/rss"/,
     )
+})
+
+/** One Source of each platform, by its Source link. */
+const SOURCES = {
+    youtube:
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UCQXaIyeRqHjK9EK41b8J3yQ",
+    spotify: "https://open.spotify.com/show/5R4tKNUYdD3OfF1bU40aVR",
+    bluesky: "https://bsky.app/profile/did:plc:abc",
+    telegram: "https://t.me/s/telegram",
+    soundcloud: "https://api.soundcloud.com/users/2976616",
+    bandcamp: "https://ghostly.bandcamp.com/music",
+    vimeo: "https://vimeo.com/user469120",
+    twitch: "https://api.twitch.tv/helix/users?id=12826",
+    mastodon: "https://mastodon.social/api/v1/accounts/13179",
+    medium: "https://medium.com/feed/@one",
+} satisfies Record<PlatformName, string>
+
+const exported = (rssLink: string, title: string) =>
+    subscriptionsOpml({ topics: [], sources: [{ rssLink, title }] }, now)
+        .split("\n")
+        .find((line) => line.includes("<outline"))!
+        .trim()
+
+test("a Source without a feed is exported as a link a person can open, not as a feed", () => {
+    for (const platform of ["spotify", "telegram", "bandcamp"] as const)
+        assert.equal(
+            exported(SOURCES[platform], "A"),
+            `<outline type="link" text="A" title="A" url="${SOURCES[platform]}"/>`,
+        )
+    assert.equal(
+        exported(SOURCES.twitch, "Ninja_TV"),
+        `<outline type="link" text="Ninja_TV" title="Ninja_TV" url="https://www.twitch.tv/ninja_tv" mc:sourceLink="${SOURCES.twitch}"/>`,
+    )
+})
+
+test("a Twitch channel whose title is not its name keeps its Source link", () => {
+    assert.equal(
+        exported(SOURCES.twitch, "한국어"),
+        `<outline type="link" text="한국어" title="한국어" url="${SOURCES.twitch}"/>`,
+    )
+})
+
+test("a Source with a feed is exported with that feed", () => {
+    const feeds = {
+        youtube: SOURCES.youtube,
+        medium: SOURCES.medium,
+        bluesky: `${SOURCES.bluesky}/rss`,
+        mastodon: "https://mastodon.social/ap/users/13179.rss",
+        soundcloud:
+            "https://feeds.soundcloud.com/users/soundcloud:users:2976616/sounds.rss",
+        vimeo: `${SOURCES.vimeo}/videos/rss`,
+    }
+    for (const [platform, feed] of Object.entries(feeds)) {
+        const outline = exported(SOURCES[platform as keyof typeof feeds], "A")
+        assert.match(outline, /^<outline type="rss" /, platform)
+        assert.ok(outline.includes(` xmlUrl="${feed}"`), outline)
+    }
+})
+
+test("the export keeps every Source's exact link, enough to follow it again", () => {
+    for (const rssLink of [
+        ...Object.values(SOURCES),
+        "https://example.com/a.xml?x=1&y=2",
+    ]) {
+        const outline = exported(rssLink, "Title")
+        const kept = ["mc:sourceLink", "xmlUrl", "url"]
+            .map((name) => outline.match(` ${name}="([^"]*)"`)?.[1])
+            .find((value) => value !== undefined)
+        assert.equal(kept?.replaceAll("&amp;", "&"), rssLink)
+    }
 })
