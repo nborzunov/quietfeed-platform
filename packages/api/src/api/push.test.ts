@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { MAX_PUSH_DEVICES } from "../domain/push/pushDevice.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
-import { browserPushKeys } from "../test/support/testPushDevice.js"
+import { testBrowser } from "../test/support/testPushDevice.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import type { PushDeviceView } from "./contracts/index.js"
@@ -39,7 +39,7 @@ async function start(t: TestContext, publicKey: string | null = "public-key") {
                     cookie: `session=${userId}`,
                     "user-agent": options.userAgent ?? CHROME,
                 },
-                payload: { endpoint, keys: options.keys ?? browserPushKeys() },
+                payload: { endpoint, keys: options.keys ?? testBrowser().keys },
             }),
         async list(userId: string) {
             const response = await app.inject({
@@ -152,7 +152,7 @@ test("push routes need a session", async (t) => {
             url,
             ...(method === "PUT"
                 ? {
-                      payload: { endpoint: at("x"), keys: browserPushKeys() },
+                      payload: { endpoint: at("x"), keys: testBrowser().keys },
                   }
                 : {}),
         })

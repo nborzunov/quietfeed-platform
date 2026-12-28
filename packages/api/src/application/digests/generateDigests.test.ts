@@ -17,6 +17,7 @@ import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { User } from "../../domain/users/user.js"
 import { bullmqEmailDeliveryQueue } from "../../infrastructure/delivery/bullmqEmailQueue.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { waitingEmails } from "../../test/support/deliveryFixtures.js"
 import { testQueues } from "../../test/support/testQueues.js"
 import { testStorage } from "../../test/support/testStorage.js"
@@ -103,6 +104,7 @@ async function world(
         ...repositories,
         events,
         emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
+        pushQueue: featuresOff.pushQueue,
         log,
         now,
     }

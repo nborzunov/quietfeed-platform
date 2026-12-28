@@ -6,6 +6,7 @@ import type {
     OutgoingEmail,
 } from "../../application/delivery/deliveryDeps.js"
 import type { NotificationDeps } from "../../application/notifications/createNotification.js"
+import type { PushQueue } from "../../application/push/pushDelivery.js"
 import { unsubscribeTokens } from "../../application/notifications/unsubscribeTokens.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { Digest } from "../../domain/digests/digest.js"
@@ -58,6 +59,8 @@ export async function deliveryWorld(
         empty?: boolean
         /** Without one, emails are not queued: `emailWorld` has the real queue. */
         emailQueue?: EmailDeliveryQueue
+        /** Without one, pushes are not queued: `pushWorld` has the real queue. */
+        pushQueue?: PushQueue
     } = {},
 ) {
     let clock = new Date("2026-11-23T12:00:00.000Z")
@@ -177,6 +180,7 @@ export async function deliveryWorld(
         ...repositories,
         events,
         emailQueue: options.emailQueue ?? featuresOff.emailQueue,
+        pushQueue: options.pushQueue ?? featuresOff.pushQueue,
         log,
         now,
     }

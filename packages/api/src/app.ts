@@ -38,7 +38,10 @@ import {
     type EmptyDigestPeriods,
     runDigestTick,
 } from "./application/digests/generateDigests.js"
+import { publicFetch } from "./infrastructure/http/publicFetch.js"
+import { pushMessages } from "./infrastructure/push/pushMessages.js"
 import { vapidKeys } from "./infrastructure/push/vapidKeys.js"
+import { webPushSender } from "./infrastructure/push/webPushSender.js"
 import { createMailer, type AppMailer } from "./infrastructure/mail/mailer.js"
 import { deliveryPolicy } from "./domain/notifications/emailDelivery.js"
 import { DEFAULT_ATTEMPTS } from "./infrastructure/queue/jobs.js"
@@ -82,7 +85,7 @@ import {
 
 /** What the app reaches outside PostgreSQL and Redis. */
 export interface OutsideWorld {
-    /** HTTP to the providers: feeds, blogs, YouTube and Spotify. */
+    /** HTTP to the providers (feeds, blogs, YouTube and Spotify) and to push services. */
     fetch: typeof fetch
     images: ImageHosts
     mailer: AppMailer
@@ -258,6 +261,14 @@ export async function buildApp(
             reconcileEveryMs: config.DELIVERY_RECONCILE_EVERY_MS,
             stuckAfterMs: config.DELIVERY_STUCK_AFTER_MS,
             policy,
+            push: vapid && {
+                messages: pushMessages(app.repositories),
+                sender: webPushSender({
+                    keys: vapid,
+                    fetch: outside.fetch ?? publicFetch(),
+                    log: app.log.child({ component: "push" }),
+                }),
+            },
             onDeliveryFailed:
                 tracking &&
                 (() => {

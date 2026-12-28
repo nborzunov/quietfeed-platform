@@ -374,6 +374,8 @@ test(
                 },
             },
             emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
+            pushDevices: featuresOff.pushDevices,
+            pushQueue: featuresOff.pushQueue,
             log: { warn() {}, info() {} },
             now: () => now,
         }

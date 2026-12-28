@@ -4,6 +4,7 @@ import { after, before, describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import type { FastifyInstance } from "fastify"
 import sharp from "sharp"
+import { generateVAPIDKeys } from "web-push"
 import { buildApp } from "./app.js"
 import type { OutgoingEmail } from "./application/delivery/deliveryDeps.js"
 import { Digest } from "./domain/digests/digest.js"
@@ -23,6 +24,7 @@ import {
 } from "./test/support/redisContainer.js"
 import { createScratchDatabase } from "./test/support/scratchDatabase.js"
 import { StreamClient } from "./test/support/sseClient.js"
+import { testBrowser } from "./test/support/testPushDevice.js"
 
 /*
  * Starts the app readers get (`buildApp`) on a real PostgreSQL, Redis and
@@ -81,6 +83,9 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
     const blogs = new Map<string, Blog>()
     const codes = new Map<string, string>()
     const emails: OutgoingEmail[] = []
+    /** What the push service received, by its path. */
+    const pushes = new Map<string, Uint8Array>()
+    const vapid = generateVAPIDKeys()
     let redis: RedisContainer | undefined
     let elastic: TestPostIndex | undefined
     let config: Config
@@ -89,8 +94,12 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
     let created: FastifyInstance | undefined
     let picture: Buffer
 
-    const providers: typeof fetch = async (input) => {
+    const providers: typeof fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input)
+        if (url.host === "push.example") {
+            pushes.set(url.pathname, init!.body as Uint8Array)
+            return new Response(null, { status: 201 })
+        }
         const blog = blogs.get(url.host)
         if (!blog || url.pathname !== "/feed")
             return new Response("", { status: 404 })
@@ -124,9 +133,12 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             IMAGE_BUCKET: "images",
             IMAGE_PUBLIC_BASE_URL: ARCHIVE,
             OLDER_POSTS_PAGES_PER_SECOND: "50",
+            VAPID_PUBLIC_KEY: vapid.publicKey,
+            VAPID_PRIVATE_KEY: vapid.privateKey,
+            VAPID_SUBJECT: "mailto:push@example.com",
             // Without a DNS lookup: the blogs only exist here.
             DEV_TRUSTED_FEED_HOSTS:
-                "older.example,state.example,images.example,email.example,digest.example,live.example,search.example,waiting.example",
+                "older.example,state.example,push-news.example,images.example,email.example,digest.example,live.example,search.example,waiting.example",
         })
         app = await buildApp(config, {
             tracking: undefined,
@@ -233,6 +245,16 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
                     }
                 ).posts
             },
+            /** A refresh finds a Post published now. */
+            async publish(id: string) {
+                blog.latest.unshift({ id, publishedAt: new Date() })
+                // The preview started the five-minute refresh cooldown.
+                await app.pg.query(
+                    "update sources set refresh_state = null where rss_link = $1",
+                    [rssLink],
+                )
+                await call("POST", "/feed/refresh", source)
+            },
             /** Subscribes and waits until the blog's picture is archived. */
             async subscribeWithArchivedPicture() {
                 await this.preview()
@@ -284,16 +306,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             notify: true,
             email: true,
         })
-        ada.blog.latest.unshift({ id: "new", publishedAt: new Date() })
-        // The preview started the five-minute refresh cooldown.
-        await app.pg.query(
-            "update sources set refresh_state = null where rss_link = $1",
-            [ada.rssLink],
-        )
-        await ada.call("POST", "/feed/refresh", {
-            userId: ada.userId,
-            rawRssLink: ada.rssLink,
-        })
+        await ada.publish("new")
         const email = await eventually(() => {
             const sent = emails.find(({ to }) => to === ada.email)
             assert.ok(sent, "no email was sent")
@@ -302,6 +315,49 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         assert.equal(email.subject, "email.example: new")
         assert.match(email.html, new RegExp(`src="${ARCHIVE}/`))
         assert.doesNotMatch(email.html, /picture\.png/)
+    })
+
+    test("a new Post is pushed to a registered browser until the reader signs out there", async () => {
+        const ada = await reader("push-news.example")
+        await ada.preview()
+        await ada.subscribe()
+        const { settings } = (
+            await ada.call("PUT", "/settings/channels", { push: true })
+        ).json()
+        assert.equal(settings.channels.push, true)
+        await ada.call("PATCH", "/settings/subscriptions/notify", {
+            rssLink: ada.rssLink,
+            notify: true,
+        })
+        const listed = async () =>
+            (await ada.call("GET", "/push/devices")).json() as {
+                publicKey: string
+                devices: unknown[]
+            }
+        assert.equal((await listed()).publicKey, vapid.publicKey)
+        const browser = testBrowser()
+        const pushEndpoint = `https://push.example/${ada.userId}`
+        await ada.call("PUT", "/push/devices", {
+            endpoint: pushEndpoint,
+            keys: browser.keys,
+        })
+        await ada.publish("pushed")
+        const body = await eventually(() => {
+            const received = pushes.get(`/${ada.userId}`)
+            assert.ok(received, "nothing was pushed")
+            return received
+        })
+        assert.partialDeepStrictEqual(browser.read(body), {
+            title: "push-news.example",
+            body: "pushed",
+        })
+        assert.equal((await listed()).devices.length, 1)
+        await ada.call("POST", "/auth/sign-out", { pushEndpoint })
+        const { rows } = await app.pg.query(
+            "select id from push_devices where user_id = $1",
+            [ada.userId],
+        )
+        assert.deepEqual(rows, [])
     })
 
     test("a Digest shows archived images", async () => {

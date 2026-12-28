@@ -64,6 +64,12 @@ export const featuresOff = {
             return "queued" as const
         },
     },
+    pushDevices: {
+        async listByUsers() {
+            return []
+        },
+    },
+    pushQueue: { async enqueue() {} },
     olderPostsQueue,
     log: { info() {}, warn() {} },
 }

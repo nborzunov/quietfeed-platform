@@ -178,6 +178,7 @@ export async function realApi(
         log,
         now,
         emailQueue: featuresOff.emailQueue,
+        pushQueue: featuresOff.pushQueue,
     }
     const deps = {
         ...storage,

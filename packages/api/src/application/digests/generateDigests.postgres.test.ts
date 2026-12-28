@@ -22,6 +22,7 @@ import {
     recordNotification,
     type NotificationDeps,
 } from "../notifications/createNotification.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { waitingEmails } from "../../test/support/deliveryFixtures.js"
 import { testQueues } from "../../test/support/testQueues.js"
 import {
@@ -133,6 +134,8 @@ test(
                     transaction: handle.transaction.bind(handle),
                     events: new MemoryEventBus<EventPayloads>(),
                     emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
+                    pushDevices: featuresOff.pushDevices,
+                    pushQueue: featuresOff.pushQueue,
                     log: { info() {}, warn() {} },
                     now: () => now,
                 }
