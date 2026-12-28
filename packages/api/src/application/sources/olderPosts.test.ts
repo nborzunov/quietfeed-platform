@@ -181,8 +181,15 @@ async function world(options: { history?: Post[]; reader?: boolean } = {}) {
         }),
     }
     let polls = 0
+    const warnings: { message: string; details: object }[] = []
+    deps.log = {
+        info: base.log.info,
+        warn: (details, message) => warnings.push({ message, details }),
+    }
     return {
         ...base,
+        /** What the load logged at warning level. */
+        warnings: () => warnings,
         repositories,
         reader,
         queue,
@@ -1407,4 +1414,122 @@ test("a reader's retry does not wait out a site's wait: it ends, to try again th
         "failed",
     )
     assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "failed")
+})
+
+/** Serves `pages` by cursor number; `follow` gives the number after one. */
+function loopingReader(
+    w: Awaited<ReturnType<typeof world>>,
+    pageAt: (position: number) => Post[],
+    follow: (position: number) => number,
+) {
+    w.reader.readPage = async (_rssLink, cursor) => {
+        w.reader.cursors.push(cursor)
+        // Fails the test instead of hanging it when the load never ends.
+        assert.ok(w.reader.cursors.length <= 40, "the load goes on forever")
+        const position = Number(cursor ?? 0)
+        return {
+            items: fetchedItems(pageAt(position)),
+            next: String(follow(position)),
+        }
+    }
+}
+
+/** The load ended as a loop: complete, keeping `stored` Posts, with one warning. */
+async function assertEndedAsLoop(
+    w: Awaited<ReturnType<typeof world>>,
+    stored: number,
+) {
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "complete")
+    assert.equal(
+        (await w.repositories.posts.listByLink(CHANNEL)).length,
+        stored,
+    )
+    assert.deepEqual(await w.waitingPages(), [])
+    assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "complete")
+    const warnings = w.warnings()
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0]!.message, /repeated/)
+    assert.equal((warnings[0]!.details as { rssLink: string }).rssLink, CHANNEL)
+}
+
+test("a provider that cycles between cursors ends the load, which keeps its Posts (#82)", async () => {
+    const w = await world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    // 0 → 1 → 2 → 1 → 2 …
+    loopingReader(
+        w,
+        (position) => videos(10, w.startedAt, position * 10),
+        (position) => (position === 1 ? 2 : 1),
+    )
+    await w.drain()
+    await assertEndedAsLoop(w, 30)
+})
+
+test("a provider that gives the same page for ever new cursors ends the load (#82)", async () => {
+    const w = await world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    loopingReader(
+        w,
+        () => videos(10, w.startedAt),
+        (position) => position + 1,
+    )
+    await w.drain()
+    await assertEndedAsLoop(w, 10)
+    assert.deepEqual(w.reader.cursors, [undefined, "1"])
+})
+
+test("a loop that begins after some good pages ends the load, across restarts between its pages (#82)", async () => {
+    const w = await world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    loopingReader(
+        w,
+        (position) => videos(10, w.startedAt, Math.min(position, 5) * 10),
+        (position) => position + 1,
+    )
+    // One worker per page: only what is stored carries over.
+    while ((await w.waitingPages()).length > 0) await w.runPages(1)
+    await assertEndedAsLoop(w, 60)
+})
+
+test("a load whose first pages polling already stored is not taken for a loop (#82)", async () => {
+    const w = await world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    w.feed(videos(100, w.startedAt))
+    await w.poll()
+    await w.drain()
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "complete")
+    assert.equal(history?.loaded, 120)
+    assert.deepEqual(w.warnings(), [])
+})
+
+test("a restart from the newest page reads every page again without ending as a loop (#82)", async () => {
+    const w = await world()
+    await w.setUp()
+    await w.subscribe(USER_ID)
+    await w.runPages(2)
+    const readPage = w.reader.readPage
+    w.reader.readPage = async () => {
+        throw new InvalidOlderPostsCursor()
+    }
+    await w.drain()
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    await w.drain()
+    w.reader.readPage = readPage
+    w.reader.cursors.length = 0
+    w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+    await reconcileOlderPosts(w.deps)
+    await w.drain()
+
+    assert.deepEqual(w.reader.cursors, [undefined, "50", "100"])
+    const history = await w.repositories.sourceHistories.find(CHANNEL)
+    assert.equal(history?.state, "complete")
+    assert.equal(history?.loaded, 120)
+    assert.deepEqual(w.warnings(), [])
 })

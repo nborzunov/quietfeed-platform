@@ -112,3 +112,37 @@ test(
         )
     },
 )
+
+test(
+    "migration 0022 lets a load in progress carry on, with no checkpoint yet (#82)",
+    { skip },
+    async () => {
+        await withDatabaseBefore(
+            "0022_older_posts_checkpoint",
+            async (pool, migrateRest) => {
+                await pool.query(
+                    `insert into sources (rss_link, last_fetch_at) values ('https://example.com/feed', now())`,
+                )
+                await pool.query(
+                    `insert into source_histories (rss_link, state, cursor, pages, loaded, started_at, updated_at)
+                     values ('https://example.com/feed', 'loading', 'c37', 37, 1850, now(), now())`,
+                )
+
+                await migrateRest()
+
+                const { rows } = await pool.query(
+                    `select state, cursor, pages, checkpoint, checkpoint_pages from source_histories`,
+                )
+                assert.deepEqual(rows, [
+                    {
+                        state: "loading",
+                        cursor: "c37",
+                        pages: 37,
+                        checkpoint: null,
+                        checkpoint_pages: null,
+                    },
+                ])
+            },
+        )
+    },
+)

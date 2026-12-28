@@ -179,6 +179,10 @@ export const sourceHistories = pgTable(
             mode: "date",
         }).notNull(),
         error: text("error"),
+        /** The page the next ones are compared with (`PageCheckpoint`): its fingerprint. */
+        checkpoint: text("checkpoint"),
+        /** Pages with Posts read since the load began or last failed. */
+        checkpointPages: integer("checkpoint_pages"),
     },
     (table) => [
         check(
@@ -188,6 +192,10 @@ export const sourceHistories = pgTable(
         check(
             "source_histories_counts_check",
             sql`${table.pages} >= 0 and ${table.loaded} >= 0 and ${table.failures} >= 0`,
+        ),
+        check(
+            "source_histories_checkpoint_check",
+            sql`(${table.checkpoint} is null) = (${table.checkpointPages} is null)`,
         ),
         // The reconciler's sweep of loads still in progress.
         index("source_histories_loading_idx")
@@ -545,7 +553,7 @@ export const notifications = pgTable(
 /**
  * The number of each user's latest change to their Notifications, which orders
  * unread counts. Only the triggers on `notifications` write it (migration
- * 0022), so every way of changing them counts, in the same transaction. The
+ * 0023), so every way of changing them counts, in the same transaction. The
  * row stays locked until that commits: one user's changes commit in order.
  */
 export const notificationSequences = pgTable("notification_sequences", {

@@ -1,5 +1,5 @@
 {
-  "id": "5b32d263-4c97-4550-8c6b-4872dd71ccf4",
+  "id": "aa30a1e1-e764-4964-9b04-25d27756bba5",
   "prevId": "1a379fe6-9b6f-4243-b393-d8470f1a6bd1",
   "version": "7",
   "dialect": "postgresql",
@@ -435,41 +435,6 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.notification_sequences": {
-      "name": "notification_sequences",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "sequence": {
-          "name": "sequence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "notification_sequences_user_id_users_id_fk": {
-          "name": "notification_sequences_user_id_users_id_fk",
-          "tableFrom": "notification_sequences",
-          "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1086,6 +1051,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "checkpoint": {
+          "name": "checkpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checkpoint_pages": {
+          "name": "checkpoint_pages",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1128,6 +1105,10 @@
         "source_histories_counts_check": {
           "name": "source_histories_counts_check",
           "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0 and \"source_histories\".\"failures\" >= 0"
+        },
+        "source_histories_checkpoint_check": {
+          "name": "source_histories_checkpoint_check",
+          "value": "(\"source_histories\".\"checkpoint\" is null) = (\"source_histories\".\"checkpoint_pages\" is null)"
         }
       },
       "isRLSEnabled": false
