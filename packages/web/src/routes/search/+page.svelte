@@ -274,8 +274,10 @@
 					onToggle={() => reader.toggleRead(openPost.postId)}
 					playerStart={playback.resumeAt(
 						openPost.postId,
-						openPost.playback,
+						// Not the results' copy, which may be older.
+						data.openedPost?.playback,
 						data.account.id,
+						data.openedPostAskedAt,
 					)}
 					playerKeys={player.keys}
 					onPlayerReport={playback.report}

@@ -110,10 +110,10 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 	}
 	let open: Open | null = null
 	/**
-	 * Each Post's position while its save is on its way, or failed: until the
-	 * server has it, it is newer than any the page loads.
+	 * The last position sent for each Post, and when the server had it. Until
+	 * then, and for a Post asked for before then, it is newer than the loaded one.
 	 */
-	const unsaved = new Map<string, Playback>()
+	const sent = new Map<string, { playback: Playback; savedAt: number }>()
 	const keyOf = (userId: string, postId: string) => `${userId} ${postId}`
 	// Saves go one after another, so an older position never lands last
 	// (except a closing page's, which cannot wait: see `send`).
@@ -123,8 +123,8 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 		const { userId, postId } = target
 		try {
 			const saved = await save({ userId, postId, playback, keepalive })
-			const key = keyOf(userId, postId)
-			if (unsaved.get(key) === playback) unsaved.delete(key)
+			const last = sent.get(keyOf(userId, postId))
+			if (last?.playback === playback) last.savedAt = now()
 			effects.onSaved(postId, saved, userId)
 		} catch {
 			// A lost position is a convenience lost: the next save carries it again.
@@ -147,7 +147,10 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 			return
 		target.sent = playback
 		target.since = now()
-		unsaved.set(keyOf(target.userId, target.postId), playback)
+		sent.set(keyOf(target.userId, target.postId), {
+			playback,
+			savedAt: Infinity,
+		})
 		if (immediately) void deliver(target, playback, keepalive)
 		else queue = queue.then(() => deliver(target, playback, keepalive))
 	}
@@ -188,17 +191,22 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 			if (open?.played) send(open, true, true)
 		},
 		/**
-		 * Where opening a Post continues: a position of this reader's that the
-		 * server doesn't have yet, else the loaded one, which may come from
-		 * another device.
+		 * Where opening a Post continues: the loaded position, which may come from
+		 * another device, unless this reader's last one here is newer. `askedAt`:
+		 * when the Post was asked for, on this browser's clock.
 		 */
 		resumeAt(
 			postId: string,
 			loaded: Playback | undefined,
 			userId = open?.userId ?? '',
+			askedAt = Date.now(),
 		): number {
-			return resumePosition(unsaved.get(keyOf(userId, postId)) ?? loaded)
+			const last = sent.get(keyOf(userId, postId))
+			return resumePosition(
+				last && askedAt < last.savedAt ? last.playback : loaded,
+			)
 		},
+
 		/**
 		 * A Post's player API answered. Returns the function that lets it go,
 		 * or null when that Post is no longer open.

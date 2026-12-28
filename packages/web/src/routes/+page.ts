@@ -85,6 +85,8 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 		itemsError: null as string | null,
 		/** The open Post with its content, loaded when it opens. */
 		openedPost: null as OpenedPost | null,
+		/** When `openedPost` was asked for, on this browser's clock. */
+		openedPostAskedAt: 0,
 		/** Why the open Post couldn't be loaded. */
 		postError: null as string | null,
 		/** The global Email channel; it masks every per-Subscription Email choice. */
@@ -141,8 +143,9 @@ export const load: PageLoad = async ({ parent, fetch, url }) => {
 
 	try {
 		const postId = await resolvePostKey(account.id, post, source, fetch)
+		const openedPostAskedAt = Date.now()
 		const openedPost = await getPost(account.id, postId, fetch)
-		return { ...base, post: postId, openedPost }
+		return { ...base, post: postId, openedPost, openedPostAskedAt }
 	} catch (caught) {
 		const missing = caught instanceof ApiError && caught.status === 404
 		return { ...base, postError: missing ? null : errorMessage(caught) }

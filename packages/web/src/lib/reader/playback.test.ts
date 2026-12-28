@@ -357,3 +357,18 @@ test("a position on its way is never another account's", async () => {
 	assert.equal(session.resumeAt('v', undefined, 'bob'), 0)
 	assert.equal(session.resumeAt('v', undefined, 'ada'), 300)
 })
+
+test('a Post asked for before its position was saved does not bring the old one back', async () => {
+	const { session, at, play, pause, settle } = setup()
+	const old = { position: 100, duration: 1000 }
+	session.open('v', 'ada')
+	at(1)
+	play(100)
+	pause(300)
+	session.leave()
+	at(2)
+	await settle()
+	assert.equal(session.resumeAt('v', old, 'ada', 1_500), 300)
+	const newer = { position: 700, duration: 1000 }
+	assert.equal(session.resumeAt('v', newer, 'ada', 2_500), 700)
+})
