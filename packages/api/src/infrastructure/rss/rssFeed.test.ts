@@ -5,7 +5,15 @@ import { imageUses } from "../../domain/images/imageOrigins.js"
 import { postSummary } from "../../domain/posts/post.js"
 import parserUtils from "rss-parser/lib/utils.js"
 import { htmlSnippet } from "./feedHtml.js"
-import { parseRssFeed, readArticle } from "./rssFeed.js"
+import { parseRssFeed, readArticle, readRssFeed } from "./rssFeed.js"
+import {
+    BLOG_FEED,
+    PODCAST_FEED,
+    SUBSTACK_FEED,
+    SUBSTACK_MOSTLY_AUDIO,
+    SUBSTACK_VOICEOVERS,
+    recordedSources,
+} from "../../test/support/rssReplay.js"
 
 const PIXEL =
     '<img src="https://blog.example/stat?post=1" width="1" height="1" alt="">'
@@ -286,4 +294,65 @@ test("a feed with broken picture tags is read at once", async () => {
 
 test("the parser makes its snippets with our reader", () => {
     assert.equal(parserUtils.getSnippet, htmlSnippet)
+})
+
+test("a real podcast feed is a podcast with audio and lengths; publications and blogs, read aloud or not, are not", async () => {
+    const read = async (link: string) =>
+        (await readRssFeed(recordedSources(), link)).feed
+    const podcast = await read(PODCAST_FEED)
+    assert.equal(podcast.kind, "podcast")
+    for (const { audioUrl, lengthSeconds, title } of podcast.items) {
+        assert.match(audioUrl ?? "", /^https:\/\//, title)
+        assert.ok(lengthSeconds! > 60, title)
+    }
+    const audioShare = async (link: string) => {
+        const { kind, items } = await read(link)
+        assert.equal(kind, "posts", link)
+        return items.filter(({ audioUrl }) => audioUrl).length / items.length
+    }
+    assert.equal(await audioShare(BLOG_FEED), 0)
+    assert.equal(await audioShare(SUBSTACK_FEED), 0)
+    assert.ok((await audioShare(SUBSTACK_VOICEOVERS)) > 0)
+    assert.ok((await audioShare(SUBSTACK_MOSTLY_AUDIO)) > 0.5)
+})
+
+test("a podcast needs both its category and audio on most items", async () => {
+    const kindOf = async (category: string, enclosures: string[]) =>
+        (
+            await parseRssFeed(
+                `<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Show</title>${category}
+                ${enclosures.map((enclosure, index) => `<item><guid>${index}</guid>${enclosure}</item>`).join("")}</channel></rss>`,
+                "https://show.example/feed",
+            )
+        ).feed.kind
+    const category = '<itunes:category text="Arts"/>'
+    const audio = '<enclosure url="https://a.example/1.mp3" type="audio/mpeg"/>'
+    assert.equal(await kindOf(category, [audio, audio, ""]), "podcast")
+    assert.equal(await kindOf(category, [audio, ""]), "posts")
+    assert.equal(await kindOf("", [audio, audio]), "posts")
+    assert.equal(await kindOf(category, []), "posts")
+})
+
+test("an episode's audio is the first audio file, asked for over https", async () => {
+    const audioOf = async (body: string) => (await item(body)).audioUrl
+    const file = (url: string, type: string) =>
+        `<enclosure url="${url}" type="${type}" length="1"/>`
+    assert.equal(
+        await audioOf(
+            file("https://a.example/cover.jpg", "image/jpeg") +
+                file("http://a.example/1.mp3?x=1&amp;y=2", "audio/mpeg"),
+        ),
+        "https://a.example/1.mp3?x=1&y=2",
+    )
+    assert.equal(
+        await audioOf(file("https://a.example/1.m4a", "")),
+        "https://a.example/1.m4a",
+    )
+    for (const other of [
+        file("https://a.example/1.mp4", "video/mp4"),
+        file("https://a.example/1", ""),
+        file("javascript:alert(1)//1.mp3", "audio/mpeg"),
+        file("nowhere", "audio/mpeg"),
+    ])
+        assert.equal(await audioOf(other), undefined, other)
 })

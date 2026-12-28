@@ -97,12 +97,28 @@ export function bandcampRelease(postId: string): string | null {
 /** The player a Post opens with, and what it plays there. */
 export type PostMedia = {
 	provider:
-		'youtube' | 'vimeo' | 'twitch' | 'spotify' | 'soundcloud' | 'bandcamp'
+		| 'audio'
+		| 'youtube'
+		| 'vimeo'
+		| 'twitch'
+		| 'spotify'
+		| 'soundcloud'
+		| 'bandcamp'
+	/** For `audio`, an RSS podcast's episode, the file's address. */
 	id: string
 }
 
-export function postMedia(link: string, postId: string): PostMedia | null {
+export function postMedia({
+	link,
+	postId,
+	audioUrl,
+}: {
+	link: string
+	postId: string
+	audioUrl?: string
+}): PostMedia | null {
 	const ids: Record<PostMedia['provider'], string | null> = {
+		audio: audioUrl ?? null,
 		youtube: youtubeId(link),
 		vimeo: vimeoId(link),
 		twitch: twitchVideoId(link),

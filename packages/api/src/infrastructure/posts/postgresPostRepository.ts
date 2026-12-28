@@ -44,6 +44,8 @@ export function toPost(row: typeof posts.$inferSelect): Post {
         imageUrl: row.imageUrl ?? undefined,
         discoveredAt: row.discoveredAt ?? undefined,
         isShort: row.isShort ?? undefined,
+        audioUrl: row.audioUrl ?? undefined,
+        lengthSeconds: row.lengthSeconds ?? undefined,
     })
 }
 
@@ -261,6 +263,8 @@ export class PostgresPostRepository implements PostRepository {
                         imageUrl: post.imageUrl ?? null,
                         // Told once, when the Post is found.
                         isShort: post.isShort ?? null,
+                        audioUrl: post.audioUrl ?? null,
+                        lengthSeconds: post.lengthSeconds ?? null,
                     })),
                 )
                 .onConflictDoUpdate({
@@ -273,11 +277,13 @@ export class PostgresPostRepository implements PostRepository {
                         contentSnippet: sql`excluded.content_snippet`,
                         summary: sql`excluded.summary`,
                         imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
+                        audioUrl: sql`coalesce(excluded.audio_url, ${posts.audioUrl})`,
+                        lengthSeconds: sql`coalesce(excluded.length_seconds, ${posts.lengthSeconds})`,
                     },
                     // A Post stays with the Source that first stored it: another
                     // Source listing the same id changes nothing. Nor is a Post
                     // that did not change written again.
-                    setWhere: sql`${posts.rssLink} = excluded.rss_link and (${posts.title}, ${posts.link}, ${posts.pubDate}, ${posts.content}, ${posts.contentSnippet}, ${posts.summary}, ${posts.imageUrl}) is distinct from (excluded.title, excluded.link, excluded.pub_date, excluded.content, excluded.content_snippet, excluded.summary, coalesce(excluded.image_url, ${posts.imageUrl}))`,
+                    setWhere: sql`${posts.rssLink} = excluded.rss_link and (${posts.title}, ${posts.link}, ${posts.pubDate}, ${posts.content}, ${posts.contentSnippet}, ${posts.summary}, ${posts.imageUrl}, ${posts.audioUrl}, ${posts.lengthSeconds}) is distinct from (excluded.title, excluded.link, excluded.pub_date, excluded.content, excluded.content_snippet, excluded.summary, coalesce(excluded.image_url, ${posts.imageUrl}), coalesce(excluded.audio_url, ${posts.audioUrl}), coalesce(excluded.length_seconds, ${posts.lengthSeconds}))`,
                 })
                 // A row this statement inserted has no deleting transaction yet.
                 .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
@@ -361,6 +367,8 @@ export class PostgresPostRepository implements PostRepository {
                         contentSnippet: post.contentSnippet,
                         summary: post.summary,
                         imageUrl: post.imageUrl ?? null,
+                        audioUrl: post.audioUrl ?? null,
+                        lengthSeconds: post.lengthSeconds ?? null,
                         // Never new: no Digest lists it.
                         discoveredAt: null,
                     })),

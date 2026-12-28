@@ -223,6 +223,8 @@ export type Playback = { position: number; duration: number }
 /** An opened Post: its row plus its article HTML. */
 export type OpenedPost = PostSummary & {
 	content: string
+	/** An RSS podcast episode's audio file, on its host's own site. */
+	audioUrl?: string
 }
 
 /** A Post as a row or as the opened Post (with `content`). */

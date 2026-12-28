@@ -91,6 +91,8 @@ export const postSummary = z.object({
 
 export const openedPost = postSummary.extend({
     content: z.string(),
+    /** An RSS podcast episode's audio file, over https, on its host's own site. */
+    audioUrl: z.string().optional(),
 })
 
 export type PostSummaryView = z.infer<typeof postSummary>

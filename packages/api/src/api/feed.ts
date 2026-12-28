@@ -481,6 +481,7 @@ export function feedRoutes(
                     post: {
                         ...postSummaryView(post, POST_IMAGE_SIZE),
                         content: post.content,
+                        ...(post.audioUrl ? { audioUrl: post.audioUrl } : {}),
                     },
                 }
             },

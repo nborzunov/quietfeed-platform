@@ -80,7 +80,7 @@
 	let html = $derived(articleHtml(post.content))
 	let snippet = $derived(postSnippet(post) || plainSnippet(post.content))
 	let original = $derived(httpLink(post.link))
-	let playable = $derived(postMedia(post.link, post.postId) !== null)
+	let playable = $derived(postMedia(post) !== null)
 	let when = $derived(formatWhen(post.pubDate))
 </script>
 
@@ -316,6 +316,8 @@
 					<MediaPlayer
 						postId={post.postId}
 						link={post.link}
+						audioUrl={post.audioUrl}
+						length={post.playback?.duration}
 						{title}
 						start={playerStart}
 						onReport={onPlayerReport}

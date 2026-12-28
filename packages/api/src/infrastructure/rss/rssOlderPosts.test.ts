@@ -611,6 +611,28 @@ test("a podcast feed that lists its whole history is complete with its first pag
     assert.equal(page.items.length, 185)
     assert.equal(page.next, undefined)
     assert.equal(page.items.at(-1)?.id, "http://relay.fm/cortex/1")
+    assert.ok(page.items.every(({ audioUrl }) => audioUrl))
+})
+
+test("a podcast on a WordPress blog pages through its feed, whose episodes have audio", async () => {
+    const episodes = (page: number) =>
+        `<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+        <title>Show</title><link>https://show.example</link>
+        <generator>https://wordpress.org/?v=6.8</generator><itunes:category text="Arts"/>
+        <item><guid>e${page}</guid><title>${page}</title><pubDate>2026-0${4 - page}-01T00:00:00Z</pubDate>
+        <enclosure url="https://show.example/${page}.mp3" type="audio/mpeg"/></item></channel></rss>`
+    const feed = "https://show.example/feed/"
+    const sources = recordedSources({
+        [feed]: { body: episodes(1) },
+        [`${feed}?paged=2`]: { body: episodes(2) },
+    })
+    const reader = new RssOlderPosts(sources)
+    const first = await reader.readPage(feed, undefined)
+    const second = await reader.readPage(feed, first.next)
+    assert.deepEqual(
+        [...first.items, ...second.items].map(({ audioUrl }) => audioUrl),
+        ["https://show.example/1.mp3", "https://show.example/2.mp3"],
+    )
 })
 
 test("a WordPress REST API that keeps failing (a firewall's 503, a rate limit) does not stop the load: it pages by ?paged=", async () => {

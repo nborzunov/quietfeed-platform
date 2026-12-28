@@ -113,6 +113,8 @@ export type PostRow = {
 	publishedAt?: string
 	contentSnippet: string
 	content: string
+	/** An RSS podcast episode's audio file. */
+	audioUrl?: string
 	foundAt?: string
 	/** Published by the Source, not stored by a crawl or refresh yet. */
 	waiting: boolean
@@ -643,11 +645,21 @@ export class StandInServer {
 		}
 	}
 
+	#openedView(post: PostRow): OpenedPost {
+		return {
+			...this.summary(post),
+			content: post.content,
+			...(post.audioUrl && this.source(post.rssLink).kind === 'podcast'
+				? { audioUrl: post.audioUrl }
+				: {}),
+		}
+	}
+
 	/** The Post with its content, or null when it is not in the reader's feed. */
 	opened(postId: string): OpenedPost | null {
 		try {
 			const post = this.#postOf(postId)
-			return { ...this.summary(post), content: post.content }
+			return this.#openedView(post)
 		} catch (error) {
 			if (refusalOf(error)) return null
 			throw error
@@ -1357,7 +1369,7 @@ export class StandInServer {
 			const post = this.#postOf(query.get('postId') ?? '')
 			return {
 				ok: true,
-				post: { ...this.summary(post), content: post.content },
+				post: this.#openedView(post),
 			}
 		},
 		'GET /feed/posts': ({ query }) => this.#listPage(query),

@@ -9,7 +9,16 @@ export type LastAnswer = {
     fingerprint: string
     readAt: number
     validators?: Validator[]
+    /** The `ANSWER_READING` it was read with. */
+    reading?: number
 }
+
+/**
+ * Raised when the app learns to read more of an answer, so that each Source's
+ * next check reads the whole answer again, even one that did not change.
+ * 1: podcasts in RSS feeds (#157).
+ */
+export const ANSWER_READING = 1
 
 export type RefreshState = {
     dueAt?: number
@@ -120,7 +129,8 @@ export class RefreshPolicy {
     validators(now: Date): readonly Validator[] {
         const { lastAnswer } = this.state
         const old =
-            now.getTime() - (lastAnswer?.readAt ?? 0) >= WHOLE_ANSWER_EVERY_MS
+            lastAnswer?.reading !== ANSWER_READING ||
+            now.getTime() - lastAnswer.readAt >= WHOLE_ANSWER_EVERY_MS
         return old ? [] : (lastAnswer?.validators ?? [])
     }
     answered(lastAnswer: LastAnswer) {

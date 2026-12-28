@@ -31,6 +31,10 @@ export interface FetchedFeedItem {
     imageUrl?: string
     /** The platform withholds the picture, so one stored before goes too. */
     imageWithheld?: true
+    /** An attached audio file, asked for over https. */
+    audioUrl?: string
+    /** How long it takes, when the platform or the feed says so. */
+    lengthSeconds?: number
 }
 
 export interface FeedFetchOptions {

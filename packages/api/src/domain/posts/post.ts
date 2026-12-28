@@ -26,6 +26,10 @@ export class Post {
     readonly discoveredAt?: Date
     /** A YouTube video in the Shorts format; absent while nobody could tell. */
     readonly isShort?: boolean
+    /** The audio file of a podcast episode, or of an article read aloud. */
+    readonly audioUrl?: string
+    /** How long the Post takes, in seconds; absent while unknown. */
+    readonly lengthSeconds?: number
 
     constructor(input: {
         id: string
@@ -40,6 +44,8 @@ export class Post {
         imageWithheld?: boolean
         discoveredAt?: Date
         isShort?: boolean
+        audioUrl?: string
+        lengthSeconds?: number
     }) {
         const id = input.id.trim()
         const rssLink = input.rssLink.trim()
@@ -59,6 +65,8 @@ export class Post {
         else if (input.imageWithheld) this.imageWithheld = true
         if (input.discoveredAt) this.discoveredAt = input.discoveredAt
         if (input.isShort !== undefined) this.isShort = input.isShort
+        if (input.audioUrl) this.audioUrl = input.audioUrl
+        if (input.lengthSeconds) this.lengthSeconds = input.lengthSeconds
     }
 }
 

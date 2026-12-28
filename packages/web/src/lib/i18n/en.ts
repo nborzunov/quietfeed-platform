@@ -342,7 +342,7 @@ export const messages = {
 					],
 					reading: [
 						'Articles open in the app, with as much text as the feed gives.',
-						'Podcast episodes show their notes. Open the original to listen.',
+						'Podcast episodes play in the app, with their notes. You can change the speed and skip, and an episode continues where you stopped.',
 					],
 					limits: [
 						'Paid Substack posts show only their preview.',
@@ -1241,7 +1241,7 @@ export const messages = {
 					paragraphs: [
 						'The app and its data are hosted on Railway in EU West. Resend receives your address and email contents to deliver sign-in codes, account deletion notices and optional Digests and Notifications.',
 						'If you turn on Push, notifications go through your browser’s push service, such as Google’s, Mozilla’s or Apple’s. They are encrypted, so that service can’t read them, but it sees when one is sent.',
-						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies. Twitch’s player also receives the address of the page it’s opened on, which names the Post and the list you opened it from.',
+						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. An RSS podcast’s episode comes straight from the podcast’s own host, and from any service that host sends it through, once you press play. Those providers can receive your IP address and handle those requests under their own privacy policies. Twitch’s player also receives the address of the page it’s opened on, which names the Post and the list you opened it from.',
 						'TODO: Confirm Resend’s processing locations, retention and any safeguards for transfers outside the European Economic Area.',
 					],
 				},
@@ -1497,6 +1497,20 @@ export const messages = {
 	minutesLeft: (minutes: number) => `${minutes} min left`,
 	/** The same, in the row's description for screen readers. */
 	minutesLeftDescription: (minutes: number) => `${minutes} min left.`,
+	/** The app's own player, for an RSS podcast's episode. */
+	audio: {
+		player: (title: string) => `Player: ${title}`,
+		play: 'Play',
+		pause: 'Pause',
+		back: (seconds: number) => `Back ${seconds} seconds`,
+		ahead: (seconds: number) => `Ahead ${seconds} seconds`,
+		position: 'Position',
+		time: (position: string, duration: string) => `${position} of ${duration}`,
+		speed: 'Speed',
+		times: (speed: number) => `${speed}×`,
+		failed: 'Couldn’t play this episode.',
+		retry: 'Try again',
+	},
 	/** Under the player, beside the arrow keys: how far they move. */
 	playerKeys: 'Player keys',
 	playerKeysTip: (

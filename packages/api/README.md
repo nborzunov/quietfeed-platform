@@ -139,6 +139,10 @@ A **Mute rule** is a reader's word or phrase that mutes matching new Posts (`dom
 - **Shorts:** `tellShorts` (`application/sources/tellShorts.ts`) decides `posts.is_short`. A `/shorts/` link says so itself; other new videos are asked for at YouTube (`infrastructure/youtube/youtubeShorts.ts`). A video nobody can tell counts as a normal one.
 - **Counts:** a list's count subtracts its muted Posts instead of asking each Post, and `src/bench/postListPlans.ts` measures both with muted rows seeded.
 
+## Podcasts in RSS feeds
+
+An RSS feed is a podcast's when its channel has an `itunes:category`, which podcast directories require, and most of its items have an audio enclosure (`isPodcastFeed`, `domain/posts/episodeAudio.ts`). Substack publications attach voice-overs and name an iTunes author and owner, but no category. A Source that became a podcast stays one (`Source.recordFetch`). `posts.audio_url` holds the file's address over https and `posts.length_seconds` its `itunes:duration`; the browser gets the file straight from its host. `ANSWER_READING` (`domain/sources/refreshPolicy.ts`) is raised when the app learns to read more of a feed, so that the next check of each Source reads the whole answer, not "not changed".
+
 ## Imports
 
 `POST /import/preview` and the confirmation, `POST /import`, read a file: OPML (`domain/imports/opmlSubscriptions.ts`), or Google Takeout's `subscriptions.csv` of YouTube channels (`domain/imports/takeoutSubscriptions.ts`), whose columns are told apart by their values because its header is translated. Both end as `ImportedSubscriptions` and share everything after that. The confirmation stores an **import run**, one confirmed import with an outcome per feed. Runs take turns on the `imports` queue, a few feeds per turn and three runs at once, so a large file never holds up another reader's. Requests to one site are spaced per API instance. The reconciler queues a run whose job was lost, and "Try failed again" gives only the failed feeds another turn.

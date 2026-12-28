@@ -157,7 +157,9 @@ export class Source {
             refreshState: this.refresh.state,
             rssLink: this.rssLink,
             title: input.title ?? this.title,
-            kind: input.kind ?? this.kind,
+            // A podcast stays one: a single odd answer must not flip it.
+            kind:
+                this.kind === "podcast" ? this.kind : (input.kind ?? this.kind),
             imageUrl:
                 input.imageUrl === undefined
                     ? this.imageUrl

@@ -78,6 +78,8 @@ export type PostListItem = {
 /** An opened Post: its row plus its content (inline images point at archives). */
 export type OpenedPost = PostListItem & {
     content: string
+    /** What the app's own player plays: an RSS podcast's episode. */
+    audioUrl?: string
 }
 
 export type PostListPage = Page<PostListItem> & {
@@ -258,7 +260,12 @@ export async function openPost(
             },
         ],
     })
-    return posts[0]!
+    const { audioUrl } = found.post
+    return {
+        ...posts[0]!,
+        // An article read aloud opens as an article.
+        ...(audioUrl && found.source?.kind === "podcast" ? { audioUrl } : {}),
+    }
 }
 
 export type ReadChangeDeps = {

@@ -26,6 +26,7 @@ export const featureSpecs = {
 		'reader.spec.ts',
 		'reader-flow.spec.ts',
 		'media-players.spec.ts',
+		'episode-player.spec.ts',
 		'media-progress.spec.ts',
 		'cursor.spec.ts',
 		'errors.spec.ts',

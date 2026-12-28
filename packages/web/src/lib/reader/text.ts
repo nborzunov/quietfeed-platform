@@ -46,6 +46,16 @@ export function formatUpdated(value: string | undefined, now: number): string {
 	return formatWhen(value, new Date(now))
 }
 
+/** A place in an episode, as players write it: "4:05", "1:02:03". */
+export function clock(seconds: number): string {
+	const whole = Math.max(0, Math.floor(seconds))
+	const pad = (value: number) => String(value).padStart(2, '0')
+	const minutes = Math.floor(whole / 60)
+	return minutes < 60
+		? `${minutes}:${pad(whole % 60)}`
+		: `${Math.floor(minutes / 60)}:${pad(minutes % 60)}:${pad(whole % 60)}`
+}
+
 export function sourceHost(rssLink: string): string {
 	try {
 		return new URL(rssLink).hostname.replace(/^www\./, '')

@@ -226,3 +226,31 @@ storageScenario(
         assert.deepEqual(await posts.existingIds([]), new Set())
     },
 )
+
+storageScenario(
+    "a stored Post gains its audio and length, and keeps them when a later answer has none",
+    async ({ open, id, link }) => {
+        const show = link("show")
+        const { posts } = await open({
+            sources: [source(show)],
+            posts: [post(id("episode"), show)],
+        })
+        const facts = {
+            audioUrl: "https://audio.example/1.mp3",
+            lengthSeconds: 3723,
+        }
+        const stored = async (name: string) => {
+            const [found] = await posts.listByIds([id(name)])
+            return [found?.audioUrl, found?.lengthSeconds]
+        }
+        assert.deepEqual(
+            await posts.saveAll([post(id("episode"), show, facts)]),
+            [],
+            "it is not new",
+        )
+        await posts.saveAll([post(id("episode"), show, { title: "Later" })])
+        assert.deepEqual(await stored("episode"), Object.values(facts))
+        await posts.addOlder([post(id("older"), show, facts)])
+        assert.deepEqual(await stored("older"), Object.values(facts))
+    },
+)

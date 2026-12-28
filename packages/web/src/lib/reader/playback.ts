@@ -114,6 +114,8 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 	 * then, and for a Post asked for before then, it is newer than the loaded one.
 	 */
 	const sent = new Map<string, { playback: Playback; savedAt: number }>()
+	/** Players that were ready before the page opened their Post. */
+	const waiting = new Set<{ postId: string; run: () => void }>()
 	const keyOf = (userId: string, postId: string) => `${userId} ${postId}`
 	// Saves go one after another, so an older position never lands last
 	// (except a closing page's, which cannot wait: see `send`).
@@ -183,6 +185,20 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 				since: now(),
 				controls: null,
 			}
+			for (const early of [...waiting])
+				if (early.postId === postId) {
+					waiting.delete(early)
+					early.run()
+				}
+		},
+		/**
+		 * Runs once this Post is opened: a player with nothing to load is ready
+		 * before that. Returns the function that stops waiting.
+		 */
+		whenOpened(postId: string, run: () => void): () => void {
+			const early = { postId, run }
+			waiting.add(early)
+			return () => void waiting.delete(early)
 		},
 		/** The reader left the open Post: its last position is saved. */
 		leave,
@@ -209,7 +225,7 @@ export function createPlaybackSession(effects: PlaybackEffects) {
 
 		/**
 		 * A Post's player API answered. Returns the function that lets it go,
-		 * or null when that Post is no longer open.
+		 * or null when that Post is not open.
 		 */
 		attach(controls: PlayerControls, postId: string): (() => void) | null {
 			const target = open

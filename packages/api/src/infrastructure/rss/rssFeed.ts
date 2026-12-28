@@ -2,6 +2,12 @@
 import { Parser as HtmlParser } from "htmlparser2"
 import Parser from "rss-parser"
 import parserUtils from "rss-parser/lib/utils.js"
+import {
+    episodeAudioUrl,
+    isPodcastFeed,
+    type Enclosure,
+} from "../../domain/posts/episodeAudio.js"
+import { podcastLength } from "../../domain/posts/postLength.js"
 import { isCountingPixel } from "./countingPixel.js"
 import { firstPictureIn, htmlSnippet } from "./feedHtml.js"
 import { feedText } from "./feedText.js"
@@ -25,10 +31,13 @@ type RssItem = {
     mediaThumbnail?: ImageValue | ImageValue[]
     mediaContent?: ImageValue | ImageValue[]
     itunesImage?: ImageValue
+    enclosures?: { $?: Enclosure }[]
+    itunesDuration?: unknown
 }
 /** RSS gives the generator as text, Atom as text with a `uri` attribute. */
 type RssChannel = {
     generator?: string | { _?: string; $?: { uri?: string } }
+    "itunes:category"?: unknown
 }
 
 /**
@@ -58,11 +67,13 @@ parserUtils.getSnippet = htmlSnippet
 const newParser = () =>
     new Parser<RssChannel, RssItem>({
         customFields: {
-            feed: ["generator"],
+            feed: ["generator", "itunes:category"],
             item: [
                 ["media:thumbnail", "mediaThumbnail", { keepArray: true }],
                 ["media:content", "mediaContent", { keepArray: true }],
                 ["itunes:image", "itunesImage", { keepArray: false }],
+                ["itunes:duration", "itunesDuration"],
+                ["enclosure", "enclosures", { keepArray: true }],
                 ["content:encoded", "articles", { keepArray: true }],
             ],
         },
@@ -117,6 +128,10 @@ export async function parseRssFeed(
             imageFromHtml(item.content ?? "") ??
             article?.image ??
             imageFromHtml(item.summary ?? "")
+        const audioUrl = audioOf(item)
+        const lengthSeconds = audioUrl
+            ? podcastLength(plainText(item.itunesDuration))
+            : undefined
         items.push({
             id,
             title: item.title ?? "",
@@ -129,6 +144,8 @@ export async function parseRssFeed(
             ...((itemImage ?? feedImage)
                 ? { imageUrl: itemImage ?? feedImage }
                 : {}),
+            ...(audioUrl ? { audioUrl } : {}),
+            ...(lengthSeconds ? { lengthSeconds } : {}),
         })
     }
 
@@ -136,7 +153,12 @@ export async function parseRssFeed(
     return {
         feed: {
             title: feed.title,
-            kind: "posts",
+            kind: isPodcastFeed({
+                itunesCategory: feed["itunes:category"] !== undefined,
+                items,
+            })
+                ? "podcast"
+                : "posts",
             ...(sourceImage ? { imageUrl: sourceImage } : {}),
             fetchedAt: new Date(),
             items,
@@ -150,6 +172,15 @@ export async function parseRssFeed(
             ? { siteLink: feed.link.trim() }
             : {}),
     }
+}
+
+/** The first audio file attached to an item. */
+function audioOf(item: RssItem): string | undefined {
+    for (const { $: enclosure } of item.enclosures ?? []) {
+        const audioUrl = enclosure && episodeAudioUrl(enclosure)
+        if (audioUrl) return audioUrl
+    }
+    return undefined
 }
 
 /** The article a feed gives in place of an item's description. */

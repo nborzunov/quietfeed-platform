@@ -257,6 +257,10 @@ export const posts = pgTable(
         }).defaultNow(),
         /** A YouTube video in the Shorts format; null while nobody could tell. */
         isShort: boolean("is_short"),
+        /** The audio file of a podcast episode, or of an article read aloud. */
+        audioUrl: text("audio_url"),
+        /** How long the Post takes, in seconds; null while unknown. */
+        lengthSeconds: integer("length_seconds"),
     },
     (table) => [
         unique("posts_id_rss_link_unique").on(table.id, table.rssLink),

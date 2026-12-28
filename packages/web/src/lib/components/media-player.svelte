@@ -14,6 +14,7 @@
 	import { untrack } from 'svelte'
 	import type { Attachment } from 'svelte/attachments'
 
+	import EpisodePlayer from '#lib/components/episode-player.svelte'
 	import { postMedia } from '#lib/reader/media.ts'
 	import {
 		connectSpotify,
@@ -27,6 +28,8 @@
 	} from '#lib/reader/players-soundcloud.ts'
 	import { connectTwitch, twitchEmbedSrc } from '#lib/reader/players-twitch.ts'
 	import { connectVimeo, vimeoEmbedSrc } from '#lib/reader/players-vimeo.ts'
+	import { speed } from '#lib/reader/speed.svelte.ts'
+	import { httpLink } from '#lib/reader/text.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
 
 	/**
@@ -41,6 +44,8 @@
 		postId,
 		link,
 		title,
+		audioUrl,
+		length,
 		start = 0,
 		onReport = () => {},
 		onControls = () => () => {},
@@ -48,11 +53,15 @@
 		postId: string
 		link: string
 		title: string
+		/** An RSS podcast's episode, which the app's own player plays. */
+		audioUrl?: string
+		/** How long the Post is, in seconds, when known. */
+		length?: number
 		/** Where playback continues, in seconds. */
 		start?: number
 	} & Partial<MediaPlayerEvents> = $props()
 
-	let media = $derived(postMedia(link, postId))
+	let media = $derived(postMedia({ link, postId, audioUrl }))
 	let isVideo = $derived(
 		media?.provider === 'youtube' ||
 			media?.provider === 'vimeo' ||
@@ -137,7 +146,18 @@
 		})
 </script>
 
-{#if media?.provider === 'twitch' && !twitchPlain}
+{#if media?.provider === 'audio'}
+	<EpisodePlayer
+		src={media.id}
+		title={label}
+		original={httpLink(link)}
+		start={startAt}
+		{length}
+		speed={speed.value}
+		onSpeed={(next) => speed.choose(next)}
+		{events}
+	/>
+{:else if media?.provider === 'twitch' && !twitchPlain}
 	<!-- Twitch's script puts its player here. -->
 	<div
 		class="grid aspect-video w-full overflow-hidden rounded-2xl bg-black scheme-light"

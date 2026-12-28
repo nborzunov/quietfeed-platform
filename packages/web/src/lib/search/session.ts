@@ -278,6 +278,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		live: { subscribe: live.subscribe },
 		playback: {
 			attach: playback.attach,
+			whenOpened: playback.whenOpened,
 			report: playback.report,
 			resumeAt: playback.resumeAt,
 			flush: playback.flush,

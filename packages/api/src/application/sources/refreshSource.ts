@@ -1,4 +1,5 @@
 import {
+    ANSWER_READING,
     faultOf,
     type FailureFault,
     type LastAnswer,
@@ -233,6 +234,7 @@ async function fetchAndStoreSource(
     const answer: LastAnswer = {
         fingerprint: feedFingerprint(fetched),
         readAt: now.getTime(),
+        reading: ANSWER_READING,
         ...(fetched.validators?.length
             ? { validators: fetched.validators }
             : {}),
