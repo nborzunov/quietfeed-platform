@@ -34,7 +34,7 @@ const feedLength = (post: Text) =>
     visibleText(post.content || post.summary).length
 
 /** The feed sent the start of the article, or less. */
-function isSummary(post: Text): boolean {
+export function isSummary(post: Text): boolean {
     const length = feedLength(post)
     if (length < CAPTION_LENGTH && /<img\b/i.test(post.content)) return false
     return length < SUMMARY_LENGTH

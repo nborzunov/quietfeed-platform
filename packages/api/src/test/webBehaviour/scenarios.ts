@@ -141,6 +141,55 @@ export const scenarios: Scenario[] = [
         },
     },
     {
+        name: "Later's Length and Progress filters: the same Posts and counts, and no Post of unknown length",
+        world: {
+            ...library,
+            posts: [
+                ["a", NEWS, 1199],
+                ["b", NEWS, undefined],
+                ["c", SHOW, 1200],
+                ["d", SHOW, 3601, 60],
+                ["e", SHOW, 3600, 3500],
+            ].map(([id, source, lengthSeconds, position], index) =>
+                post(id as string, source as string, 10 + index, {
+                    laterAt: "2026-11-20T08:00:00.000Z",
+                    lengthSeconds: lengthSeconds as number | undefined,
+                    ...(position
+                        ? {
+                              playback: {
+                                  position: position as number,
+                                  duration: 3600,
+                              },
+                          }
+                        : {}),
+                }),
+            ),
+        },
+        async run(api) {
+            const later = async (filters: Record<string, string>) => {
+                const page = await list(api, { list: "later", ...filters })
+                assert.equal(page.count, page.posts.length)
+                return ids(page).join("")
+            }
+            assert.equal(await later({}), "edcba")
+            assert.equal(await later({ length: "short" }), "a")
+            assert.equal(await later({ length: "medium" }), "ec")
+            assert.equal(await later({ length: "long" }), "d")
+            assert.equal(await later({ progress: "not-started" }), "c")
+            assert.equal(await later({ progress: "in-progress" }), "d")
+            assert.equal(
+                await later({ length: "short", progress: "in-progress" }),
+                "",
+            )
+            // Only Later has them.
+            const news = { list: "subscription", rssLink: NEWS }
+            assert.deepEqual(
+                ids(await list(api, { ...news, length: "long" })),
+                ["b", "a"],
+            )
+        },
+    },
+    {
         name: "the unread among some Posts: only those asked for, and only the reader's unread ones",
         world: library,
         async run(api) {

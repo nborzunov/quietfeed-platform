@@ -38,10 +38,12 @@ import {
 	positionOf,
 	postList,
 	type PostListEntry,
+	type PostListFilters,
 	type PostListOrder,
 	type PostListPosition,
 	type PostListScope,
 } from '../../packages/api/src/domain/posts/postList.ts'
+import { playbackState } from '../../packages/api/src/domain/userPosts/playback.ts'
 import {
 	applyShortcutChange,
 	isShortcutActionId,
@@ -115,6 +117,7 @@ export type PostRow = {
 	content: string
 	/** An RSS podcast episode's audio file. */
 	audioUrl?: string
+	lengthSeconds?: number
 	/** The article on the Post's page, which its feed only sums up. */
 	article?: string
 	fullArticle?: true
@@ -635,6 +638,7 @@ export class StandInServer {
 			link: post.link,
 			pubDate: pubDate(post),
 			contentSnippet: post.contentSnippet,
+			lengthSeconds: post.lengthSeconds,
 			read: post.read,
 			favoriteAt: post.favoriteAt,
 			laterAt: post.laterAt,
@@ -684,6 +688,8 @@ export class StandInServer {
 			laterAt: date(post.laterAt),
 			muted: !!post.mute,
 			subscribed: this.follows(post.rssLink),
+			lengthSeconds: post.lengthSeconds,
+			progress: playbackState(this.source(post.rssLink).kind, post.playback),
 		}
 	}
 
@@ -717,6 +723,10 @@ export class StandInServer {
 				favoritesOnly: params.get('favorites') === '1',
 				showMuted: params.get('muted') === '1',
 				rssLink: params.get('source') ?? undefined,
+				length: (params.get('length') ??
+					undefined) as PostListFilters['length'],
+				progress: (params.get('progress') ??
+					undefined) as PostListFilters['progress'],
 			},
 		})
 	}

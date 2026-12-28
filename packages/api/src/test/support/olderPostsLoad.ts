@@ -64,6 +64,7 @@ export async function startLoad(
         sources: store.sources,
         siteWaits: store.siteWaits,
         platformsOff: featuresOff.platformsOff,
+        videoLengths: featuresOff.videoLengths,
         posts: store.posts,
         readers,
         queue,

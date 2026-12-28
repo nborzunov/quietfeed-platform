@@ -66,6 +66,12 @@ export const featuresOff = {
             return undefined
         },
     },
+    /** Nobody says how long a YouTube video takes. */
+    videoLengths: {
+        async of() {
+            return new Map<string, number>()
+        },
+    },
     olderPosts,
     sourceHistories: {
         async statesByLinks() {

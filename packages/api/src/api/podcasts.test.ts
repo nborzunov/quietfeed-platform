@@ -62,6 +62,24 @@ async function world(t: TestContext, feed: string) {
     let clock = Date.now()
     return {
         answers,
+        deps,
+        lengths: async (link: string) =>
+            (
+                await app.inject({
+                    method: "GET",
+                    url: "/feed/posts",
+                    headers: { cookie: "session=valid" },
+                    query: {
+                        userId: "u1",
+                        list: "subscription",
+                        rssLink: link,
+                    },
+                })
+            )
+                .json()
+                .posts.map(
+                    (post: { lengthSeconds?: number }) => post.lengthSeconds,
+                ) as (number | undefined)[],
         store,
         recorded,
         refresh: () =>
@@ -203,4 +221,56 @@ test("a member's own feed address is refused and nothing is stored; a feed with 
     answers[ordinary] = show(["o"], "")
     await follow(ordinary)
     assert.ok(await store.subscriptions.find("u1", ordinary))
+})
+
+test("a YouTube channel's videos get their length on a refresh, stored ones too; without an answer the refresh is as good", async (t) => {
+    const channel =
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa"
+    const videos = (ids: string[]) =>
+        `<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom"><title>Channel</title>${ids
+            .map(
+                (id) =>
+                    `<entry><id>yt:video:${id}</id><yt:videoId>${id}</yt:videoId><title>${id}</title><link rel="alternate" href="https://www.youtube.com/watch?v=${id}"/><published>2026-12-01T00:00:00Z</published></entry>`,
+            )
+            .join("")}</feed>`
+    const told = new Map<string, number>()
+    const asked: string[][] = []
+    const { answers, deps, lengths, store } = await world(t, show(["a"]))
+    answers[channel] = videos(["aaaaaaaaaaa"])
+    await store.sources.save(
+        new Source({
+            rssLink: channel,
+            kind: "video",
+            lastFetchAt: new Date(1),
+        }),
+    )
+    await store.subscriptions.create(
+        new Subscription({ userId: "u1", rssLink: channel }),
+    )
+    let day = 0
+    const refresh = () =>
+        refreshPostsAndSource(
+            channel,
+            {
+                ...deps,
+                videoLengths: {
+                    async of(ids) {
+                        asked.push([...ids])
+                        return told
+                    },
+                },
+            },
+            "manual",
+            new Date(Date.now() + (day += 1) * 24 * 60 * 60 * 1000),
+        )
+    await refresh()
+    assert.deepEqual(await lengths(channel), [undefined])
+
+    told.set("aaaaaaaaaaa", 61).set("bbbbbbbbbbb", 4000)
+    answers[channel] = videos(["bbbbbbbbbbb", "aaaaaaaaaaa"])
+    await refresh()
+    assert.deepEqual((await lengths(channel)).sort(), [4000, 61])
+    // Known ones are not asked about again.
+    await refresh()
+    assert.equal(asked.length, 2)
 })

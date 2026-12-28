@@ -46,6 +46,10 @@ export const postListQuery = z.object({
     muted: flag,
     /** One Source within a collection. */
     source: z.string().min(1).optional(),
+    /** How long Posts take, in Later; ones of unknown length are left out. */
+    length: z.enum(["short", "medium", "long"]).optional(),
+    /** Videos and episodes by how far the reader is, in Later. */
+    progress: z.enum(["not-started", "in-progress"]).optional(),
 })
 
 /** Where the reader stopped a video or podcast, in whole seconds. */
@@ -63,6 +67,8 @@ export const postSummary = z.object({
     /** ISO time, or "" when the Source gave no readable date. */
     pubDate: z.string(),
     contentSnippet: z.string(),
+    /** How long the Post takes, in seconds; absent while unknown. */
+    lengthSeconds: z.number().int().positive().optional(),
     imageUrl: z.string().optional(),
     read: z.boolean(),
     favoriteAt: z.string().optional(),
@@ -178,7 +184,13 @@ export const markListReadContract = {
     url: "/feed/posts/read",
     schema: {
         body: postListQuery
-            .omit({ unread: true, favorites: true, muted: true })
+            .omit({
+                unread: true,
+                favorites: true,
+                muted: true,
+                length: true,
+                progress: true,
+            })
             .extend({
                 favorites: z.boolean().optional(),
                 foundBefore: isoDateTime,

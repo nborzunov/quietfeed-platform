@@ -8,6 +8,7 @@ import {
     RECENT_POSTS,
     replacesSummary,
 } from "../../domain/posts/fullArticle.js"
+import { readingLength } from "../../domain/posts/postLength.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     siteWaitAfter,
@@ -121,7 +122,11 @@ export async function loadArticle(
     }
     if (!page || !replacesSummary(post, page)) return end("none")
     const { content } = page
-    await deps.posts.endArticle(postId, { state: "ready", content })
+    await deps.posts.endArticle(postId, {
+        state: "ready",
+        content,
+        lengthSeconds: readingLength(content),
+    })
     const read = { link: post.link, content }
     await deps.images.request(postImageOrigins(read), {
         uses: imageUses({ posts: [read] }),

@@ -149,3 +149,24 @@ test('Show Topics is on by default and remembered in the browser', () => {
 	again.open('reader', 'sources')
 	assert.equal(get(again).showTopics, false)
 })
+
+test('Later keeps its Length and Progress filters; a value it no longer knows is dropped', () => {
+	const saved = new Map<string, string>()
+	const storage = {
+		getItem: (key: string) => saved.get(key) ?? null,
+		setItem: (key: string, value: string) => {
+			saved.set(key, value)
+		},
+	}
+	const filters = createFilters(storage)
+	filters.open('reader', 'later')
+	filters.set({ length: 'medium', progress: 'not-started' })
+	const reopened = createFilters(storage)
+	reopened.open('reader', 'later')
+	assert.equal(get(reopened).length, 'medium')
+	assert.equal(get(reopened).progress, 'not-started')
+	saved.set('reader:reader:later', JSON.stringify({ length: 'epic' }))
+	const old = createFilters(storage)
+	old.open('reader', 'later')
+	assert.equal(get(old).length, undefined)
+})

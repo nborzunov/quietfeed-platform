@@ -17,9 +17,17 @@ test(
 		const post = server.posts.find(({ postId }) => postId === 'tools')!
 		post.content = '<p>Summed up here.</p>'
 		post.article = whole
+		// The answer waits until the summary was seen.
+		let answer = () => {}
+		const seen = new Promise<void>((resolve) => (answer = resolve))
+		await page.route('**/feed/post/article', async (route) => {
+			await seen
+			await route.fallback()
+		})
 		await page.goto('/?source=later&post=tools')
 		const reader = page.locator('[data-reader]')
 		await expect(reader.getByText('Summed up here.')).toBeVisible()
+		answer()
 		await expect(reader.getByText('The whole article begins.')).toBeVisible()
 		await expect(reader.getByText('Summed up here.')).toHaveCount(0)
 		await expect(
@@ -41,10 +49,16 @@ test('pointing at a row does not load its article', async ({ page }, info) => {
 		name: m.openPost(post.title),
 		exact: true,
 	})
-	await row.hover()
-	await expect
-		.poll(() => asked.some((path) => path.endsWith('/feed/post')))
-		.toBe(true)
+	// Until the page listens to the pointer, hovering does nothing.
+	await expect(async () => {
+		await page.mouse.move(0, 0)
+		await row.hover()
+		await expect
+			.poll(() => asked.some((path) => path.endsWith('/feed/post')), {
+				timeout: 1000,
+			})
+			.toBe(true)
+	}).toPass()
 	expect(asked.filter((path) => path.endsWith('/article'))).toEqual([])
 	await row.click()
 	await expect

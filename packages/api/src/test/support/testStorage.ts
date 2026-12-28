@@ -206,6 +206,7 @@ async function store(
                 summary: post.summary,
                 imageUrl: post.imageUrl ?? null,
                 discoveredAt: post.discoveredAt ?? null,
+                lengthSeconds: post.lengthSeconds ?? null,
             })),
         )
     if (state.subscriptions?.length)

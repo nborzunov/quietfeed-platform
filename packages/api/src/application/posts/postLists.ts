@@ -56,6 +56,8 @@ export type PostListItem = {
     link: string
     publishedAt?: Date
     contentSnippet: string
+    /** How long the Post takes, in seconds; absent while unknown. */
+    lengthSeconds?: number
     imageUrl?: string
     archivedImage?: ArchivedImage
     read: boolean
@@ -140,6 +142,7 @@ function toItem(row: ListedPost) {
         link: post.link,
         ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
         contentSnippet: post.contentSnippet,
+        ...(post.lengthSeconds ? { lengthSeconds: post.lengthSeconds } : {}),
         ...(post.imageUrl || post.leadImageUrl
             ? { imageUrl: post.imageUrl ?? post.leadImageUrl }
             : {}),

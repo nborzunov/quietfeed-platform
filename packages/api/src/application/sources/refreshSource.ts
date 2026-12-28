@@ -8,6 +8,7 @@ import {
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
 import { Post, PREVIEW_POSTS } from "../../domain/posts/post.js"
+import { withReadingLengths } from "../../domain/posts/postLength.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     PrivateProfile,
@@ -47,6 +48,7 @@ import type { Transaction } from "../transaction.js"
 import { arrivalMutes, type ArrivalMuteDeps } from "../muting/muteArrivals.js"
 import type { NewPostsHook } from "../notifications/newPostNotifications.js"
 import { failureCounts } from "./failureCounts.js"
+import { tellLengths, withLengths, type VideoLengths } from "./videoLengths.js"
 import { tellShorts, type ShortsCheck } from "./tellShorts.js"
 import { publishRefreshState, type RefreshEvents } from "./refreshEvents.js"
 
@@ -72,6 +74,8 @@ export interface RefreshSourceDeps {
     topics: ArrivalMuteDeps["topics"]
     /** Tells YouTube Shorts apart. */
     shorts: ShortsCheck
+    /** Says how long YouTube videos take. */
+    videoLengths: VideoLengths
     feeds: FeedFetcher
     transaction: Transaction
     /** Archives images of newly stored Posts and the Source; `noImageArchive` when the archive is off. */
@@ -153,6 +157,36 @@ async function withShorts(
 }
 
 /**
+ * Adds how long YouTube's videos take, which its feed doesn't say: to the
+ * Posts new to the Source, and to stored ones still without it. Only for a
+ * Source someone follows, so a preview stays quick.
+ */
+async function withVideoLengths(
+    rssLink: string,
+    posts: Post[],
+    stored: ReadonlySet<string>,
+    deps: RefreshSourceDeps,
+    followed: boolean,
+): Promise<Post[]> {
+    const videos = posts.filter((post) => youtubeVideo(post.link))
+    if (!followed || videos.length === 0) return posts
+    const unknown = new Set(
+        await deps.posts.lengthUnknown(
+            rssLink,
+            videos.flatMap(({ id }) => (stored.has(id) ? [id] : [])),
+        ),
+    )
+    const lengths = await tellLengths(
+        videos.filter(({ id }) => !stored.has(id) || unknown.has(id)),
+        deps.videoLengths,
+    )
+    await deps.posts.recordLengths(
+        new Map([...lengths].filter(([id]) => unknown.has(id))),
+    )
+    return withLengths(posts, lengths)
+}
+
+/**
  * Counts how a refresh ended. A Source that was never read is left out while
  * it fails: its link may only be a reader's mistake. Never rejects.
  */
@@ -230,7 +264,16 @@ async function fetchAndStoreSource(
         rssLink,
         [...listed, ...withdrawn].map((post) => post.id),
     )
-    const posts = await withShorts(rssLink, listed, before, deps, now, followed)
+    const posts = withReadingLengths(
+        await withVideoLengths(
+            rssLink,
+            await withShorts(rssLink, listed, before, deps, now, followed),
+            before,
+            deps,
+            followed,
+        ),
+        storedSource.kind,
+    )
     const answer: LastAnswer = {
         fingerprint: feedFingerprint(fetched),
         readAt: now.getTime(),

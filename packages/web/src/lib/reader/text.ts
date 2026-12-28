@@ -46,6 +46,19 @@ export function formatUpdated(value: string | undefined, now: number): string {
 	return formatWhen(value, new Date(now))
 }
 
+/**
+ * How long a Post takes, in whole minutes: "8 min", "1 h 20 min". Nothing
+ * while unknown, nor for a short social Post, read whole in its row.
+ */
+export function postLength(post: {
+	lengthSeconds?: number
+	short?: boolean
+}): string {
+	if (!post.lengthSeconds || post.short) return ''
+	const minutes = Math.max(1, Math.round(post.lengthSeconds / 60))
+	return m.length(Math.floor(minutes / 60), minutes % 60)
+}
+
 /** A place in an episode, as players write it: "4:05", "1:02:03". */
 export function clock(seconds: number): string {
 	const whole = Math.max(0, Math.floor(seconds))

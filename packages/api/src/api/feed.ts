@@ -62,6 +62,7 @@ import type { Transaction } from "../application/transaction.js"
 import type { StoredSourceLinks } from "../application/sources/storedSourceLinks.js"
 import type { FeedPages } from "../application/feeds/feedPages.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
+import type { VideoLengths } from "../application/sources/videoLengths.js"
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
 import type { OlderPostsHook } from "../application/sources/olderPosts.js"
@@ -85,6 +86,7 @@ export type FeedDeps = {
     topics: TopicRepository
     muteRules: ArrivalMuteDeps["muteRules"]
     shorts: ShortsCheck
+    videoLengths: VideoLengths
     feeds: FeedFetcher
     transaction: Transaction
     /** Resolves a pasted link, asking its platform: preview and subscribe. */
@@ -418,6 +420,8 @@ export function feedRoutes(
                     favoritesOnly: query.favorites,
                     showMuted: query.muted,
                     rssLink: query.source,
+                    length: query.length,
+                    progress: query.progress,
                 },
             }
         }

@@ -154,11 +154,15 @@ test("the first opening loads the article once for every reader; a refresh keeps
     assert.match(loaded.content, /the ending, which the feed never sends/)
     assert.doesNotMatch(loaded.content, /Home/)
     assert.equal(loaded.contentSnippet, "About a.")
+    // Known now that the whole text is.
+    assert.ok(loaded.lengthSeconds > 60)
+    assert.equal((await read("b")).lengthSeconds, undefined)
     assert.ok(archived.includes("https://news.example/bridge.png"))
 
     answers[rssLink] = feed(["a", "b", "c"], (name) => `More about ${name}.`)
     await refresh()
     assert.equal((await read("a")).content, loaded.content)
+    assert.equal((await read("a")).lengthSeconds, loaded.lengthSeconds)
     assert.equal((await read("b")).content, "More about b.")
     assert.equal((await read("b")).fullArticle, undefined)
     await work()

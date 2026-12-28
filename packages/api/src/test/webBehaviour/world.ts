@@ -47,6 +47,7 @@ export type WorldPost = {
     favoriteAt?: string
     laterAt?: string
     playback?: { position: number; duration: number }
+    lengthSeconds?: number
 }
 
 export type WorldSubscription = {

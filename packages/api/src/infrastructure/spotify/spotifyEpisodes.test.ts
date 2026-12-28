@@ -23,6 +23,7 @@ type RecordedEpisode = {
     description: string
     release_date: string
     images: { url: string }[]
+    duration_ms: number
 }
 type RecordedPage = { items: (RecordedEpisode | null)[]; total: number }
 
@@ -79,6 +80,7 @@ test("a loaded episode has its title, link, release date, artwork and descriptio
         contentSnippet: episode!.description,
         summary: episode!.description,
         imageUrl: episode!.images[0]!.url,
+        lengthSeconds: Math.round(episode!.duration_ms / 1000),
     })
     // A release date known only to the month is the first of that month.
     const last = await reader().readPage(SHOW_LINK, "50")

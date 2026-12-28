@@ -28,6 +28,7 @@ export const featureSpecs = {
 		'media-players.spec.ts',
 		'episode-player.spec.ts',
 		'full-article.spec.ts',
+		'post-lengths.spec.ts',
 		'media-progress.spec.ts',
 		'cursor.spec.ts',
 		'errors.spec.ts',

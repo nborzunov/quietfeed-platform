@@ -49,6 +49,9 @@ type Track = {
     created_at?: string
     description?: string | null
     artwork_url?: string | null
+    /** In milliseconds; `duration` is shorter where only a part plays. */
+    full_duration?: number
+    duration?: number
 }
 type Tracks = { collection?: Track[]; next_href?: string | null }
 
@@ -206,6 +209,7 @@ function trackPost(track: Track): FetchedFeedItem[] {
         publishedAt: date ? new Date(date) : undefined,
         description: track.description,
         imageUrl: largePicture(track.artwork_url),
+        length: (track.full_duration ?? track.duration ?? 0) / 1000,
     })
 }
 

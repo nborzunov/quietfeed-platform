@@ -109,6 +109,16 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         const url = new URL(input instanceof Request ? input.url : input)
         // Every video of the channel is a Short.
         if (url.pathname.startsWith("/shorts/")) return new Response("")
+        if (url.pathname === "/youtube/v3/videos")
+            return Response.json({
+                items: url.searchParams
+                    .get("id")!
+                    .split(",")
+                    .map((id) => ({
+                        id,
+                        contentDetails: { duration: "PT45S" },
+                    })),
+            })
         if (url.pathname === "/feeds/videos.xml")
             return new Response(channelXml(url.searchParams.get("channel_id")!))
         if (url.host === "push.example") {
@@ -152,6 +162,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             LOG_LEVEL: "fatal",
             METRICS_TOKEN,
             PLATFORMS_OFF: "vimeo",
+            YOUTUBE_API_KEY: "test-key",
             IMAGE_BUCKET: "images",
             IMAGE_PUBLIC_BASE_URL: ARCHIVE,
             OLDER_POSTS_PAGES_PER_SECOND: "50",
@@ -565,7 +576,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         )
     })
 
-    test("new Posts arrive muted by a Mute rule, and as Shorts YouTube is asked about", async () => {
+    test("new Posts arrive muted by a Mute rule, and as Shorts YouTube is asked about, with their length", async () => {
         const ada = await reader("muting.example")
         await ada.preview()
         await ada.subscribe()
@@ -619,10 +630,10 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         })
         const { posts } = (
             await ada.call("GET", `/feed/posts?${query}`)
-        ).json() as { posts: { muted?: object }[] }
+        ).json() as { posts: { muted?: object; lengthSeconds?: number }[] }
         assert.deepEqual(
-            posts.map(({ muted }) => muted),
-            [{ reason: "short" }],
+            posts.map(({ muted, lengthSeconds }) => [muted, lengthSeconds]),
+            [[{ reason: "short" }, 45]],
         )
     })
 

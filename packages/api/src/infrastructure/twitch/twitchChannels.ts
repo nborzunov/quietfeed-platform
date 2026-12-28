@@ -43,7 +43,7 @@ const CHANNEL_BY_NAME = "query($login:String!){user(login:$login){id}}"
 const BROADCASTS = `query($id:ID!,$first:Int!){user(id:$id){
     displayName profileImageURL(width:300)
     videos(first:$first,type:ARCHIVE,sort:TIME){edges{node{
-        id title status publishedAt previewThumbnailURL(width:640,height:360)
+        id title status publishedAt lengthSeconds previewThumbnailURL(width:640,height:360)
     }}}
 }}`
 
@@ -52,6 +52,7 @@ type Broadcast = {
     title?: string | null
     status?: string
     publishedAt?: string
+    lengthSeconds?: number
     previewThumbnailURL?: string
 }
 type Channel = {
@@ -216,6 +217,7 @@ function broadcastPost(
         link: `https://www.twitch.tv/videos/${id}`,
         publishedAt: publishedAt ? new Date(publishedAt) : undefined,
         // Twitch's stand-in until the picture is made; a later poll has it.
+        length: broadcast.lengthSeconds,
         imageUrl: String(image).includes("/_404/") ? undefined : image,
     })
 }

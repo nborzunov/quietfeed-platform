@@ -68,6 +68,7 @@ export function toPostSummary(
         | "contentSnippet"
         | "imageUrl"
         | "discoveredAt"
+        | "lengthSeconds"
     > & { leadImageTag: string | null },
 ): PostSummary {
     const lead = row.leadImageTag
@@ -83,11 +84,14 @@ export function toPostSummary(
         contentSnippet: row.contentSnippet,
         ...(row.imageUrl ? { imageUrl: row.imageUrl } : {}),
         ...(row.discoveredAt ? { discoveredAt: row.discoveredAt } : {}),
+        ...(row.lengthSeconds ? { lengthSeconds: row.lengthSeconds } : {}),
     }
 }
 
 /** What a saved Post's content becomes: a loaded full article outlives the feed's text. */
 const keptContent = sql`case when ${posts.articleState} = 'ready' then ${posts.content} else excluded.content end`
+/** Its length stays with it; otherwise a new one replaces the old. */
+const keptLength = sql`case when ${posts.articleState} = 'ready' then ${posts.lengthSeconds} else coalesce(excluded.length_seconds, ${posts.lengthSeconds}) end`
 
 export class PostgresPostRepository implements PostRepository {
     constructor(private readonly database: DatabaseHandle) {}
@@ -289,12 +293,12 @@ export class PostgresPostRepository implements PostRepository {
                         summary: sql`excluded.summary`,
                         imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
                         audioUrl: sql`coalesce(excluded.audio_url, ${posts.audioUrl})`,
-                        lengthSeconds: sql`coalesce(excluded.length_seconds, ${posts.lengthSeconds})`,
+                        lengthSeconds: keptLength,
                     },
                     // A Post stays with the Source that first stored it: another
                     // Source listing the same id changes nothing. Nor is a Post
                     // that did not change written again.
-                    setWhere: sql`${posts.rssLink} = excluded.rss_link and (${posts.title}, ${posts.link}, ${posts.pubDate}, ${posts.content}, ${posts.contentSnippet}, ${posts.summary}, ${posts.imageUrl}, ${posts.audioUrl}, ${posts.lengthSeconds}) is distinct from (excluded.title, excluded.link, excluded.pub_date, ${keptContent}, excluded.content_snippet, excluded.summary, coalesce(excluded.image_url, ${posts.imageUrl}), coalesce(excluded.audio_url, ${posts.audioUrl}), coalesce(excluded.length_seconds, ${posts.lengthSeconds}))`,
+                    setWhere: sql`${posts.rssLink} = excluded.rss_link and (${posts.title}, ${posts.link}, ${posts.pubDate}, ${posts.content}, ${posts.contentSnippet}, ${posts.summary}, ${posts.imageUrl}, ${posts.audioUrl}, ${posts.lengthSeconds}) is distinct from (excluded.title, excluded.link, excluded.pub_date, ${keptContent}, excluded.content_snippet, excluded.summary, coalesce(excluded.image_url, ${posts.imageUrl}), coalesce(excluded.audio_url, ${posts.audioUrl}), ${keptLength})`,
                 })
                 // A row this statement inserted has no deleting transaction yet.
                 .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
@@ -369,15 +373,51 @@ export class PostgresPostRepository implements PostRepository {
     async endArticle(
         postId: string,
         result:
-            { state: "ready"; content: string } | { state: "none" | "failed" },
+            | { state: "ready"; content: string; lengthSeconds?: number }
+            | { state: "none" | "failed" },
     ): Promise<void> {
         await this.database.current
             .update(posts)
             .set({
                 articleState: result.state,
-                ...("content" in result ? { content: result.content } : {}),
+                ...(result.state === "ready"
+                    ? {
+                          content: result.content,
+                          lengthSeconds: result.lengthSeconds ?? null,
+                      }
+                    : {}),
             })
             .where(and(eq(posts.id, postId), eq(posts.articleState, "loading")))
+    }
+
+    async lengthUnknown(rssLink: string, postIds: string[]): Promise<string[]> {
+        const unknown: string[] = []
+        for (const batch of batches(postIds)) {
+            const rows = await this.database.current
+                .select({ id: posts.id })
+                .from(posts)
+                .where(
+                    and(
+                        eq(posts.rssLink, rssLink),
+                        inArray(posts.id, batch),
+                        isNull(posts.lengthSeconds),
+                    ),
+                )
+            unknown.push(...rows.map(({ id }) => id))
+        }
+        return unknown
+    }
+
+    async recordLengths(lengths: ReadonlyMap<string, number>): Promise<void> {
+        for (const batch of batches([...lengths])) {
+            const values = sql.join(
+                batch.map(([id, length]) => sql`(${id}, ${length}::int)`),
+                sql`, `,
+            )
+            await this.database.current.execute(
+                sql`update ${posts} set "length_seconds" = told.length from (values ${values}) as told(id, length) where ${posts.id} = told.id and ${posts.lengthSeconds} is null`,
+            )
+        }
     }
 
     async shortUnknown(

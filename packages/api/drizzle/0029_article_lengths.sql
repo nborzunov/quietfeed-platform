@@ -1,0 +1,36 @@
+-- Articles stored before get their reading time, as `readingLength` works it
+-- out (domain/posts/postLength.ts): 230 words a minute, or 500 characters of
+-- a script without spaces. Short Posts of a Source whose recent Posts are
+-- mostly short stay without one: they are only summaries (`isSummaryOnly`).
+WITH "texts" AS (
+	SELECT "posts"."id", "posts"."rss_link", "posts"."pub_date", "posts"."content",
+		"sources"."platform" IN ('bluesky', 'mastodon', 'telegram') IS TRUE AS "social",
+		btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+			CASE WHEN "posts"."content" = '' THEN "posts"."summary" ELSE "posts"."content" END,
+			'<!--.*?-->', ' ', 'g'),
+			'<script\M.*?</script[^>]*>', ' ', 'gi'),
+			'<style\M.*?</style[^>]*>', ' ', 'gi'),
+			'</?[a-z!?][^>]*>', ' ', 'gi'),
+			'&nbsp;|&#160;', ' ', 'gi'),
+			'&(#\d+|#x[0-9a-f]+|[a-z]+\d*);', '.', 'gi'),
+			'\s+', ' ', 'g')) AS "text"
+	FROM "posts" JOIN "sources" ON "sources"."rss_link" = "posts"."rss_link"
+	WHERE "posts"."length_seconds" IS NULL AND ("sources"."kind" IS NULL OR "sources"."kind" = 'posts')
+), "ranked" AS (
+	SELECT *, length("text") < 1000 AND NOT (length("text") < 40 AND "content" ~* '<img\M') AS "short",
+		row_number() OVER (PARTITION BY "rss_link" ORDER BY "pub_date" DESC NULLS LAST, "id") AS "place"
+	FROM "texts"
+), "summary_only" AS (
+	SELECT "rss_link" FROM "ranked" WHERE "place" <= 10 AND NOT "social"
+	GROUP BY "rss_link" HAVING count(*) FILTER (WHERE "short") >= count(*) * 0.8
+), "lengths" AS (
+	SELECT "id", ceil(
+		coalesce(array_length(regexp_split_to_array(nullif(btrim(regexp_replace("text", '[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]', ' ', 'g')), ''), '\s+'), 1), 0) * 60 / 230.0
+		+ length(regexp_replace("text", '[^\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]', '', 'g')) * 60 / 500.0
+	)::int AS "seconds"
+	FROM "ranked"
+	WHERE NOT ("short" AND "rss_link" IN (SELECT "rss_link" FROM "summary_only"))
+)
+UPDATE "posts" SET "length_seconds" = "lengths"."seconds"
+FROM "lengths"
+WHERE "lengths"."id" = "posts"."id" AND "lengths"."seconds" BETWEEN 1 AND 360000;

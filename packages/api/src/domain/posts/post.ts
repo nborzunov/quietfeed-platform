@@ -86,6 +86,7 @@ export type PostSummary = Pick<
     | "contentSnippet"
     | "imageUrl"
     | "discoveredAt"
+    | "lengthSeconds"
 > & {
     /** The first image in the content, for a row thumbnail when the feed gave none. */
     leadImageUrl?: string
@@ -107,6 +108,7 @@ export function postSummary(post: Post): PostSummary {
         contentSnippet: post.contentSnippet,
         ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
         ...(post.discoveredAt ? { discoveredAt: post.discoveredAt } : {}),
+        ...(post.lengthSeconds ? { lengthSeconds: post.lengthSeconds } : {}),
         ...(lead ? { leadImageUrl: lead } : {}),
     }
 }

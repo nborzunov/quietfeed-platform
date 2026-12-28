@@ -24,7 +24,7 @@ select 'https://bench.example/s' || n || '.xml', 'Source ' || n,
 from generate_series(1, 1000) n;
 
 -- Post k = 1 is the newest of its Source.
-insert into posts (id, rss_link, title, link, pub_date, content, content_snippet, summary, discovered_at)
+insert into posts (id, rss_link, title, link, pub_date, content, content_snippet, summary, discovered_at, length_seconds)
 select 'bench-s' || s || '-p' || k,
        'https://bench.example/s' || s || '.xml',
        'Post ' || k || ' of Source ' || s,
@@ -34,7 +34,9 @@ select 'bench-s' || s || '-p' || k,
        '<p><img src="https://bench.example/i/' || s || '-' || k || '.jpg">' || repeat('Lorem ipsum dolor sit amet. ', 20) || '</p>',
        repeat('Lorem ipsum dolor sit amet. ', 4),
        '',
-       now() - make_interval(hours => k * 6)
+       now() - make_interval(hours => k * 6),
+       -- Every 10th length is unknown (#157).
+       case when k % 10 > 0 then (s * 1000 + k) * 37 % 6000 + 1 end
 from generate_series(1, 1000) s
 cross join lateral generate_series(1, case when s <= 300 then 1000 else 100 end) k;
 

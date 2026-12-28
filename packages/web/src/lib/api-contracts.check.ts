@@ -242,7 +242,10 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<
-			{ userId: string } & Omit<api.PostListQuery, 'unread' | 'muted'> & {
+			{ userId: string } & Omit<
+				api.PostListQuery,
+				'unread' | 'muted' | 'length' | 'progress'
+			> & {
 					foundBefore: string
 				},
 			C.ContractBody<typeof C.markListReadContract>

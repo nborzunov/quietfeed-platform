@@ -1,4 +1,5 @@
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
+import { lengthInSeconds } from "../../domain/posts/postLength.js"
 import { UnreadableAnswer } from "./readAnswer.js"
 import { escapeHtml, paragraphsHtml, webUrl } from "./postHtml.js"
 
@@ -27,6 +28,8 @@ export function mediaPost(media: {
     publishedAt: Date | undefined
     description?: unknown
     imageUrl?: unknown
+    /** In seconds. */
+    length?: unknown
 }): FetchedFeedItem[] {
     const link = webUrl(media.link)
     const { publishedAt } = media
@@ -34,6 +37,10 @@ export function mediaPost(media: {
     const text = typeof media.description === "string" ? media.description : ""
     const snippet = text.replace(/\s+/g, " ").trim()
     const imageUrl = webUrl(media.imageUrl)
+    const lengthSeconds =
+        typeof media.length === "number"
+            ? lengthInSeconds(media.length)
+            : undefined
     return [
         {
             id: media.id,
@@ -44,6 +51,7 @@ export function mediaPost(media: {
             contentSnippet: snippet,
             summary: snippet,
             ...(imageUrl ? { imageUrl } : {}),
+            ...(lengthSeconds ? { lengthSeconds } : {}),
         },
     ]
 }

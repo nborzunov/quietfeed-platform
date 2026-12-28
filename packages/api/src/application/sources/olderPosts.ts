@@ -1,3 +1,5 @@
+import { withReadingLengths } from "../../domain/posts/postLength.js"
+import { tellLengths, withLengths, type VideoLengths } from "./videoLengths.js"
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { imageUses } from "../../domain/images/imageOrigins.js"
@@ -92,7 +94,12 @@ const OLDER_IMAGE_PAGE = 500
 export interface OlderPostsDeps {
     histories: SourceHistoryRepository
     /** Tells an outage of ours from a Source that does not answer. */
-    sources: Pick<SourceRepository, "anyReachedSince" | "neighboursReadable">
+    sources: Pick<
+        SourceRepository,
+        "anyReachedSince" | "neighboursReadable" | "findByLink"
+    >
+    /** Says how long YouTube videos take. */
+    videoLengths: VideoLengths
     siteWaits: SiteWaitRepository
     /** Their Sources load nothing: the pages wait. */
     platformsOff: PlatformsOff
@@ -279,7 +286,10 @@ export async function loadOlderPostsPage(
         })
         return { status: "skipped" }
     }
-    const posts = page.items.map((item) => fetchedPost(rssLink, item))
+    const read = page.items.map((item) => fetchedPost(rssLink, item))
+    const lengths = await tellLengths(read, deps.videoLengths)
+    const source = await deps.sources.findByLink(rssLink)
+    const posts = withReadingLengths(withLengths(read, lengths), source?.kind)
     return ownWork(() => storePage(input, history, posts, page.next, deps))
 }
 

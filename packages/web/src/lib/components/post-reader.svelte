@@ -29,6 +29,7 @@
 	import { isPlainClick } from '#lib/navigation/plain-click.ts'
 	import {
 		formatWhen,
+		postLength,
 		httpLink,
 		kindLabel,
 		plainSnippet,
@@ -81,6 +82,7 @@
 	let snippet = $derived(postSnippet(post) || plainSnippet(post.content))
 	let original = $derived(httpLink(post.link))
 	let playable = $derived(postMedia(post) !== null)
+	let length = $derived(postLength(post))
 	let when = $derived(formatWhen(post.pubDate))
 </script>
 
@@ -121,6 +123,7 @@
 		{#if when}
 			<time class="px-1" datetime={post.pubDate}>{when}</time>
 		{/if}
+		{#if length}<span class="px-1" data-length>{length}</span>{/if}
 		{#if post.muted}
 			<span class="inline-flex min-w-0 items-center gap-1.5 px-1" data-muted>
 				<SpeakerSlashIcon size={16} class="shrink-0" aria-hidden="true" />
@@ -317,7 +320,7 @@
 						postId={post.postId}
 						link={post.link}
 						audioUrl={post.audioUrl}
-						length={post.playback?.duration}
+						length={post.playback?.duration ?? post.lengthSeconds}
 						{title}
 						start={playerStart}
 						onReport={onPlayerReport}

@@ -28,6 +28,16 @@ export function showsPlaybackProgress(playback: Playback | undefined): boolean {
     return progress > 0 && progress < PLAYBACK_READ_RATIO
 }
 
+/** How far a video or episode is; undefined for a Post that does not play. */
+export function playbackState(
+    kind: string | undefined,
+    playback: Playback | undefined,
+): "not-started" | "in-progress" | "finished" | undefined {
+    if (!keepsPlayback(kind)) return undefined
+    if (showsPlaybackProgress(playback)) return "in-progress"
+    return playbackProgress(playback) > 0 ? "finished" : "not-started"
+}
+
 /**
  * The new position crosses about 90%: the Post becomes read. Positions already
  * past it do not finish it again, so a finished Post marked unread with `m`

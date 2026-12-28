@@ -18,6 +18,7 @@
 		sortOptions,
 		type Filters,
 	} from '#lib/reader/filters.ts'
+	import type { LengthFilter, ProgressFilter } from '#lib/api.ts'
 	import { NEW_POSTS } from '#lib/reader/post-list.ts'
 	import {
 		iconButtonClass,
@@ -44,6 +45,7 @@
 		/** The Topics didn't load, so organizing is paused. */
 		organizeDisabled?: boolean
 	} = $props()
+	let later = $derived(view === 'later')
 	let collection = $derived(view === 'favorite' || view === 'later')
 	/**
 	 * Subscription and Topic lists apply Unread (`listQuery`), and an unread link
@@ -57,7 +59,10 @@
 		scope === 'sources'
 			? Number(value.unread)
 			: collection
-				? Number(value.kind !== 'all') + Number(!!value.source)
+				? Number(value.kind !== 'all') +
+					Number(!!value.source) +
+					Number(later && !!value.length) +
+					Number(later && !!value.progress)
 				: Number(value.favorites) +
 					Number(postUnread && value.unread) +
 					Number(postUnread && !!value.showMuted),
@@ -71,6 +76,7 @@
 	let fieldLabel = $derived(
 		scope === 'sources' ? m.filterSubscriptions : m.filterByTitle,
 	)
+	const progressHintId = $props.id()
 	const selectClass =
 		'min-h-11 w-full rounded-xl border border-line bg-reader py-2 pl-3 pr-9 text-sm text-ink focus:border-accent focus:ring-accent/20'
 </script>
@@ -207,6 +213,50 @@
 										</option>
 									</select>
 								</label>
+								{#if later}
+									<label class="grid gap-2 text-xs font-semibold text-muted">
+										{m.lengthFilter}<select
+											class={selectClass}
+											value={value.length ?? ''}
+											onchange={(event) =>
+												onChange({
+													length: (event.currentTarget.value || undefined) as
+														LengthFilter | undefined,
+												})}
+										>
+											<option value="">
+												{m.anyLength}
+											</option>{#each Object.entries(m.lengths) as [length, label] (length)}<option
+													value={length}
+												>
+													{label}
+												</option>{/each}
+										</select>
+									</label>
+									<label class="grid gap-2 text-xs font-semibold text-muted">
+										{m.progressFilter}<select
+											class={selectClass}
+											value={value.progress ?? ''}
+											aria-describedby={progressHintId}
+											onchange={(event) =>
+												onChange({
+													progress: (event.currentTarget.value || undefined) as
+														ProgressFilter | undefined,
+												})}
+										>
+											<option value="">
+												{m.anyProgress}
+											</option>{#each Object.entries(m.progresses) as [progress, label] (progress)}<option
+													value={progress}
+												>
+													{label}
+												</option>{/each}
+										</select>
+										<span class="font-medium" id={progressHintId}>
+											{m.progressHint}
+										</span>
+									</label>
+								{/if}
 							{/if}
 							{#if activeCount}<button
 									class="min-h-10 border-t border-line pt-3 text-left text-sm font-semibold text-accent"
@@ -218,6 +268,8 @@
 														favorites: false,
 														kind: 'all',
 														source: '',
+														length: undefined,
+														progress: undefined,
 														...(postUnread
 															? { unread: false, showMuted: false }
 															: {}),

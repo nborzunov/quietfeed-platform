@@ -1180,6 +1180,21 @@ export const messages = {
 	posts: 'Posts',
 	video: 'Video',
 	podcast: 'Podcast',
+	lengthFilter: 'Length',
+	anyLength: 'Any length',
+	lengths: {
+		short: 'Under 20 min',
+		medium: '20–60 min',
+		long: 'Over 1 h',
+	},
+	progressFilter: 'Progress',
+	anyProgress: 'Any progress',
+	progresses: {
+		'not-started': 'Not started',
+		'in-progress': 'In progress',
+	},
+	/** Under the Progress filter: articles have none. */
+	progressHint: 'Videos and episodes only.',
 	clearFilters: 'Clear filters',
 	sortBy: 'Sort by',
 	filterSubscriptionsByKind: 'Filter subscriptions by Kind',
@@ -1502,6 +1517,13 @@ export const messages = {
 	addToFavorites: 'Add to Favorites',
 	savedForLater: 'Saved for Later',
 	savedForLaterDescription: 'Saved for Later.',
+	/** How long a Post takes to read, watch or hear. */
+	length: (hours: number, minutes: number) =>
+		[hours ? `${hours} h` : '', minutes ? `${minutes} min` : '']
+			.filter(Boolean)
+			.join(' '),
+	/** The same, in the row's description for screen readers. */
+	lengthDescription: (length: string) => `Length: ${length}.`,
 	/** A video or podcast row's progress: whole minutes left, at least one. */
 	minutesLeft: (minutes: number) => `${minutes} min left`,
 	/** The same, in the row's description for screen readers. */

@@ -92,6 +92,7 @@ import {
     noPostIndex,
     postIndexFromConfig,
 } from "./infrastructure/search/searchConfig.js"
+import { youtubeLengths } from "./infrastructure/youtube/youtubeLengths.js"
 import { youtubeShorts } from "./infrastructure/youtube/youtubeShorts.js"
 import { muteRuleRoutes } from "./api/muteRules.js"
 import { registerSearchJobs } from "./infrastructure/search/searchJobs.js"
@@ -314,10 +315,16 @@ export async function buildApp(
         }),
     )
 
+    const videoLengths = youtubeLengths({
+        apiKey: config.YOUTUBE_API_KEY,
+        fetchApi: outside.fetch,
+        log: app.log.child({ component: "youtube-lengths" }),
+    })
     const historyLog = app.log.child({ component: "older-posts" })
     const olderPosts = {
         histories: app.repositories.sourceHistories,
         sources: app.repositories.sources,
+        videoLengths,
         siteWaits: app.repositories.siteWaits,
         platformsOff: off,
         posts: app.repositories.posts,
@@ -348,6 +355,7 @@ export async function buildApp(
         topics: app.repositories.topics,
         muteRules: app.repositories.muteRules,
         shorts: youtubeShorts(fetchSource),
+        videoLengths,
         feeds: sourceReader,
         sourceLinks: sourceReader,
         feedPages: sourceReader,

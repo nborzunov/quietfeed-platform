@@ -204,6 +204,13 @@
       "when": 1798493009496,
       "tag": "0028_full_articles",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798493610047,
+      "tag": "0029_article_lengths",
+      "breakpoints": true
     }
   ]
 }

@@ -47,8 +47,13 @@ export interface PostRepository {
     endArticle(
         postId: string,
         result:
-            { state: "ready"; content: string } | { state: "none" | "failed" },
+            | { state: "ready"; content: string; lengthSeconds?: number }
+            | { state: "none" | "failed" },
     ): Promise<void>
+    /** The Source's Posts among the given ones whose length is not known. */
+    lengthUnknown(rssLink: string, postIds: string[]): Promise<string[]>
+    /** Records lengths in seconds, by Post id; one already known stays. */
+    recordLengths(lengths: ReadonlyMap<string, number>): Promise<void>
     /**
      * The Source's Posts found since then whose format nobody could tell yet
      * (`Post.isShort`), of the given ones.

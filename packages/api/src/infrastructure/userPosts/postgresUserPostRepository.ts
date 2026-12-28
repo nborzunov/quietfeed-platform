@@ -5,6 +5,7 @@ import {
     eq,
     exists,
     gt,
+    gte,
     ilike,
     inArray,
     isNotNull,
@@ -20,8 +21,10 @@ import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core"
 import type { Page, PageRequest } from "../../domain/pagination.js"
 import {
     holdsChangedStatesOnly,
+    LENGTH_RANGES,
     positionOf,
     postListSort,
+    type LengthRange,
     type MarkAllAsRead,
     type PostList,
     type PostListPosition,
@@ -191,6 +194,26 @@ function hidesMuted({ filters }: PostList): boolean {
     return !filters.showMuted && !filters.unreadOnly
 }
 
+function ofLength(range: LengthRange): SQL | undefined {
+    const { from, to } = LENGTH_RANGES[range]
+    return and(
+        gte(posts.lengthSeconds, from),
+        to === undefined ? undefined : lte(posts.lengthSeconds, to),
+    )
+}
+
+/** SQL form of `playbackState` (domain/userPosts/playback.ts), over 90% as tenths. */
+function atProgress(progress: "not-started" | "in-progress"): SQL | undefined {
+    const { playbackPosition: position, playbackDuration: duration } = userPosts
+    const saved = sql`${position} > 0 and ${position} <= ${duration}`
+    return and(
+        inArray(sources.kind, ["video", "podcast"]),
+        progress === "in-progress"
+            ? sql`${saved} and ${position}::bigint * 10 < ${duration}::bigint * 9`
+            : sql`(${saved}) is not true`,
+    )
+}
+
 /** SQL form of the domain rule `isInPostList` (domain/posts/postList.ts). */
 function inPostList(list: PostList): SQL | undefined {
     const { scope, filters } = list
@@ -216,6 +239,8 @@ function inPostList(list: PostList): SQL | undefined {
         filters.favoritesOnly ? isNotNull(userPosts.favoriteAt) : undefined,
         ofKind(filters.kind),
         filters.rssLink ? eq(userPosts.rssLink, filters.rssLink) : undefined,
+        filters.length ? ofLength(filters.length) : undefined,
+        filters.progress ? atProgress(filters.progress) : undefined,
         filters.search
             ? ilike(posts.title, containing(filters.search))
             : undefined,
@@ -291,6 +316,7 @@ const listedPostColumns = {
     contentSnippet: posts.contentSnippet,
     imageUrl: posts.imageUrl,
     discoveredAt: posts.discoveredAt,
+    lengthSeconds: posts.lengthSeconds,
     // The first <img> tag, so rows keep a thumbnail without the content.
     leadImageTag: sql<
         string | null
