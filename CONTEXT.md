@@ -41,6 +41,14 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Owner decision (2026-12-28)**: a site too slow to search for a feed is "unavailable", not "no feed found".
 - **Next action**: #74 is complete; pick the next Ready issue on the board.
 
+## Podcasts, YouTube import, full articles and lengths (#157)
+
+- [#157](https://github.com/nborzunov/quietfeed-platform/issues/157) is on branch `nborzunov/podcasts-import-fulltext-later-157`, [PR #158](https://github.com/nborzunov/quietfeed-platform/pull/158), migrations 0027 to 0029. Checks and evidence are recorded in the PR.
+- **Podcasts in RSS** (`itunes:category` tells one) have Kind podcast and play in the app. **Apple Podcasts links** resolve to the show's own feed. **Personal feeds** (`domain/sources/personalFeed.ts`) are refused before anything is asked or stored.
+- **Full articles** (`application/posts/fullArticle.ts`): one fetch per Post for all readers, on opening or saving to Later, never by hovering. A failure says nothing about the Source.
+- **Lengths** (`domain/posts/postLength.ts`): migration 0029 repeats `readingLength` in SQL and a test compares them. YouTube's come from the Data API (`youtubeLengths.ts`), and a used-up quota only leaves them out.
+- **Next action**: owner review and merge of PR #158.
+
 ## Issue batch of 2026-12-28 (#73, #82, #83, #123, #129, #130, #131)
 
 - **Branch** `nborzunov/feat/issue-batch`, [PR #154](https://github.com/nborzunov/quietfeed-platform/pull/154) to `main`. Each issue came in through its own reviewed PR: #123 in #147, #82 in #148, #130 in #149, #131 in #150, #73 in #151, #83 in #156, #129 in #155. The details are in those PRs and the API README. Migrations 0022 (#82), 0023 (#73) and 0024 (#129).
@@ -176,12 +184,20 @@ A feed shared by every user who follows it. Its address is an RSS link, a YouTub
 _Avoid_: Feed address, subscription
 
 **Kind**:
-What a source carries. A YouTube channel, a Twitch channel and a Vimeo creator are video. A Spotify show, a SoundCloud artist and a Bandcamp artist or label are podcast. An RSS source or a social account is posts, even when a post holds a video.
+What a source carries. A YouTube channel, a Twitch channel and a Vimeo creator are video. A Spotify show, a SoundCloud artist, a Bandcamp artist or label and an RSS feed that describes itself as a podcast are podcast. Any other RSS source and a social account are posts, even when a post holds a video.
 _Avoid_: Type, category, topic
 
 **Post**:
 One piece of content from a source. A video and a podcast episode are both posts.
 _Avoid_: Item, entry
+
+**Length**:
+How long a Post takes: seconds for a video or an episode, as its platform or feed says, and reading time from the number of words for an article. Kept once on the shared Post. Unknown is allowed and shows nothing.
+_Avoid_: Duration (a player's own number), size
+
+**Summary-only Source**:
+An RSS Source whose recent Posts are nearly all short, because its feed gives only the start of each article. The first reader to open a Post, or to save it to Later, has the whole article loaded from its page, for everyone.
+_Avoid_: Partial feed, truncated feed
 
 **Short Post**:
 A Post from a social account, which has no title of its own. Its title is the start of its text, trimmed at a word, and its snippet is what the title left out. The opened Post shows the text without a headline. Reposts and replies to other people are not Posts of the account; its own threads and quote posts are (owner, 2026-12-23, #56).
@@ -231,7 +247,7 @@ Finding any Post the reader may see by its title or text, on the search page or 
 _Avoid_: Title search, full-text search (in reader text)
 
 **Filter**:
-Narrowing one open list, by title or by Kind, Source, Unread and Favorites. It never leaves that list.
+Narrowing one open list, by title or by Kind, Source, Unread and Favorites, and in Later by Length and Progress. It never leaves that list.
 _Avoid_: Search (for the box above a list)
 
 **Search copy**:

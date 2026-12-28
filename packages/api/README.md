@@ -153,6 +153,17 @@ A **summary-only Source** is an RSS feed whose recent Posts are short (`isSummar
 - **Keep:** the article replaces `posts.content` only when it is clearly longer and speaks of the Post's title (`replacesSummary`). Refreshes then leave the content alone (`saveAll`). Search follows through its trigger, and inline pictures are archived.
 - **Failures:** they are stored with the Post only and never touch the Source. A refusal is final; a temporary failure may be tried on an opening an hour later, three times in all.
 
+## Post lengths
+
+`posts.length_seconds` is how long a Post takes, shared by every reader and null while unknown. A player's own number is never written there.
+
+- **Videos and episodes:** what the answer already read says: `itunes:duration` in a podcast's feed, `duration_ms` from Spotify, and the durations Vimeo's API, Twitch and SoundCloud list. Bandcamp's list and Vimeo's web pages say none.
+- **YouTube:** its feed has none, so `videos.list` is asked for 50 videos at once (`infrastructure/youtube/youtubeLengths.ts`), for new videos and stored ones still without a length. Without `YOUTUBE_API_KEY`, or after a refusal such as a used-up quota (nothing is asked for an hour then), the videos have no length and the refresh goes on.
+- **Articles:** reading time at 230 words a minute, or 500 characters a minute in scripts without spaces. In a summary-only Source a short Post has none until its article is loaded.
+- **Stored before migration 0029:** articles got theirs from the stored text; videos and episodes get theirs when a refresh lists them again, so ones that left the feed stay unknown.
+
+Later's `length` and `progress` filters follow `isInPostList`, like every filter; other lists ignore them.
+
 ## Imports
 
 `POST /import/preview` and the confirmation, `POST /import`, read a file: OPML (`domain/imports/opmlSubscriptions.ts`), or Google Takeout's `subscriptions.csv` of YouTube channels (`domain/imports/takeoutSubscriptions.ts`), whose columns are told apart by their values because its header is translated. Both end as `ImportedSubscriptions` and share everything after that. The confirmation stores an **import run**, one confirmed import with an outcome per feed. Runs take turns on the `imports` queue, a few feeds per turn and three runs at once, so a large file never holds up another reader's. Requests to one site are spaced per API instance. The reconciler queues a run whose job was lost, and "Try failed again" gives only the failed feeds another turn.

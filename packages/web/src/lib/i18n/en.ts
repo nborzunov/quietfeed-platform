@@ -99,7 +99,7 @@ export const messages = {
 	onboarding: {
 		title: 'Start with one Source you already follow',
 		description:
-			'A channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
+			'A channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, Apple Podcasts, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
 		suggestedLabel: 'Try one of these:',
 		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
 		suggestedNames: {
@@ -363,7 +363,7 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or to any site or blog. The Source shows up under it. If you type the link, choose Continue.',
+							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, Apple Podcasts, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or to any site or blog. The Source shows up under it. If you type the link, choose Continue.',
 							'If a site has several feeds, such as posts and comments, pick the one you want.',
 							'Choose Subscribe.',
 						],
@@ -405,6 +405,8 @@ export const messages = {
 						paragraphs: [
 							'Save a Post for another time with the clock, or with Save for Later in its options menu.',
 							'Later in the navigation lists them. Opening or reading a Post doesn’t take it off the list; choose Remove from Later when you’re done with it.',
+							'To find something that fits the time you have, open Filters and choose a Length: under 20 minutes, 20 to 60 minutes, or over an hour. Progress narrows the list to videos and episodes you haven’t started, or have.',
+							'A Post shows how long it takes to read, watch or hear when we know it. With a Length chosen, Posts without one are left out.',
 						],
 					},
 					{
@@ -1581,7 +1583,7 @@ export const messages = {
 	noMatchingSubscriptions: 'No matching subscriptions',
 	tryOtherWordsOrClearYourFilters: 'Try other words or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
-		'Add a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS link.',
+		'Add a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, Apple Podcasts, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS link.',
 	all: 'All',
 	noSubscriptionsYet: 'No subscriptions yet',
 	noPostSubscriptions: 'No post subscriptions',
@@ -1628,7 +1630,7 @@ export const messages = {
 	subscriptionPreviewEmptyDescription:
 		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
-		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or any site with an RSS feed.',
+		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, Apple Podcasts, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or any site with an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,
