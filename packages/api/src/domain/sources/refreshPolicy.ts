@@ -296,6 +296,13 @@ export class SourceUnavailable extends Error {
     }
 }
 
+/** Too many refreshes ran for this one to get its turn: the Source was not asked. */
+export class RefreshesBusy extends Error {
+    constructor() {
+        super("Too many refreshes at once")
+    }
+}
+
 /**
  * Until when a failure asks us to leave the whole site alone: it says we ask
  * too often, or that it is busy and when to come back. Undefined for a

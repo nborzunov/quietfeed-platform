@@ -1,12 +1,19 @@
+import type { RefreshMode } from "./refreshPolicy.js"
 import type { Source } from "./source.js"
 
 /** A Source to check now, and the site it is on (`siteOf`). */
 export type DueSource = { rssLink: string; site: string }
 
 export interface SourceRepository {
+    /**
+     * Runs `work` while no other refresh of this Source runs, on any instance.
+     * Only some refreshes run at once: one whose turn does not come in time
+     * throws `RefreshesBusy` without having run.
+     */
     serializeRefresh?<T>(
         rssLink: string,
         work: (overlapped?: boolean) => Promise<T>,
+        mode: RefreshMode,
     ): Promise<T>
     /**
      * Call inside the subscribe transaction, before reading the Source's Posts.
