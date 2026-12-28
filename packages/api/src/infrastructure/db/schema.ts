@@ -179,6 +179,10 @@ export const sourceHistories = pgTable(
             mode: "date",
         }).notNull(),
         error: text("error"),
+        /** The page the next ones are compared with (`PageCheckpoint`): its fingerprint. */
+        checkpoint: text("checkpoint"),
+        /** Pages with Posts read since the load began or last failed. */
+        checkpointPages: integer("checkpoint_pages"),
     },
     (table) => [
         check(
@@ -188,6 +192,10 @@ export const sourceHistories = pgTable(
         check(
             "source_histories_counts_check",
             sql`${table.pages} >= 0 and ${table.loaded} >= 0 and ${table.failures} >= 0`,
+        ),
+        check(
+            "source_histories_checkpoint_check",
+            sql`(${table.checkpoint} is null) = (${table.checkpointPages} is null)`,
         ),
         // The reconciler's sweep of loads still in progress.
         index("source_histories_loading_idx")
