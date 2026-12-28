@@ -7,7 +7,13 @@ import { confirmsEmail, createAccountState } from './state.ts'
 
 const email = 'reader@example.com'
 
-function setup(options: { failDownload?: boolean; failErase?: boolean } = {}) {
+function setup(
+	options: {
+		failDownload?: boolean
+		failErase?: boolean
+		links?: () => string[]
+	} = {},
+) {
 	const saved: string[] = []
 	const erased: string[] = []
 	let deleted = 0
@@ -21,6 +27,7 @@ function setup(options: { failDownload?: boolean; failErase?: boolean } = {}) {
 			if (options.failDownload) throw new ApiError(401, 'signed-out')
 			return { blob: new Blob([kind]), filename: `${kind}.file` }
 		},
+		linksIn: async () => options.links?.() ?? [],
 		erase: async (confirmation) => {
 			erased.push(confirmation)
 			if (options.failErase) throw new ApiError(500, 'internal')
@@ -51,6 +58,21 @@ test('downloads save the server file and report failures inline', async () => {
 	assert.deepEqual(failing.saved, [])
 	assert.equal(get(failing.account).exportMessage, m.errors.sessionEnded)
 	assert.equal(get(failing.account).downloading, undefined)
+})
+
+test('the subscriptions export names the Sources saved as links, until the next one', async () => {
+	let links = ['Telegram News', 'Ninja']
+	const { account, saved } = setup({ links: () => links })
+	assert.deepEqual(get(account).exportedAsLinks, [])
+	await account.download('subscriptions')
+	assert.deepEqual(saved, ['subscriptions.file'])
+	assert.deepEqual(get(account).exportedAsLinks, ['Telegram News', 'Ninja'])
+	// The other export holds everything, and says nothing about feeds.
+	await account.download('all')
+	assert.deepEqual(get(account).exportedAsLinks, ['Telegram News', 'Ninja'])
+	links = []
+	await account.download('subscriptions')
+	assert.deepEqual(get(account).exportedAsLinks, [])
 })
 
 test('delete requires the typed email before calling the API', async () => {

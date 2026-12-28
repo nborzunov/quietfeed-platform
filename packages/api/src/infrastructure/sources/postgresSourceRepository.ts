@@ -18,14 +18,23 @@ import {
     Source,
     type SourceKind,
 } from "../../domain/sources/source.js"
+import {
+    platformGroupOf,
+    type PlatformGroup,
+} from "../../domain/sources/platformHealth.js"
 import { siteOf } from "../../domain/sources/site.js"
+import type { PlatformName } from "../../domain/sources/sourceLink.js"
 import type {
     DueSource,
     SourceRepository,
 } from "../../domain/sources/sourceRepository.js"
-import type { RefreshState } from "../../domain/sources/refreshPolicy.js"
+import type {
+    RefreshMode,
+    RefreshState,
+} from "../../domain/sources/refreshPolicy.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { siteWaits, sources, subscriptions } from "../db/schema.js"
+import { RefreshTurns } from "./refreshTurns.js"
 
 // Drizzle uses the first selected column to detect a missing left-joined row.
 const { rssLink, ...sourceColumns } = getTableColumns(sources)
@@ -62,13 +71,19 @@ export function toSource(row: typeof sources.$inferSelect): Source {
 }
 
 export class PostgresSourceRepository implements SourceRepository {
+    private readonly refreshTurns = new RefreshTurns()
+
     constructor(private readonly database: DatabaseHandle) {}
 
     async serializeRefresh<T>(
         rssLink: string,
         work: (overlapped?: boolean) => Promise<T>,
+        mode: RefreshMode,
     ): Promise<T> {
-        return this.database.withLock(rssLink, work)
+        // The turn comes first: waiting for the lock takes a connection too.
+        return this.refreshTurns.run(mode, () =>
+            this.database.withLock(rssLink, work),
+        )
     }
 
     async lockForSubscribe(rssLink: string): Promise<Source | null> {
@@ -131,6 +146,34 @@ export class PostgresSourceRepository implements SourceRepository {
             .where(lte(due.place, options.perSite))
             .orderBy(due.rank, due.rssLink)
             .limit(options.limit)
+    }
+
+    async postponeDue(
+        platforms: readonly PlatformName[],
+        now: Date,
+        withinMs: number,
+    ): Promise<void> {
+        if (platforms.length === 0) return
+        await this.database.current
+            .update(sources)
+            .set({
+                dueAt: sql`${now.toISOString()}::timestamptz + random() * ${withinMs} * interval '1 millisecond'`,
+            })
+            .where(
+                and(
+                    lte(sources.dueAt, now),
+                    inArray(sources.platform, [...platforms]),
+                ),
+            )
+    }
+
+    async listUnreachable(platform: PlatformGroup): Promise<string[]> {
+        const rows = await this.database.current
+            .select({ rssLink: sources.rssLink })
+            .from(sources)
+            .where(and(isNull(sources.dueAt), eq(sources.platform, platform)))
+            .orderBy(sources.rssLink)
+        return rows.map((row) => row.rssLink)
     }
 
     async bringForward(rssLinks: readonly string[], at: Date): Promise<void> {
@@ -223,6 +266,7 @@ export class PostgresSourceRepository implements SourceRepository {
             lastFetchAt: source.lastFetchAt,
             refreshState: JSON.stringify(source.refresh.state),
             site: siteOf(source.rssLink),
+            platform: platformGroupOf(source.rssLink),
             dueAt: source.nextCheckAt ?? null,
             popular: source.refresh.state.pace === "popular",
         }

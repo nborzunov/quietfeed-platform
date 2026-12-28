@@ -51,6 +51,7 @@ export const JOB_NAMES = [
     "search.sync",
     "import.run",
     "import.reconcile",
+    "platforms.watch",
 ] as const
 
 export type JobName = (typeof JOB_NAMES)[number]

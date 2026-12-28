@@ -23,7 +23,11 @@ import {
     CannotMarkListRead,
     InvalidPostList,
 } from "../domain/posts/postList.js"
-import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
+import { PlatformOff } from "../domain/sources/platformsOff.js"
+import {
+    RefreshesBusy,
+    SourceUnavailable,
+} from "../domain/sources/refreshPolicy.js"
 import {
     InvalidRawRssLink,
     InvalidProfileLink,
@@ -190,6 +194,7 @@ export const domainFailures: ReadonlyArray<
             error: "profile-private",
         },
     ],
+    [PlatformOff, 422, { error: "platform-off" }],
     [
         SourceNotLoaded,
         409,
@@ -362,6 +367,10 @@ export function registerErrorHandling(app: FastifyInstance) {
     app.setErrorHandler((error: unknown, request, reply) => {
         const mapped = domainFailure(error)
         if (mapped) return reply.code(mapped.status).send(mapped.body)
+
+        // Nothing is wrong with the Source; the refresh can succeed later unchanged.
+        if (error instanceof RefreshesBusy)
+            return sendUnavailable(request, reply, error)
 
         // A shared rate limit that cannot be checked refuses the request.
         if (hasCode(error, RATE_LIMIT_UNAVAILABLE))

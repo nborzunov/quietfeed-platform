@@ -30,6 +30,7 @@ export const ERROR_CODES = [
     "profile-private",
     "source-unavailable",
     "source-removed",
+    "platform-off",
     "preview-required",
     "already-subscribed",
     // Reading

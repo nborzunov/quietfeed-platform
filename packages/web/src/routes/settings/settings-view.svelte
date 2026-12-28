@@ -309,6 +309,13 @@
 						title={m.exportSubscriptions}
 						description={m.exportSubscriptionsDescription}
 					>
+						{#snippet note()}
+							{#if $account.exportedAsLinks.length > 0}
+								<p role="status" class="leading-relaxed text-ink wrap-anywhere">
+									{m.exportedAsLinks($account.exportedAsLinks)}
+								</p>
+							{/if}
+						{/snippet}
 						<button
 							type="button"
 							class="{quietButtonClass} w-full sm:w-auto"

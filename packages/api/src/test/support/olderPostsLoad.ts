@@ -63,6 +63,7 @@ export async function startLoad(
         histories: store.sourceHistories,
         sources: store.sources,
         siteWaits: store.siteWaits,
+        platformsOff: featuresOff.platformsOff,
         posts: store.posts,
         readers,
         queue,

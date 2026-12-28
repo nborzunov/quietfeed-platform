@@ -1027,6 +1027,39 @@ test('settings Data tab downloads subscriptions and all data', async ({
 	)
 })
 
+test(
+	'the OPML download names the Sources without a feed, and only then',
+	{ tag: '@visual' },
+	async ({ page, isMobile }, testInfo) => {
+		const links = ['Telegram News', 'Ghostly & friends', 'ninja']
+		let outlines = links
+			.map((name) => name.replace('&', '&amp;'))
+			.map((name) => `<outline type="link" text="${name}" url="https://a.b"/>`)
+		const feed = '<outline type="rss" text="Has feed" xmlUrl="https://a.b/f"/>'
+		await page.route('**/api/account/export/subscriptions', (route) =>
+			route.fulfill({
+				contentType: 'text/x-opml; charset=utf-8',
+				body: `<opml version="2.0"><body><outline text="Topic">${outlines.join('')}</outline>${feed}</body></opml>`,
+			}),
+		)
+		await openSettings(page, isMobile)
+		await page.getByRole('tab', { name: m.data, exact: true }).click()
+		const download = page.getByRole('button', { name: m.downloadOpml })
+		const note = page.getByText(m.exportedAsLinks(links))
+		await download.click()
+		await expect(note).toBeVisible()
+		await page.screenshot({
+			path: testInfo.outputPath('settings-data-links.png'),
+		})
+		outlines = []
+		const again = page.waitForEvent('download')
+		await download.click()
+		await again
+		await expect(download).toBeEnabled()
+		await expect(page.locator('#export-subscriptions-note')).toHaveText('')
+	},
+)
+
 test('settings Account tab deletes the account only after the email is typed', async ({
 	page,
 	isMobile,

@@ -1,6 +1,10 @@
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import type { FeedChoice, FeedPages } from "./feedPages.js"
-import { newestFirst, type Post } from "../../domain/posts/post.js"
+import {
+    newestFirst,
+    type Post,
+    PREVIEW_POSTS,
+} from "../../domain/posts/post.js"
 import type { SourceKind } from "../../domain/sources/source.js"
 import type { SourceLinkResolver } from "../sources/resolveSourceLink.js"
 import { InvalidSubscription } from "../../domain/subscriptions/subscription.js"
@@ -73,17 +77,19 @@ function toPreview(
         title,
         kind,
         lastFetchAt,
-        posts: newestFirst(posts).map((post) => ({
-            postId: post.id,
-            title: post.title,
-            link: post.link,
-            ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
-            contentSnippet: post.contentSnippet,
-            ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
-            ...(post.archivedImage
-                ? { archivedImage: post.archivedImage }
-                : {}),
-        })),
+        posts: newestFirst(posts)
+            .slice(0, PREVIEW_POSTS)
+            .map((post) => ({
+                postId: post.id,
+                title: post.title,
+                link: post.link,
+                ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
+                contentSnippet: post.contentSnippet,
+                ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}),
+                ...(post.archivedImage
+                    ? { archivedImage: post.archivedImage }
+                    : {}),
+            })),
     }
 }
 
@@ -136,7 +142,7 @@ export async function previewFeed(
     }
 
     const { posts } = await withArchivedImages(deps.archivedImages, {
-        posts: await deps.posts.listByLink(rssLink),
+        posts: await deps.posts.listNewest(rssLink, PREVIEW_POSTS),
     })
     return toPreview(
         rssLink,

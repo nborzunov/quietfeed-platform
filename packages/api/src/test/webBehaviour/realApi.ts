@@ -217,11 +217,13 @@ export async function realApi(
             events,
             log,
         }),
+        platformsOff: featuresOff.platformsOff,
         olderPosts: olderPostsHook({
             histories: storage.sourceHistories,
             subscriptions: storage.subscriptions,
             // Plain feeds have no older Posts to load.
             readers: { readerFor: () => undefined },
+            platformsOff: featuresOff.platformsOff,
             queue: featuresOff.olderPostsQueue,
             transaction: storage.transaction,
             events,

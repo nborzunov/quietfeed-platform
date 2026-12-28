@@ -5,6 +5,7 @@ import type {
     OlderPostsHook,
     OlderPostsQueue,
 } from "../../application/sources/olderPosts.js"
+import { PlatformsOff } from "../../domain/sources/platformsOff.js"
 import type { SourceHistoryState } from "../../domain/sources/sourceHistory.js"
 
 const newPosts: NewPostsHook = {
@@ -80,6 +81,8 @@ export const featuresOff = {
             return undefined
         },
     },
+    platformsOff: PlatformsOff.none,
+    platformHealth: { async record() {} },
     events: { async publish() {} },
     emailQueue: {
         async enqueue() {

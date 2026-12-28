@@ -47,17 +47,136 @@ storageScenario(
         assert.deepEqual(
             await notifications.countUnreadByUsers([ada, grace]),
             new Map([
-                [ada, 2],
-                [grace, 1],
+                [ada, { unreadCount: 2, unreadSequence: 2 }],
+                [grace, { unreadCount: 1, unreadSequence: 1 }],
             ]),
         )
-        assert.equal(await notifications.countUnread(ada), 2)
+        assert.deepEqual(await notifications.countUnread(ada), {
+            unreadCount: 2,
+            unreadSequence: 2,
+        })
 
         assert.equal(await notifications.markAllRead(ada, PAST), 2)
         assert.deepEqual(
             await notifications.countUnreadByUsers([ada, grace]),
-            new Map([[grace, 1]]),
+            new Map([
+                [ada, { unreadCount: 0, unreadSequence: 3 }],
+                [grace, { unreadCount: 1, unreadSequence: 1 }],
+            ]),
         )
+    },
+)
+
+storageScenario(
+    "only a change to a reader's Notifications raises their sequence number, once, with the change",
+    async (scenario) => {
+        const { storage, ada, grace, newPost } = await inbox(scenario)
+        const { notifications } = storage
+        const sequence = async (userId = ada) =>
+            (await notifications.countUnread(userId)).unreadSequence
+        assert.equal(await sequence(scenario.id("nobody")), 0)
+        assert.equal(await sequence(), 1)
+
+        await notifications.markPostRead(ada, scenario.id("a"), PAST)
+        assert.equal(await sequence(), 2)
+        // Nothing to mark, a duplicate, and a change that is undone.
+        await notifications.markPostRead(ada, scenario.id("a"), PAST)
+        await notifications.markRead(ada, `${ada}-a`, PAST)
+        await notifications.create(newPost(ada, "b", 5))
+        await assert.rejects(
+            storage.transaction(async () => {
+                await notifications.markAllRead(ada, PAST)
+                throw new Error("undone")
+            }),
+            /undone/,
+        )
+        assert.deepEqual(await notifications.countUnread(ada), {
+            unreadCount: 2,
+            unreadSequence: 2,
+        })
+        await notifications.markRead(ada, `${ada}-b`, PAST)
+        await notifications.markAllRead(ada, PAST)
+        assert.equal(await sequence(), 4)
+        assert.equal(await sequence(grace), 1)
+    },
+)
+
+storageScenario(
+    "a change waits for the reader's earlier one, so a later number never has an older count",
+    async (scenario) => {
+        const { storage, ada, newPost } = await inbox(scenario)
+        const { notifications } = storage
+        await storage.posts.saveAll([
+            post(scenario.id("d"), scenario.link("news")),
+        ])
+        const created = Promise.withResolvers<void>()
+        const commit = Promise.withResolvers<void>()
+        const creating = storage.transaction(async () => {
+            await notifications.create(newPost(ada, "d", 9))
+            created.resolve()
+            await commit.promise
+        })
+        await created.promise
+        let marked = false
+        const marking = notifications
+            .markRead(ada, `${ada}-a`, PAST)
+            .then(() => (marked = true))
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        assert.equal(marked, false)
+        // Neither change shows yet: not in the count, not in the number.
+        assert.deepEqual(await notifications.countUnread(ada), {
+            unreadCount: 3,
+            unreadSequence: 1,
+        })
+        commit.resolve()
+        await Promise.all([creating, marking])
+        assert.deepEqual(await notifications.countUnread(ada), {
+            unreadCount: 3,
+            unreadSequence: 3,
+        })
+    },
+)
+
+storageScenario(
+    "counts read while Notifications change concurrently: one number, one count",
+    async (scenario) => {
+        const { storage, ada, grace, newPost } = await inbox(scenario)
+        const { notifications } = storage
+        const names = Array.from({ length: 12 }, (_, index) => `new-${index}`)
+        await storage.posts.saveAll(
+            names.map((name) => post(scenario.id(name), scenario.link("news"))),
+        )
+        const seen = new Map<number, number>()
+        const read = async () => {
+            const count = await notifications.countUnread(ada)
+            const same = seen.get(count.unreadSequence) ?? count.unreadCount
+            assert.equal(count.unreadCount, same)
+            seen.set(count.unreadSequence, same)
+        }
+        await Promise.all(
+            names.flatMap((name, index) => {
+                // Two readers in either order: no crawl waits for another forever.
+                const readers = index % 2 ? [ada, grace] : [grace, ada]
+                return [
+                    notifications.createMany(
+                        readers.map((userId) => newPost(userId, name, index)),
+                    ),
+                    read(),
+                    index % 3
+                        ? notifications.markPostRead(
+                              ada,
+                              scenario.id(names[index - 1]!),
+                              PAST,
+                          )
+                        : notifications.markAllRead(ada, PAST),
+                    read(),
+                ]
+            }),
+        )
+        await notifications.markAllRead(ada, PAST)
+        await read()
+        const latest = Math.max(...seen.keys())
+        assert.equal(seen.get(latest), 0)
     },
 )
 
@@ -115,7 +234,7 @@ storageScenario(
             await notifications.markRead(grace, `${ada}-a`, PAST),
             null,
         )
-        assert.equal(await notifications.countUnread(ada), 3)
+        assert.equal((await notifications.countUnread(ada)).unreadCount, 3)
     },
 )
 

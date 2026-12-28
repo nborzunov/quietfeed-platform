@@ -16,7 +16,10 @@ export interface PostRepository {
     publicationsByLinks(
         rssLinks: string[],
     ): Promise<Map<string, { count: number; latestAt?: Date }>>
+    /** Every Post of a Source, which may be tens of thousands: for tests only. */
     listByLink(rssLink: string): Promise<Post[]>
+    /** The first `limit` Posts of a Source in `newestFirst` order. */
+    listNewest(rssLink: string, limit: number): Promise<Post[]>
     listByIds(ids: string[]): Promise<Post[]>
     storedIds(rssLink: string, postIds: string[]): Promise<Set<string>>
     /** Which of these Posts are stored, whatever their Source. */
@@ -50,6 +53,8 @@ export interface PostRepository {
      * A page, by Post id, of a Source's Posts that have no discovery time
      * (loaded older Posts) and have an image: the image with the Post's link
      * and text, so it can tell whether the image also shows in the text (#80).
+     * Leaves out images whose archiving already ended, archived or failed: a
+     * load that failed and went on, or started again, asks for them only once.
      */
     olderImagePosts(
         rssLink: string,

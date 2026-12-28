@@ -1,5 +1,5 @@
 {
-  "id": "cb0e0a29-51e8-4dc0-84be-74fda370a8e5",
+  "id": "aa30a1e1-e764-4964-9b04-25d27756bba5",
   "prevId": "1a379fe6-9b6f-4243-b393-d8470f1a6bd1",
   "version": "7",
   "dialect": "postgresql",
@@ -437,170 +437,6 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.import_entries": {
-      "name": "import_entries",
-      "schema": "",
-      "columns": {
-        "run_id": {
-          "name": "run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "link": {
-          "name": "link",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "topic_id": {
-          "name": "topic_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "import_entries_topic_id_idx": {
-          "name": "import_entries_topic_id_idx",
-          "columns": [
-            {
-              "expression": "topic_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "import_entries_run_id_import_runs_id_fk": {
-          "name": "import_entries_run_id_import_runs_id_fk",
-          "tableFrom": "import_entries",
-          "tableTo": "import_runs",
-          "columnsFrom": ["run_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "import_entries_topic_id_topics_id_fk": {
-          "name": "import_entries_topic_id_topics_id_fk",
-          "tableFrom": "import_entries",
-          "tableTo": "topics",
-          "columnsFrom": ["topic_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "import_entries_run_id_position_pk": {
-          "name": "import_entries_run_id_position_pk",
-          "columns": ["run_id", "position"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "import_entries_outcome_check": {
-          "name": "import_entries_outcome_check",
-          "value": "\"import_entries\".\"outcome\" in ('subscribed', 'alreadySubscribed', 'failed')"
-        },
-        "import_entries_error_check": {
-          "name": "import_entries_error_check",
-          "value": "(\"import_entries\".\"outcome\" is not distinct from 'failed') = (\"import_entries\".\"error\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.import_runs": {
-      "name": "import_runs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "round": {
-          "name": "round",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "import_runs_user_id_users_id_fk": {
-          "name": "import_runs_user_id_users_id_fk",
-          "tableFrom": "import_runs",
-          "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "import_runs_user_id_unique": {
-          "name": "import_runs_user_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["user_id"]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1215,6 +1051,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "checkpoint": {
+          "name": "checkpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checkpoint_pages": {
+          "name": "checkpoint_pages",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1257,6 +1105,10 @@
         "source_histories_counts_check": {
           "name": "source_histories_counts_check",
           "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0 and \"source_histories\".\"failures\" >= 0"
+        },
+        "source_histories_checkpoint_check": {
+          "name": "source_histories_checkpoint_check",
+          "value": "(\"source_histories\".\"checkpoint\" is null) = (\"source_histories\".\"checkpoint_pages\" is null)"
         }
       },
       "isRLSEnabled": false

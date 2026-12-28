@@ -1,6 +1,10 @@
 import fp from "fastify-plugin"
 import envSchema from "env-schema"
 import { Type, type Static } from "@sinclair/typebox"
+import {
+    PlatformsOff,
+    UnknownPlatform,
+} from "../../domain/sources/platformsOff.js"
 
 const schema = Type.Object({
     PORT: Type.Number({ default: 3000 }),
@@ -69,6 +73,8 @@ const schema = Type.Object({
     OPML_IMPORT_MAX_BYTES: Type.Integer({ default: 2_000_000, minimum: 1 }),
     /** The most feeds one OPML file may hold. */
     OPML_IMPORT_MAX_FEEDS: Type.Integer({ default: 2_000, minimum: 1 }),
+    /** Comma-separated platforms that are switched off (`PlatformsOff`). */
+    PLATFORMS_OFF: Type.Optional(Type.String()),
     /** Elasticsearch for global search; without it nothing is indexed or searched. */
     ELASTICSEARCH_URL: Type.Optional(Type.String()),
     ELASTICSEARCH_USERNAME: Type.Optional(Type.String()),
@@ -90,6 +96,8 @@ const schema = Type.Object({
     /** How long an email stays pending before the reconciler re-enqueues it. */
     DELIVERY_STUCK_AFTER_MS: Type.Number({ default: 120_000, minimum: 1_000 }),
     MAIL_FROM: Type.Optional(Type.String()),
+    /** Try-out of YouTube's notifications (#138): with it the API logs what YouTube's hub sends it. Removed with the try-out. */
+    YOUTUBE_NOTICE_TRIAL_SECRET: Type.Optional(Type.String({ minLength: 32 })),
     /** Reverse-proxy hops in front of the API whose X-Forwarded-For entries are trusted for the client IP (Fastify `trustProxy`); 0 trusts none, so clients cannot spoof their IP. */
     TRUST_PROXY_HOPS: Type.Integer({ default: 0, minimum: 0 }),
 })
@@ -180,6 +188,18 @@ export const configPlugin = fp<ConfigPluginOptions>(
         name: "config",
     },
 )
+
+/** The platforms switched off by `PLATFORMS_OFF`; an unknown name stops the start. */
+export function platformsOff(
+    config: Pick<Config, "PLATFORMS_OFF">,
+): PlatformsOff {
+    try {
+        return PlatformsOff.from(config.PLATFORMS_OFF)
+    } catch (error) {
+        if (!(error instanceof UnknownPlatform)) throw error
+        throw new Error(`PLATFORMS_OFF: ${error.message}`, { cause: error })
+    }
+}
 
 /**
  * Feed hosts exempt from the SSRF guard, for local fixture feeds in development and

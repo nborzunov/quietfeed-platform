@@ -1,4 +1,5 @@
 import type { Post } from "../posts/post.js"
+import { checkPage, type PageCheckpoint } from "./pageCheckpoint.js"
 
 /**
  * A failed load tries again this long after it failed ("Will try again
@@ -22,7 +23,8 @@ export class InvalidSourceHistory extends Error {
 /**
  * - `loading`: pages are still being read.
  * - `complete`: the provider has no older page left: the Source's whole
- *   history is loaded. There is no count limit (#77).
+ *   history is loaded. There is no count limit (#77). Also a load whose
+ *   provider began to repeat its pages (#82): it has nothing more to give.
  * - `failed`: the provider kept failing; what was loaded stays, and a day
  *   later the load tries again from its cursor, or from the newest page
  *   when that cursor can never be read (`retryDue`, `failFromStart`). It stays
@@ -43,7 +45,8 @@ export type SourceHistoryState = (typeof SOURCE_HISTORY_STATES)[number]
  * The one-time load of a Source's older Posts, page by page, after its first
  * Subscription. Loaded Posts are ordinary Posts: read for everyone (no
  * per-user rows) and never notified. It reads until the provider has no
- * older page, with no count limit; polling keeps adding new Posts.
+ * older page or repeats one, with no count limit; polling keeps adding new
+ * Posts.
  */
 export class SourceHistory {
     readonly rssLink: string
@@ -64,6 +67,11 @@ export class SourceHistory {
     readonly updatedAt: Date
     /** The last failure, for operators; never shown to readers. */
     readonly error?: string
+    /**
+     * The page the next ones are compared with (`checkPage`); undefined
+     * before the first page with Posts, and once the load failed or ended.
+     */
+    readonly checkpoint?: PageCheckpoint
 
     constructor(input: {
         rssLink: string
@@ -75,6 +83,7 @@ export class SourceHistory {
         startedAt: Date
         updatedAt: Date
         error?: string
+        checkpoint?: PageCheckpoint
     }) {
         if (input.rssLink.trim().length === 0)
             throw new InvalidSourceHistory("Rss link is required")
@@ -85,6 +94,12 @@ export class SourceHistory {
         const failures = input.failures ?? 0
         if (!Number.isInteger(failures) || failures < 0)
             throw new InvalidSourceHistory("Failures must be a count")
+        const { checkpoint } = input
+        if (
+            checkpoint &&
+            (!Number.isInteger(checkpoint.pages) || checkpoint.pages < 1)
+        )
+            throw new InvalidSourceHistory("A checkpoint has read pages")
         this.rssLink = input.rssLink.trim()
         this.state = input.state
         if (input.cursor !== undefined) this.cursor = input.cursor
@@ -94,6 +109,7 @@ export class SourceHistory {
         this.startedAt = input.startedAt
         this.updatedAt = input.updatedAt
         if (input.error !== undefined) this.error = input.error
+        if (checkpoint) this.checkpoint = checkpoint
     }
 
     static start(rssLink: string, now: Date): SourceHistory {
@@ -187,27 +203,40 @@ export class SourceHistory {
      * following page; undefined when this was the last, which completes the
      * load. There is no count limit. On a failed load this is its retry
      * working: the load goes on and the failure is cleared.
+     *
+     * `repeated`: the provider would go on, but this page lists the same
+     * Posts as an earlier one, so it goes round in a loop. That completes the
+     * load too, and the page adds nothing (owner decision, #82). The page is
+     * compared as the provider gave it, so pages that store nothing new,
+     * because polling or an earlier read stored them, are no loop.
      */
     takePage(
         posts: readonly Post[],
         next: string | undefined,
         now: Date,
-    ): { history: SourceHistory; posts: Post[] } {
+    ): { history: SourceHistory; posts: Post[]; repeated: boolean } {
         if (!this.resumable)
             throw new InvalidSourceHistory("This load has finished")
-        const kept = posts.filter(
-            (post) =>
-                post.publishedAt === undefined ||
-                post.publishedAt.getTime() <= this.startedAt.getTime(),
-        )
+        const check = checkPage(this.checkpoint, posts)
+        const repeated = next !== undefined && check.repeated
+        const kept = repeated
+            ? []
+            : posts.filter(
+                  (post) =>
+                      post.publishedAt === undefined ||
+                      post.publishedAt.getTime() <= this.startedAt.getTime(),
+              )
         const state: SourceHistoryState =
-            next === undefined ? "complete" : "loading"
+            next === undefined || repeated ? "complete" : "loading"
         return {
             posts: kept,
+            repeated,
             history: new SourceHistory({
                 rssLink: this.rssLink,
                 state,
-                ...(state === "loading" ? { cursor: next } : {}),
+                ...(state === "loading"
+                    ? { cursor: next, checkpoint: check.checkpoint }
+                    : {}),
                 pages: this.pages + 1,
                 loaded: this.loaded + kept.length,
                 startedAt: this.startedAt,
@@ -221,6 +250,8 @@ export class SourceHistory {
      * retry that fails again waits another day, until the last one leaves the
      * load unreachable. A failure that is not the Source's (`counts` false,
      * see `FailureFault`) is retried daily without bringing that closer.
+     * The checkpoint goes: Posts published before the retry can move the
+     * last stored page to the retry's position, which is no loop.
      */
     fail(error: string, now: Date, counts = true): SourceHistory {
         if (!this.resumable)
@@ -233,6 +264,7 @@ export class SourceHistory {
             failures,
             updatedAt: now,
             error,
+            checkpoint: undefined,
         })
     }
 
@@ -249,6 +281,21 @@ export class SourceHistory {
             state: "loading",
             failures: OLDER_POSTS_MAX_FAILURES - 1,
             updatedAt: now,
+        })
+    }
+
+    /**
+     * The operator lets a load that stopped as unreachable go on: its next
+     * daily retry is due at `at`, from where it stopped, with every failure
+     * forgiven. Undefined for any other load.
+     */
+    triedAgain(at: Date): SourceHistory | undefined {
+        if (this.state !== "unreachable") return undefined
+        return new SourceHistory({
+            ...this,
+            state: "failed",
+            failures: 0,
+            updatedAt: new Date(at.getTime() - OLDER_POSTS_RETRY_AFTER_MS),
         })
     }
 

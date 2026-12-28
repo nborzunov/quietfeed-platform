@@ -11,6 +11,9 @@ import {
     importRuns,
     muteRules,
     notifications,
+    platformAlerts,
+    platformRefreshes,
+    notificationSequences,
     posts,
     searchIndexChanges,
     sessions,
@@ -113,6 +116,24 @@ export const userDataInventory: InventoryEntry[] = [
                 .where(
                     within(sourceHistories.rssLink, scope.exclusiveSourceLinks),
                 ),
+    },
+    {
+        table: platformRefreshes,
+        export: {
+            excluded:
+                "How many refreshes of each platform worked: no account data",
+        },
+        erase: {
+            retained: "Counts that name platforms, not readers or Sources",
+        },
+    },
+    {
+        table: platformAlerts,
+        export: {
+            excluded:
+                "When the operator was told about a platform: no account data",
+        },
+        erase: { retained: "Operator state that names platforms, not readers" },
     },
     {
         table: siteWaits,
@@ -249,6 +270,18 @@ export const userDataInventory: InventoryEntry[] = [
             db
                 .delete(digestPosts)
                 .where(inArray(digestPosts.digestId, userDigestIds(db, scope))),
+    },
+    {
+        // Before `notifications`: erasing those still raises the number.
+        table: notificationSequences,
+        export: {
+            excluded:
+                "Upkeep of the unread count: how many times the notifications changed, which are exported themselves",
+        },
+        erase: (db, scope) =>
+            db
+                .delete(notificationSequences)
+                .where(eq(notificationSequences.userId, scope.userId)),
     },
     {
         table: notifications,

@@ -178,6 +178,19 @@ export class RefreshPolicy {
             ),
         })
     }
+    /**
+     * The operator lets an unreachable Source be tried again: at `at`, and
+     * from then on as if it had not failed before. What readers see of its
+     * last failure stays until then.
+     */
+    triedAgain(at: Date) {
+        return new RefreshPolicy({
+            ...this.state,
+            failures: 0,
+            automaticFailures: 0,
+            dueAt: at.getTime(),
+        })
+    }
     /** `counts`: the failure is the Source's own (see `FailureFault`). */
     failed(
         now: Date,
@@ -280,6 +293,28 @@ export function apiFault(status: number): FailureFault {
     return [400, 401, 403, 429].includes(status) ? "ours" : "source"
 }
 
+/**
+ * Why a refresh failed, for the operator (`/metrics`). A fixed set: it never
+ * holds an error's text or a link.
+ * - `blocked`: refused us (401, 403 and the other 4xx);
+ * - `rate-limited`: we ask too often (429);
+ * - `not-found`: the account is gone, or no longer public;
+ * - `site-error`: the site failed (5xx);
+ * - `unreadable`: it answered with something we cannot read;
+ * - `no-answer`: a timeout or a broken connection;
+ * - `ours`: our key, configuration or storage.
+ */
+export const FAILURE_REASONS = [
+    "blocked",
+    "rate-limited",
+    "not-found",
+    "site-error",
+    "unreadable",
+    "no-answer",
+    "ours",
+] as const
+export type FailureReason = (typeof FAILURE_REASONS)[number]
+
 export class SourceUnavailable extends Error {
     constructor(
         message: string,
@@ -293,6 +328,29 @@ export class SourceUnavailable extends Error {
     get fault(): FailureFault {
         if (this.status === 429) return "ours"
         return this.status ? "source" : "unclear"
+    }
+    get failureReason(): FailureReason {
+        const { status } = this
+        if (this.removed) return "not-found"
+        if (!status) return "no-answer"
+        if (status === 429) return "rate-limited"
+        if (status === 404 || status === 410) return "not-found"
+        if (status >= 500) return "site-error"
+        return status >= 400 ? "blocked" : "unreadable"
+    }
+}
+
+/** The platform answered that it does not show this account. */
+export class AccountHidden extends SourceUnavailable {
+    override get failureReason(): FailureReason {
+        return "not-found"
+    }
+}
+
+/** Too many refreshes ran for this one to get its turn: the Source was not asked. */
+export class RefreshesBusy extends Error {
+    constructor() {
+        super("Too many refreshes at once")
     }
 }
 

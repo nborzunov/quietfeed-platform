@@ -6,7 +6,7 @@ import {
     SourceUnavailable,
     type RefreshMode,
 } from "../../domain/sources/refreshPolicy.js"
-import { Post } from "../../domain/posts/post.js"
+import { Post, PREVIEW_POSTS } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
 import {
     PrivateProfile,
@@ -16,6 +16,15 @@ import {
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
+import {
+    failureReasonOf,
+    platformGroupOf,
+} from "../../domain/sources/platformHealth.js"
+import type { PlatformHealthRepository } from "../../domain/sources/platformHealthRepository.js"
+import {
+    PlatformOff,
+    type PlatformsOff,
+} from "../../domain/sources/platformsOff.js"
 import { checkPace } from "../../domain/sources/audience.js"
 import { siteOf } from "../../domain/sources/site.js"
 import { youtubeVideo } from "../../domain/sources/youtubeVideo.js"
@@ -49,6 +58,10 @@ export class InvalidRssLink extends Error {
 export interface RefreshSourceDeps {
     sources: SourceRepository
     siteWaits: SiteWaitRepository
+    /** Their Sources are not refreshed. */
+    platformsOff: PlatformsOff
+    /** Counts how refreshes end, for the operator. */
+    platformHealth: Pick<PlatformHealthRepository, "record">
     sourceHistories: Pick<SourceHistoryRepository, "find">
     posts: PostRepository
     subscriptions: SubscriptionRepository
@@ -136,6 +149,26 @@ async function withShorts(
         const isShort = told.get(post.id)
         return isShort === undefined ? post : new Post({ ...post, isShort })
     })
+}
+
+/**
+ * Counts how a refresh ended. A Source that was never read is left out while
+ * it fails: its link may only be a reader's mistake. Never rejects.
+ */
+async function countRefresh(
+    source: Source,
+    failure: { error: unknown } | undefined,
+    deps: RefreshSourceDeps,
+    now: Date,
+): Promise<void> {
+    if (failure && source.lastFetchAt.getTime() === 0) return
+    await deps.platformHealth
+        .record(
+            platformGroupOf(source.rssLink),
+            failure ? failureReasonOf(failure.error) : "worked",
+            now,
+        )
+        .catch(() => {})
 }
 
 async function fetchAndStoreSource(
@@ -262,6 +295,11 @@ async function fetchAndStoreSource(
 }
 
 type RefreshResult = {
+    /**
+     * The Posts of the answer it read. When it read none (not due, held, or
+     * the site said nothing changed) the newest stored ones, as many as a
+     * preview shows.
+     */
     posts: Post[]
     source?: Source
     /**
@@ -288,7 +326,8 @@ export async function refreshSource(
 /**
  * Refreshes a Source and returns its Posts plus the Source state the refresh
  * read or stored (refresh time, cooldown), so callers need not read it again.
- * Overlapping refreshes of one Source share a single run.
+ * Overlapping refreshes of one Source share a single run. Throws `PlatformOff`
+ * while its platform is switched off, which is no failure of the Source.
  */
 export async function refreshPostsAndSource(
     rssLink: string,
@@ -296,6 +335,11 @@ export async function refreshPostsAndSource(
     mode: RefreshMode,
     now = new Date(),
 ): Promise<RefreshResult> {
+    if (deps.platformsOff.holds(rssLink)) {
+        // The crawl postpones them; this one became due just now.
+        if (mode === "automatic") return { posts: [] }
+        throw new PlatformOff(platformGroupOf(rssLink))
+    }
     const requestedAt = performance.timeOrigin + performance.now()
     let requests = running.get(deps.sources)
     if (!requests) {
@@ -340,7 +384,7 @@ export async function refreshPostsAndSource(
                     error: new SourceUnavailable(source.refresh.state.error),
                 }
             return {
-                posts: await deps.posts.listByLink(rssLink),
+                posts: await deps.posts.listNewest(rssLink, PREVIEW_POSTS),
                 source: existing ?? undefined,
                 joined: joined && existing?.refresh.state.error === undefined,
             }
@@ -357,7 +401,7 @@ export async function refreshPostsAndSource(
             // The reader who asked sees until when.
             if (mode === "manual") await deps.sources.save(waiting)
             return {
-                posts: await deps.posts.listByLink(rssLink),
+                posts: await deps.posts.listNewest(rssLink, PREVIEW_POSTS),
                 source: waiting,
             }
         }
@@ -389,7 +433,7 @@ export async function refreshPostsAndSource(
                 fetched.posts ??
                 (mode === "automatic"
                     ? []
-                    : await deps.posts.listByLink(rssLink))
+                    : await deps.posts.listNewest(rssLink, PREVIEW_POSTS))
             // It answered, but asked for a wait.
             if (retryAt) await deps.siteWaits.hold(site, new Date(retryAt))
             const policy = (
@@ -436,9 +480,15 @@ export async function refreshPostsAndSource(
     }
     const request = (async () => {
         const result = deps.sources.serializeRefresh
-            ? await deps.sources.serializeRefresh(rssLink, work)
+            ? await deps.sources.serializeRefresh(rssLink, work, mode)
             : await deps.transaction(work)
-        if (result.finalSource)
+        if (result.finalSource) {
+            await countRefresh(
+                result.finalSource,
+                "error" in result ? { error: result.error } : undefined,
+                deps,
+                now,
+            )
             // After commit, so a reader that reloads sees the stored outcome.
             await publishRefreshState(
                 deps.events,
@@ -446,6 +496,7 @@ export async function refreshPostsAndSource(
                 "error" in result ? "failed" : "succeeded",
                 result.finalSource,
             )
+        }
         if ("error" in result) throw result.error
         // Outside the refresh lock; the request never rejects.
         const imageOrigins = "imageOrigins" in result ? result.imageOrigins : []

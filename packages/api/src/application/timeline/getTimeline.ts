@@ -8,6 +8,7 @@ import {
     type PartialHistory,
 } from "../../domain/sources/sourceLink.js"
 import { mayHoldShorts } from "../../domain/sources/youtubeVideo.js"
+import type { PlatformsOff } from "../../domain/sources/platformsOff.js"
 import type { SourceHistoryState } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import {
@@ -40,7 +41,7 @@ export interface TimelineItem {
     notify: boolean
     /** Saved Email choice for Notify, even while the global Email channel masks it. */
     notifyEmail: boolean
-    /** Where loading the Source's older Posts stands; absent when it never loaded any. */
+    /** Where loading the Source's older Posts stands; absent when it never loaded any, or waits for its platform to be switched on. */
     olderPosts?: SourceHistoryState
     /** The platform whose limit ends the Source's history early. */
     partialHistory?: PartialHistory
@@ -56,6 +57,7 @@ export async function getTimeline(
         userPosts: UserPostRepository
         archivedImages: ArchivedImageReader
         sourceHistories: Pick<SourceHistoryRepository, "statesByLinks">
+        platformsOff: PlatformsOff
     },
 ): Promise<TimelineItem[]> {
     const entries = await deps.subscriptions.listByUserWithSources(input.userId)
@@ -79,6 +81,12 @@ export async function getTimeline(
         const source = sourcesByLink.get(subscription.rssLink)
         if (!source) throw new MissingSource(subscription.rssLink, input.userId)
 
+        const olderPosts = histories.get(subscription.rssLink)
+        // "Loading" and "trying again tomorrow" are not so while it is off.
+        const waits =
+            (olderPosts === "loading" || olderPosts === "failed") &&
+            deps.platformsOff.holds(subscription.rssLink)
+
         return {
             refresh: source.refresh.state,
             latestPostAt: publications
@@ -101,9 +109,7 @@ export async function getTimeline(
             ...(mayHoldShorts(subscription.rssLink)
                 ? { hideShorts: subscription.hideShorts }
                 : {}),
-            ...(histories.has(subscription.rssLink)
-                ? { olderPosts: histories.get(subscription.rssLink) }
-                : {}),
+            ...(olderPosts && !waits ? { olderPosts } : {}),
         }
     })
 }

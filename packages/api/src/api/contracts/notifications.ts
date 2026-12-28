@@ -8,6 +8,15 @@ export const notificationType = z.enum([
     "new_posts_burst",
 ])
 
+/**
+ * An unread count and its place in the user's order of counts: a count with a
+ * higher `unreadSequence` is newer, whatever order they arrive in.
+ */
+const orderedUnreadCount = {
+    unreadCount: z.number().int().nonnegative(),
+    unreadSequence: z.number().int().nonnegative(),
+}
+
 const notificationBase = {
     notificationId: z.string(),
     createdAt: isoDateTime,
@@ -59,7 +68,7 @@ export const notificationItem = z.discriminatedUnion("type", [
 export type NotificationType = z.infer<typeof notificationType>
 export type NotificationItem = z.infer<typeof notificationItem>
 
-/** Newest first, keyset-paginated. Kept forever. */
+/** Newest first, keyset-paginated. Kept forever. The unread count comes with the first page only. */
 export const listNotificationsContract = {
     method: "GET",
     url: "/notifications",
@@ -70,7 +79,8 @@ export const listNotificationsContract = {
                 ok: z.literal(true),
                 notifications: z.array(notificationItem),
                 nextCursor: z.string().nullable(),
-                unreadCount: z.number().int().nonnegative().optional(),
+                unreadCount: orderedUnreadCount.unreadCount.optional(),
+                unreadSequence: orderedUnreadCount.unreadSequence.optional(),
             }),
             400: failure,
             401: failure,
@@ -85,7 +95,7 @@ export const getUnreadNotificationCountContract = {
         response: {
             200: z.object({
                 ok: z.literal(true),
-                unreadCount: z.number().int().nonnegative(),
+                ...orderedUnreadCount,
             }),
             401: failure,
         },
@@ -103,7 +113,7 @@ export const markNotificationReadContract = {
                 ok: z.literal(true),
                 notificationId: z.string(),
                 readAt: isoDateTime,
-                unreadCount: z.number().int().nonnegative(),
+                ...orderedUnreadCount,
             }),
             401: failure,
             404: failure,
@@ -120,8 +130,9 @@ export const markAllNotificationsReadContract = {
             200: z.object({
                 ok: z.literal(true),
                 marked: z.number().int().nonnegative(),
-                /** Left out when counting after the marking failed; reload it. */
-                unreadCount: z.number().int().nonnegative().optional(),
+                /** Both left out when counting after the marking failed; reload them. */
+                unreadCount: orderedUnreadCount.unreadCount.optional(),
+                unreadSequence: orderedUnreadCount.unreadSequence.optional(),
             }),
             401: failure,
         },
@@ -142,7 +153,7 @@ export const markPostNotificationReadContract = {
             200: z.object({
                 ok: z.literal(true),
                 marked: z.number().int().nonnegative(),
-                unreadCount: z.number().int().nonnegative(),
+                ...orderedUnreadCount,
             }),
             400: failure,
             401: failure,

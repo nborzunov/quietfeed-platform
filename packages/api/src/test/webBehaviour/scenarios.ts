@@ -892,8 +892,12 @@ export const scenarios: Scenario[] = [
             })
             assert.equal(rest.notifications[0].notificationId, "about-n2")
             assert.deepEqual(
-                [rest.nextCursor, "unreadCount" in rest],
-                [null, false],
+                [
+                    rest.nextCursor,
+                    "unreadCount" in rest,
+                    "unreadSequence" in rest,
+                ],
+                [null, false, false],
             )
 
             await api.ok("POST /notifications/read-by-post", { postId: "n1" })
@@ -925,9 +929,11 @@ export const scenarios: Scenario[] = [
         async run(api) {
             const marked = await api.ok("POST /notifications/read-all")
             assert.deepEqual([marked.marked, marked.unreadCount], [2, 0])
-            assert.equal(
-                (await api.ok("POST /notifications/read-all")).marked,
-                0,
+            const again = await api.ok("POST /notifications/read-all")
+            assert.deepEqual(
+                [again.marked, again.unreadSequence],
+                [0, marked.unreadSequence],
+                "nothing changed, so the count keeps its number",
             )
             assert.equal((await unread(api)).total, 4)
         },
