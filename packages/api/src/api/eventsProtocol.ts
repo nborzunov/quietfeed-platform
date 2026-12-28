@@ -10,9 +10,9 @@ export const READY_FRAME = "ready"
 export const HEARTBEAT_FRAME = "heartbeat"
 
 /**
- * First frame of every stream. `resync` is true when the client resumes
- * (sent `Last-Event-ID`): the bus keeps no history, so events published while
- * it was away are lost and it must refetch its state instead of expecting a
- * replay.
+ * Says that every later event reaches this stream. The bus keeps no history,
+ * so whatever the client loaded before this frame may be out of date and it
+ * must refetch its state instead of expecting a replay. `resync` is true when
+ * the client resumes (sent `Last-Event-ID`).
  */
 export type ReadyMessage = { resync: boolean; heartbeatMs: number }

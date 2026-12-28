@@ -168,13 +168,25 @@ test('a failing handler does not stop the others', () => {
 	}
 })
 
+test('going live for the first time refetches what changed since the page loaded', () => {
+	const { realtime, latest, refetches } = setup()
+	realtime.connect()
+	assert.equal(refetches(), 0, 'nothing to gain before events arrive')
+	latest().ready()
+	assert.equal(refetches(), 1)
+	latest().emit('heartbeat', {})
+	assert.equal(refetches(), 1)
+})
+
 test('stream drop → 60 s polling and refetch on focus → recovery with one refetch', () => {
-	const { realtime, clock, sources, latest, focus, refetches, status } = setup()
+	const { realtime, clock, sources, latest, focus, ...world } = setup()
+	const { status } = world
+	/** Refetches since the stream first went live. */
+	const refetches = () => world.refetches() - 1
 	realtime.connect()
 	assert.equal(status(), 'connecting')
 	latest().ready()
 	assert.equal(status(), 'live')
-	assert.equal(refetches(), 0, 'the first connection needs no refetch')
 
 	focus()
 	assert.equal(refetches(), 0, 'focus while live does nothing')
@@ -270,7 +282,7 @@ test('the stream stays open while any holder remains', () => {
 	assert.equal(sources[0]!.closed, true)
 	clock.advance(600_000)
 	assert.equal(sources.length, 1, 'no reconnect after release')
-	assert.equal(refetches(), 0)
+	assert.equal(refetches(), 1, 'only the one on going live')
 
 	realtime.connect()
 	assert.equal(sources.length, 2)

@@ -64,8 +64,10 @@ type Handler = (payload: never) => void
  * Live updates from `GET /events`, independent of rendering. Containers hold
  * the stream with `connect()`, listen with the typed `on(name, handler)`, and
  * register a refetch with `onRefetch` for everything the stream cannot vouch
- * for: it runs every 60 s and on focus while the stream is down, and once when
- * the stream recovers (events published meanwhile are not replayed).
+ * for: it runs every 60 s and on focus while the stream is down, and once each
+ * time the stream goes live. Events are never replayed, so the ones published
+ * while it was down, or between the page's own load and its first connection,
+ * are only found by asking again.
  */
 export function createRealtime(options: RealtimeOptions = {}) {
 	const url = options.url ?? REALTIME_URL
@@ -89,7 +91,6 @@ export function createRealtime(options: RealtimeOptions = {}) {
 	let source: EventSourceLike | undefined
 	let lastEventId: string | undefined
 	let heartbeatMs = DEFAULT_HEARTBEAT_MS
-	let dropped = false
 	let reconnectTimer: unknown
 	let pollTimer: unknown
 	let stallTimer: unknown
@@ -150,12 +151,10 @@ export function createRealtime(options: RealtimeOptions = {}) {
 				// Keep the defaults.
 			}
 			heartbeatMs = ready.heartbeatMs ?? DEFAULT_HEARTBEAT_MS
-			const resync = dropped || ready.resync === true
-			dropped = false
 			stopPolling()
 			set('live', 0)
 			watchStall()
-			if (resync) refetch()
+			refetch()
 		})
 		next.addEventListener('heartbeat', () => {
 			if (source === next) watchStall()
@@ -170,7 +169,6 @@ export function createRealtime(options: RealtimeOptions = {}) {
 	/** The stream failed or went silent: poll, and try again with backoff. */
 	function drop() {
 		closeSource()
-		dropped = true
 		const failures = current.failures + 1
 		set('down', failures)
 		startPolling()
@@ -217,7 +215,6 @@ export function createRealtime(options: RealtimeOptions = {}) {
 	}
 
 	function start() {
-		dropped = false
 		set('connecting', 0)
 		stopFocus = onFocus(focused)
 		connectNow()

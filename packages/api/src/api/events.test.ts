@@ -44,7 +44,7 @@ type Instance = {
 
 async function startInstance(
     bus: EventBus<EventPayloads>,
-    options: { heartbeatMs?: number } = {},
+    options: { heartbeatMs?: number; linksLoaded?: Promise<void> } = {},
 ): Promise<Instance> {
     const links = new Map<string, string[]>([
         ["u1", [feedA]],
@@ -55,6 +55,7 @@ async function startInstance(
         events: bus,
         subscriptions: {
             async listActiveLinks(userIds) {
+                await options.linksLoaded
                 return new Map(
                     userIds.map((id) => [id, new Set(links.get(id))]),
                 )
@@ -275,6 +276,30 @@ describe("event stream", () => {
             assert.equal(instance.hub.connectionCount, before),
         )
     })
+})
+
+test("a stream says ready only once every event reaches it", async (t) => {
+    const bus = new MemoryEventBus<EventPayloads>()
+    let loaded = () => {}
+    const instance = await startInstance(bus, {
+        linksLoaded: new Promise((resolve) => (loaded = resolve)),
+    })
+    const client = await StreamClient.open(instance.url, { token: "token-1" })
+    t.after(async () => {
+        loaded()
+        client.close()
+        await instance.app.close()
+    })
+    await eventually(() => assert.equal(instance.hub.connectionCount, 1))
+    // The reader's Subscriptions are still loading: this one would be lost.
+    await bus.publish("source.refreshState", refreshing(feedA))
+    await sleep(100)
+    assert.deepEqual(client.frames, [])
+
+    loaded()
+    await eventually(() => assert.equal(client.frames[0]?.event, "ready"))
+    await bus.publish("source.refreshState", refreshing(feedA))
+    await eventually(() => assert.equal(client.events().length, 1))
 })
 
 test("closing the app ends open streams promptly", async () => {
