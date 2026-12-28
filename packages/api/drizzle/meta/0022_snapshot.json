@@ -1,5 +1,5 @@
 {
-  "id": "842a0af9-13bd-4c5d-9dc3-d09761e38377",
+  "id": "aa30a1e1-e764-4964-9b04-25d27756bba5",
   "prevId": "1a379fe6-9b6f-4243-b393-d8470f1a6bd1",
   "version": "7",
   "dialect": "postgresql",
@@ -809,100 +809,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.push_devices": {
-      "name": "push_devices",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "endpoint": {
-          "name": "endpoint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "p256dh": {
-          "name": "p256dh",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "auth": {
-          "name": "auth",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "browser": {
-          "name": "browser",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "os": {
-          "name": "os",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "push_devices_user_id_idx": {
-          "name": "push_devices_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "push_devices_user_id_users_id_fk": {
-          "name": "push_devices_user_id_users_id_fk",
-          "tableFrom": "push_devices",
-          "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "push_devices_endpoint_unique": {
-          "name": "push_devices_endpoint_unique",
-          "nullsNotDistinct": false,
-          "columns": ["endpoint"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.search_index_changes": {
       "name": "search_index_changes",
       "schema": "",
@@ -1145,6 +1051,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "checkpoint": {
+          "name": "checkpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checkpoint_pages": {
+          "name": "checkpoint_pages",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1187,6 +1105,10 @@
         "source_histories_counts_check": {
           "name": "source_histories_counts_check",
           "value": "\"source_histories\".\"pages\" >= 0 and \"source_histories\".\"loaded\" >= 0 and \"source_histories\".\"failures\" >= 0"
+        },
+        "source_histories_checkpoint_check": {
+          "name": "source_histories_checkpoint_check",
+          "value": "(\"source_histories\".\"checkpoint\" is null) = (\"source_histories\".\"checkpoint_pages\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -1319,13 +1241,6 @@
         },
         "notify_email": {
           "name": "notify_email",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "notify_push": {
-          "name": "notify_push",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -1791,13 +1706,6 @@
           "notNull": true,
           "default": true
         },
-        "push_enabled": {
-          "name": "push_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "digest_enabled": {
           "name": "digest_enabled",
           "type": "boolean",
@@ -1828,13 +1736,6 @@
         },
         "digest_email": {
           "name": "digest_email",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "digest_push": {
-          "name": "digest_push",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

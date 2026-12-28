@@ -14,6 +14,25 @@ test("a search problem keeps its own label", () => {
         )
 })
 
+test("a failing platform is one issue per platform, and only a known name is sent (#129)", () => {
+    const event = (platform: string) =>
+        scrubEvent({
+            type: undefined,
+            tags: { signal: "platform_failing", platform },
+        })
+    assert.deepEqual(event("telegram").tags, {
+        signal: "platform_failing",
+        platform: "telegram",
+    })
+    assert.notDeepEqual(
+        event("telegram").fingerprint,
+        event("vimeo").fingerprint,
+    )
+    assert.deepEqual(event("https://t.me/s/secret").tags, {
+        signal: "platform_failing",
+    })
+})
+
 test("Sentry only receives allowlisted fields, even when secrets are embedded in text", () => {
     const secrets = [
         "reader@example.com",

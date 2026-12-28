@@ -499,6 +499,7 @@ export class StandInServer {
 						post: { postId, title, link },
 					})
 			this.notifications.push(...created)
+			this.notificationSequence += 1
 		}
 		this.#publish('posts.discovered', {
 			userId: this.user.id,
@@ -902,15 +903,22 @@ export class StandInServer {
 
 	// Notifications
 
+	/** Raised by every change to the Notifications; orders their unread counts. */
+	notificationSequence = 0
+
 	#unreadNotifications() {
-		return this.notifications.filter((item) => item.readAt === null).length
+		return {
+			unreadCount: this.notifications.filter((item) => item.readAt === null)
+				.length,
+			unreadSequence: this.notificationSequence,
+		}
 	}
 
 	#publishUnreadNotifications() {
 		this.#publish('unread.changed', {
 			userId: this.user.id,
 			kind: 'notifications',
-			unreadCount: this.#unreadNotifications(),
+			...this.#unreadNotifications(),
 		})
 	}
 
@@ -921,7 +929,10 @@ export class StandInServer {
 		)
 		const readAt = this.now()
 		for (const item of unread) item.readAt = readAt
-		if (unread.length > 0) this.#publishUnreadNotifications()
+		if (unread.length > 0) {
+			this.notificationSequence += 1
+			this.#publishUnreadNotifications()
+		}
 		return unread.length
 	}
 
@@ -951,7 +962,7 @@ export class StandInServer {
 				rest.length > shown.length
 					? encodeCursor(position(shown.at(-1)!))
 					: null,
-			unreadCount: cursor ? undefined : this.#unreadNotifications(),
+			...(cursor ? {} : this.#unreadNotifications()),
 		}
 	}
 
@@ -965,7 +976,7 @@ export class StandInServer {
 			ok: true,
 			notificationId,
 			readAt: item.readAt,
-			unreadCount: this.#unreadNotifications(),
+			...this.#unreadNotifications(),
 		}
 	}
 
@@ -1213,17 +1224,17 @@ export class StandInServer {
 		'GET /notifications': ({ query }) => this.#listNotifications(query),
 		'GET /notifications/unread-count': () => ({
 			ok: true,
-			unreadCount: this.#unreadNotifications(),
+			...this.#unreadNotifications(),
 		}),
 		'POST /notifications/read-by-post': ({ body }) => ({
 			ok: true,
 			marked: this.#readPostNotification(body['postId']),
-			unreadCount: this.#unreadNotifications(),
+			...this.#unreadNotifications(),
 		}),
 		'POST /notifications/read-all': () => ({
 			ok: true,
 			marked: this.#readNotifications(() => true),
-			unreadCount: this.#unreadNotifications(),
+			...this.#unreadNotifications(),
 		}),
 		'POST /notifications/:id/read': ({ params: [id] }) =>
 			this.#readNotification(id!),
@@ -1408,6 +1419,7 @@ export function serverOf(
 			post: { postId: post.postId, title: post.title, link: post.link },
 		}
 	})
+	if (server.notifications.length > 0) server.notificationSequence = 1
 	server.settings.channels.email = !world.emailOff
 	return server
 }

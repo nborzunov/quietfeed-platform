@@ -133,6 +133,8 @@ export const sources = pgTable(
          * its next check fills them in.
          */
         site: text("site"),
+        /** `platformGroupOf`; null like `site`. */
+        platform: text("platform"),
         /** `RefreshPolicy.nextCheckAt`; null once unreachable. */
         dueAt: timestamp("due_at", {
             withTimezone: true,
@@ -154,6 +156,29 @@ export const sources = pgTable(
 export const siteWaits = pgTable("site_waits", {
     site: text("site").primaryKey(),
     until: timestamp("until", { withTimezone: true, mode: "date" }).notNull(),
+})
+
+/** How many refreshes of each platform ended how, by the hour (`platformHealth.ts`). */
+export const platformRefreshes = pgTable(
+    "platform_refreshes",
+    {
+        hour: timestamp("hour", { withTimezone: true, mode: "date" }).notNull(),
+        platform: text("platform").notNull(),
+        result: text("result").notNull(),
+        refreshes: integer("refreshes").notNull(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.hour, table.platform, table.result] }),
+    ],
+)
+
+/** When the operator was last told that most refreshes of a platform fail. */
+export const platformAlerts = pgTable("platform_alerts", {
+    platform: text("platform").primaryKey(),
+    alertedAt: timestamp("alerted_at", {
+        withTimezone: true,
+        mode: "date",
+    }).notNull(),
 })
 
 /**
@@ -182,6 +207,10 @@ export const sourceHistories = pgTable(
             mode: "date",
         }).notNull(),
         error: text("error"),
+        /** The page the next ones are compared with (`PageCheckpoint`): its fingerprint. */
+        checkpoint: text("checkpoint"),
+        /** Pages with Posts read since the load began or last failed. */
+        checkpointPages: integer("checkpoint_pages"),
     },
     (table) => [
         check(
@@ -191,6 +220,10 @@ export const sourceHistories = pgTable(
         check(
             "source_histories_counts_check",
             sql`${table.pages} >= 0 and ${table.loaded} >= 0 and ${table.failures} >= 0`,
+        ),
+        check(
+            "source_histories_checkpoint_check",
+            sql`(${table.checkpoint} is null) = (${table.checkpointPages} is null)`,
         ),
         // The reconciler's sweep of loads still in progress.
         index("source_histories_loading_idx")
@@ -546,6 +579,20 @@ export const notifications = pgTable(
         ),
     ],
 )
+
+/**
+ * The number of each user's latest change to their Notifications, which orders
+ * unread counts. Only the triggers on `notifications` write it (migration
+ * 0023), so every way of changing them counts, in the same transaction. The
+ * row stays locked until that commits: one user's changes commit in order.
+ */
+export const notificationSequences = pgTable("notification_sequences", {
+    // Cascades for an API instance from before this table that erases an account.
+    userId: text("user_id")
+        .primaryKey()
+        .references(() => users.id, { onDelete: "cascade" }),
+    sequence: integer("sequence").notNull(),
+})
 
 export const emailDeliveries = pgTable(
     "email_deliveries",

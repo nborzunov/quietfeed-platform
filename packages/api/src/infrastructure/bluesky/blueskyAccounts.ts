@@ -5,7 +5,10 @@ import {
     type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
 import type { SourcePlatform } from "../../application/feeds/sourcePlatform.js"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    AccountHidden,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 import {
     InvalidProfileLink,
     PrivateProfile,
@@ -16,7 +19,7 @@ import {
     blueskyProfileLink,
     isBlueskyHost,
 } from "../../domain/sources/sourceLink.js"
-import { readJson } from "../platforms/readAnswer.js"
+import { readJson, UnreadableAnswer } from "../platforms/readAnswer.js"
 import {
     blueskyPost,
     hiddenByModerators,
@@ -170,7 +173,7 @@ export class BlueskyAccounts implements SourcePlatform, OlderPostsReader {
         )
         // It may only be deactivated for a while: the load fails and is retried
         // until the Source is unreachable (#99).
-        if (!page) throw new SourceUnavailable("Source was not found")
+        if (!page) throw new AccountHidden("Source was not found")
         const author = page.feed.find(({ post }) => post?.author?.did === did)
             ?.post.author
         if (hiddenFromSignedOut(author)) throw new PrivateProfile()
@@ -204,8 +207,7 @@ export class BlueskyAccounts implements SourcePlatform, OlderPostsReader {
             },
             signal,
         )
-        if (page && !Array.isArray(page.feed))
-            throw new SourceUnavailable("Provider sent an unreadable answer")
+        if (page && !Array.isArray(page.feed)) throw new UnreadableAnswer()
         return page
     }
 
@@ -235,7 +237,7 @@ export class BlueskyAccounts implements SourcePlatform, OlderPostsReader {
 }
 
 function throwHidden(): never {
-    throw new SourceUnavailable("Bluesky hides this account")
+    throw new AccountHidden("Bluesky hides this account")
 }
 
 function decodeActor(part: string): string | undefined {

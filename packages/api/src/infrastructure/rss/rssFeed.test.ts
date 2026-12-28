@@ -90,7 +90,26 @@ test("an article of any shape is read in reasonable time", () => {
         (part) => part.repeat(1_000_000 / part.length),
     )
     const oneTag = `<img ${"a ".repeat(5_000_000)}>`
-    for (const html of [...shapes, oneTag]) {
+    const longValues = [
+        ";",
+        "(",
+        `'"`,
+        "/*",
+        "!",
+        " ",
+        "1",
+        "width:1",
+        "width:0;",
+        "a:(",
+    ].flatMap((part) => {
+        const value = part.repeat(5_000_000 / part.length)
+        const quoted = value.replaceAll('"', "&quot;")
+        return ["", "width:"].map(
+            (name) =>
+                `<img width="0" height="0" sizes="${quoted}" style="${name}${quoted}">`,
+        )
+    })
+    for (const html of [...shapes, oneTag, ...longValues]) {
         const started = performance.now()
         readArticle(html)
         const spent = performance.now() - started
@@ -144,6 +163,89 @@ test("an article's picture is the first one that can be shown", async () => {
     }
     const lazy = `<img src="${PICTURE}" data-src="https://blog.example/b.png">`
     assert.equal((await item(encoded(lazy))).imageUrl, PICTURE)
+})
+
+async function assertPicture(attributes: string, kept: boolean) {
+    const picture = `<img src="${PICTURE}" ${attributes}>`
+    const post = await item(encoded(`<p>Hello</p>${picture}`))
+    const content = kept ? `<p>Hello</p>${picture}` : "<p>Hello</p>"
+    assert.equal(post.content, content, attributes)
+    assert.equal(post.imageUrl, kept ? PICTURE : undefined, attributes)
+}
+
+test("a picture hidden or sized as a pixel by its style is a counting pixel", async () => {
+    for (const style of [
+        "display:none",
+        " DISPLAY : None ! Important ; ",
+        "color:red;;display:none",
+        "display:none!important;display:block",
+        "/* width:100% */display:none",
+        "width:1px;height:1px",
+        "width:0;height:0",
+        "Width: 0.5PX; Height: 1px !important",
+        "height:0px",
+        "width:0%",
+        "width:100%;width:1px",
+        "width:1px;max-width:100%;min-height:20px",
+    ])
+        for (const size of [
+            "",
+            'width="600" height="400"',
+            'width="0" height="0" sizes="100vw"',
+        ])
+            await assertPicture(`${size} style="${style}"`, false)
+})
+
+test("a picture of no size that its style or sizes gives one is a real picture", async () => {
+    for (const real of [
+        'sizes="100vw" style="width:100%;height:auto"',
+        'style="width:100%;height:auto"',
+        'style="WIDTH : 100VW !IMPORTANT; height: auto"',
+        'style="width:auto;height:300px"',
+        'style="width:auto;height:auto"',
+        'style="width:min(100%, 600px)"',
+        'style="width:1px;width:20rem"',
+        'style="width:100%!important;width:0"',
+        'style="display:none;display:block;width:1em"',
+        'sizes="100vw"',
+        'sizes="(max-width: 600px) 100vw, 50vw"',
+        'sizes="(max-width: 1px) 1px, calc(100vw - 1px)"',
+        'sizes="100vw" style="color:transparent"',
+    ])
+        await assertPicture(`width="0" height="0" ${real}`, true)
+})
+
+test("a pixel's size stays one when nothing gives it a real size", async () => {
+    for (const rest of [
+        'style=""',
+        'style="max-width:100%;height:auto"',
+        'style="min-width:20px;border-width:3px"',
+        'style="width:;height"',
+        'style="/* width:100% */"',
+        'sizes=""',
+        'sizes="auto"',
+        'sizes="(max-width: 1px) 100vw, 1px"',
+    ])
+        await assertPicture(`width="0" height="0" ${rest}`, false)
+    // Unlike 0, a size of 1 is the file's own.
+    await assertPicture('width="1" height="1" sizes="100vw"', false)
+    await assertPicture('width="1" height="1" style="width:100%"', false)
+})
+
+test("other styles leave a picture in its article", async () => {
+    for (const style of [
+        "max-width:1px;max-height:0;min-width:0;min-height:0",
+        "border-width:0;line-height:1px;--width:0",
+        "width:1em;height:1%",
+        "width:auto;height:auto",
+        "display:block",
+        "/* display:none */",
+        "background:url(data:image/svg+xml;display:none;width:0)",
+        "content:'a;display:none;b'",
+        "width:100%;height:auto",
+    ])
+        for (const size of ["", 'width="600" height="400"'])
+            await assertPicture(`${size} style="${style}"`, true)
 })
 
 test("only the counting pixel leaves an article's text", async () => {

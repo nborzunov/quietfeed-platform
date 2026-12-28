@@ -16,7 +16,7 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **#93 Twitch** is on branch `nborzunov/feat/source-types-93-twitch`. It asks the API Twitch's own site uses (`gql.twitch.tv`), with the public client id its pages carry; `SiteClientId` (`infrastructure/platforms/siteClientId.ts`) finds and once replaces such an id for SoundCloud and Twitch. A Source is stored by the channel's permanent number. Its Posts are past broadcasts, each once it has ended. Twitch answers without its bot check only for the newest 100 broadcasts and refuses the page after them ("failed integrity check", 2026-12-24), so those are all the older Posts; channels that keep broadcasts 7 to 60 days mostly have fewer. Twitch's script makes the player's frame itself (`players-twitch.ts`).
 - **A whole platform failing** (#132): `failureCounts` (`application/sources/failureCounts.ts`) keeps a platform's block, change or outage from making its Sources unreachable, by the last attempts of its other Sources (`neighbourLinks`). RSS sites and Mastodon servers are left out on purpose: a closed site's Sources are gone. A new platform that is one service is added to `ONE_SERVICE_LINKS`, and its adapter reads lists with `listedPosts`, so renamed fields are a failure. Known limit: when only a platform's older Posts pages break while polls work, those loads still stop.
 - **State** (2026-12-28): every ticket above is merged into the feature branch `nborzunov/feat/source-types`, each through its own PR, and so is `main` up to #119 (#127). [PR #106](https://github.com/nborzunov/quietfeed-platform/pull/106) takes it all to `main` in one merge, by the owner after testing (owner decision). #91 Reddit is on hold.
-- **Next:** the owner tests #106 and merges it to `main`; then #118 and #121 together. After that #129, #130, #131, #120 and #123. How polling keeps up with many more Sources is #134.
+- **Next:** #106, #118 and #121 are merged to `main`. #129, #130, #131 and #123 are in the issue batch below; #120 (Twitch's player) stays open.
 
 ## Requests to Sources
 
@@ -32,6 +32,15 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **A site's wait** (`site_waits`): a 429, or a 503 with `retry-after`, holds every Source of the site, its older Posts and readers' refreshes until it ends. A Source nobody read yet is asked for all the same.
 - **Nothing new**: `RefreshState.lastAnswer` holds a fingerprint of the last result, so an equal one writes no Posts, for every integration; and the `ETag`/`Last-Modified` values to ask "only if changed" with (`infrastructure/http/onlyIfChanged.ts`). The whole answer is read once a day all the same.
 - **Load test**: `src/bench/crawlLoad.ts`, against a disposable database.
+
+## Issue batch of 2026-12-28 (#73, #82, #83, #123, #129, #130, #131)
+
+- **Branch** `nborzunov/feat/issue-batch`, [PR #154](https://github.com/nborzunov/quietfeed-platform/pull/154) to `main`. Each issue came in through its own reviewed PR: #123 in #147, #82 in #148, #130 in #149, #131 in #150, #73 in #151, #83 in #156, #129 in #155. The details are in those PRs and the API README. Migrations 0022 (#82), 0023 (#73) and 0024 (#129).
+- **Owner decisions (2026-12-28):** an Older Posts load ends when a page repeats the Posts of an earlier page of that load, with no limit on Posts or pages (#82). A Source without a feed is exported in OPML as a plain link and named to the reader (#131). "Importing our own export follows every Source" moves to #74: import reads `mc:sourceLink` first, then `xmlUrl`, then `url`.
+- **Not met in #83:** a load that restarts after an unreadable cursor reads the whole history from the provider again. Page tokens come only from the page before, and stored Posts don't prove that the rest is stored. Stored Posts are not written again and finished images not requested again.
+- **Rules to keep:** a refresh takes its turn (`refreshTurns.ts`) before it asks for a connection (#130). Only the triggers on `notifications` write `notification_sequences` (#73). A new platform is named in `PLATFORM_NAMES`, says in `PLATFORM_SOURCES` whether it has a feed, and gets an account in `KNOWN_ACCOUNTS`; a change to what a platform owns needs a migration of `sources.platform` (#129).
+- **Next:** owner review of PR #154. After the merge the owner creates the Sentry alert rule for `platform_failing` (`docs/deployment.md`) and adds `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` as Actions secrets for the weekly platform check, which has not run on GitHub yet.
+- **Found, not fixed:** `discoveredPosts` (`domain/notifications/newPosts.ts`) is quadratic, about 250 ms per subscriber for 20,000 new Posts, and `PostgresDigestRepository.create` fails above about 16,000 Posts in one Digest.
 
 ## Unreachable Sources (#99)
 
@@ -124,7 +133,7 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 ## Web push handoff (#17)
 
-- [#17](https://github.com/nborzunov/quietfeed-platform/issues/17) is on branch `nborzunov/web-push-notifications` from `main`, migration 0022, [PR #152](https://github.com/nborzunov/quietfeed-platform/pull/152), which records the reviewed range and checks. `packages/api/README.md` → Push describes the server; DESIGN.md → Settings the interface.
+- [#17](https://github.com/nborzunov/quietfeed-platform/issues/17) is on branch `nborzunov/web-push-notifications` from `main`, migration 0025, [PR #152](https://github.com/nborzunov/quietfeed-platform/pull/152), which records the reviewed range and checks. `packages/api/README.md` → Push describes the server; DESIGN.md → Settings the interface.
 - **In the browser**: `packages/web/src/lib/push` and the service worker `src/service-worker`, which only shows and opens notifications and is registered when the reader first turns Push on. A subscription the signed-in account doesn't have is dropped when the app opens (`settlePush`).
 - **Before it works in production**: the owner sets the `VAPID_*` variables (docs/deployment.md → Variables).
 - **Open verification**: a real push on desktop Chrome, desktop Firefox, Android and an iPhone's Home Screen app. The tests drive the real service worker in Chromium but stand in for the push service.

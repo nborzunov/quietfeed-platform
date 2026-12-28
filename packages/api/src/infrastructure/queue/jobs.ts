@@ -16,6 +16,7 @@ export const JOB_QUEUES: Record<JobName, QueueName> = {
     "history.reconcile": "reconcile",
     // Its own queue: a long catch-up never delays another job.
     "search.sync": "search",
+    "platforms.watch": "reconcile",
 }
 
 /** Retry delays of 2 s, 4 s, 8 s, ... between attempts. */

@@ -49,6 +49,7 @@ export const JOB_NAMES = [
     "history.page",
     "history.reconcile",
     "search.sync",
+    "platforms.watch",
 ] as const
 
 export type JobName = (typeof JOB_NAMES)[number]

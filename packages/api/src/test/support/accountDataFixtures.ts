@@ -142,6 +142,23 @@ export function accountFixtures(
             shared: [{ site: `${p("waiting")}.example`, until: later }],
             other: [],
         },
+        platform_refreshes: {
+            owner: [],
+            shared: [
+                {
+                    hour: at,
+                    platform: p("telegram"),
+                    result: "blocked",
+                    refreshes: 2,
+                },
+            ],
+            other: [],
+        },
+        platform_alerts: {
+            owner: [],
+            shared: [{ platform: p("telegram"), alertedAt: at }],
+            other: [],
+        },
         posts: {
             owner: [post(p("owner-only-post"), ids.ownerOnlySource)],
             shared: [
@@ -273,6 +290,11 @@ export function accountFixtures(
                     position: 0,
                 },
             ],
+        },
+        notification_sequences: {
+            owner: [{ userId: ids.owner, sequence: 1 }],
+            shared: [],
+            other: [{ userId: ids.other, sequence: 1 }],
         },
         notifications: {
             owner: [

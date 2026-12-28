@@ -14,6 +14,10 @@ import {
     REACHED_WITHIN_MS,
 } from "../../domain/sources/refreshPolicy.js"
 import { siteOf } from "../../domain/sources/site.js"
+import {
+    OFF_PAGE_WAIT_MS,
+    type PlatformsOff,
+} from "../../domain/sources/platformsOff.js"
 import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
@@ -90,6 +94,8 @@ export interface OlderPostsDeps {
     /** Tells an outage of ours from a Source that does not answer. */
     sources: Pick<SourceRepository, "anyReachedSince" | "neighboursReadable">
     siteWaits: SiteWaitRepository
+    /** Their Sources load nothing: the pages wait. */
+    platformsOff: PlatformsOff
     posts: Pick<PostRepository, "addOlder" | "olderImagePosts">
     readers: OlderPostsReaders
     queue: OlderPostsQueue
@@ -131,6 +137,7 @@ export function olderPostsHook(
         OlderPostsDeps,
         | "histories"
         | "readers"
+        | "platformsOff"
         | "queue"
         | "transaction"
         | "events"
@@ -163,7 +170,9 @@ export function olderPostsHook(
             }
         },
         async hurry(rssLinks) {
-            const loading = await deps.histories.listLoadingOf([...rssLinks])
+            const loading = await deps.histories.listLoadingOf(
+                rssLinks.filter((link) => !deps.platformsOff.holds(link)),
+            )
             for (const history of loading) {
                 try {
                     await deps.queue.hurryPage(nextPageJob(history))
@@ -202,7 +211,7 @@ export type OlderPostsPageResult =
     | { status: "stored"; history: SourceHistory; stored: number }
     /** Another run stored this page, or the load had already finished. */
     | { status: "skipped" }
-    /** The Source's site asked us to wait: nothing was read. */
+    /** Its site asked us to wait, or its platform is off: nothing was read. */
     | { status: "held"; until: Date }
 
 /**
@@ -239,14 +248,19 @@ export async function loadOlderPostsPage(
         return { status: "skipped" }
     }
     const site = siteOf(rssLink)
-    const until = await ownWork(() =>
-        deps.siteWaits.heldUntil(site, deps.now()),
-    )
+    const until = deps.platformsOff.holds(rssLink)
+        ? new Date(deps.now().getTime() + OFF_PAGE_WAIT_MS)
+        : await ownWork(() => deps.siteWaits.heldUntil(site, deps.now()))
     if (until && input.readerWaiting) {
         // The Source shows as refreshing until this ends, so it ends now.
-        await failOlderPosts(input, "The site asked for a wait", deps, {
-            fault: "ours",
-        })
+        await failOlderPosts(
+            input,
+            "The site asked for a wait, or its platform is off",
+            deps,
+            {
+                fault: "ours",
+            },
+        )
         return { status: "skipped" }
     }
     if (until) return { status: "held", until }
@@ -285,15 +299,25 @@ async function storePage(
         const taken = current.takePage(posts, next, deps.now())
         const stored = await deps.posts.addOlder(taken.posts)
         await deps.histories.save(taken.history)
-        return { history: taken.history, stored: stored.length }
+        return {
+            history: taken.history,
+            stored: stored.length,
+            repeated: taken.repeated,
+        }
     })
     if (!result) return { status: "skipped" }
-    if (result.history.isLoading) {
+    const { history: taken, stored, repeated } = result
+    if (repeated)
+        deps.log.warn(
+            { rssLink, pages: taken.pages, loaded: taken.loaded },
+            "the provider repeated a page of older Posts; the load ends here",
+        )
+    if (taken.isLoading) {
         // Lists at their end continue with the stored page.
-        await publishOlderPosts(deps, result.history)
-        await deps.queue.enqueuePage(nextPageJob(result.history))
-    } else await finished(result.history, deps)
-    return { status: "stored", ...result }
+        await publishOlderPosts(deps, taken)
+        await deps.queue.enqueuePage(nextPageJob(taken))
+    } else await finished(taken, deps)
+    return { status: "stored", history: taken, stored }
 }
 
 /**
@@ -365,7 +389,7 @@ export async function failOlderPosts(
  * recording it, so its retry waits another day. Returns how many pages it
  * queued. One load's error never holds up the others; when every load failed
  * (Redis or the database is down, or the only load is stuck) it throws, so
- * the reconcile job shows it.
+ * the reconcile job shows it. Loads of a platform that is off are passed over.
  */
 export async function reconcileOlderPosts(
     deps: OlderPostsDeps,
@@ -375,9 +399,10 @@ export async function reconcileOlderPosts(
     const due = await deps.histories.listFailedBefore(
         new Date(now.getTime() - OLDER_POSTS_RETRY_AFTER_MS),
         limit,
+        deps.platformsOff.names,
     )
     const loading = [
-        ...(await deps.histories.listLoading(limit)),
+        ...(await deps.histories.listLoading(limit, deps.platformsOff.names)),
         ...due.filter((history) => history.retryDue(now)),
     ]
     let queued = 0

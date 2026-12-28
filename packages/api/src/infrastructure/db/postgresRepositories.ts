@@ -11,6 +11,7 @@ import { PostgresPushDeviceRepository } from "../push/postgresPushDeviceReposito
 import { PostgresSearchChangeRepository } from "../search/postgresSearchChangeRepository.js"
 import { PostgresSearchSettingsRepository } from "../search/postgresSearchSettingsRepository.js"
 import { PostgresShortcutSettingsRepository } from "../shortcuts/postgresShortcutSettingsRepository.js"
+import { PostgresPlatformHealthRepository } from "../sources/postgresPlatformHealthRepository.js"
 import { PostgresSiteWaitRepository } from "../sources/postgresSiteWaitRepository.js"
 import { PostgresSourceHistoryRepository } from "../sources/postgresSourceHistoryRepository.js"
 import { PostgresSourceRepository } from "../sources/postgresSourceRepository.js"
@@ -41,6 +42,7 @@ export function postgresRepositories(database: DatabaseHandle) {
         emailDeliveries: new PostgresEmailDeliveryRepository(database),
         pushDevices: new PostgresPushDeviceRepository(database),
         imageAssets: new PostgresImageAssetRepository(database),
+        platformHealth: new PostgresPlatformHealthRepository(database),
         siteWaits: new PostgresSiteWaitRepository(database),
         sourceHistories: new PostgresSourceHistoryRepository(database),
         searchSettings: new PostgresSearchSettingsRepository(database),

@@ -49,3 +49,22 @@ test("metrics distinguish zero counts from unavailable data", () => {
         /media_crawler_(email_deliveries|search)/,
     )
 })
+
+test("metrics count each platform's refreshes by how they ended", () => {
+    const metrics = prometheusMetrics({
+        redisUp: true,
+        refreshes: [
+            { platform: "telegram", result: "worked", refreshes: 7 },
+            { platform: "telegram", result: "blocked", refreshes: 2 },
+        ],
+    })
+    const line = (platform: string, result: string, count: number) =>
+        `media_crawler_source_refreshes{platform="${platform}",result="${result}"} ${count}\n`
+    assert.ok(metrics.includes(line("telegram", "worked", 7)))
+    assert.ok(metrics.includes(line("telegram", "blocked", 2)))
+    assert.ok(metrics.includes(line("rss", "unreadable", 0)))
+    assert.doesNotMatch(
+        prometheusMetrics({ redisUp: true }),
+        /source_refreshes/,
+    )
+})

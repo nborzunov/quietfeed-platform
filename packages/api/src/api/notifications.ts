@@ -10,6 +10,7 @@ import {
     type NotificationFeedDeps,
     type NotificationFeedEntry,
 } from "../application/notifications/notificationFeed.js"
+import type { UnreadNotificationCount } from "../domain/notifications/unreadCount.js"
 import {
     requireSignedIn,
     signedInUserId,
@@ -92,7 +93,7 @@ async function firstPageUnreadCount(
     deps: Parameters<typeof unreadNotificationCount>[0],
     userId: string,
     cursor: string | undefined,
-): Promise<number | undefined> {
+): Promise<UnreadNotificationCount | undefined> {
     if (cursor !== undefined) return undefined
     return unreadNotificationCount(deps, userId)
 }
@@ -109,7 +110,7 @@ export function notificationRoutes(
             // InvalidPageCursor answers 400 `invalid-cursor` (registerErrorHandling).
             handler: async (request) => {
                 const userId = signedInUserId(request)
-                const [page, unreadCount] = await Promise.all([
+                const [page, count] = await Promise.all([
                     listNotificationFeed(deps, userId, request.query),
                     firstPageUnreadCount(deps, userId, request.query.cursor),
                 ])
@@ -117,7 +118,7 @@ export function notificationRoutes(
                     ok: true as const,
                     notifications: page.items.map(item),
                     nextCursor: page.nextCursor,
-                    unreadCount,
+                    ...count,
                 }
             },
         })
@@ -126,10 +127,10 @@ export function notificationRoutes(
             ...getUnreadNotificationCountContract,
             handler: async (request) => ({
                 ok: true as const,
-                unreadCount: await unreadNotificationCount(
+                ...(await unreadNotificationCount(
                     deps,
                     signedInUserId(request),
-                ),
+                )),
             }),
         })
 
@@ -146,31 +147,30 @@ export function notificationRoutes(
 
         app.route({
             ...markPostNotificationReadContract,
-            handler: async (request) => {
-                const { marked, unreadCount } = await markPostNotificationRead(
+            handler: async (request) => ({
+                ok: true as const,
+                ...(await markPostNotificationRead(
                     deps,
                     signedInUserId(request),
                     request.body.postId,
-                )
-                return { ok: true as const, marked, unreadCount }
-            },
+                )),
+            }),
         })
 
         app.route({
             ...markNotificationReadContract,
             // MissingNotification answers 404 `notification-not-found`.
             handler: async (request) => {
-                const { notification, unreadCount } =
-                    await markNotificationRead(
-                        deps,
-                        signedInUserId(request),
-                        request.params.notificationId,
-                    )
+                const { notification, ...count } = await markNotificationRead(
+                    deps,
+                    signedInUserId(request),
+                    request.params.notificationId,
+                )
                 return {
                     ok: true as const,
                     notificationId: notification.id,
                     readAt: notification.readAt!.toISOString(),
-                    unreadCount,
+                    ...count,
                 }
             },
         })

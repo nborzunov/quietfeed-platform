@@ -53,6 +53,7 @@ import type { ErrorTracking } from "./infrastructure/observability/errorTracking
 import { onlyIfChanged } from "./infrastructure/http/onlyIfChanged.js"
 import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
 import { eventsPlugin } from "./infrastructure/events/eventsPlugin.js"
+import { registerPlatformWatch } from "./infrastructure/crawl/platformWatch.js"
 import { registerDigestTick } from "./infrastructure/queue/digestTick.js"
 import { queuePlugin } from "./infrastructure/queue/queuePlugin.js"
 import {
@@ -63,6 +64,7 @@ import { redisRateLimit } from "./infrastructure/redis/rateLimitStore.js"
 import { redisPlugin } from "./infrastructure/redis/redisPlugin.js"
 import {
     configPlugin,
+    platformsOff,
     trustedFeedHosts,
     type Config,
 } from "./infrastructure/config/configPlugin.js"
@@ -110,6 +112,8 @@ export async function buildApp(
     config: Config,
     { tracking, onCreate, outside = {} }: BuildAppOptions,
 ): Promise<FastifyInstance> {
+    // First, so that a wrong name stops the start before anything connects.
+    const off = platformsOff(config)
     const app = Fastify({
         // Trust only the configured number of proxy hops for X-Forwarded-For (see TRUST_PROXY_HOPS).
         trustProxy: (_address, hop) => hop < config.TRUST_PROXY_HOPS,
@@ -218,6 +222,11 @@ export async function buildApp(
             { hosts: [...trustedHosts] },
             "DEV_TRUSTED_FEED_HOSTS: these feed hosts bypass the private-address guard (never in production)",
         )
+    if (off.names.length > 0)
+        app.log.warn(
+            { platforms: off.names },
+            "PLATFORMS_OFF: these platforms are switched off",
+        )
     const spotify = spotifyApiFromConfig(
         config,
         app.log,
@@ -228,6 +237,7 @@ export async function buildApp(
         crawlerUserAgent(config.WEB_ORIGIN),
         spotify,
         outside.fetch,
+        off,
     )
 
     const policy = deliveryPolicy({
@@ -286,6 +296,7 @@ export async function buildApp(
         histories: app.repositories.sourceHistories,
         sources: app.repositories.sources,
         siteWaits: app.repositories.siteWaits,
+        platformsOff: off,
         posts: app.repositories.posts,
         readers: olderPostsReaders({
             youtubeApiKey: config.YOUTUBE_API_KEY,
@@ -309,6 +320,8 @@ export async function buildApp(
     const deps = {
         sources: app.repositories.sources,
         siteWaits: app.repositories.siteWaits,
+        platformsOff: off,
+        platformHealth: app.repositories.platformHealth,
         subscriptions: app.repositories.subscriptions,
         posts: app.repositories.posts,
         userPosts: app.repositories.userPosts,
@@ -502,6 +515,17 @@ export async function buildApp(
         }),
     )
     await app.register(crawlPlugin(deps, { everyMs: config.CRAWL_EVERY_MS }))
+    registerPlatformWatch(app.jobs, app.repositories.platformHealth, off, {
+        log: app.log.child({ component: "platforms" }),
+        report:
+            tracking &&
+            ((platform) =>
+                tracking.capture(
+                    new Error("Platform failing"),
+                    "platform_failing",
+                    { platform },
+                )),
+    })
     registerHistoryJobs(app.jobs, olderPosts, {
         log: historyLog,
         pagesPerSecond: config.OLDER_POSTS_PAGES_PER_SECOND,

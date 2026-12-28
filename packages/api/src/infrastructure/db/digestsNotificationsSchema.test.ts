@@ -501,7 +501,10 @@ test(
                 }
 
                 // Reading.
-                assert.equal(await notifications.countUnread(userId), 3)
+                assert.equal(
+                    (await notifications.countUnread(userId)).unreadCount,
+                    3,
+                )
                 const page = await notifications.listByUser(userId, {
                     limit: 2,
                 })
@@ -554,7 +557,10 @@ test(
                     ),
                     0,
                 )
-                assert.equal(await notifications.countUnread(userId), 2)
+                assert.equal(
+                    (await notifications.countUnread(userId)).unreadCount,
+                    2,
+                )
                 const read = await notifications.markRead(
                     userId,
                     `${userId}-b1`,
@@ -574,8 +580,14 @@ test(
                     null,
                 )
                 assert.equal(await notifications.markAllRead(userId, readAt), 1)
-                assert.equal(await notifications.countUnread(userId), 0)
-                assert.equal(await notifications.countUnread(otherId), 1)
+                assert.equal(
+                    (await notifications.countUnread(userId)).unreadCount,
+                    0,
+                )
+                assert.equal(
+                    (await notifications.countUnread(otherId)).unreadCount,
+                    1,
+                )
             },
         )
     },

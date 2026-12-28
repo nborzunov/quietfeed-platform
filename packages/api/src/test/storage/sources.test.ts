@@ -94,6 +94,41 @@ storageScenario(
 )
 
 storageScenario(
+    "due Sources of some platforms are given later times, each its own",
+    async ({ open, id }) => {
+        const ada = id("ada")
+        const channels = Array.from(
+            { length: 40 },
+            (_, n) => `https://t.me/s/channel${n}`,
+        )
+        const site = "https://site.example/feed"
+        const later = "https://t.me/s/later"
+        const { sources } = await open({
+            users: [testUser(ada)],
+            sources: [
+                ...[...channels, site].map((link) => dueIn(link, -1)),
+                dueIn(later, 9),
+            ],
+            subscriptions: followed(ada, [...channels, site, later]),
+        })
+        const due = async (hours: number) =>
+            (
+                await sources.listDue(hoursAfter(NOW, hours), {
+                    limit: 100,
+                    perSite: 100,
+                })
+            ).map((row) => row.rssLink)
+        await sources.postponeDue([], NOW, 3_600_000)
+        assert.equal((await due(0)).length, 41)
+        await sources.postponeDue(["telegram", "vimeo"], NOW, 3_600_000)
+        assert.deepEqual(await due(0), [site])
+        const halfway = (await due(0.5)).length
+        assert.ok(halfway > 5 && halfway < 37, `${halfway} at once`)
+        assert.equal((await due(1)).length, 41)
+    },
+)
+
+storageScenario(
     "due Sources leave out waiting sites and hold a few of each",
     async ({ open, id }) => {
         const ada = id("ada")

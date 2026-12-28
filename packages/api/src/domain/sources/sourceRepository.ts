@@ -1,12 +1,21 @@
+import type { RefreshMode } from "./refreshPolicy.js"
+import type { PlatformGroup } from "./platformHealth.js"
+import type { PlatformName } from "./sourceLink.js"
 import type { Source } from "./source.js"
 
 /** A Source to check now, and the site it is on (`siteOf`). */
 export type DueSource = { rssLink: string; site: string }
 
 export interface SourceRepository {
+    /**
+     * Runs `work` while no other refresh of this Source runs, on any instance.
+     * Only some refreshes run at once: one whose turn does not come in time
+     * throws `RefreshesBusy` without having run.
+     */
     serializeRefresh?<T>(
         rssLink: string,
         work: (overlapped?: boolean) => Promise<T>,
+        mode: RefreshMode,
     ): Promise<T>
     /**
      * Call inside the subscribe transaction, before reading the Source's Posts.
@@ -28,6 +37,17 @@ export interface SourceRepository {
         now: Date,
         options: { limit: number; perSite: number },
     ): Promise<DueSource[]>
+    /**
+     * Gives the due Sources of these platforms new times, spread by chance
+     * over `withinMs` from `now`.
+     */
+    postponeDue(
+        platforms: readonly PlatformName[],
+        now: Date,
+        withinMs: number,
+    ): Promise<void>
+    /** The links of the unreachable Sources of a platform (or `rss`). */
+    listUnreachable(platform: PlatformGroup): Promise<string[]>
     /** Makes these due at `at`, those that would be due later. */
     bringForward(rssLinks: readonly string[], at: Date): Promise<void>
     listByLinks(rssLinks: string[]): Promise<Source[]>
