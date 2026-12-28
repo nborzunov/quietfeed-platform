@@ -8,7 +8,11 @@ import {
     apiFault,
     type FailureFault,
 } from "../../domain/sources/refreshPolicy.js"
-import { channelIdFromLink } from "../../domain/sources/sourceLink.js"
+import { playlistPostId } from "../../domain/posts/feedPostId.js"
+import {
+    channelIdFromLink,
+    playlistIdFromLink,
+} from "../../domain/sources/sourceLink.js"
 import { feedText } from "../rss/feedText.js"
 
 export const YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
@@ -71,8 +75,9 @@ type PlaylistItem = {
 type PlaylistItemList = { nextPageToken?: string; items?: PlaylistItem[] }
 
 /**
- * A YouTube channel's older videos from its uploads playlist through the Data
- * API, 50 per page, newest first, with exact publish dates. Items match what
+ * A YouTube channel's older videos from its uploads playlist, newest first, or
+ * a playlist's videos in its own order, through the Data API: 50 per page, with
+ * exact publish dates. Items match what
  * polling the free channel feed stores: the video id as the Post id, the watch
  * link and the same thumbnail. Each page costs one quota unit (the first page
  * one more, to find the playlist). A channel or playlist that no longer exists
@@ -90,8 +95,11 @@ export class YouTubeOlderPosts implements OlderPostsReader {
         options: { signal?: AbortSignal } = {},
     ): Promise<OlderPostsPage> {
         let position: Cursor | undefined
+        const playlist = playlistIdFromLink(rssLink)
         if (cursor === undefined)
-            position = await this.#uploads(rssLink, options.signal)
+            position = playlist
+                ? { playlistId: playlist }
+                : await this.#uploads(rssLink, options.signal)
         else position = parseCursor(cursor)
         if (!position) return { items: [] }
         const list = await this.#get<PlaylistItemList>(
@@ -108,7 +116,13 @@ export class YouTubeOlderPosts implements OlderPostsReader {
         )
         if (!list) return { items: [] }
         const listed = list.items ?? []
-        const items = listed.flatMap(toItem)
+        const items = listed
+            .flatMap(toItem)
+            .map((item) =>
+                playlist
+                    ? { ...item, id: playlistPostId(playlist, item.id) }
+                    : item,
+            )
         // With no cap, a token that repeats the one asked for, or a long run
         // of pages that list nothing, must end the load rather than loop on
         // it; a few empty pages (removed uploads) carry on.

@@ -21,7 +21,8 @@ type Same<A, B> =
 		? true
 		: false
 type Expect<T extends true> = T
-type Ok<T> = Omit<T, 'ok'>
+/** The body without `ok`; of each answer, when there are several. */
+type Ok<T> = T extends unknown ? Omit<T, 'ok'> : never
 /** What a client function resolves to. */
 type Result<F extends (...args: never[]) => Promise<unknown>> = Awaited<
 	ReturnType<F>

@@ -73,21 +73,30 @@ export const getTimelineContract = {
     },
 } as const
 
-/** Reads a Source before subscribing. Limited per reader: 429 says when to try again. */
+/** One of the feeds a pasted web page offers; previewed by its link. */
+export const feedChoice = z.object({ title: z.string(), link: z.string() })
+
+/** Reads a Source before subscribing, or lists the feeds of a page that offers several. Limited per reader: 429 says when to try again. */
 export const previewFeedContract = {
     method: "POST",
     url: "/feed/preview",
     schema: {
         body: sourceLink,
         response: {
-            200: z.object({
-                ok: z.literal(true),
-                rssLink: z.string(),
-                feedTitle: z.string().optional(),
-                kind: sourceKind.optional(),
-                lastFetchAt: z.string().optional(),
-                posts: z.array(previewPost),
-            }),
+            200: z.union([
+                z.object({
+                    ok: z.literal(true),
+                    rssLink: z.string(),
+                    feedTitle: z.string().optional(),
+                    kind: sourceKind.optional(),
+                    lastFetchAt: z.string().optional(),
+                    posts: z.array(previewPost),
+                }),
+                z.object({
+                    ok: z.literal(true),
+                    choices: z.array(feedChoice),
+                }),
+            ]),
             400: failure,
             422: failure,
             429: failure.extend({ retryAt: z.string() }),

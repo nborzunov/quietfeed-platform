@@ -16,6 +16,8 @@ import {
     InvalidProfileLink,
     InvalidSpotifyShow,
     InvalidYouTubeChannel,
+    InvalidYouTubePlaylist,
+    NoFeedFound,
     SourceNotLoaded,
     PrivateProfile,
     UnreadableProfile,
@@ -130,6 +132,7 @@ export const domainFailures: ReadonlyArray<
             error: "invalid-youtube-link",
         },
     ],
+    [InvalidYouTubePlaylist, 400, { error: "invalid-youtube-playlist" }],
     [
         InvalidSpotifyShow,
         400,
@@ -138,6 +141,7 @@ export const domainFailures: ReadonlyArray<
         },
     ],
     [InvalidRssLink, 422, { error: "not-a-feed" }],
+    [NoFeedFound, 422, { error: "no-feed-found" }],
     [
         UnreadableYouTubeChannel,
         422,

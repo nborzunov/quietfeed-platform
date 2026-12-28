@@ -17,6 +17,13 @@ export class InvalidRawRssLink extends Error {
     }
 }
 
+/** The link opens a web page whose site has no feed we can find. */
+export class NoFeedFound extends Error {
+    constructor() {
+        super("No feed was found on this page")
+    }
+}
+
 export class MissingSource extends Error {
     readonly rssLink: string
     readonly userId: string
@@ -40,6 +47,13 @@ export class SourceNotLoaded extends Error {
 export class InvalidYouTubeChannel extends Error {
     constructor() {
         super("Paste a YouTube channel link")
+    }
+}
+
+/** A list only its owner sees, or one YouTube makes for each viewer. */
+export class InvalidYouTubePlaylist extends Error {
+    constructor() {
+        super("Paste a public YouTube playlist link")
     }
 }
 

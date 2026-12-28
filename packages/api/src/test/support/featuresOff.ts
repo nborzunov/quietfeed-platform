@@ -41,6 +41,12 @@ const olderPostsQueue: OlderPostsQueue = {
  */
 export const featuresOff = {
     images: noImageArchive,
+    /** Every link is a feed's own. */
+    feedPages: {
+        async feedsAt(link: string) {
+            return { rssLink: link }
+        },
+    },
     archivedImages: noArchivedImages,
     newPosts,
     olderPosts,

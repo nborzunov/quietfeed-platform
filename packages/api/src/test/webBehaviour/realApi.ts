@@ -203,6 +203,7 @@ export async function realApi(
                 }
             },
         },
+        feedPages: featuresOff.feedPages,
         newPosts: newPostsHook({
             notify: {
                 recordSourceNotifications: (input) =>

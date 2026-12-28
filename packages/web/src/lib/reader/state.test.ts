@@ -536,3 +536,57 @@ test('subscribing leaves the link that was found as it is', async () => {
 	await reader.subscribeToSource()
 	assert.equal(get(reader).add.link, link)
 })
+
+const choices = [
+	{ title: 'All posts', link: 'https://blog.example/feed' },
+	{ title: 'Comments', link: 'https://blog.example/comments/feed' },
+]
+
+test('a page with several feeds asks which one, and subscribes to the one picked', async () => {
+	const subscribed: string[] = []
+	const { reader } = harness({
+		preview: async (_user, link) =>
+			link === 'https://blog.example'
+				? { choices }
+				: { ...preview, rssLink: link },
+		subscribe: async (_user, rssLink) => {
+			subscribed.push(rssLink)
+			return { rssLink }
+		},
+	})
+	await reader.pasteAddLink('https://blog.example')
+	assert.deepEqual(get(reader).add.choices, choices)
+	assert.equal(get(reader).add.preview, null)
+	await reader.subscribeToSource()
+	assert.deepEqual(subscribed, [], 'nothing is picked yet')
+
+	await reader.chooseFeed(choices[0]!.link)
+	await reader.chooseFeed(choices[1]!.link)
+	assert.equal(get(reader).add.chosen, choices[1]!.link)
+	assert.deepEqual(get(reader).add.choices, choices, 'the others stay')
+	assert.equal(get(reader).add.link, 'https://blog.example')
+	await reader.subscribeToSource()
+	assert.deepEqual(subscribed, [choices[1]!.link])
+})
+
+test('only the feed picked last is shown, and editing the link drops the choices', async () => {
+	const slow = deferred<PreviewFeed>()
+	const { reader } = harness({
+		preview: async (_user, link) =>
+			link === 'https://blog.example'
+				? { choices }
+				: link === choices[0]!.link
+					? slow.promise
+					: { ...preview, rssLink: link },
+	})
+	await reader.pasteAddLink('https://blog.example')
+	const first = reader.chooseFeed(choices[0]!.link)
+	await reader.chooseFeed(choices[1]!.link)
+	slow.resolve({ ...preview, rssLink: choices[0]!.link })
+	await first
+	assert.equal(get(reader).add.preview?.rssLink, choices[1]!.link)
+	assert.equal(get(reader).add.action, null)
+	reader.setAddLink('https://blog.exampl')
+	assert.equal(get(reader).add.choices, null)
+	assert.equal(get(reader).add.preview, null)
+})

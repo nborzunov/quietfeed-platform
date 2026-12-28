@@ -6,6 +6,7 @@
 	import { PlusIcon, XIcon } from 'phosphor-svelte'
 	import type { AddSourceState } from '#lib/reader/state.ts'
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
+	import FeedChoices from '#lib/components/feed-choices.svelte'
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import PostThumbnail from '#lib/components/post-thumbnail.svelte'
@@ -24,6 +25,7 @@
 		onLinkInput,
 		onLinkPaste,
 		onPreview,
+		onChooseFeed,
 		onAdd,
 		onKeepEditing,
 		onDiscard,
@@ -36,6 +38,8 @@
 		onLinkInput: (link: string) => void
 		onLinkPaste: (text: string) => void
 		onPreview: () => void
+		/** Picks one of the feeds a pasted page offers. */
+		onChooseFeed: (link: string) => void
 		onAdd: () => void
 	} = $props()
 	let busy = $derived(state.action !== null)
@@ -149,7 +153,7 @@
 								</span>
 							{/if}
 						</div>
-						{#if !state.preview}
+						{#if !state.preview && !state.choices}
 							<button
 								class="{primaryButtonClass} mt-3 w-full sm:w-auto sm:justify-self-start"
 								type="submit"
@@ -159,6 +163,19 @@
 							</button>
 						{/if}
 					</form>
+					{#if state.choices}
+						<FeedChoices
+							choices={state.choices}
+							chosen={state.chosen}
+							disabled={state.action === 'add'}
+							onChoose={onChooseFeed}
+						/>
+						{#if state.action === 'preview'}
+							<p class="mt-3 text-sm text-muted" role="status">
+								{m.checkingLink}
+							</p>
+						{/if}
+					{/if}
 					{#if state.preview}
 						<section class="mt-6" data-source-preview>
 							<div

@@ -28,6 +28,8 @@ import {
     InvalidProfileLink,
     InvalidSpotifyShow,
     InvalidYouTubeChannel,
+    InvalidYouTubePlaylist,
+    NoFeedFound,
     MissingSource,
     PrivateProfile,
     SourceNotLoaded,
@@ -88,12 +90,19 @@ const userTriggerable: Array<[string, Error, number, string]> = [
         "invalid-youtube-link",
     ],
     [
+        "InvalidYouTubePlaylist",
+        new InvalidYouTubePlaylist(),
+        400,
+        "invalid-youtube-playlist",
+    ],
+    [
         "InvalidSpotifyShow",
         new InvalidSpotifyShow(),
         400,
         "invalid-spotify-link",
     ],
     ["InvalidRssLink", new InvalidRssLink(), 422, "not-a-feed"],
+    ["NoFeedFound", new NoFeedFound(), 422, "no-feed-found"],
     [
         "UnreadableYouTubeChannel",
         new UnreadableYouTubeChannel(),

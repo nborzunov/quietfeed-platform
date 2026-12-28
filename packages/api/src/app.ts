@@ -301,6 +301,7 @@ export async function buildApp(
         topics: app.repositories.topics,
         feeds: sourceReader,
         sourceLinks: sourceReader,
+        feedPages: sourceReader,
         followedLinks: storedSourceLinks(
             app.repositories.sources,
             sourceReader,

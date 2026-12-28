@@ -319,5 +319,6 @@
 	onLinkInput={reader.setAddLink}
 	onLinkPaste={reader.pasteAddLink}
 	onPreview={reader.previewSource}
+	onChooseFeed={reader.chooseFeed}
 	onAdd={reader.subscribeToSource}
 />

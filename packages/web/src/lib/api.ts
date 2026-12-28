@@ -178,6 +178,12 @@ export type PreviewFeed = {
 	posts: PreviewPost[]
 }
 
+/** One of the feeds a pasted web page offers. */
+export type FeedChoice = { title: string; link: string }
+
+/** What a pasted link leads to: a Source, or a page with several feeds. */
+export type PreviewAnswer = PreviewFeed | { choices: FeedChoice[] }
+
 /** A Post list row; lists never send Post content (`getPost` loads it). */
 export type PostSummary = {
 	postId: string
@@ -468,7 +474,7 @@ export function previewFeed(
 	userId: string,
 	rawRssLink: string,
 	fetchImpl: typeof fetch = fetch,
-): Promise<PreviewFeed> {
+): Promise<PreviewAnswer> {
 	return request(
 		'/feed/preview',
 		jsonInit<SourceLinkRequest>('POST', { userId, rawRssLink }),

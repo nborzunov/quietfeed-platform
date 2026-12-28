@@ -19,8 +19,10 @@ export const ERROR_CODES = [
     // Adding a Source
     "invalid-link",
     "invalid-youtube-link",
+    "invalid-youtube-playlist",
     "invalid-spotify-link",
     "not-a-feed",
+    "no-feed-found",
     "youtube-unreadable",
     "spotify-unreadable",
     "invalid-profile-link",

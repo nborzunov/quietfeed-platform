@@ -79,8 +79,10 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	// Adding a Source
 	'invalid-link': () => m.errors.invalidLink,
 	'invalid-youtube-link': () => m.errors.invalidYouTubeLink,
+	'invalid-youtube-playlist': () => m.errors.invalidYouTubePlaylist,
 	'invalid-spotify-link': () => m.errors.invalidSpotifyLink,
 	'not-a-feed': () => m.errors.notAFeed,
+	'no-feed-found': () => m.errors.noFeedFound,
 	'youtube-unreadable': () => m.errors.youtubeUnreadable,
 	'spotify-unreadable': () => m.errors.spotifyUnreadable,
 	'invalid-profile-link': () => m.errors.invalidProfileLink,

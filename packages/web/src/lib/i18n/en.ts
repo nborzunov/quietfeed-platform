@@ -72,20 +72,22 @@ export const messages = {
 			pages: {
 				youtube: {
 					title: 'YouTube',
-					summary: 'Channels, with every public video.',
+					summary: 'Channels and playlists, with every public video.',
 					links: [
 						'A channel’s page: youtube.com/@name, or an older /channel, /c or /user link.',
-						'Links to a video or a playlist don’t work. Open the channel and copy its link.',
+						'A public playlist, or a video opened from one.',
+						'Links to a single video, Watch Later, Liked videos and Mixes don’t work.',
 					],
 					posts: [
 						'Every public video, Shorts included. You can’t hide Shorts yet.',
 					],
-					older: ['All of the channel’s public videos.'],
+					older: ['All public videos of the channel or playlist.'],
 					reading: [
 						'Videos play in the app, and you can continue where you stopped.',
 					],
 					limits: [
 						'Private and deleted videos don’t arrive.',
+						'YouTube tells us only about the first 15 videos of a playlist. When a longer one gets a video at its end, it doesn’t arrive.',
 						'Some creators don’t allow their videos to play outside YouTube. Open the original to watch those.',
 					],
 				},
@@ -256,8 +258,8 @@ export const messages = {
 					title: 'RSS feeds',
 					summary: 'Blogs, news sites, newsletters and podcasts.',
 					links: [
-						'The address of an RSS or Atom feed. A site’s own address works only if it’s the feed itself.',
-						'For a Substack, add /feed to its address.',
+						'A site’s ordinary address, or any page of it: we look for its feed. If it has several, you pick one.',
+						'The address of an RSS or Atom feed itself.',
 					],
 					posts: ['Everything the feed lists.'],
 					older: [
@@ -267,7 +269,10 @@ export const messages = {
 						'Articles open in the app, with as much text as the feed gives.',
 						'Podcast episodes show their notes. Open the original to listen.',
 					],
-					limits: ['Paid Substack posts show only their preview.'],
+					limits: [
+						'Paid Substack posts show only their preview.',
+						'Some sites have no feed, or keep it where we can’t find it.',
+					],
 				},
 			},
 		},
@@ -280,7 +285,8 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed. The Source shows up under it. If you type the link, choose Continue.',
+							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or to any site or blog. The Source shows up under it. If you type the link, choose Continue.',
+							'If a site has several feeds, such as posts and comments, pick the one you want.',
 							'Choose Subscribe.',
 						],
 						paragraphs: [
@@ -1129,10 +1135,15 @@ export const messages = {
 			'Search isn’t available right now. You can still filter any list by title.',
 		invalidRequest: 'That didn’t go through. Reload the page, then try again.',
 		invalidLink: 'Enter a public link that starts with https:// or http://.',
-		invalidYouTubeLink: 'Paste a link to a YouTube channel.',
+		invalidYouTubeLink: 'Paste a link to a YouTube channel or playlist.',
+		invalidYouTubePlaylist:
+			'Only public playlists can be followed, not Watch Later, Liked videos or a Mix. Paste a public YouTube playlist link.',
 		invalidSpotifyLink: 'Paste a link to a Spotify show.',
+		noFeedFound:
+			'We couldn’t find a feed on this page, so the site may not have one.',
 		notAFeed: 'This link isn’t a feed. Try the Source’s RSS link.',
-		youtubeUnreadable: 'Couldn’t read this YouTube channel. Check the link.',
+		youtubeUnreadable:
+			'Couldn’t read this YouTube channel or playlist. Check the link.',
 		spotifyUnreadable: 'Couldn’t read this Spotify show. Check the link.',
 		invalidProfileLink:
 			'This link isn’t an account or a channel. Paste a link to its page.',
@@ -1308,6 +1319,7 @@ export const messages = {
 	noPodcastSubscriptions: 'No podcast subscriptions',
 	subscriptionActions: 'Subscription actions',
 	signingOut: 'Signing out\u2026',
+	pickAFeed: 'This site has several feeds. Pick one:',
 	checkingLink: 'Checking link\u2026',
 	foundSource: (name: string) =>
 		`Found ${name}. Choose Subscribe to follow it.`,
@@ -1346,7 +1358,7 @@ export const messages = {
 	subscriptionPreviewEmptyDescription:
 		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
-		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
+		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or any site with an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,

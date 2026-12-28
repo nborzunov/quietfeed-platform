@@ -1,8 +1,14 @@
 const CHANNEL_ID = /^UC[\w-]{22}$/
+/** A playlist someone made; YouTube's own lists (Mixes, Watch Later, Liked) start otherwise. */
+const PLAYLIST_ID = /^PL[\w-]{10,}$/
 const SHOW_ID = /^[A-Za-z0-9]{22}$/
 
 export function youtubeFeedLink(channelId: string): string {
     return `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`
+}
+
+export function youtubePlaylistFeedLink(playlistId: string): string {
+    return `https://www.youtube.com/feeds/videos.xml?playlist_id=${playlistId}`
 }
 
 export function spotifyShowLink(showId: string): string {
@@ -16,6 +22,40 @@ export function isYoutubeHost(hostname: string): boolean {
         host === "www.youtube.com" ||
         host === "m.youtube.com"
     )
+}
+
+/** YouTube's site, or its short links to videos. */
+export function isYoutubeLink(link: URL): boolean {
+    return (
+        isYoutubeHost(link.hostname) ||
+        /^(?:www\.)?youtu\.be\.?$/i.test(link.hostname)
+    )
+}
+
+/** The list a YouTube link names: a playlist's page or feed, or a video opened from one. */
+export function youtubeListFromLink(link: URL): string | undefined {
+    if (!isYoutubeLink(link)) return undefined
+    if (isYoutubeHost(link.hostname)) {
+        const page = link.pathname.replace(/\/+$/, "")
+        if (page === "/feeds/videos.xml")
+            return link.searchParams.get("playlist_id") ?? undefined
+        if (page !== "/playlist" && page !== "/watch") return undefined
+    }
+    return link.searchParams.get("list") ?? undefined
+}
+
+/** The public playlist a link names; undefined for any other list. */
+export function playlistIdFromLink(link: string): string | undefined {
+    const list = youtubeListFromLink(new URL(link))
+    return list && PLAYLIST_ID.test(list) ? list : undefined
+}
+
+/** The channel whose uploads a list is: the same videos as the channel's own Source. */
+export function channelOfUploadsList(list: string): string | undefined {
+    const channelId = list.replace(/^UU/, "UC")
+    return list.startsWith("UU") && CHANNEL_ID.test(channelId)
+        ? channelId
+        : undefined
 }
 
 export function isSpotifyHost(hostname: string): boolean {

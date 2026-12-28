@@ -24,12 +24,20 @@ import { readSource } from "../platforms/readSource.js"
 import { platformLinks, sourcePlatforms } from "../platforms/sourcePlatforms.js"
 import type { SpotifyApi } from "../spotify/spotifyApi.js"
 import { withFeedPostIds } from "../../application/feeds/feedPostIds.js"
+import type {
+    FeedPages,
+    FoundFeeds,
+} from "../../application/feeds/feedPages.js"
 import { readRssFeed } from "./rssFeed.js"
+import { SiteFeedPages } from "./siteFeedPages.js"
 
 /** Reads every Source: through its platform's adapter, or as an RSS feed. */
-export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
+export class RssFeedFetcher
+    implements FeedFetcher, SourceLinkResolver, FeedPages
+{
     readonly #platforms: SourcePlatform[]
     readonly #links: PlatformLinks[]
+    readonly #pages: SiteFeedPages
 
     constructor(
         private readonly fetchPage: typeof fetch = createSourceFetch(),
@@ -38,6 +46,7 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
     ) {
         this.#platforms = sourcePlatforms({ fetchSource: fetchPage, spotify })
         this.#links = platformLinks(this.#platforms, fetchPage)
+        this.#pages = new SiteFeedPages(fetchPage, trustedHosts)
     }
 
     /** The production reader, optionally with dev/test-only trusted feed hosts. */
@@ -60,6 +69,15 @@ export class RssFeedFetcher implements FeedFetcher, SourceLinkResolver {
 
     resolve(rawRssLink: string): Promise<string> {
         return resolveSourceLink(rawRssLink, this.#links, this.trustedHosts)
+    }
+
+    async feedsAt(link: string): Promise<FoundFeeds> {
+        // A platform's own Source is read by its adapter.
+        if (platformOfSource(this.#platforms, link)) return { rssLink: link }
+        const found = await this.#pages.feedsAt(link)
+        return "choices" in found || found.rssLink === link
+            ? found
+            : { rssLink: await this.resolve(found.rssLink) }
     }
 
     async fetch(

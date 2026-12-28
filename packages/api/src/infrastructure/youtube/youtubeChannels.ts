@@ -8,13 +8,19 @@ import type {
 } from "../../application/feeds/sourcePlatform.js"
 import {
     InvalidYouTubeChannel,
+    InvalidYouTubePlaylist,
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
 import {
     channelIdFromLink,
+    channelOfUploadsList,
     isYoutubeHost,
+    isYoutubeLink,
+    playlistIdFromLink,
     youtubeFeedLink,
+    youtubeListFromLink,
     youtubePageLink,
+    youtubePlaylistFeedLink,
 } from "../../domain/sources/sourceLink.js"
 import { readSource } from "../platforms/readSource.js"
 import { fetchYoutubeFeed } from "./youtubeFeed.js"
@@ -30,8 +36,9 @@ export interface YouTubeChannelsOptions {
 }
 
 /**
- * YouTube channels: polled through their public video feed, which is also
- * their Source link, and their older videos through the Data API.
+ * YouTube channels and playlists: polled through their public video feed,
+ * which is also their Source link, and their older videos through the Data API.
+ * A playlist's feed holds its first 15 videos, in the playlist's own order.
  */
 export class YouTubeChannels implements SourcePlatform {
     readonly olderPosts: YouTubeOlderPosts | MissingKey
@@ -52,13 +59,14 @@ export class YouTubeChannels implements SourcePlatform {
     }
 
     handles(link: URL): boolean {
-        return isYoutubeHost(link.hostname)
+        return isYoutubeLink(link)
     }
 
     owns(rssLink: string): boolean {
         return (
             URL.canParse(rssLink) &&
-            channelIdFromLink(rssLink) !== undefined &&
+            (channelIdFromLink(rssLink) ?? playlistIdFromLink(rssLink)) !==
+                undefined &&
             new URL(rssLink).pathname.endsWith("/videos.xml")
         )
     }
@@ -66,6 +74,14 @@ export class YouTubeChannels implements SourcePlatform {
     async resolve(link: URL): Promise<string> {
         const channelId = channelIdFromLink(link.toString())
         if (channelId) return youtubeFeedLink(channelId)
+        const list = youtubeListFromLink(link)
+        if (list) {
+            const uploadsOf = channelOfUploadsList(list)
+            if (uploadsOf) return youtubeFeedLink(uploadsOf)
+            const playlistId = playlistIdFromLink(link.toString())
+            if (!playlistId) throw new InvalidYouTubePlaylist()
+            return youtubePlaylistFeedLink(playlistId)
+        }
         const page = youtubePageLink(link.toString())
         if (!page) throw new InvalidYouTubeChannel()
         return youtubeFeedLink(await this.#channelIdOnPage(page))

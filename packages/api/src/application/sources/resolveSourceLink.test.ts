@@ -3,6 +3,7 @@ import { test } from "node:test"
 import {
     InvalidSpotifyShow,
     InvalidYouTubeChannel,
+    InvalidYouTubePlaylist,
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
 import { sourcePlatforms } from "../../infrastructure/platforms/sourcePlatforms.js"
@@ -45,6 +46,43 @@ test("a youtube watch link is rejected", async () => {
             ),
         InvalidYouTubeChannel,
     )
+})
+
+const course = "PLZHQObOWTQDPD3MizzM2xVFitgF8hE_ab"
+
+test("every link to a playlist resolves to its one feed", async () => {
+    for (const link of [
+        `https://www.youtube.com/playlist?list=${course}`,
+        `https://m.youtube.com/playlist?list=${course}&si=abc`,
+        `https://www.youtube.com/watch?v=fNk_zzaMoSs&list=${course}&index=2`,
+        `https://youtu.be/fNk_zzaMoSs?list=${course}`,
+        `https://www.youtube.com/feeds/videos.xml?playlist_id=${course}`,
+    ])
+        assert.equal(
+            await resolve(link, failIfCalled),
+            `https://www.youtube.com/feeds/videos.xml?playlist_id=${course}`,
+            link,
+        )
+})
+
+test("the list of a channel's uploads is the channel", async () => {
+    const link = await resolve(
+        `https://www.youtube.com/playlist?list=${brett.replace("UC", "UU")}`,
+        failIfCalled,
+    )
+    assert.equal(link, brettFeed)
+})
+
+test("personal and generated lists are refused", async () => {
+    for (const list of ["WL", "LL", "LM", "RDC0GdnnJ7uTs", "RDMM", "PL"])
+        await assert.rejects(
+            resolve(
+                `https://www.youtube.com/watch?v=C0GdnnJ7uTs&list=${list}`,
+                failIfCalled,
+            ),
+            InvalidYouTubePlaylist,
+            list,
+        )
 })
 
 test("a youtube page without a channel feed cannot be read", async () => {

@@ -8,7 +8,9 @@ import { UnreadableYouTubeChannel } from "../../domain/sources/source.js"
 import {
     channelIdFromLink,
     isYoutubeHost,
+    playlistIdFromLink,
 } from "../../domain/sources/sourceLink.js"
+import { playlistPostId } from "../../domain/posts/feedPostId.js"
 import { feedText } from "../rss/feedText.js"
 
 const LEGACY_YOUTUBE_FAVICON_URL = "https://www.youtube.com/favicon.ico"
@@ -28,8 +30,10 @@ type YoutubeItem = {
 
 /** One for each feed: a feed it crashes on leaves it unable to read the next. */
 const newParser = () =>
-    new Parser<Record<string, never>, YoutubeItem>({
+    new Parser<{ channelId?: string }, YoutubeItem>({
         customFields: {
+            // A playlist's owner.
+            feed: [["yt:channelId", "channelId"] as never],
             item: [
                 ["media:group", "mediaGroup", { keepArray: false }],
                 ["yt:videoId", "videoId"],
@@ -57,14 +61,23 @@ export async function fetchYoutubeFeed(
     }
     const imageUrl = isChannelAvatar(existingSourceImageUrl)
         ? existingSourceImageUrl
-        : await fetchChannelAvatar(rssLink, fetchPage)
-    return toYoutubeFeed(feed, new Date(), imageUrl)
+        : await fetchChannelAvatar(
+              channelIdFromLink(rssLink) ?? text(feed.channelId),
+              fetchPage,
+          )
+    return toYoutubeFeed(
+        feed,
+        new Date(),
+        imageUrl,
+        playlistIdFromLink(rssLink),
+    )
 }
 
 function toYoutubeFeed(
     feed: { title?: string; items: YoutubeItem[] },
     fetchedAt: Date,
     imageUrl?: string,
+    playlistId?: string,
 ): FetchedFeed {
     const items: FetchedFeedItem[] = []
     for (const item of feed.items) {
@@ -76,7 +89,7 @@ function toYoutubeFeed(
         const description = firstText(item.mediaGroup?.["media:description"])
         const textFields = feedText(description)
         items.push({
-            id,
+            id: playlistId ? playlistPostId(playlistId, id) : id,
             title: text(item.title),
             link:
                 text(item.link) ||
@@ -104,10 +117,9 @@ function toYoutubeFeed(
 }
 
 async function fetchChannelAvatar(
-    rssLink: string,
+    channelId: string,
     fetchPage: typeof fetch,
 ): Promise<string | undefined> {
-    const channelId = channelIdFromLink(rssLink)
     if (!channelId) return undefined
 
     try {
