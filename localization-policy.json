@@ -7,7 +7,7 @@
 			"reason": "The IANA time zone identifier, listed beside the ones Intl returns."
 		},
 		{
-			"file": "packages/api/src/index.ts",
+			"file": "packages/api/src/app.ts",
 			"rule": "unlisted-text",
 			"value": "Media Crawler API",
 			"reason": "Title of the OpenAPI document for developers."

@@ -15,7 +15,10 @@ import {
 } from "../../domain/notifications/notificationSettings.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { User } from "../../domain/users/user.js"
+import { bullmqEmailDeliveryQueue } from "../../infrastructure/delivery/bullmqEmailQueue.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
+import { waitingEmails } from "../../test/support/deliveryFixtures.js"
+import { testQueues } from "../../test/support/testQueues.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import { runDigestTick, type DigestGenerationDeps } from "./generateDigests.js"
 
@@ -90,7 +93,7 @@ async function world(
         now,
     )
     const events = new MemoryEventBus<EventPayloads>()
-    const enqueued: string[] = []
+    const queues = await testQueues()
     const logs: string[] = []
     const log: DeliveryLog = {
         info: (_details, message) => logs.push(message),
@@ -99,12 +102,7 @@ async function world(
     const notificationDeps: NotificationDeps = {
         ...repositories,
         events,
-        emailQueue: {
-            async enqueue(deliveryId) {
-                enqueued.push(deliveryId)
-                return "queued" as const
-            },
-        },
+        emailQueue: bullmqEmailDeliveryQueue(queues.jobs),
         log,
         now,
     }
@@ -124,7 +122,7 @@ async function world(
         deps,
         repositories,
         events,
-        enqueued,
+        enqueued: () => waitingEmails(queues),
         logs,
         setNow(iso: string) {
             clock = at(iso)
@@ -186,7 +184,7 @@ test("an empty period creates nothing: no Digest, notification, email or event",
     assert.equal((await runDigestTick(w.deps)).created, 0)
     assert.deepEqual(await w.digests(), [])
     assert.deepEqual(await w.notifications(), [])
-    assert.deepEqual(w.enqueued, [])
+    assert.deepEqual(await w.enqueued(), [])
     assert.deepEqual(w.events.published, [])
 })
 
@@ -309,7 +307,7 @@ test("Digest email only when Digest Email is checked and global Email is on", as
         digest: { email: true },
     })
     await runDigestTick(both.deps)
-    assert.equal(both.enqueued.length, 1)
+    assert.equal((await both.enqueued()).length, 1)
     const summary = (await both.digests())[0]!
     const delivery = await both.repositories.emailDeliveries.findByTarget({
         kind: "digest",
@@ -323,7 +321,7 @@ test("Digest email only when Digest Email is checked and global Email is on", as
         emailEnabled: false,
     })
     await runDigestTick(globalOff.deps)
-    assert.deepEqual(globalOff.enqueued, [])
+    assert.deepEqual(await globalOff.enqueued(), [])
     assert.equal((await globalOff.notifications()).length, 1)
 
     const digestOff = await world({
@@ -331,7 +329,7 @@ test("Digest email only when Digest Email is checked and global Email is on", as
         digest: { email: false },
     })
     await runDigestTick(digestOff.deps)
-    assert.deepEqual(digestOff.enqueued, [])
+    assert.deepEqual(await digestOff.enqueued(), [])
 })
 
 test("weekly Digests are built on the chosen weekday only", async () => {

@@ -1,16 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
-import {
-    failOlderPosts,
-    loadOlderPostsPage,
-    type OlderPostsDeps,
-    type OlderPostsPageJob,
-} from "../../application/sources/olderPosts.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
-import { Source, UnreadableSpotifyShow } from "../../domain/sources/source.js"
-import { SourceHistory } from "../../domain/sources/sourceHistory.js"
-import { testStorage } from "../../test/support/testStorage.js"
+import { UnreadableSpotifyShow } from "../../domain/sources/source.js"
+import { PAGE_ATTEMPTS, startLoad } from "../../test/support/olderPostsLoad.js"
 import {
     CREDENTIALS,
     recorded,
@@ -323,6 +316,8 @@ test("a cursor that is not an offset is refused, not retried as a provider failu
 test("without credentials a show loads nothing older, and that is logged once", () => {
     const warnings: string[] = []
     const readers = olderPostsReaders({
+        youtubeApiKey: undefined,
+        spotify: undefined,
         log: { warn: (_details, message) => warnings.push(message) },
     })
     assert.equal(readers.readerFor(SHOW_LINK), undefined)
@@ -332,49 +327,29 @@ test("without credentials a show loads nothing older, and that is logged once", 
     ])
 
     const configured = olderPostsReaders({
+        youtubeApiKey: undefined,
         spotify: new SpotifyApi(CREDENTIALS, recordedShow()),
         log: { warn: (_details, message) => warnings.push(message) },
     })
     assert.ok(configured.readerFor(SHOW_LINK) instanceof SpotifyOlderPosts)
 })
 
-/** A first Subscription's load of the recorded show, through the older-Posts machinery. */
-async function load(fetchApi: typeof fetch) {
-    const startedAt = new Date("2026-12-08T12:00:00Z")
-    const store = await testStorage({
-        sources: [new Source({ rssLink: SHOW_LINK, lastFetchAt: startedAt })],
-        sourceHistories: [SourceHistory.start(SHOW_LINK, startedAt)],
-    })
-    const queued: OlderPostsPageJob[] = [
-        { rssLink: SHOW_LINK, load: startedAt.getTime(), page: 0 },
-    ]
-    const quiet = { debug() {}, info() {}, warn() {}, error() {} }
-    const deps: OlderPostsDeps = {
-        histories: store.sourceHistories,
-        posts: store.posts,
-        readers: olderPostsReaders({
+/** A first Subscription's load of the recorded show, through the older-Posts jobs. */
+function load(fetchApi: typeof fetch) {
+    return startLoad(
+        SHOW_LINK,
+        olderPostsReaders({
+            youtubeApiKey: undefined,
             spotify: new SpotifyApi(CREDENTIALS, fetchApi),
-            log: quiet,
+            log: { warn() {} },
         }),
-        queue: {
-            async enqueuePage(page) {
-                queued.push(page)
-            },
-            async hurryPage() {},
-            async pageFailed() {
-                return false
-            },
-        },
-        transaction: store.transaction,
-        log: quiet,
-        now: () => startedAt,
-    }
-    return { store, queued, deps }
+        new Date("2026-12-08T12:00:00Z"),
+    )
 }
 
 test("subscribing loads the whole show page by page, as read Posts of the show", async () => {
-    const { store, queued, deps } = await load(recordedShow())
-    while (queued.length > 0) await loadOlderPostsPage(queued.shift()!, deps)
+    const { store, run } = await load(recordedShow())
+    await run()
 
     const history = await store.sourceHistories.find(SHOW_LINK)
     assert.equal(history?.state, "complete")
@@ -387,7 +362,7 @@ test("subscribing loads the whole show page by page, as read Posts of the show",
 })
 
 test("a rate limit goes through the page job's retries, then the load's failed state", async () => {
-    const { store, queued, deps } = await load(
+    const { store, run } = await load(
         recordedShow({
             "episodes:50": {
                 status: 429,
@@ -396,18 +371,18 @@ test("a rate limit goes through the page job's retries, then the load's failed s
             },
         }),
     )
-    await loadOlderPostsPage(queued.shift()!, deps)
-    const second = queued.shift()!
-    // The job retries a thrown page with its backoff ...
-    await assert.rejects(loadOlderPostsPage(second, deps), SpotifyApiError)
+    // The first page is stored; the second is thrown, for the job to retry ...
+    const [, limited] = await run(2)
+    assert.ok(limited?.error instanceof SpotifyApiError)
     assert.equal(
         (await store.sourceHistories.find(SHOW_LINK))?.state,
         "loading",
     )
     // ... and its last attempt ends the load as failed, keeping the first page.
-    await failOlderPosts(second, "Spotify Web API 429 rate limited", deps)
+    assert.equal((await run()).length, PAGE_ATTEMPTS - 1)
     const history = await store.sourceHistories.find(SHOW_LINK)
     assert.equal(history?.state, "failed")
+    assert.equal(history?.error, (limited.error as Error).message)
     assert.equal(history?.cursor, "50")
     assert.equal(
         (await store.posts.listByLink(SHOW_LINK)).length,

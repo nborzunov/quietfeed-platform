@@ -36,12 +36,11 @@ export function refreshStateView(state: RefreshState): RefreshStateView {
  * ran it (a reader or the crawler). Never throws; clients also poll.
  */
 export async function publishRefreshState(
-    events: RefreshEvents | undefined,
+    events: RefreshEvents,
     rssLink: string,
     status: "refreshing" | "succeeded" | "failed",
     source: { refresh: { state: RefreshState }; lastFetchAt?: Date } | null,
 ): Promise<void> {
-    if (!events) return
     const lastFetchAt =
         source?.lastFetchAt && source.lastFetchAt.getTime() > 0
             ? source.lastFetchAt.toISOString()

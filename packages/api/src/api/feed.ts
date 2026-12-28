@@ -72,17 +72,17 @@ export type FeedDeps = {
     feeds: FeedFetcher
     transaction: Transaction
     sourceLinks: SourceLinkResolver
-    /** Queues archiving of newly ingested images; absent means no archive. */
-    images?: ImageArchiveRequests
-    /** Ready archives for responses; absent means provider URLs. */
-    archivedImages?: ArchivedImageReader
-    /** Notifies readers of new Posts after a refresh; absent means no notifications. */
-    newPosts?: NewPostsHook
-    /** Starts loading a Source's older Posts on its first Subscription; absent means none. */
-    olderPosts?: OlderPostsHook
+    /** Queues archiving of newly ingested images; `noImageArchive` when the archive is off. */
+    images: ImageArchiveRequests
+    /** Ready archives for responses; `noArchivedImages` when the archive is off. */
+    archivedImages: ArchivedImageReader
+    /** Notifies readers of new Posts after a refresh. */
+    newPosts: NewPostsHook
+    /** Starts loading a Source's older Posts on its first Subscription. */
+    olderPosts: OlderPostsHook
     /** Where each Source's older-Posts load stands, for `GET /feed`. */
-    sourceHistories?: Pick<SourceHistoryRepository, "statesByLinks">
-} & Partial<NotificationReadDeps>
+    sourceHistories: Pick<SourceHistoryRepository, "statesByLinks">
+} & NotificationReadDeps
 
 type PostListQuery = z.output<typeof postListQuery>
 
@@ -449,7 +449,7 @@ export function feedRoutes(
             handler: async (request) => {
                 const { userPost, finished } = await saveUserPostPlayback(
                     request.body,
-                    { ...deps, now: deps.now ?? (() => new Date()) },
+                    deps,
                 )
                 const { playback } = userPost
                 if (!playback) throw new Error("The saved position was lost")

@@ -1,16 +1,12 @@
+import '../../../../../tests/stand-in/node-imports.ts'
 import assert from 'node:assert/strict'
-import { beforeEach, mock, test } from 'node:test'
+import { afterEach, beforeEach, mock, test } from 'node:test'
 import { get } from 'svelte/store'
-import type {
-	OpenedPost,
-	PostSummary,
-	TimelineFeed,
-	TopicNode,
-	TopicTree,
-} from '../api.ts'
+import type { OpenedPost, PostSummary, TopicNode, TopicTree } from '../api.ts'
+import { StandInServer } from '../../../../../tests/stand-in/server.ts'
 import { createRealtime } from '../realtime/state.ts'
 import type { RealtimeEventName, RealtimeEvents } from '../realtime/events.ts'
-import { EMPTY_TREE, subscriptionsUnder } from '../topics/tree.ts'
+import { EMPTY_TREE } from '../topics/tree.ts'
 import { kindFromParam, resolveRouteKey, topicView } from './href.ts'
 import { emptyLive } from './live.ts'
 import { NEW_POSTS } from './post-list.ts'
@@ -21,11 +17,16 @@ import {
 } from './session.ts'
 import { unreadTotal } from './unread.ts'
 
+// The contracts load only once `node-imports.ts` has run.
+const { answerProblems } =
+	await import('../../../../../tests/stand-in/contracts.ts')
+
 /*
  * The real state modules, connected as the page connects them. Only the outer
- * seams are fake: the API (`fetch`), the event stream, navigation, browser
- * storage and timers. A test acts as the reader or the server and reads what
- * the page would show, so it fails when two modules are connected wrongly.
+ * seams are fake: the API (`fetch`, answered by the stand-in the browser specs
+ * use too), the event stream, navigation, browser storage and timers. A test
+ * acts as the reader or the server and reads what the page would show, so it
+ * fails when two modules are connected wrongly.
  */
 
 const user = 'reader-1'
@@ -59,160 +60,92 @@ const topic = (id: string): TopicNode => ({
 	position: 0,
 })
 
-/** The API in memory: Posts, Subscriptions and Topics as the server has them. */
+const at = '2026-11-01T00:00:00.000Z'
+
+/** The stand-in API behind `fetch`, with the state a test sets and reads. */
 function fakeApi() {
+	const api = new StandInServer({ id: user, email: 'reader@example.com' })
+	api.sources = [news, blog, video].map((rssLink) => ({
+		rssLink,
+		kind: rssLink === video ? 'video' : 'posts',
+		fetched: true,
+		lastFetchAt: new Date().toISOString(),
+		refresh: {},
+	}))
 	const server = {
-		posts: [] as PostSummary[],
-		followed: [news, blog, video],
-		tree: EMPTY_TREE as TopicTree,
-		olderPosts: {} as Record<string, TimelineFeed['olderPosts']>,
 		/** Every request, as "METHOD /path". */
 		requests: [] as string[],
-		feeds(): TimelineFeed[] {
-			return server.followed.map((rssLink) => ({
-				rssLink,
-				kind: rssLink === video ? 'video' : 'posts',
-				postCount: server.posts.filter((p) => p.rssLink === rssLink).length,
-				unreadCount: server.unread(rssLink),
-				notify: false,
-				notifyEmail: false,
-				...(server.olderPosts[rssLink]
-					? { olderPosts: server.olderPosts[rssLink] }
-					: {}),
+		/** Answers the real API could not have given. */
+		problems: [] as string[],
+		get posts(): PostSummary[] {
+			return api.posts.map((row) => api.summary(row))
+		},
+		set posts(posts: PostSummary[]) {
+			api.posts = posts.map((given) => ({
+				postId: given.postId,
+				rssLink: given.rssLink,
+				title: given.postId,
+				link: given.link,
+				publishedAt: given.pubDate,
+				contentSnippet: given.contentSnippet,
+				content: '',
+				waiting: false,
+				read: given.read,
+				favoriteAt: given.favoriteAt,
+				laterAt: given.laterAt,
+				playback: given.playback,
 			}))
 		},
-		unread: (rssLink?: string) =>
-			server.posts.filter(
-				(p) =>
-					!p.read &&
-					server.followed.includes(p.rssLink) &&
-					(!rssLink || p.rssLink === rssLink),
-			).length,
-		change(postId: string, patch: Partial<PostSummary>) {
-			server.posts = server.posts.map((p) =>
-				p.postId === postId ? { ...p, ...patch } : p,
+		set followed(rssLinks: string[]) {
+			api.subscriptions = []
+			for (const rssLink of rssLinks) api.follow({ rssLink, subscribedAt: at })
+		},
+		get tree(): TopicTree {
+			const { json } = api.answer({ method: 'GET', path: '/topics' })
+			return (json as { tree: TopicTree }).tree
+		},
+		/** Places the named Subscriptions; the others stay in the root level. */
+		set tree({ topics, subscriptions }: Omit<TopicTree, 'revision'>) {
+			api.topics = topics
+			for (const { rssLink, topicId, position } of subscriptions)
+				Object.assign(
+					api.subscriptions.find((row) => row.rssLink === rssLink)!,
+					{ topicId, position },
+				)
+		},
+		feeds: () => api.feeds(),
+		unread: () => api.unreadTotal(),
+		change(postId: string, patch: { read: boolean }) {
+			Object.assign(
+				api.posts.find((row) => row.postId === postId)!,
+				patch,
 			)
 		},
 		count: (request: string) =>
 			server.requests.filter((entry) => entry === request).length,
 	}
-
-	function list(params: URLSearchParams) {
-		const kind = params.get('kind')
-		const shown = {
-			new: (p: PostSummary) => !p.read && server.followed.includes(p.rssLink),
-			subscription: (p: PostSummary) => p.rssLink === params.get('rssLink'),
-			topic: (p: PostSummary) =>
-				subscriptionsUnder(server.tree, params.get('topicId')!).includes(
-					p.rssLink,
-				),
-			favorite: (p: PostSummary) => !!p.favoriteAt,
-			later: (p: PostSummary) => !!p.laterAt,
-		}[params.get('list')!]!
-		const all = server.posts.filter(shown)
-		const posts = all.filter(
-			(p) => (!kind || p.kind === kind) && (!params.get('unread') || !p.read),
-		)
-		const after = params.get('cursor')
-		const page = after
-			? posts.slice(posts.findIndex((p) => p.postId === after) + 1)
-			: posts
-		return {
-			ok: true,
-			posts: page,
-			nextCursor: null,
-			endCursor: posts.at(-1)?.postId ?? null,
-			...(after
-				? {}
-				: {
-						foundBefore: '2026-12-02T00:00:00.000Z',
-						count: posts.length,
-						listCount: all.length,
-					}),
-		}
-	}
-
-	function answer(method: string, url: URL, body: Record<string, never>) {
-		const path = url.pathname.replace(/^\/api/, '')
-		server.requests.push(`${method} ${path}`)
-		const found = server.posts.find((p) => p.postId === body.postId)
-		switch (`${method} ${path}`) {
-			case 'GET /feed':
-				return { feeds: server.feeds() }
-			case 'POST /feed':
-				server.followed = [...server.followed, body.rawRssLink]
-				return { rssLink: body.rawRssLink }
-			case 'DELETE /feed': {
-				const rssLink = url.searchParams.get('rawRssLink')!
-				server.followed = server.followed.filter((link) => link !== rssLink)
-				server.tree = {
-					...server.tree,
-					subscriptions: server.tree.subscriptions.filter(
-						(place) => place.rssLink !== rssLink,
-					),
-				}
-				return { rssLink }
-			}
-			case 'POST /feed/preview':
-				return { rssLink: body.rawRssLink, kind: 'posts', posts: [] }
-			case 'POST /feed/refresh':
-				return { ok: true }
-			case 'GET /feed/posts':
-				return list(url.searchParams)
-			case 'GET /feed/unread-total':
-				return { unreadTotal: server.unread() }
-			case 'POST /feed/items/read': {
-				const read = 'read' in body ? body.read : !found!.read
-				server.change(body.postId, { read })
-				return { postId: body.postId, read }
-			}
-			case 'POST /feed/items/playback': {
-				const playback = { position: body.position, duration: body.duration }
-				const finished =
-					!found!.read && playback.position / playback.duration >= 0.9
-				server.change(body.postId, {
-					playback,
-					...(finished ? { read: true } : {}),
-				})
-				return { postId: body.postId, finished, playback }
-			}
-			case 'POST /topics/subscriptions/move': {
-				const { rssLink, parentId } = body
-				server.tree = {
-					...server.tree,
-					subscriptions: [
-						...server.tree.subscriptions.filter((p) => p.rssLink !== rssLink),
-						{ rssLink, topicId: parentId, position: 0 },
-					],
-				}
-				return { tree: server.tree }
-			}
-			case 'POST /notifications/read-by-post':
-				return { marked: 0, unreadCount: 0 }
-		}
-		if (method === 'DELETE' && path.startsWith('/topics/')) {
-			const id = path.slice('/topics/'.length)
-			server.tree = {
-				...server.tree,
-				topics: server.tree.topics.filter((t) => t.id !== id),
-				subscriptions: server.tree.subscriptions.map((p) =>
-					p.topicId === id ? { ...p, topicId: null } : p,
-				),
-			}
-			return { tree: server.tree }
-		}
-		throw new Error(`The fake API has no ${method} ${path}`)
-	}
+	server.followed = [news, blog, video]
 
 	const fetch = async (input: string | URL | Request, init?: RequestInit) => {
 		const url = new URL(String(input), 'https://reader.example')
-		const body = init?.body ? JSON.parse(String(init.body)) : {}
-		return Response.json(answer(init?.method ?? 'GET', url, body))
+		const method = init?.method ?? 'GET'
+		const path = url.pathname.replace(/^\/api/, '')
+		server.requests.push(`${method} ${path}`)
+		const { status, json } = api.answer({
+			method,
+			path,
+			query: url.searchParams,
+			body: init?.body ? JSON.parse(String(init.body)) : {},
+		})
+		const text = JSON.stringify(json)
+		for (const problem of answerProblems(method, path, { status, text }))
+			server.problems.push(`${method} ${path} → ${status}: ${problem}`)
+		return new Response(text, { status })
 	}
 	return { server, fetch }
 }
 
-/** Lets every answer on its way arrive (the fake API answers at once). */
+/** Lets every answer on its way arrive (the stand-in answers at once). */
 async function settle() {
 	for (let turn = 0; turn < 20; turn++)
 		await new Promise((done) => setImmediate(done))
@@ -237,6 +170,8 @@ beforeEach(() => {
 	})
 	unreadTotal.stop()
 })
+
+afterEach(() => assert.deepEqual(server.problems, []))
 
 /** Opens the reader page at an address, as SvelteKit would. */
 async function openReader(href = '/') {
@@ -370,7 +305,6 @@ test('unsubscribing takes the Source out of New posts', async () => {
 test('unsubscribing takes the Source out of the open Topic that holds it', async () => {
 	server.posts = [post('n1', news), post('b1', blog)]
 	server.tree = {
-		revision: '1',
 		topics: [topic('tech')],
 		subscriptions: [
 			{ rssLink: news, topicId: 'tech', position: 0 },
@@ -410,7 +344,6 @@ test('unsubscribing from the open Source goes to New posts', async () => {
 test('a Subscription moved into the open Topic brings its Posts', async () => {
 	server.posts = [post('n1', news), post('b1', blog)]
 	server.tree = {
-		revision: '1',
 		topics: [topic('tech')],
 		subscriptions: [
 			{ rssLink: news, topicId: 'tech', position: 0 },
@@ -430,7 +363,6 @@ test('a Subscription moved into the open Topic brings its Posts', async () => {
 test('deleting the open Topic goes to New posts and keeps the Kind', async () => {
 	server.posts = [post('n1', news)]
 	server.tree = {
-		revision: '1',
 		topics: [topic('tech')],
 		subscriptions: [{ rssLink: news, topicId: 'tech', position: 0 }],
 	}
@@ -446,7 +378,6 @@ test('deleting the open Topic goes to New posts and keeps the Kind', async () =>
 test('a Topic change while another list is open does not load it again', async () => {
 	server.posts = [post('n1', news)]
 	server.tree = {
-		revision: '1',
 		topics: [topic('tech')],
 		subscriptions: [{ rssLink: news, topicId: null, position: 0 }],
 	}
@@ -483,7 +414,7 @@ test('a Post marked read shows as read in the open list and lowers the badge', a
 })
 
 test('Edit structure drafts the shown Topics, and not while they failed to load', async () => {
-	server.tree = { revision: '1', topics: [topic('tech')], subscriptions: [] }
+	server.tree = { topics: [topic('tech')], subscriptions: [] }
 	const reader = await openReader()
 
 	reader.session.topics.openStructure('tech')
@@ -561,7 +492,6 @@ test('Mark all as read in another tab empties New posts here', async () => {
 test('Mark all as read of Sources outside the open Topic leaves its list alone', async () => {
 	server.posts = [post('n1', news), post('b1', blog)]
 	server.tree = {
-		revision: '1',
 		topics: [topic('tech')],
 		subscriptions: [
 			{ rssLink: news, topicId: 'tech', position: 0 },
@@ -582,7 +512,10 @@ test('older Posts of a shown Source continue the open list', async () => {
 	server.posts = [post('n1', news)]
 	const reader = await openReader(`/?source=${encodeURIComponent(news)}`)
 
-	server.posts.push(post('old1', news, { read: true }))
+	server.posts = [
+		...server.posts,
+		post('old1', news, { read: true, pubDate: '2026-10-01T00:00:00.000Z' }),
+	]
 	await reader.push('source.olderPosts', {
 		rssLink: blog,
 		state: 'loading',
@@ -687,7 +620,10 @@ test('a Kind tab is remembered and opens again with an address that names none',
 })
 
 test('a filter change loads the list again, and a link can turn Unread on', async () => {
-	server.posts = [post('n1', news), post('n2', news, { read: true })]
+	server.posts = [
+		post('n1', news),
+		post('n2', news, { read: true, pubDate: '2026-11-30T00:00:00.000Z' }),
+	]
 	const reader = await openReader(`/?source=${encodeURIComponent(news)}`)
 	assert.deepEqual(reader.shown(), ['n1', 'n2'])
 
@@ -721,7 +657,7 @@ test('a disposed session saves the open video and ignores later answers', async 
 })
 
 test('leaving the signed-in reader closes the structure dialog and stops the badge', async () => {
-	server.tree = { revision: '1', topics: [topic('tech')], subscriptions: [] }
+	server.tree = { topics: [topic('tech')], subscriptions: [] }
 	server.posts = [post('n1', news)]
 	const reader = await openReader()
 	reader.session.topics.openStructure('tech')

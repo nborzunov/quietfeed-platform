@@ -1,0 +1,348 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { after, before, describe, test } from "node:test"
+import { setTimeout as sleep } from "node:timers/promises"
+import type { FastifyInstance } from "fastify"
+import sharp from "sharp"
+import { buildApp } from "./app.js"
+import type { OutgoingEmail } from "./application/delivery/deliveryDeps.js"
+import { Digest } from "./domain/digests/digest.js"
+import { configFrom } from "./infrastructure/config/configPlugin.js"
+import {
+    dockerAvailable,
+    startRedisContainer,
+    type RedisContainer,
+} from "./test/support/redisContainer.js"
+import { createScratchDatabase } from "./test/support/scratchDatabase.js"
+import { StreamClient } from "./test/support/sseClient.js"
+
+/*
+ * Starts the app readers get (`buildApp`) on a real PostgreSQL and Redis; only
+ * the providers, the image hosts and the mailer are stand-ins. Each test
+ * checks that a feature is connected, through what a reader sees; the rules
+ * of each feature have tests of their own. Needs Docker and TEST_DATABASE_URL.
+ */
+
+const skip = !process.env.TEST_DATABASE_URL
+    ? "TEST_DATABASE_URL is not set"
+    : !dockerAvailable()
+      ? "Docker is not available"
+      : false
+
+const ARCHIVE = "https://archive.example"
+
+type Item = { id: string; publishedAt: Date }
+
+/** A WordPress blog: its feed lists `latest`, and `?paged=2` lists `older`. */
+type Blog = { latest: Item[]; older: Item[] }
+
+function hoursAgo(hours: number): Date {
+    return new Date(Date.now() - hours * 3_600_000)
+}
+
+function feedXml(host: string, items: Item[]): string {
+    const entries = items.map(
+        ({ id, publishedAt }) =>
+            `<item><guid>${host}-${id}</guid><title>${id}</title>
+            <link>https://${host}/${id}</link>
+            <pubDate>${publishedAt.toUTCString()}</pubDate></item>`,
+    )
+    return `<rss version="2.0"><channel><title>${host}</title>
+        <link>https://${host}</link>
+        <image><url>https://${host}/picture.png</url></image>
+        <generator>https://wordpress.org/?v=6.9</generator>
+        ${entries.join("")}</channel></rss>`
+}
+
+async function eventually<T>(
+    check: () => T | Promise<T>,
+    timeoutMs = 10_000,
+): Promise<T> {
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+        try {
+            return await check()
+        } catch (error) {
+            if (Date.now() > deadline) throw error
+            await sleep(100)
+        }
+    }
+}
+
+describe("the composed app", { skip, timeout: 120_000 }, () => {
+    const blogs = new Map<string, Blog>()
+    const codes = new Map<string, string>()
+    const emails: OutgoingEmail[] = []
+    let redis: RedisContainer | undefined
+    let database: Awaited<ReturnType<typeof createScratchDatabase>> | undefined
+    let app: FastifyInstance
+    let created: FastifyInstance | undefined
+    let picture: Buffer
+
+    const providers: typeof fetch = async (input) => {
+        const url = new URL(input instanceof Request ? input.url : input)
+        const blog = blogs.get(url.host)
+        if (!blog || url.pathname !== "/feed")
+            return new Response("", { status: 404 })
+        const page = url.searchParams.get("paged")
+        if (page === null) return new Response(feedXml(url.host, blog.latest))
+        if (page === "2") return new Response(feedXml(url.host, blog.older))
+        return new Response("", { status: 404 })
+    }
+
+    before(async () => {
+        picture = await sharp({
+            create: {
+                width: 600,
+                height: 400,
+                channels: 3,
+                background: "#336699",
+            },
+        })
+            .png()
+            .toBuffer()
+        database = await createScratchDatabase()
+        redis = await startRedisContainer()
+        app = await buildApp(
+            configFrom({
+                DATABASE_URL: database.url,
+                REDIS_URL: redis.url,
+                SESSION_SECRET: "composed-app-test-secret-at-least-32-chars",
+                LOG_LEVEL: "fatal",
+                IMAGE_BUCKET: "images",
+                IMAGE_PUBLIC_BASE_URL: ARCHIVE,
+                OLDER_POSTS_PAGES_PER_SECOND: "50",
+                // Without a DNS lookup: the blogs only exist here.
+                DEV_TRUSTED_FEED_HOSTS:
+                    "older.example,state.example,images.example,email.example,digest.example,live.example",
+            }),
+            {
+                tracking: undefined,
+                onCreate: (app) => (created = app),
+                outside: {
+                    fetch: providers,
+                    images: {
+                        fetcher: {
+                            fetch: async () => ({
+                                bytes: picture,
+                                contentType: "image/png",
+                            }),
+                        },
+                        bucket: { async put() {} },
+                        async close() {},
+                    },
+                    mailer: {
+                        async sendSignInCode(email, code) {
+                            codes.set(email, code)
+                        },
+                        async sendAccountDeleted() {},
+                        async sendEmail(email) {
+                            emails.push(email)
+                        },
+                    },
+                },
+            },
+        )
+        await app.listen({ port: 0, host: "127.0.0.1" })
+    })
+
+    after(async () => {
+        await created?.close()
+        redis?.remove()
+        await database?.drop()
+    })
+
+    /** A signed-in reader and a blog of their own. */
+    async function reader(host: string) {
+        const blog: Blog = {
+            latest: [{ id: "latest", publishedAt: hoursAgo(1) }],
+            older: [{ id: "older", publishedAt: hoursAgo(1000) }],
+        }
+        blogs.set(host, blog)
+        const rssLink = `https://${host}/feed`
+        const email = `${randomUUID()}@example.com`
+        let cookie = ""
+        const call = async (
+            method: "GET" | "POST" | "PUT" | "PATCH",
+            url: string,
+            payload?: object,
+        ) => {
+            const response = await app.inject({
+                method,
+                url,
+                headers: { cookie },
+                ...(payload ? { payload } : {}),
+            })
+            assert.equal(response.statusCode, 200, `${url}: ${response.body}`)
+            return response
+        }
+        await call("POST", "/auth/sign-in/request", { email })
+        const verified = await call("POST", "/auth/sign-in/verify", {
+            email,
+            code: codes.get(email),
+        })
+        const session = verified.cookies.find(({ name }) => name === "session")
+        cookie = `session=${session?.value}`
+        const { id: userId } = verified.json() as { id: string }
+
+        const source = { userId, rawRssLink: rssLink }
+        const subscription = async () => {
+            const { feeds } = (
+                await call("GET", `/feed?userId=${userId}`)
+            ).json() as {
+                feeds: {
+                    rssLink: string
+                    imageUrl?: string
+                    olderPosts?: string
+                }[]
+            }
+            return feeds.find((feed) => feed.rssLink === rssLink)
+        }
+        return {
+            blog,
+            cookie,
+            email,
+            rssLink,
+            userId,
+            call,
+            subscription,
+            preview: () => call("POST", "/feed/preview", source),
+            subscribe: () => call("POST", "/feed", source),
+            async posts() {
+                const query = new URLSearchParams({
+                    userId,
+                    list: "subscription",
+                    rssLink,
+                })
+                const list = await call("GET", `/feed/posts?${query}`)
+                return (
+                    list.json() as {
+                        posts: { postId: string; imageUrl?: string }[]
+                    }
+                ).posts
+            },
+            /** Subscribes and waits until the blog's picture is archived. */
+            async subscribeWithArchivedPicture() {
+                await this.preview()
+                await this.subscribe()
+                await eventually(async () =>
+                    assert.ok(
+                        (await subscription())?.imageUrl?.startsWith(ARCHIVE),
+                        "the picture is not archived",
+                    ),
+                )
+            },
+        }
+    }
+
+    test("the first Subscription to a Source loads its older Posts", async () => {
+        const ada = await reader("older.example")
+        await ada.preview()
+        await ada.subscribe()
+        await eventually(async () =>
+            assert.deepEqual(
+                (await ada.posts()).map((post) => post.postId),
+                ["older.example-latest", "older.example-older"],
+            ),
+        )
+    })
+
+    test("GET /feed says how loading a Source's older Posts stands", async () => {
+        const ada = await reader("state.example")
+        await ada.preview()
+        await ada.subscribe()
+        await eventually(async () =>
+            assert.equal((await ada.subscription())?.olderPosts, "complete"),
+        )
+    })
+
+    test("images of a new Source are archived, and the feed answers with the archived ones", async () => {
+        const ada = await reader("images.example")
+        await ada.subscribeWithArchivedPicture()
+        const [post] = await ada.posts()
+        assert.ok(post?.imageUrl?.startsWith(ARCHIVE), String(post?.imageUrl))
+    })
+
+    test("a new Post is emailed to a reader with Notify on, with its archived image", async () => {
+        const ada = await reader("email.example")
+        await ada.subscribeWithArchivedPicture()
+        await ada.call("PUT", "/settings/channels", { email: true })
+        await ada.call("PATCH", "/settings/subscriptions/notify", {
+            rssLink: ada.rssLink,
+            notify: true,
+            email: true,
+        })
+        ada.blog.latest.unshift({ id: "new", publishedAt: new Date() })
+        // The preview started the five-minute refresh cooldown.
+        await app.pg.query(
+            "update sources set refresh_state = null where rss_link = $1",
+            [ada.rssLink],
+        )
+        await ada.call("POST", "/feed/refresh", {
+            userId: ada.userId,
+            rawRssLink: ada.rssLink,
+        })
+        const email = await eventually(() => {
+            const sent = emails.find(({ to }) => to === ada.email)
+            assert.ok(sent, "no email was sent")
+            return sent
+        })
+        assert.equal(email.subject, "email.example: new")
+        assert.match(email.html, new RegExp(`src="${ARCHIVE}/`))
+        assert.doesNotMatch(email.html, /picture\.png/)
+    })
+
+    test("a Digest shows archived images", async () => {
+        const ada = await reader("digest.example")
+        await ada.subscribeWithArchivedPicture()
+        const id = randomUUID()
+        await app.repositories.digests.create(
+            new Digest({
+                id,
+                userId: ada.userId,
+                frequency: "daily",
+                periodStart: hoursAgo(24),
+                periodEnd: new Date(),
+                createdAt: new Date(),
+                posts: [
+                    { postId: "digest.example-latest", rssLink: ada.rssLink },
+                ],
+            }),
+        )
+        const { groups } = (await ada.call("GET", `/digests/${id}`)).json() as {
+            groups: {
+                source: { imageUrl?: string }
+                posts: { imageUrl?: string }[]
+            }[]
+        }
+        const shown = [
+            groups[0]?.source.imageUrl,
+            groups[0]?.posts[0]?.imageUrl,
+        ]
+        for (const url of shown)
+            assert.ok(url?.startsWith(ARCHIVE), String(url))
+    })
+
+    test("an open event stream follows a Source as soon as the reader subscribes", async (t) => {
+        const ada = await reader("live.example")
+        await ada.preview()
+        const { port } = app.addresses()[0]!
+        const stream = await StreamClient.open(`http://127.0.0.1:${port}`, {
+            cookie: ada.cookie,
+        })
+        t.after(() => stream.close())
+        assert.equal(stream.status, 200)
+        await ada.subscribe()
+        // Without the hook the hub would notice only once its list of the
+        // reader's Subscriptions is 30 seconds old.
+        await eventually(async () => {
+            await app.events.publish("source.refreshState", {
+                rssLink: ada.rssLink,
+                status: "refreshing",
+                refresh: {},
+            })
+            await sleep(100)
+            assert.ok(stream.events("source.refreshState").length > 0)
+        })
+    })
+})

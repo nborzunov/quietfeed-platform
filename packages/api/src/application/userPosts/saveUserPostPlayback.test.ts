@@ -15,6 +15,7 @@ import { testStorage } from "../../test/support/testStorage.js"
 import { testUser } from "../../test/support/testUser.js"
 import { saveUserPostPlayback } from "./saveUserPostPlayback.js"
 import { toggleUserPostRead } from "./toggleUserPostRead.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const rssLink = "https://www.youtube.com/feeds/videos.xml?channel_id=c"
 const now = new Date("2026-11-29T10:00:00Z")
@@ -53,7 +54,10 @@ async function world(kind: "video" | "posts" = "video") {
         ],
     })
     const events = new MemoryEventBus<EventPayloads>()
-    return { deps: { ...store, events, now: () => now }, events }
+    return {
+        deps: { ...featuresOff, ...store, events, now: () => now },
+        events,
+    }
 }
 
 const save = async (
