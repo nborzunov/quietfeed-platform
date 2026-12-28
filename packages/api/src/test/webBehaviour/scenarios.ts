@@ -140,6 +140,18 @@ export const scenarios: Scenario[] = [
         },
     },
     {
+        name: "the unread among some Posts: only those asked for, and only the reader's unread ones",
+        world: library,
+        async run(api) {
+            const unreadAmong = async (postIds: string[]) =>
+                (await api.ok("POST /feed/posts/unread-among", { postIds }))
+                    .unread
+            assert.deepEqual(await unreadAmong(["n1", "n3", "gone"]), ["n1"])
+            await api.ok("POST /feed/items/read", { postId: "n1", read: true })
+            assert.deepEqual(await unreadAmong(["n1", "n2"]), ["n2"])
+        },
+    },
+    {
         name: "a Post of an unsubscribed Source still opens and changes; reading it leaves the total alone",
         world: library,
         async run(api) {

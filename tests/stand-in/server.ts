@@ -1084,6 +1084,12 @@ export class StandInServer {
 		'POST /feed/posts/read': ({ body }) => this.#markListRead(body),
 		'POST /feed/posts/unread': ({ body }) =>
 			this.#undoMarkRead(body['batchId']),
+		'POST /feed/posts/unread-among': ({ body }) => ({
+			ok: true,
+			unread: (body['postIds'] as string[]).filter((postId) =>
+				this.posts.some((post) => post.postId === postId && !post.read),
+			),
+		}),
 		'POST /feed/items/read': ({ body }) =>
 			this.#setRead(body['postId'], body['read']),
 		'POST /feed/items/collection': ({ body }) =>

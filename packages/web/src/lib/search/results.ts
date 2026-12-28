@@ -57,8 +57,11 @@ export function createSearchResults(options: {
 	/** Results per request. */
 	limit: number
 	search?: typeof api.searchPosts
+	/** Which of these Posts are unread, for `refresh`; without it, that does nothing. */
+	unreadAmong?: (postIds: string[]) => Promise<string[]>
 }) {
 	const search = options.search ?? api.searchPosts
+	const { unreadAmong } = options
 	const state = writable(empty())
 	let current = empty()
 	state.subscribe((value) => {
@@ -88,6 +91,7 @@ export function createSearchResults(options: {
 
 	async function load(next: SearchQuery) {
 		loads += 1
+		const before = changesElsewhere
 		const mine = begin()
 		update({ loading: true, error: null, loadingMore: false, moreError: null })
 		try {
@@ -105,6 +109,8 @@ export function createSearchResults(options: {
 				hasMore: page.nextCursor !== null,
 				answered: next,
 			})
+			// This answer may be from before that change.
+			if (before !== changesElsewhere) void refresh()
 		} catch (error) {
 			if (mine !== request) return
 			cursor = null
@@ -118,50 +124,33 @@ export function createSearchResults(options: {
 		}
 	}
 
-	/**
-	 * Asks for the shown results again and takes over only their read state, so
-	 * they stay where they are. `stale`: they were replaced meanwhile.
-	 */
+	/** Asks for the shown results' read state. `stale`: they were replaced meanwhile. */
 	async function reread(
-		asked: SearchQuery,
+		ask: NonNullable<typeof unreadAmong>,
 	): Promise<'done' | 'stale' | 'failed'> {
 		const mine = loads
 		const since = reads
-		const missing = new Set(current.results.map(({ post }) => post.postId))
-		const read = new Map<string, boolean>()
-		// Newer matches may have pushed the last ones further down.
-		let pages = Math.ceil(missing.size / options.limit) + 2
-		let next: string | null = null
-		let failed = false
+		const asked = current.results.map(({ post }) => post.postId)
+		let unread: Set<string>
 		try {
-			while (missing.size > 0 && pages-- > 0) {
-				const page: api.SearchResultPage = await search({
-					...asked,
-					limit: options.limit,
-					...(next ? { cursor: next } : {}),
-				})
-				if (mine !== loads) return 'stale'
-				for (const { post } of page.results) {
-					read.set(post.postId, post.read)
-					missing.delete(post.postId)
-				}
-				next = page.nextCursor
-				if (!next) break
-			}
+			unread = new Set(await ask(asked))
 		} catch {
-			failed = true
+			return mine === loads ? 'failed' : 'stale'
 		}
 		if (mine !== loads) return 'stale'
+		const known = new Set(asked)
 		update({
 			results: current.results.map((result) => {
 				const { postId } = result.post
-				const fresh = read.get(postId)
-				if (fresh === undefined || (readAt.get(postId) ?? 0) > since)
+				if (!known.has(postId) || (readAt.get(postId) ?? 0) > since)
 					return result
-				return { ...result, post: { ...result.post, read: fresh } }
+				return {
+					...result,
+					post: { ...result.post, read: !unread.has(postId) },
+				}
 			}),
 		})
-		return failed ? 'failed' : 'done'
+		return 'done'
 	}
 
 	/**
@@ -171,16 +160,15 @@ export function createSearchResults(options: {
 	 */
 	async function refresh() {
 		changesElsewhere += 1
-		// An answer on its way may be from before the change.
-		if (current.loading && query) return void load(query)
-		if (refreshing) return
+		// A search under way refreshes its own answer.
+		if (!unreadAmong || refreshing || current.loading) return
 		refreshing = true
 		/** Failed attempts in a row for the change `failing`. */
 		let failures = 0
 		let failing = 0
 		for (let done = 0; query && done !== changesElsewhere;) {
 			const target = changesElsewhere
-			const outcome = await reread(query)
+			const outcome = await reread(unreadAmong)
 			if (outcome === 'done') done = target
 			if (outcome !== 'failed') continue
 			// Each change gets attempts of its own.

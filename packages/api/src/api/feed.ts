@@ -23,6 +23,7 @@ import {
     setPostReadContract,
     subscribeContract,
     toggleCollectionContract,
+    unreadAmongContract,
     unsubscribeContract,
     type postListQuery,
 } from "./contracts/index.js"
@@ -37,6 +38,7 @@ import {
 } from "../application/posts/postLists.js"
 import { InvalidPostList } from "../domain/posts/postList.js"
 import { postSummaryView, publicationText } from "./postViews.js"
+import { unreadAmong } from "../application/userPosts/unreadAmong.js"
 import { toggleUserPostRead } from "../application/userPosts/toggleUserPostRead.js"
 import { saveUserPostPlayback } from "../application/userPosts/saveUserPostPlayback.js"
 import { NotSubscribed } from "../domain/subscriptions/subscription.js"
@@ -204,6 +206,14 @@ export function feedRoutes(
                         : undefined,
                 }
             },
+        })
+
+        app.route({
+            ...unreadAmongContract,
+            handler: async (request) => ({
+                ok: true as const,
+                unread: await unreadAmong(request.body, deps),
+            }),
         })
 
         app.route({

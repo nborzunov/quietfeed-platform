@@ -108,6 +108,15 @@ function answer(
 			change({ laterAt: '2026-12-24T09:00:00.000Z' })
 			return { postId: body.postId, laterAt: '2026-12-24T09:00:00.000Z' }
 		}
+		case 'POST /feed/posts/unread-among': {
+			const asked = body.postIds as string[]
+			return {
+				ok: true,
+				unread: posts
+					.filter((p) => !p.read && asked.includes(p.postId))
+					.map((p) => p.postId),
+			}
+		}
 		case 'GET /feed/unread-total':
 			return { unreadTotal: posts.filter((p) => !p.read).length }
 		case 'POST /notifications/read-by-post':
@@ -847,17 +856,21 @@ test('Mark all as read elsewhere updates the loaded results in place', async () 
 
 	// Not a Source with a result here: nothing to ask.
 	const asked = searches.length
+	const states = () =>
+		requests.filter((route) => route === 'POST /feed/posts/unread-among').length
 	await page.push('userPosts.readChanged', readAll(video))
-	assert.equal(searches.length, asked)
+	assert.equal(states(), 0)
 
 	posts = posts.map((p) => ({ ...p, read: true }))
 	await page.push('userPosts.readChanged', readAll(news))
 	assert.deepEqual(page.ids(), ['a', 'b', 'c', 'd'])
 	assert.ok(['a', 'b', 'c', 'd'].every((id) => page.row(id).read))
+	assert.equal(states(), 1)
+	assert.equal(searches.length, asked, 'no search is repeated')
 	await page.session.results.loadMore()
 	assert.deepEqual(page.ids(), ['a', 'b', 'c', 'd', 'e'])
 
-	fails.add('POST /search/posts')
+	fails.add('POST /feed/posts/unread-among')
 	await page.push('userPosts.readChanged', readAll(news))
 	assert.equal(page.ids().length, 5)
 	assert.equal(get(page.session.results).error, null)

@@ -87,7 +87,10 @@ export function placeQuery(place: SearchPlace): SearchQuery {
  * arrival (`arrived`), renders the stores and passes the reader's actions on.
  */
 export function createSearchSession(page: () => SearchPage, seams: Seams) {
-	const results = createSearchResults({ limit: PAGE_SIZE })
+	const results = createSearchResults({
+		limit: PAGE_SIZE,
+		unreadAmong: (postIds) => api.unreadAmong(visit.account, postIds),
+	})
 	/** The field's words, ahead of the address while the reader types. */
 	const typed = writable('')
 	let typing: ReturnType<typeof setTimeout> | undefined

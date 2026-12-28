@@ -117,6 +117,8 @@ export type SourceLinkRequest = { userId: string; rawRssLink: string }
 /** Without `read`, the state toggles. */
 export type PostReadChange = { userId: string; postId: string; read?: boolean }
 
+export type UnreadAmongRequest = { userId: string; postIds: string[] }
+
 export type CollectionToggle = {
 	userId: string
 	postId: string
@@ -676,6 +678,28 @@ export function setPostRead(
 		jsonInit<PostReadChange>('POST', { userId, postId, read }),
 		fetchImpl,
 	)
+}
+
+/** Posts one `unreadAmong` request may ask about. */
+const UNREAD_AMONG_LIMIT = 500
+
+/** Which of these Posts are unread; the others are read or gone. */
+export async function unreadAmong(
+	userId: string,
+	postIds: string[],
+	fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+	const unread: string[] = []
+	for (let from = 0; from < postIds.length; from += UNREAD_AMONG_LIMIT) {
+		const asked = postIds.slice(from, from + UNREAD_AMONG_LIMIT)
+		const body = await request<{ ok: true; unread: string[] }>(
+			'/feed/posts/unread-among',
+			jsonInit<UnreadAmongRequest>('POST', { userId, postIds: asked }),
+			fetchImpl,
+		)
+		unread.push(...body.unread)
+	}
+	return unread
 }
 
 export function toggleRead(

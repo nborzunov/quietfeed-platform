@@ -113,3 +113,30 @@ test("the unread total needs a session for the same user", async (t) => {
     })
     assert.equal(other.statusCode, 403)
 })
+
+test("the unread among some Posts are the reader's own, in the order asked", async (t) => {
+    const app = await start(t)
+    const ask = (userId: string, postIds: string[]) =>
+        app.inject({
+            method: "POST",
+            url: "/feed/posts/unread-among",
+            headers: { cookie: "session=valid" },
+            payload: { userId, postIds },
+        })
+    // "other" is unread for someone else, "c" was read, "missing" is no Post.
+    const response = await ask("u1", [
+        "b",
+        "gone",
+        "other",
+        "c",
+        "missing",
+        "a",
+    ])
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.json(), { ok: true, unread: ["b", "gone", "a"] })
+    assert.equal((await ask("u2", ["other"])).statusCode, 403)
+    const many = (count: number) =>
+        Array.from({ length: count }, (_, index) => `p${index}`)
+    assert.equal((await ask("u1", many(500))).statusCode, 200)
+    assert.equal((await ask("u1", many(501))).statusCode, 400)
+})
