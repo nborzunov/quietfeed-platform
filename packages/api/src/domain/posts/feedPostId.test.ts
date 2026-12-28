@@ -24,3 +24,14 @@ test("a feed cannot take the id of a platform's Post", () => {
         assert.equal(feedPostId(own, FEED), own)
     }
 })
+
+test("space around an id, which a Post drops, does not hide a platform's id", () => {
+    for (const space of [" ", "\n", "\u00a0"])
+        assert.equal(feedPostId(`${space}vimeo:1`, FEED), `${FEED}#vimeo:1`)
+})
+
+test("Bluesky's own RSS feeds keep their ids, which Posts are stored under", () => {
+    const id = "at://did:plc:a/app.bsky.feed.post/1"
+    assert.equal(feedPostId(id, "https://bsky.app/profile/did:plc:a/rss"), id)
+    assert.notEqual(feedPostId(id, "https://bsky.app.example/rss"), id)
+})

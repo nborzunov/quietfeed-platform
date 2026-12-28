@@ -28,6 +28,19 @@ before(async () => {
             res.write("x")
             return
         }
+        if (req.url === "/refused") {
+            res.writeHead(999).end("no bots")
+            return
+        }
+        if (req.url === "/reason") {
+            // Not possible with `writeHead`, which refuses such a reason.
+            res.socket!.end(
+                Buffer.from(
+                    "HTTP/1.1 200 Хорошо\r\nconnection: close\r\n\r\nok",
+                ),
+            )
+            return
+        }
         if (req.url === "/unchanged") {
             res.writeHead(304).end()
             return
@@ -90,4 +103,23 @@ test("an answer over the limit is cut off, counted as unpacked, also below the c
         readIfChanged([], () => onlyIfChanged(fetchPage)(url("/gzip"))),
         tooLarge,
     )
+})
+
+test("answers with an unusual status line are read as they are", async () => {
+    const fetchPage = publicFetch({
+        resolve: async () => local,
+        isAllowedAddress: () => true,
+    })
+    const refused = await fetchPage(url("/refused"))
+    assert.deepEqual([refused.status, refused.ok], [999, false])
+    assert.equal(await (await fetchPage(url("/reason"))).text(), "ok")
+})
+
+test("an answer that is too large is the Source's fault", async () => {
+    const fetchPage = publicFetch({
+        resolve: async () => local,
+        isAllowedAddress: () => true,
+        maxBytes: 100_000,
+    })
+    await assert.rejects(fetchPage(url("/declared")), { fault: "source" })
 })

@@ -71,8 +71,10 @@ async function limited(
     response: Response,
     maxBytes: number,
 ): Promise<Response> {
-    const tooLarge = () => new SourceUnavailable("Source is too large")
-    if (Number(response.headers.get("content-length")) > maxBytes) {
+    const { status, headers, url } = response
+    const tooLarge = () =>
+        new SourceUnavailable("Source is too large", undefined, false, status)
+    if (Number(headers.get("content-length")) > maxBytes) {
         await response.body?.cancel()
         throw tooLarge()
     }
@@ -86,12 +88,12 @@ async function limited(
             },
         }),
     )
-    const { status, statusText, headers, url } = response
     const whole = new Response(body ?? null, {
-        status,
-        statusText,
+        // Some sites refuse with a made-up status, such as 999.
+        status: Math.min(status, 599),
         headers: [...headers],
     })
+    Object.defineProperty(whole, "status", { value: status })
     // Readers tell a redirect by the address, which a new Response lacks.
     Object.defineProperty(whole, "url", { value: url })
     return whole

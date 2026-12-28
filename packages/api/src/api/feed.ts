@@ -115,17 +115,6 @@ const linkWindows = [
     { max: 150, timeWindow: "24 hours" },
 ] as const
 
-/** The signed-in reader, as the routes' `userId` names them. */
-function readerId(request: FastifyRequest): string | undefined {
-    for (const input of [request.body, request.query]) {
-        if (typeof input !== "object" || input === null) continue
-        if (!("userId" in input) || typeof input.userId !== "string") continue
-        const userId = input.userId.trim()
-        if (userId.length > 0) return userId
-    }
-    return undefined
-}
-
 type LinkLimitCheck = (
     request: FastifyRequest,
 ) => Promise<
@@ -137,8 +126,6 @@ async function countLink(
     request: FastifyRequest,
     checks: LinkLimitCheck[],
 ): Promise<number | undefined> {
-    if (!readerId(request)) return undefined
-
     let retryInMs = 0
     for (const check of checks) {
         const result = await check(request)
@@ -178,6 +165,8 @@ export function feedRoutes(
     }
     return async (app) => {
         await app.register(rateLimit, { global: false })
+        /** Who sent a request, from the session: never from what it says. */
+        const readers = new WeakMap<FastifyRequest, string>()
         app.addHook("preHandler", async (request, reply) => {
             const userId = await sessionUserId(request.cookies.session)
             if (!userId) return reply.code(401).send(SIGNED_OUT)
@@ -193,6 +182,7 @@ export function feedRoutes(
             ) {
                 return reply.code(403).send(FORBIDDEN)
             }
+            readers.set(request, userId)
             reply.header("cache-control", "no-store")
         })
         const linkLimit = () =>
@@ -200,7 +190,8 @@ export function feedRoutes(
                 app.createRateLimit({
                     max: window.max,
                     timeWindow: window.timeWindow,
-                    keyGenerator: (request) => readerId(request) ?? request.ip,
+                    keyGenerator: (request) =>
+                        readers.get(request) ?? request.ip,
                 }),
             )
         const previewLimit = linkLimit()

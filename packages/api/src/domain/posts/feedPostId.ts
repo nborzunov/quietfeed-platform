@@ -8,13 +8,19 @@ const PLATFORM_IDS = [
     "vimeo:",
 ]
 
+/** Bluesky gives its accounts RSS feeds too, with the same ids. */
+const BLUESKY_FEEDS = "https://bsky.app/"
+
 /**
  * The id of an RSS feed's Post. Post ids are shared by all Sources, and a feed
  * chooses its own: one that looks like a platform's belongs to the feed, so
  * that it can't take the place of the platform's Post.
  */
 export function feedPostId(id: string, rssLink: string): string {
-    return PLATFORM_IDS.some((start) => id.startsWith(start))
-        ? `${rssLink}#${id}`
-        : id
+    // As a Post keeps it.
+    const own = id.trim()
+    const start = PLATFORM_IDS.find((start) => own.startsWith(start))
+    if (!start) return own
+    if (start === "at://" && rssLink.startsWith(BLUESKY_FEEDS)) return own
+    return `${rssLink}#${own}`
 }

@@ -49,7 +49,7 @@ async function world(t: TestContext) {
                 ? { payload: { userId: "ada", ...input } }
                 : { query: { userId: "ada", ...input } }),
         })
-    return { send, asked: () => asked }
+    return { app, send, asked: () => asked }
 }
 
 test("links that must be asked for outside share the preview limit, whatever the route", async (t) => {
@@ -81,5 +81,23 @@ test("subscribing asks outside at most as often as previewing, counted apart", a
     for (let n = 0; n < 50; n += 1)
         assert.notEqual((await subscribe()).statusCode, 429)
     assert.equal((await subscribe()).statusCode, 429)
+    assert.equal(asked(), 50)
+})
+
+test("a request cannot count its links for another reader", async (t) => {
+    const { app, asked } = await world(t)
+    const leave = (n: number) =>
+        app.inject({
+            method: "DELETE",
+            url: "/feed",
+            headers: { cookie: "session=ada" },
+            query: {
+                userId: "ada",
+                rawRssLink: `https://unknown.example/${n}`,
+            },
+            payload: { userId: `reader${n}` },
+        })
+    for (let n = 0; n < 50; n += 1) await leave(n)
+    assert.equal((await leave(50)).statusCode, 429)
     assert.equal(asked(), 50)
 })
