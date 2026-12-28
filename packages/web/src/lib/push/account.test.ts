@@ -49,13 +49,36 @@ test('signing out works in a browser whose push fails or never answers', async (
 	}
 })
 
+test('an address that couldn’t be read in time is still forgotten here', async () => {
+	const fake = fakeBrowser({ holds: 'https://push.test/mine' })
+	await signOutHere({
+		browser: { ...fake.browser, current: () => new Promise(() => {}) },
+		waitMs: 5,
+		signOut: async () => ({ ok: true }),
+	})
+	assert.equal(fake.held(), null)
+})
+
+test('signing out never waits for another tab’s push work', async () => {
+	const { browser } = fakeBrowser({ holds: 'https://push.test/mine' })
+	const answer = await signOutHere({
+		browser: { ...browser, exclusive: () => new Promise(() => {}) },
+		waitMs: 5,
+		signOut: async () => ({ ok: true }),
+	})
+	assert.deepEqual(answer, { ok: true })
+})
+
+const mine = { accountId: 'u1', endpoint: 'https://push.test/mine' }
+
 const settle = async (
 	fake: ReturnType<typeof fakeBrowser>,
 	devices = [device('mine')],
 	publicKey: string | null = 'KEY',
+	registering: () => void = () => {},
 ) => {
 	const api: string[] = []
-	await settlePush({
+	await settlePush('u1', {
 		browser: fake.browser,
 		list: async () => {
 			api.push('list')
@@ -63,6 +86,7 @@ const settle = async (
 		},
 		register: async ({ endpoint }) => {
 			api.push(`register:${endpoint}`)
+			registering()
 			return device('mine', endpoint)
 		},
 	})
@@ -98,4 +122,69 @@ test('a server without Push for now changes nothing', async () => {
 	const fake = fakeBrowser({ holds: 'https://push.test/mine' })
 	await settle(fake, [], null)
 	assert.equal(fake.held(), 'https://push.test/mine')
+})
+
+test('an address the browser replaced is registered, not dropped', async () => {
+	const fake = fakeBrowser({
+		holds: 'https://push.test/replacement',
+		remembers: mine,
+	})
+	assert.deepEqual(await settle(fake), [
+		'list',
+		'register:https://push.test/replacement',
+	])
+	assert.equal(fake.held(), 'https://push.test/replacement')
+	assert.equal(fake.remembered()?.endpoint, 'https://push.test/replacement')
+})
+
+test('a failed registration after a new server key is tried again on the next start', async () => {
+	const fake = fakeBrowser({
+		holds: 'https://push.test/mine',
+		remembers: mine,
+		subscribesTo: 'https://push.test/new',
+	})
+	await settle(fake, undefined, 'KEY2', () => {
+		throw new Error('503')
+	})
+	assert.equal(fake.held(), 'https://push.test/new')
+	assert.deepEqual(await settle(fake, undefined, 'KEY2'), [
+		'list',
+		'register:https://push.test/new',
+	])
+})
+
+test('a lost subscription comes back while the account still lists this browser', async () => {
+	const lost = () =>
+		fakeBrowser({
+			permission: 'granted',
+			remembers: mine,
+			subscribesTo: 'https://push.test/again',
+		})
+	const listed = lost()
+	assert.deepEqual(await settle(listed), [
+		'list',
+		'register:https://push.test/again',
+	])
+	// Removed in another browser's Settings, or no longer allowed: it stays off.
+	const removed = lost()
+	assert.deepEqual(await settle(removed, []), ['list'])
+	assert.deepEqual([removed.held(), removed.remembered()], [null, null])
+	const blocked = fakeBrowser({ permission: 'denied', remembers: mine })
+	assert.deepEqual(await settle(blocked), [])
+	assert.equal(blocked.held(), null)
+})
+
+test('a browser removed elsewhere, or left by another account, is dropped', async () => {
+	const removed = fakeBrowser({
+		holds: 'https://push.test/mine',
+		remembers: mine,
+	})
+	await settle(removed, [])
+	assert.equal(removed.held(), null)
+	const other = fakeBrowser({
+		holds: 'https://push.test/theirs',
+		remembers: { accountId: 'u2', endpoint: 'https://push.test/before' },
+	})
+	assert.deepEqual(await settle(other), ['list'])
+	assert.equal(other.held(), null)
 })

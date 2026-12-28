@@ -77,6 +77,35 @@ test('a push shows a notification; a click goes to its Post in the open tab and 
 	expect(context.pages()).toHaveLength(1)
 })
 
+test('a click also reaches a window that can’t answer the worker', async ({
+	page,
+	context,
+}) => {
+	await readerFixture(page)
+	await context.grantPermissions(['notifications'])
+	await page.goto('/notifications')
+	const worker = await startWorker(page)
+	// The site's own image, opened by itself: no app runs in it.
+	await page.goto('/icons/icon-192.png')
+	await deliver(page, {
+		title: 'Increment',
+		body: '',
+		url: '/settings?tab=notifications',
+		notificationId: 'n1',
+	})
+	await expect
+		.poll(() =>
+			worker.evaluate(async () => {
+				const scope = self as unknown as ServiceWorkerGlobalScope
+				return (await scope.registration.getNotifications()).length
+			}),
+		)
+		.toBe(1)
+	await click(worker)
+	await expect(page).toHaveURL(/\/settings\?tab=notifications/)
+	expect(context.pages()).toHaveLength(1)
+})
+
 type ServiceWorkerGlobalScope = {
 	registration: ServiceWorkerRegistration
 	dispatchEvent(event: Event): boolean

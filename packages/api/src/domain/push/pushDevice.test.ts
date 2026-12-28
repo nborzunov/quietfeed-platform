@@ -59,6 +59,8 @@ test("a push address is a public https name, and the keys are whole", () => {
         "https://2130706433/a",
         "https://[::1]/a",
         "https://localhost/a",
+        // Chromium hands this out for a subscription that no longer works.
+        "https://permanently-removed.invalid/fcm/send/a",
         "https://push.example.com:8443/a",
         "https://user:secret@push.example.com/a",
         "nonsense",

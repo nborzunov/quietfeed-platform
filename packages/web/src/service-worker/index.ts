@@ -3,18 +3,21 @@
 /// <reference lib="webworker" />
 /*
  * Shows push notifications and opens what they are about. It handles no
- * requests and caches nothing; it is registered only when the reader turns
+ * requests and caches no pages; it is registered only when the reader turns
  * Push on in this browser (`lib/push/browser.ts`).
  */
 import { self } from '$app/service-worker'
 import {
 	ANSWER_MS,
+	followAddress,
 	openMessage,
 	openNotice,
+	PUSH_LOCK,
 	readNotice,
 	type AppWindow,
 	type PushNotice,
 } from '../lib/push/worker.ts'
+import { pushMemory } from '../lib/push/memory.ts'
 
 const API = '/api'
 
@@ -69,7 +72,10 @@ async function windows(): Promise<AppWindow[]> {
 		focused: client.focused,
 		visible: client.visibilityState === 'visible',
 		focus: () => client.focus(),
-		show: (href) => ask(client, href),
+		// A tab without a listening app (still loading, or just an image) is sent
+		// there instead. After `focus` a click may no longer open a window.
+		show: async (href) =>
+			(await ask(client, href)) || (await client.navigate(href)) !== null,
 	}))
 }
 
@@ -86,39 +92,54 @@ type SubscriptionChange = ExtendableEvent & {
 	oldSubscription?: PushSubscription | null
 }
 
-/** The browser replaced its subscription: the account follows the new address. */
+/** The browser replaced its subscription. */
 self.addEventListener('pushsubscriptionchange', (event) => {
 	const change = event as SubscriptionChange
-	change.waitUntil(followSubscription(change.oldSubscription?.endpoint))
+	change.waitUntil(
+		self.navigator.locks.request(PUSH_LOCK, () =>
+			followAddress(change.oldSubscription?.endpoint, account),
+		),
+	)
 })
 
-async function followSubscription(oldEndpoint: string | undefined) {
-	const answer = await fetch(`${API}/push/devices`, { credentials: 'include' })
-	if (!answer.ok) return
-	const { publicKey, devices } = (await answer.json()) as {
-		publicKey: string | null
-		devices: { deviceId: string; endpoint: string }[]
-	}
-	const old = devices.find(({ endpoint }) => endpoint === oldEndpoint)
-	// Not this account's browser (any more): nothing to follow.
-	if (!publicKey || !old) return
-	const { pushManager } = self.registration
-	const next =
-		(await pushManager.getSubscription()) ??
-		(await pushManager.subscribe({
-			userVisibleOnly: true,
-			applicationServerKey: publicKey,
-		}))
-	const { endpoint, keys } = next.toJSON()
-	const saved = await fetch(`${API}/push/devices`, {
-		method: 'PUT',
-		credentials: 'include',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ endpoint, keys }),
-	})
-	if (saved.ok && endpoint !== old.endpoint)
-		await fetch(`${API}/push/devices/${encodeURIComponent(old.deviceId)}`, {
-			method: 'DELETE',
-			credentials: 'include',
-		})
+const memory = pushMemory(self.caches)
+
+const devices = (path = '', init?: RequestInit) =>
+	fetch(`${API}/push/devices${path}`, { credentials: 'include', ...init })
+
+/** The signed-in account's push registration, for `followAddress`. */
+const account: Parameters<typeof followAddress>[1] = {
+	remembered: async () => (await memory.read())?.endpoint,
+	async list() {
+		const answer = await devices()
+		return answer.ok ? answer.json() : { publicKey: null, devices: [] }
+	},
+	async subscribe(publicKey) {
+		const { pushManager } = self.registration
+		const subscription =
+			(await pushManager.getSubscription()) ??
+			(await pushManager.subscribe({
+				userVisibleOnly: true,
+				applicationServerKey: publicKey,
+			}))
+		return {
+			endpoint: subscription.endpoint,
+			keys: subscription.toJSON().keys,
+		}
+	},
+	register: async (address) =>
+		(
+			await devices('', {
+				method: 'PUT',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(address),
+			})
+		).ok,
+	async remove(deviceId) {
+		await devices(`/${encodeURIComponent(deviceId)}`, { method: 'DELETE' })
+	},
+	async remember(endpoint) {
+		const before = await memory.read()
+		if (before) await memory.write({ ...before, endpoint })
+	},
 }

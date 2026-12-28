@@ -35,7 +35,10 @@ type Effects = {
  * Channels. Changes apply at once: they belong to a browser, not to the
  * account's draft. Only `turnOn` ever shows the browser's permission question.
  */
-export function createPushState(overrides: Partial<Effects> = {}) {
+export function createPushState(
+	accountId: string,
+	overrides: Partial<Effects> = {},
+) {
 	const deps: Effects = {
 		browser: pushBrowser,
 		list: () => api.listPushDevices(),
@@ -89,9 +92,11 @@ export function createPushState(overrides: Partial<Effects> = {}) {
 			const permission = await browser.requestPermission()
 			dismissed = permission === 'default'
 			if (permission !== 'granted') return false
-			const here = await browser.exclusive(async () =>
-				deps.register(await browser.subscribe(key)),
-			)
+			const here = await browser.exclusive(async () => {
+				const device = await deps.register(await browser.subscribe(key))
+				await browser.remember({ accountId, endpoint: device.endpoint })
+				return device
+			})
 			patch({ here })
 			return true
 		} catch (error) {

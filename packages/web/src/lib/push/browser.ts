@@ -1,4 +1,8 @@
 import type { PushRegistration } from '../api.ts'
+import { pushMemory, type Remembered } from './memory.ts'
+import { PUSH_LOCK } from './worker.ts'
+
+export type { Remembered }
 
 /** `install`: an iPhone or iPad, where only the Home Screen app gets push. */
 export type PushSupport = 'ready' | 'unsupported' | 'install'
@@ -15,7 +19,11 @@ export type PushBrowser = {
 	current(): Promise<PushRegistration | null>
 	/** Subscribes, or keeps the held subscription when it uses this key. */
 	subscribe(publicKey: string): Promise<PushRegistration>
+	/** Ends the subscription and forgets its registration. */
 	unsubscribe(): Promise<void>
+	/** The registration the API last confirmed, kept beside the subscription. */
+	remembered(): Promise<Remembered | null>
+	remember(registration: Remembered): Promise<void>
 	/** One tab at a time: a check in one never undoes a registration under way in another. */
 	exclusive<T>(work: () => Promise<T>): Promise<T>
 }
@@ -41,6 +49,10 @@ function registrationOf(subscription: PushSubscription): PushRegistration {
 	}
 }
 
+/** Chromium's address for a subscription that ended for good. */
+const isDead = ({ endpoint }: PushSubscription) =>
+	new URL(endpoint).hostname.endsWith('.invalid')
+
 /** iPadOS calls itself a Mac; Macs have no touch screen. */
 const isAppleMobile = ({ userAgent, maxTouchPoints }: Navigator) =>
 	/iPhone|iPad|iPod/.test(userAgent) ||
@@ -51,6 +63,7 @@ export function createPushBrowser(
 	/** Vite serves the worker unbundled during development. */
 	workerType: WorkerType = 'classic',
 ): PushBrowser {
+	const memory = pushMemory(window?.caches)
 	const held = async () => {
 		const container = window?.navigator.serviceWorker
 		const registration = await container?.getRegistration()
@@ -97,7 +110,11 @@ export function createPushBrowser(
 			const { pushManager } = await container.ready
 			const key = keyBytes(publicKey)
 			const before = await pushManager.getSubscription()
-			if (before && sameBytes(before.options.applicationServerKey, key))
+			if (
+				before &&
+				!isDead(before) &&
+				sameBytes(before.options.applicationServerKey, key)
+			)
 				return registrationOf(before)
 			// A browser keeps one subscription; another key is refused beside it.
 			await before?.unsubscribe()
@@ -109,11 +126,14 @@ export function createPushBrowser(
 			)
 		},
 		async unsubscribe() {
+			await memory.clear()
 			await (await held())?.unsubscribe()
 		},
+		remembered: memory.read,
+		remember: memory.write,
 		exclusive: async (work) =>
 			window?.navigator.locks
-				? window.navigator.locks.request('media-crawler-push', work)
+				? window.navigator.locks.request(PUSH_LOCK, work)
 				: work(),
 	}
 }

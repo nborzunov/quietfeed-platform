@@ -72,7 +72,7 @@
 		onSearchSaved: () => void invalidateAll(),
 	})
 	onDestroy(notifications.dispose)
-	const push = createPushState()
+	const push = createPushState(untrack(() => signedIn?.id ?? ''))
 	onDestroy(push.dispose)
 	const pushActions: PushActions = {
 		async onChannel(on) {

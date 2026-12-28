@@ -1,5 +1,5 @@
 import type { PushDeviceView, PushRegistration } from '../api.ts'
-import type { PushBrowser, PushSupport } from './browser.ts'
+import type { PushBrowser, PushSupport, Remembered } from './browser.ts'
 
 /** A browser for tests: what it was asked, and the subscription it holds. */
 export function fakeBrowser(
@@ -9,6 +9,8 @@ export function fakeBrowser(
 		/** What the person answers when asked. */
 		answer?: NotificationPermission
 		holds?: string
+		/** What the API last confirmed for this browser. */
+		remembers?: Remembered
 		/** The push service refuses. */
 		fails?: boolean
 		/** Subscribing gives this endpoint, also when one is held (another key). */
@@ -17,6 +19,7 @@ export function fakeBrowser(
 ) {
 	const calls: string[] = []
 	let held = options.holds ?? null
+	let remembered = options.remembers ?? null
 	let permission = options.permission ?? 'default'
 	let changed = () => {}
 	const registration = (endpoint: string): PushRegistration => ({
@@ -45,6 +48,11 @@ export function fakeBrowser(
 		async unsubscribe() {
 			calls.push('unsubscribe')
 			held = null
+			remembered = null
+		},
+		remembered: async () => remembered,
+		remember: async (next) => {
+			remembered = next
 		},
 		exclusive: (work) => work(),
 	}
@@ -52,6 +60,7 @@ export function fakeBrowser(
 		browser,
 		calls,
 		held: () => held,
+		remembered: () => remembered,
 		setPermission(next: NotificationPermission) {
 			permission = next
 			changed()

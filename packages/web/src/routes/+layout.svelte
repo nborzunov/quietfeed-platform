@@ -116,7 +116,7 @@
 		if (!accountId) return
 		const release = sharedRealtime().connect()
 		notificationFeed.start()
-		void settlePush()
+		void settlePush(accountId)
 		// The account's keyboard shortcuts, and the ones that work on every page.
 		void shortcuts.load()
 		const stopListening = listenForShortcuts()

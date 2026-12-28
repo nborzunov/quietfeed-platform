@@ -23,7 +23,7 @@ async function setup(
 	const down = () => {
 		if (options.down) throw new ApiError(503, 'unavailable')
 	}
-	const push = createPushState({
+	const push = createPushState('u1', {
 		browser: fake.browser,
 		list: async () => ({ publicKey: 'KEY', devices: options.devices ?? [] }),
 		register: async ({ endpoint }) => {
@@ -175,4 +175,15 @@ test('a failed removal stays open and says why', async () => {
 	assert.equal(view().removing?.deviceId, 'phone')
 	assert.equal(view().removeMessage, new ApiError(503, 'unavailable').message)
 	assert.equal(view().others.length, 1)
+})
+
+test('a registered browser remembers its account and address, until it turns off', async () => {
+	const { push, remembered } = await setup()
+	await push.turnOn()
+	assert.deepEqual(remembered(), {
+		accountId: 'u1',
+		endpoint: 'https://push.test/here',
+	})
+	await push.turnOff()
+	assert.equal(remembered(), null)
 })

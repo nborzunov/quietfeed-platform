@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { openNotice, openedHref, readNotice, type AppWindow } from './worker.ts'
+import {
+	followAddress,
+	openNotice,
+	openedHref,
+	readNotice,
+	type AppWindow,
+} from './worker.ts'
 
 const notice = {
 	title: 'Increment',
@@ -79,5 +85,51 @@ test('the page follows only the worker’s own message', () => {
 	assert.equal(
 		openedHref({ type: 'push.open', href: 'https://evil.test' }),
 		'/',
+	)
+})
+
+test('a browser follows the address its push service replaced', async () => {
+	const devices = [
+		{ deviceId: 'here', endpoint: 'https://push.test/old' },
+		{ deviceId: 'phone', endpoint: 'https://push.test/phone' },
+	]
+	const follow = async (
+		old: string | undefined,
+		remembered: string | undefined,
+		saves = true,
+	) => {
+		const calls: string[] = []
+		await followAddress(old, {
+			remembered: async () => remembered,
+			list: async () => ({ publicKey: 'KEY', devices }),
+			subscribe: async (key) => {
+				calls.push(`subscribe:${key}`)
+				return { endpoint: 'https://push.test/new', keys: {} }
+			},
+			register: async ({ endpoint }) => {
+				calls.push(`register:${endpoint}`)
+				return saves
+			},
+			remove: async (deviceId) => void calls.push(`remove:${deviceId}`),
+			remember: async (endpoint) => void calls.push(`remember:${endpoint}`),
+		})
+		return calls
+	}
+	const followed = [
+		'subscribe:KEY',
+		'register:https://push.test/new',
+		'remember:https://push.test/new',
+		'remove:here',
+	]
+	assert.deepEqual(await follow('https://push.test/old', undefined), followed)
+	// Some browsers don't say which subscription ended.
+	assert.deepEqual(await follow(undefined, 'https://push.test/old'), followed)
+	// Not this account's browser: nothing to follow.
+	assert.deepEqual(await follow('https://push.test/other', undefined), [])
+	assert.deepEqual(await follow(undefined, undefined), [])
+	// Not saved: what is remembered stays, so the next start registers it.
+	assert.deepEqual(
+		await follow('https://push.test/old', undefined, false),
+		followed.slice(0, 2),
 	)
 })

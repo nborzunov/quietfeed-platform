@@ -8,6 +8,8 @@ const key = (bytes: number[]) => Buffer.from(bytes).toString('base64url')
 function env(
 	options: {
 		userAgent?: string
+		/** The first address is one Chromium marked as removed for good. */
+		dead?: boolean
 		standalone?: boolean
 		touch?: number
 		push?: boolean
@@ -39,7 +41,10 @@ function env(
 			}) => {
 				assert.equal(o.userVisibleOnly, true)
 				held = {
-					endpoint: `https://push.test/${++count}`,
+					endpoint:
+						options.dead && count++ === 0
+							? 'https://permanently-removed.invalid/fcm/send/x'
+							: `https://push.test/${options.dead ? count : ++count}`,
 					key: o.applicationServerKey,
 				}
 				log.push('subscribe')
@@ -130,4 +135,12 @@ test('an iPhone or iPad needs the Home Screen app first; other browsers just can
 		'unsupported',
 	)
 	assert.equal(createPushBrowser(undefined).support(), 'unsupported')
+})
+
+test('an address Chromium marked as permanently removed is replaced', async () => {
+	const { browser } = env({ dead: true })
+	const first = await browser.subscribe(key([4, 1, 2]))
+	assert.match(first.endpoint, /\.invalid/)
+	const next = await browser.subscribe(key([4, 1, 2]))
+	assert.equal(next.endpoint, 'https://push.test/2')
 })

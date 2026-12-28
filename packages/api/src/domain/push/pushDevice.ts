@@ -71,7 +71,9 @@ function isPushEndpoint(value: string): boolean {
         url.username === "" &&
         url.password === "" &&
         isIP(host) === 0 &&
-        host.includes(".")
+        host.includes(".") &&
+        // Reserved (RFC 2606); Chromium hands it out for a subscription that ended.
+        !host.endsWith(".invalid")
     )
 }
 
