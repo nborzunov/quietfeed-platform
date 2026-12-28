@@ -26,6 +26,7 @@ const line = (localRef, localSha, remoteRef, remoteSha) =>
 
 function exercise(stdin, files, env = {}) {
 	const ran = []
+	const related = []
 	const log = []
 	const status = run(
 		{
@@ -33,13 +34,14 @@ function exercise(stdin, files, env = {}) {
 			env,
 			files: () => ({ base: 'BASE', files }),
 			exec: (command, context) => {
-				ran.push([command, context.full])
+				ran.push(command)
+				if (command === 'test:related') related.push(...context.files)
 				return 0
 			},
 		},
 		(entry) => log.push(entry),
 	)
-	return { status, ran, log: log.join('\n') }
+	return { status, ran, related, log: log.join('\n') }
 }
 const branch = line('refs/heads/x', SHA, 'refs/heads/x', ZERO)
 
@@ -69,49 +71,38 @@ test('deleting a branch or pushing only tags verifies nothing and says so', () =
 	}
 })
 
-test('with a database URL, code changes run the full verify', () => {
-	const result = exercise(branch, ['packages/api/src/x.ts'], {
-		TEST_DATABASE_URL: 'postgres://x',
-	})
-	assert.deepEqual(result.ran, [['verify', true]])
-})
-
-test('documentation-only pushes run only the changed-file checks and say what was skipped', () => {
-	const result = exercise(branch, ['docs/a.md', 'README.md'], {
-		TEST_DATABASE_URL: 'postgres://x',
-	})
-	assert.deepEqual(result.ran, [['check:changed', false]])
-	assert.match(result.log, /SKIPPED check, test, build and test:ui/)
-})
-
-test('without a database every stage but the smoke test runs, and the skip is printed', () => {
-	const result = exercise(branch, ['packages/web/src/lib/a.ts'])
-	assert.equal(result.status, 0)
-	assert.deepEqual(
-		result.ran.map(([command]) => command),
-		[
+test('a code change runs the quick checks and its related tests, and leaves the suites to CI', () => {
+	// A database address makes no difference: the hook never runs `pnpm verify`.
+	for (const env of [{}, { TEST_DATABASE_URL: 'postgres://x' }]) {
+		const result = exercise(branch, ['packages/web/src/lib/a.ts'], env)
+		assert.equal(result.status, 0)
+		assert.deepEqual(result.ran, [
 			'check:changed',
 			'localization:check',
 			'design:check',
 			'design:detect',
 			'check',
-			'test',
-			'build',
-			'test:ui',
-		],
-	)
-	assert.match(result.log, /SKIPPED .*test:smoke.*TEST_DATABASE_URL is not set/)
+			'test:related',
+		])
+		assert.deepEqual(result.related, ['packages/web/src/lib/a.ts'])
+		assert.match(result.log, /SKIPPED full test suites.*CI runs them/)
+	}
 })
 
-test('API-only changes skip the web stages and name them', () => {
+test('documentation-only pushes run only the changed-file checks and say what was skipped', () => {
+	const result = exercise(branch, ['docs/a.md', 'README.md'])
+	assert.deepEqual(result.ran, ['check:changed'])
+	assert.match(result.log, /SKIPPED check and tests/)
+})
+
+test('API-only changes skip the design checks and name them', () => {
 	const { commands, skipped } = plan(['packages/api/src/domain/a.ts'])
 	assert.deepEqual(commands, [
 		'check:changed',
 		'localization:check',
 		'check',
-		'test',
+		'test:related',
 	])
-	assert.match(skipped.join('\n'), /build and test:ui: no web files/)
 	assert.match(skipped.join('\n'), /design:check.*no web files/)
 })
 
@@ -123,15 +114,14 @@ test('test-only changes check for repeated interface text', () => {
 
 test('tooling-only changes run tests but no typecheck', () => {
 	const { commands, skipped } = plan(['scripts/verify.mjs'])
-	assert.deepEqual(commands, ['check:changed', 'test'])
+	assert.deepEqual(commands, ['check:changed', 'test:related'])
 	assert.match(skipped.join('\n'), /check: no package or test files/)
 })
 
-test('migrations without a database block the push instead of passing silently', () => {
+test('a migration is pushed for CI to verify', () => {
 	const result = exercise(branch, ['packages/api/drizzle/0009_x.sql'])
-	assert.equal(result.status, 1)
-	assert.deepEqual(result.ran, [])
-	assert.match(result.log, /BLOCKED .*0009_x\.sql.*TEST_DATABASE_URL/)
+	assert.equal(result.status, 0)
+	assert.ok(result.ran.includes('check'))
 })
 
 test('a failing check stops the push and names the escape hatch', () => {
@@ -141,12 +131,12 @@ test('a failing check stops the push and names the escape hatch', () => {
 			stdin: branch,
 			env: {},
 			files: () => ({ base: 'BASE', files: ['scripts/a.mjs'] }),
-			exec: (command) => (command === 'test' ? 3 : 0),
+			exec: (command) => (command === 'test:related' ? 3 : 0),
 		},
 		(entry) => log.push(entry),
 	)
 	assert.equal(status, 3)
-	assert.match(log.join('\n'), /pnpm test failed.*SKIP_PRE_PUSH=1/)
+	assert.match(log.join('\n'), /pnpm test:related failed.*SKIP_PRE_PUSH=1/)
 })
 
 test('SKIP_PRE_PUSH skips loudly', () => {
@@ -200,7 +190,7 @@ test('several pushed refs are verified over the union of their files', () => {
 	assert.match(log.join('\n'), /2 file\(s\) in the pushed range/)
 	// The docs-only first ref must not hide the web change in the second.
 	assert.ok(ran.includes('design:check'))
-	assert.ok(ran.includes('test:ui'))
+	assert.ok(ran.includes('test:related'))
 })
 
 test('a missing base is announced, not silent', () => {

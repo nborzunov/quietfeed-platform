@@ -22,7 +22,7 @@ To run a single API on the host instead, use `just infra-up` (PostgreSQL, Redis 
 
 ## Choosing checks
 
-Run the narrowest check that covers what you changed. `pnpm verify` is slow and runs only in two places: the pre-push hook and CI. It is never a routine "did I break anything" step during work.
+Run the narrowest check that covers what you changed. `pnpm verify` is slow, and its stages run in CI. It is never a routine "did I break anything" step during work.
 
 | What changed                                                      | Run                                                                                                                                                           |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -76,12 +76,11 @@ Playwright projects are `desktop-light`, `desktop-dark`, `mobile-light` and `mob
 
 ### Before push
 
-The installed `pre-push` hook (`pnpm hooks:install`, also run by `pnpm install`) is the verify gate:
+The installed `pre-push` hook (`pnpm hooks:install`, also run by `pnpm install`) runs the quick checks for the pushed files:
 
-- With `TEST_DATABASE_URL` set it runs full `pnpm verify` (documentation-only pushes run only `check:changed`).
-- Without it, it runs every stage but the smoke test for the pushed range (`pnpm test` starts its own PostgreSQL and Redis in Docker), prints each skipped stage and why, and blocks a push that touches migrations or PostgreSQL tests, because nothing could verify them.
-- Branch deletions and tag-only pushes run nothing.
-- `SKIP_PRE_PUSH=1 git push` or `git push --no-verify` skips the gate in an emergency; the hook says so, and CI still runs everything.
+- `check:changed`, then as far as the files need them `localization:check`, `design:check`, `design:detect` and `check`, and last their related unit tests (`pnpm test:related`). It prints what it skipped and why. The full suites, the build and the browser tests run in CI on the pull request.
+- Documentation-only pushes run only `check:changed`. Branch deletions and tag-only pushes run nothing.
+- `SKIP_PRE_PUSH=1 git push` or `git push --no-verify` skips the hook in an emergency; the hook says so, and CI still runs everything.
 
 `scripts/pre-push.mjs` holds the logic. Branches that predate the script keep the hook as a no-op.
 
@@ -89,7 +88,7 @@ The installed `pre-push` hook (`pnpm hooks:install`, also run by `pnpm install`)
 
 - `pnpm check`: typechecks API, web, and browser tooling.
 - `pnpm test`: discovers package unit/service tests plus tooling tests. API tests run on PostgreSQL and Redis: without `TEST_DATABASE_URL` the run starts a disposable `postgres:17` container, without `TEST_REDIS_URL` a disposable `redis:7` container, and removes them afterwards; without Docker too, tests that store or queue something fail. Tests of Redis outages, events and rate limits start `redis:7` containers of their own on free ports, and the bucket test a disposable MinIO container; these skip when Docker is unavailable; the tests that start the whole app (`packages/api/src/app.test.ts`, and `packages/api/src/test/twoInstances.test.ts` for failures across two instances) also need `TEST_DATABASE_URL`.
-- `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: the pre-push and CI gate, not a working check. It runs both typechecks, all tests with PostgreSQL required, the production web build, browser tests against that build (`vite preview`), and the end-to-end smoke test. The PostgreSQL test applies migrations; use a disposable database.
+- `TEST_DATABASE_URL=<disposable-database-url> pnpm verify`: every CI stage in one local run, not a working check. It runs both typechecks, all tests with PostgreSQL required, the production web build, browser tests against that build (`vite preview`), and the end-to-end smoke test. The PostgreSQL test applies migrations; use a disposable database.
 - `pnpm exec playwright install chromium`: installs the browser used by the UI suite; CI installs Linux system dependencies too.
 - `pnpm test:ui`: reader interaction contracts on light desktop and dark mobile using the stand-in API (`tests/stand-in/server.ts`), set up for each test by `readerFixture`. The reader polls, as when the live stream is down; a spec that needs live events calls `connectLiveEvents` (`tests/ui/live-events.ts`). Cases tagged `@visual` also run on dark desktop and light mobile, so screenshot coverage spans both viewport sizes and themes. On its own it uses the Vite dev server; `UI_SERVER=preview pnpm test:ui` serves an existing build instead, which is several times faster. Set `UI_TEST_PORT` when another checkout is using port 5187. Specs take `test` and `expect` from `tests/ui/test.ts`, never from `@playwright/test` (`scripts/ui-fixtures.test.mjs` checks): it compares every `/api` answer a test mocks, in `readerFixture` or in the spec's own `page.route`, with the API contracts, and fails the test when a field is missing, renamed or extra, or a failure is anything but the API's code. For an answer the API would never give, wrap that one answer: `rawServerText({...})` for server text the reader must never see, `offContract('why', {...})` for a proxy's page or a malformed body.
 - `TEST_DATABASE_URL=<disposable-database-url> pnpm test:e2e`: end-to-end browser scenarios against the real stack (`playwright.e2e.config.ts`, `tests/e2e/`). It creates a scratch database next to `TEST_DATABASE_URL` (or `E2E_DATABASE_URL`), starts Redis in Docker, two API instances behind a round-robin proxy, the Vite dev server on a free port, a fixture RSS server and a file mail sink, and removes them afterwards. Scenarios: Notify → crawl → notification and email → opening the Post reads it; burst; cross-tab read/Favorite/Later sync and other readers' refreshes; Digest generation → feed → Digest page → history; global Email masking; turn off all; unsubscribe page and one-click; and a failure run that stops Redis and kills one API instance mid-run. It skips without Docker or PostgreSQL (in CI it fails instead), takes about six minutes and needs no UI lock (it avoids port 5187). Only its smoke test is part of `pnpm verify`; CI runs the other scenarios in the `End-to-end scenarios` job. Scenarios time-travel through SQL (a Source made due, a cooldown cleared, Digest Posts backdated) instead of waiting for schedules.
@@ -97,7 +96,11 @@ The installed `pre-push` hook (`pnpm hooks:install`, also run by `pnpm install`)
 - `pnpm verify:checks`, `pnpm verify:ui` and `pnpm verify:smoke`: individual stages of `pnpm verify` (stages are defined in `scripts/verify.mjs`). `verify:ui` needs no database.
 - `pnpm ui:review`: runs the `@visual` cases in all four viewport/theme projects. Each run writes `test-results/review-<timestamp>-<id>/index.json`, screenshot paths and a local HTML report; interaction tests use a separate output directory.
 
-CI runs the same stages as parallel jobs: the static stage in `Design guardrails` and `Localization guardrails`, `verify:checks` with a PostgreSQL service, `verify:ui` in the Playwright container that matches `@playwright/test`, and `verify:smoke` with a PostgreSQL service and the runner's Docker. One more job, `End-to-end scenarios`, runs the rest of `pnpm test:e2e`, which `pnpm verify` leaves out. A final `verify` job passes only when the last four pass. A newer push cancels a running verification. Inspect the actual run before claiming CI passed. `pnpm check` and browser contracts do not establish visual quality.
+CI runs the same stages as parallel jobs: the static stage in `Design guardrails` and `Localization guardrails`, `verify:checks` with a PostgreSQL service, `verify:ui` in the Playwright container that matches `@playwright/test`, and `verify:smoke` with a PostgreSQL service and the runner's Docker. One more job, `End-to-end scenarios`, runs the rest of `pnpm test:e2e`, which `pnpm verify` leaves out. A final `verify` job passes only when the last four pass. A newer push cancels a running verification.
+
+**A merge isn't tested twice.** When Verify passes on a pull request, it leaves an artifact named after the exact code it tested (its Git tree, which includes `main` as it was then). On a push to `main`, the `Already verified` job looks for that artifact from a successful run of this repository (`scripts/already-verified.mjs`) and skips the other jobs, so Railway deploys at once. If `main` moved after the pull request's run, or the lookup fails, everything runs again.
+
+Inspect the actual run before claiming CI passed. `pnpm check` and browser contracts do not establish visual quality.
 
 ## Docs and onboarding review
 

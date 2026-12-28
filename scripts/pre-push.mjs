@@ -1,16 +1,15 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * Pre-push gate: the one place a push runs the checks that `pnpm verify`
- * bundles. Day-to-day work uses narrow checks (docs/agents/workflow.md).
+ * Pre-push gate: the quick checks for what is pushed, so a mistake shows before
+ * CI starts. The full suites run in CI on the pull request, not here.
  *
- * - TEST_DATABASE_URL set: full `pnpm verify` (unless only docs changed).
- * - Otherwise: every stage but the smoke test, then a loud list of what was
- *   skipped. `pnpm test` starts its own PostgreSQL and Redis in Docker. A push that touches migrations or PostgreSQL tests is blocked,
- *   because nothing here could have exercised them.
+ * - Formatting, Svelte, localization, design and types, as far as the pushed
+ *   files need them, then the unit tests related to those files.
+ * - Documentation-only pushes run only the changed-file checks.
  * - Deleting a branch or pushing only tags runs nothing.
  * - SKIP_PRE_PUSH=1 (or true; `git push --no-verify`) is the emergency escape
  *   hatch. 0, false and an empty value do not skip.
@@ -44,36 +43,26 @@ export function pushedBranches(updates) {
 
 const docsOnly = (file) =>
 	/\.md$/.test(file) || file.startsWith('docs/') || file === '.gitignore'
-const touchesDatabase = (file) =>
-	file.startsWith('packages/api/drizzle/') ||
-	file === 'packages/api/src/infrastructure/db/schema.ts' ||
-	/\.postgres\.test\.ts$/.test(file) ||
-	file ===
-		'packages/api/src/infrastructure/db/digestsNotificationsSchema.test.ts'
 
 /**
  * What the pushed files need. `commands` are pnpm scripts in run order,
- * `skipped` explains anything that could not or need not run, `blocked`
- * explains why the push must stop.
+ * `skipped` explains what does not run here.
  */
-export function plan(files, env = {}) {
+export function plan(files) {
 	const commands = []
 	const skipped = []
-	const blocked = []
 	const code = files.filter((file) => !docsOnly(file))
 	if (!files.length) {
 		skipped.push('Nothing changed in the pushed range.')
-		return { commands, skipped, blocked, full: false }
+		return { commands, skipped }
 	}
 	if (!code.length) {
 		commands.push('check:changed')
 		skipped.push(
-			'check, test, build and test:ui: only documentation changed in the pushed range.',
+			'check and tests: only documentation changed in the pushed range.',
 		)
-		return { commands, skipped, blocked, full: false }
+		return { commands, skipped }
 	}
-	if (env.TEST_DATABASE_URL)
-		return { commands: ['verify'], skipped, blocked, full: true }
 
 	const web = code.some(
 		(file) =>
@@ -112,19 +101,11 @@ export function plan(files, env = {}) {
 		)
 	if (packages) commands.push('check')
 	else skipped.push('check: no package or test files in the pushed range.')
-	commands.push('test')
-	if (web) commands.push('build', 'test:ui')
-	else skipped.push('build and test:ui: no web files in the pushed range.')
-
+	commands.push('test:related')
 	skipped.push(
-		'test:smoke: TEST_DATABASE_URL is not set, so it does not run. Set it to a disposable database to run full pnpm verify.',
+		'full test suites, build and browser tests: CI runs them on the pull request.',
 	)
-	const database = code.filter(touchesDatabase)
-	if (database.length)
-		blocked.push(
-			`The pushed range touches ${database.slice(0, 3).join(', ')}${database.length > 3 ? ' and more' : ''}, which only PostgreSQL tests can verify. Set TEST_DATABASE_URL to a disposable database and push again, or set SKIP_PRE_PUSH=1 if you must.`,
-		)
-	return { commands, skipped, blocked, full: false }
+	return { commands, skipped }
 }
 
 const git = (args) =>
@@ -196,7 +177,7 @@ export function run(
 ) {
 	if (skipRequested(env.SKIP_PRE_PUSH)) {
 		log(
-			'pre-push: SKIPPED because SKIP_PRE_PUSH is set. Nothing was verified; CI will run the full checks.',
+			'pre-push: SKIPPED because SKIP_PRE_PUSH is set. Nothing was checked; CI will run everything.',
 		)
 		return 0
 	}
@@ -219,16 +200,12 @@ export function run(
 		log(
 			'pre-push: no common base for the pushed refs, so the changed-file check falls back to the working tree.',
 		)
-	const decision = plan([...seen], env)
+	const decision = plan([...seen])
 	log(`pre-push: ${seen.size} file(s) in the pushed range.`)
 	for (const reason of decision.skipped) log(`pre-push: SKIPPED ${reason}`)
-	if (decision.blocked.length) {
-		for (const reason of decision.blocked) log(`pre-push: BLOCKED ${reason}`)
-		return 1
-	}
 	for (const command of decision.commands) {
 		log(`pre-push: pnpm ${command}`)
-		const status = exec(command, { base, full: decision.full, env })
+		const status = exec(command, { base, files: [...seen], env })
 		if (status !== 0) {
 			log(
 				`pre-push: pnpm ${command} failed. Fix it and push again; SKIP_PRE_PUSH=1 or git push --no-verify skips this gate in an emergency.`,
@@ -257,8 +234,12 @@ function withoutRepositoryEnv(env) {
 	)
 }
 
-function defaultExec(command, { base, env }) {
-	const result = spawnSync('pnpm', [command], {
+function defaultExec(command, { base, files, env }) {
+	// A deleted file has no tests to run.
+	const args =
+		command === 'test:related' ? files.filter((file) => existsSync(file)) : []
+	if (command === 'test:related' && !args.length) return 0
+	const result = spawnSync('pnpm', [command, ...args], {
 		stdio: ['ignore', 'inherit', 'inherit'],
 		env: {
 			...withoutRepositoryEnv(env),
@@ -266,7 +247,6 @@ function defaultExec(command, { base, env }) {
 			...(base && !env.CHECK_BASE ? { CHECK_BASE: base } : {}),
 			DATABASE_URL:
 				env.DATABASE_URL || env.TEST_DATABASE_URL || FIXTURE_DATABASE_URL,
-			UI_SERVER: 'preview',
 		},
 	})
 	if (result.error) throw result.error
