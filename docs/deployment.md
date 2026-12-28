@@ -9,7 +9,7 @@ Production runs on Railway in one project (`media-crawler`) with one environment
 | Service           | Source                                       | Notes                                                                                                                        |
 | ----------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `web`             | `deploy/web.Dockerfile`                      | The only public service. Caddy serves the static SvelteKit build, proxies `/api` to every API replica and `/media` to MinIO. |
-| `api`             | `deploy/api.Dockerfile`                      | Two replicas, private only. Each replica applies pending migrations at start under a PostgreSQL advisory lock.               |
+| `api`             | `deploy/api.Dockerfile`                      | One replica, private only; it can run on several. Each applies pending migrations at start under a PostgreSQL advisory lock. |
 | `Postgres`        | Railway PostgreSQL                           | Sessions and all durable state.                                                                                              |
 | `postgres-backup` | `deploy/postgres-backup.Dockerfile`          | Private single-run cron service for PostgreSQL dumps.                                                                        |
 | `Redis`           | Railway Redis                                | Jobs, schedules, rate limits and live fan-out. Must run with `--appendonly yes --maxmemory-policy noeviction`.               |
