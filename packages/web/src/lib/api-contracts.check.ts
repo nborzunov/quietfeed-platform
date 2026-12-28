@@ -306,25 +306,25 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<
-			{ unreadCount: number },
+			api.UnreadNotificationCount,
 			Ok<C.ContractResponse<typeof C.getUnreadNotificationCountContract>>
 		>
 	>,
 	Expect<
 		Same<
-			{ notificationId: string; readAt: string; unreadCount: number },
+			{ notificationId: string; readAt: string } & api.UnreadNotificationCount,
 			Ok<C.ContractResponse<typeof C.markNotificationReadContract>>
 		>
 	>,
 	Expect<
 		Same<
-			{ marked: number; unreadCount?: number },
+			{ marked: number } & Partial<api.UnreadNotificationCount>,
 			Ok<C.ContractResponse<typeof C.markAllNotificationsReadContract>>
 		>
 	>,
 	Expect<
 		Same<
-			{ marked: number; unreadCount: number },
+			{ marked: number } & api.UnreadNotificationCount,
 			Ok<C.ContractResponse<typeof C.markPostNotificationReadContract>>
 		>
 	>,

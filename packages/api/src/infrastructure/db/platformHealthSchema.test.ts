@@ -34,7 +34,7 @@ const LINKS = [
 ]
 
 test(
-    "migration 0023 gives every stored Source its platform (#129)",
+    "migration 0024 gives every stored Source its platform (#129)",
     { skip },
     async () => {
         assert.deepEqual(
@@ -42,7 +42,7 @@ test(
             new Set([...PLATFORM_NAMES, "rss"]),
         )
         await withDatabaseBefore(
-            "0023_platform_health",
+            "0024_platform_health",
             async (pool, migrateRest) => {
                 for (const link of LINKS)
                     await pool.query(

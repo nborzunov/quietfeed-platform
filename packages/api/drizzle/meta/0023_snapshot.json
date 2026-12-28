@@ -1,5 +1,5 @@
 {
-  "id": "42c47126-7880-4985-8449-84f528cbd0ea",
+  "id": "b9b97593-a468-4a11-84fb-552febac869f",
   "prevId": "aa30a1e1-e764-4964-9b04-25d27756bba5",
   "version": "7",
   "dialect": "postgresql",
@@ -441,6 +441,41 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.notification_sequences": {
+      "name": "notification_sequences",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "notification_sequences_user_id_users_id_fk": {
+          "name": "notification_sequences_user_id_users_id_fk",
+          "tableFrom": "notification_sequences",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.notifications": {
       "name": "notifications",
       "schema": "",
@@ -653,73 +688,6 @@
           "value": "(\"notifications\".\"type\" = 'new_post' and \"notifications\".\"post_id\" is not null and \"notifications\".\"rss_link\" is not null and \"notifications\".\"digest_id\" is null)\n            or (\"notifications\".\"type\" = 'new_posts_burst' and \"notifications\".\"post_id\" is null and \"notifications\".\"rss_link\" is not null and \"notifications\".\"digest_id\" is null)\n            or (\"notifications\".\"type\" = 'digest' and \"notifications\".\"post_id\" is null and \"notifications\".\"rss_link\" is null and \"notifications\".\"digest_id\" is not null)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.platform_alerts": {
-      "name": "platform_alerts",
-      "schema": "",
-      "columns": {
-        "platform": {
-          "name": "platform",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "alerted_at": {
-          "name": "alerted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.platform_refreshes": {
-      "name": "platform_refreshes",
-      "schema": "",
-      "columns": {
-        "hour": {
-          "name": "hour",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "result": {
-          "name": "result",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refreshes": {
-          "name": "refreshes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "platform_refreshes_hour_platform_result_pk": {
-          "name": "platform_refreshes_hour_platform_result_pk",
-          "columns": ["hour", "platform", "result"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.posts": {
@@ -1222,12 +1190,6 @@
         },
         "site": {
           "name": "site",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "platform": {
-          "name": "platform",
           "type": "text",
           "primaryKey": false,
           "notNull": false

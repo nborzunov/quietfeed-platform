@@ -1,6 +1,7 @@
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
+import type { UnreadNotificationCount } from "../../domain/notifications/unreadCount.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
 
 export type LiveEvents = Pick<EventBus<EventPayloads>, "publish">
@@ -74,12 +75,14 @@ export async function publishNotificationUnreadCount(
         notifications: Pick<NotificationRepository, "countUnread">
     },
     userId: string,
-    unreadCount?: number,
+    count?: UnreadNotificationCount,
 ): Promise<void> {
+    const { unreadCount, unreadSequence } =
+        count ?? (await deps.notifications.countUnread(userId))
     await deps.events.publish("unread.changed", {
         userId,
         kind: "notifications",
-        unreadCount:
-            unreadCount ?? (await deps.notifications.countUnread(userId)),
+        unreadCount,
+        unreadSequence,
     })
 }

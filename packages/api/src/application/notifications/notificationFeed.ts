@@ -5,6 +5,7 @@ import {
     type Notification,
 } from "../../domain/notifications/notification.js"
 import type { NotificationRepository } from "../../domain/notifications/notificationRepository.js"
+import type { UnreadNotificationCount } from "../../domain/notifications/unreadCount.js"
 import type { Page, PageRequest } from "../../domain/pagination.js"
 import type { Post } from "../../domain/posts/post.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
@@ -168,7 +169,7 @@ export async function listNotificationFeed(
 export function unreadNotificationCount(
     deps: Pick<NotificationReadDeps, "notifications">,
     userId: string,
-): Promise<number> {
+): Promise<UnreadNotificationCount> {
     return deps.notifications.countUnread(userId)
 }
 
@@ -177,16 +178,16 @@ export async function markNotificationRead(
     deps: NotificationReadDeps,
     userId: string,
     notificationId: string,
-): Promise<{ notification: Notification; unreadCount: number }> {
+): Promise<{ notification: Notification } & UnreadNotificationCount> {
     const result = await deps.notifications.markRead(
         userId,
         notificationId,
         deps.now(),
     )
     if (!result) throw new MissingNotification(userId, notificationId)
-    const unreadCount = await deps.notifications.countUnread(userId)
-    if (result.changed) await publishUnread(deps, userId, unreadCount)
-    return { notification: result.notification, unreadCount }
+    const count = await deps.notifications.countUnread(userId)
+    if (result.changed) await publishUnread(deps, userId, count)
+    return { notification: result.notification, ...count }
 }
 
 /**
@@ -198,22 +199,23 @@ export async function markNotificationRead(
 export async function markAllNotificationsRead(
     deps: NotificationReadDeps,
     userId: string,
-): Promise<{ marked: number; unreadCount?: number }> {
+): Promise<{ marked: number } & Partial<UnreadNotificationCount>> {
     const marked = await deps.notifications.markAllRead(userId, deps.now())
-    let unreadCount: number
+    let count: UnreadNotificationCount
     try {
-        unreadCount = await deps.notifications.countUnread(userId)
+        count = await deps.notifications.countUnread(userId)
     } catch (error) {
         deps.log.warn(
             { err: error, userId },
             "Counting unread Notifications after Mark all read failed",
         )
         // Other tabs still learn of the marking; the event counts again itself.
-        if (marked > 0) await publishUnread(deps, userId)
+        // Not awaited: it may wait for a connection as long as this count did.
+        if (marked > 0) void publishUnread(deps, userId)
         return { marked }
     }
-    if (marked > 0) await publishUnread(deps, userId, unreadCount)
-    return { marked, unreadCount }
+    if (marked > 0) await publishUnread(deps, userId, count)
+    return { marked, ...count }
 }
 
 /** Opening a Post reads its single-Post Notification and publishes any change. */
@@ -221,16 +223,16 @@ export async function readNotificationForOpenedPost(
     deps: NotificationReadDeps,
     userId: string,
     postId: string,
-): Promise<{ marked: number; unreadCount?: number }> {
+): Promise<{ marked: number } & Partial<UnreadNotificationCount>> {
     const marked = await deps.notifications.markPostRead(
         userId,
         postId,
         deps.now(),
     )
     if (marked === 0) return { marked }
-    const unreadCount = await deps.notifications.countUnread(userId)
-    await publishUnread(deps, userId, unreadCount)
-    return { marked, unreadCount }
+    const count = await deps.notifications.countUnread(userId)
+    await publishUnread(deps, userId, count)
+    return { marked, ...count }
 }
 
 /** The explicit HTTP action also returns the badge count if nothing changed. */
@@ -238,28 +240,23 @@ export async function markPostNotificationRead(
     deps: NotificationReadDeps,
     userId: string,
     postId: string,
-): Promise<{ marked: number; unreadCount: number }> {
-    const { marked, unreadCount } = await readNotificationForOpenedPost(
-        deps,
-        userId,
-        postId,
-    )
-    return {
-        marked,
-        unreadCount:
-            unreadCount ?? (await deps.notifications.countUnread(userId)),
-    }
+): Promise<{ marked: number } & UnreadNotificationCount> {
+    const { marked, unreadCount, unreadSequence } =
+        await readNotificationForOpenedPost(deps, userId, postId)
+    if (unreadCount === undefined || unreadSequence === undefined)
+        return { marked, ...(await deps.notifications.countUnread(userId)) }
+    return { marked, unreadCount, unreadSequence }
 }
 
 function publishUnread(
     deps: Pick<NotificationReadDeps, "events" | "notifications" | "log">,
     userId: string,
-    unreadCount?: number,
+    count?: UnreadNotificationCount,
 ): Promise<void> {
     return bestEffort(
         deps.log,
         "notification unread event failed",
-        () => publishNotificationUnreadCount(deps, userId, unreadCount),
+        () => publishNotificationUnreadCount(deps, userId, count),
         { userId },
     )
 }

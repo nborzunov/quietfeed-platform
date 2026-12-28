@@ -10,6 +10,9 @@ import {
 	isUnread,
 	markedRead,
 	mergeFirstPage,
+	newestCount,
+	type AppliedCount,
+	type ServerCount,
 } from './feed-rules.ts'
 
 /** Notifications per request. */
@@ -34,10 +37,10 @@ export type NotificationFeedState = {
 
 type Effects = {
 	list: typeof api.listNotifications
-	count: typeof api.getUnreadNotificationCount
-	markRead: typeof api.markNotificationRead
-	markPostRead: typeof api.markPostNotificationRead
-	markAllRead: typeof api.markAllNotificationsRead
+	count: () => Promise<ServerCount>
+	markRead: (notificationId: string) => Promise<ServerCount>
+	markPostRead: (postId: string) => Promise<ServerCount>
+	markAllRead: () => Promise<{ marked?: number } & Partial<ServerCount>>
 	realtime: Pick<Realtime, 'on' | 'onRefetch'>
 	now: () => string
 }
@@ -59,16 +62,17 @@ const initial = (): NotificationFeedState => ({
  * unread count behind the bell. Live updates arrive through the shared stream:
  * `notification.created` refetches the first page, `unread.changed`
  * (kind notifications) sets the count, and the fallback poll or focus refetch
- * (`onRefetch`) reloads both. Whoever mounts the signed-in shell calls
- * `start()` once and `stop()` on sign-out.
+ * (`onRefetch`) reloads both. Counts can arrive in any order: only one newer than
+ * the last applied is shown (`newestCount`). Whoever mounts the signed-in shell
+ * calls `start()` once per account and `stop()` on sign-out.
  */
 export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 	const deps: Effects = {
 		list: api.listNotifications,
-		count: api.getUnreadNotificationCount,
-		markRead: api.markNotificationRead,
-		markPostRead: api.markPostNotificationRead,
-		markAllRead: api.markAllNotificationsRead,
+		count: () => api.getUnreadNotificationCount(),
+		markRead: (id) => api.markNotificationRead(id),
+		markPostRead: (id) => api.markPostNotificationRead(id),
+		markAllRead: () => api.markAllNotificationsRead(),
 		realtime: {
 			on: (...args) => sharedRealtime().on(...args),
 			onRefetch: (...args) => sharedRealtime().onRefetch(...args),
@@ -86,36 +90,55 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 
 	let running = false
 	let stopListening: Array<() => void> = []
-	/** Bumped by every refresh, count push and sign-out, so older responses are dropped. */
+	/** Bumped by every refresh and sign-out, so older pages are dropped. */
 	let revision = 0
-	let countRevision = 0
-	/** Bumped whenever the count is written from the server (a push or a fetch). */
-	let countWrites = 0
+	/** Bumped by sign-out: an answer to the account before must not count here. */
+	let session = 0
+	/** Behind the shown count, which also has this tab's unanswered changes. */
+	let applied: AppliedCount = { unreadCount: 0 }
+
+	/** Shows a count from the server if it is newer than the last one. */
+	function applyCount(count: ServerCount) {
+		const next = newestCount(applied, count)
+		if (next === applied) return
+		applied = next
+		showApplied()
+	}
+
+	/** Ends an optimistic change of the count. */
+	function showApplied() {
+		patch({ unreadCount: applied.unreadCount })
+	}
+
+	/** Whether the account that is signed in now is still the same later. */
+	function sameSession() {
+		const mine = session
+		return () => running && mine === session
+	}
 
 	/** Loads the first page; `keepMessage` keeps a failure the person still has to read. */
 	async function reload(keepMessage: boolean) {
 		if (!running) return
 		const mine = ++revision
-		const mineCount = countRevision
 		if (current.status === 'idle') patch({ status: 'loading' })
 		try {
 			const page = await deps.list({ limit: FEED_PAGE_SIZE })
 			if (!running || mine !== revision) return
 			// Fall back while the web app is served with an older API.
-			const unreadCount = page.unreadCount ?? (await deps.count())
+			const { unreadCount, unreadSequence } =
+				page.unreadCount === undefined
+					? await deps.count()
+					: { ...page, unreadCount: page.unreadCount }
 			if (!running || mine !== revision) return
 			const items = mergeFirstPage(current.items, page.notifications)
 			const keepsOlder = items.length > page.notifications.length
-			if (mineCount === countRevision) countWrites += 1
 			patch({
 				status: 'ready',
 				items,
 				nextCursor: keepsOlder ? current.nextCursor : page.nextCursor,
-				// A newer pushed count wins over this fetch's.
-				unreadCount:
-					mineCount === countRevision ? unreadCount : current.unreadCount,
 				message: keepMessage ? current.message : '',
 			})
+			applyCount({ unreadCount, unreadSequence })
 		} catch (error) {
 			if (!running || mine !== revision) return
 			if (current.status !== 'ready')
@@ -127,12 +150,6 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		return reload(false)
 	}
 
-	function setCount(unreadCount: number) {
-		countRevision += 1
-		countWrites += 1
-		patch({ unreadCount: Math.max(0, Math.floor(unreadCount)) })
-	}
-
 	return {
 		subscribe: store.subscribe,
 		start() {
@@ -142,7 +159,7 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				deps.realtime.on('notification.created', () => void refresh()),
 				deps.realtime.on('unread.changed', (payload) => {
 					if (payload.kind !== 'notifications') return
-					setCount(payload.unreadCount)
+					applyCount(payload)
 				}),
 				deps.realtime.onRefetch(refresh),
 			]
@@ -151,7 +168,8 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		stop() {
 			running = false
 			revision += 1
-			countRevision += 1
+			session += 1
+			applied = { unreadCount: 0 }
 			for (const off of stopListening) off()
 			stopListening = []
 			store.set(initial())
@@ -182,6 +200,7 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		/** Mark one Notification read as the user opens it; the count follows the server's answer. */
 		async open(item: NotificationItem) {
 			if (!isUnread(item)) return
+			const signedIn = sameSession()
 			const id = item.notificationId
 			const readAt = deps.now()
 			patch({
@@ -189,10 +208,14 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				unreadCount: Math.max(0, current.unreadCount - 1),
 			})
 			try {
-				const result = await deps.markRead(id)
-				if (running) setCount(result.unreadCount)
+				const count = await deps.markRead(id)
+				if (!signedIn()) return
+				applyCount(count)
+				showApplied()
 			} catch {
+				if (!signedIn()) return
 				// Navigation already happened; reload the truth rather than guess.
+				showApplied()
 				void refresh()
 			}
 		},
@@ -203,6 +226,7 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		 * clicking them (the server decides; this only mirrors it for display).
 		 */
 		async openedPost(postId: string) {
+			const signedIn = sameSession()
 			const loaded = current.items.find(
 				(item) =>
 					item.type === 'new_post' &&
@@ -215,9 +239,13 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 					unreadCount: Math.max(0, current.unreadCount - 1),
 				})
 			try {
-				const result = await deps.markPostRead(postId)
-				if (running) setCount(result.unreadCount)
+				const count = await deps.markPostRead(postId)
+				if (!signedIn()) return
+				applyCount(count)
+				showApplied()
 			} catch {
+				if (!signedIn()) return
+				showApplied()
 				void refresh()
 			}
 		},
@@ -232,21 +260,19 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 		/**
 		 * The confirmation's Mark all read. Marks everything read at once, then
 		 * reloads the first page either way: a reload already running may hold the
-		 * state from before, and Notifications can arrive meanwhile. Success applies
-		 * the server's count (or 0 when it could not count) and keeps the marks even
-		 * if a stale reload answered; the reload brings what arrived after it.
+		 * state from before, and Notifications can arrive meanwhile. Success keeps the
+		 * marks even if a stale reload answered; the reload brings what arrived after
+		 * it. The count is 0 until the server sends a newer one, in this answer or
+		 * any other way (the answer has none when the server could not count).
 		 * A failure puts back only the marks this made and that nothing replaced,
-		 * keeps a count the server sent meanwhile, and keeps its message.
+		 * shows the server's newest count again, and keeps its message.
 		 */
 		async markAllRead() {
 			if (!running || current.markingAll || current.unreadCount === 0) return
 			const marked = new Set(
 				current.items.filter(isUnread).map((item) => item.notificationId),
 			)
-			const before = {
-				unreadCount: current.unreadCount,
-				countWrites,
-			}
+			const signedIn = sameSession()
 			const at = deps.now()
 			// Drop a reload already running; its answer may predate this.
 			revision += 1
@@ -258,8 +284,8 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 				message: '',
 			})
 			try {
-				const result = await deps.markAllRead()
-				if (!running) return
+				const { unreadCount, unreadSequence } = await deps.markAllRead()
+				if (!signedIn()) return
 				patch({
 					markingAll: false,
 					items: current.items.map((item) =>
@@ -268,16 +294,14 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 							: item,
 					),
 				})
-				// The server counts after marking, so its answer wins over any count
-				// that arrived meanwhile; the reload below adds what came after it.
-				if (result.unreadCount !== undefined) setCount(result.unreadCount)
-				// No count (the server could not count): a count that arrived while
-				// this ran may predate the marking, so go back to 0 until the reload.
-				else if (before.countWrites !== countWrites) setCount(0)
+				if (unreadCount !== undefined) {
+					applyCount({ unreadCount, unreadSequence })
+					showApplied()
+				}
 				toasts.success(m.toast.notificationsRead)
 				void refresh()
 			} catch (error) {
-				if (!running) return
+				if (!signedIn()) return
 				const message = m.notifyFeed.markAllFailed(api.errorMessage(error))
 				patch({
 					markingAll: false,
@@ -286,10 +310,7 @@ export function createNotificationFeed(overrides: Partial<Effects> = {}) {
 							? { ...item, readAt: null }
 							: item,
 					),
-					unreadCount:
-						before.countWrites === countWrites
-							? before.unreadCount
-							: current.unreadCount,
+					unreadCount: applied.unreadCount,
 					message,
 				})
 				toasts.error(message)

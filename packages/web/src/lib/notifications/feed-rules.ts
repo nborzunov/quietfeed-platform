@@ -21,6 +21,35 @@ export function notificationHref(item: NotificationItem): string {
 	}
 }
 
+/** An unread count from the server; an API from before #73 sends no sequence. */
+export type ServerCount = { unreadCount: number; unreadSequence?: number }
+
+/** The newest count the server has sent this account. */
+export type AppliedCount = ServerCount & {
+	/** The latest count came without a sequence, so it has no place in the order. */
+	unordered?: boolean
+}
+
+/**
+ * The newer of the applied count and one that just arrived; the same object when
+ * the arrival changes nothing. Equal sequences mean the same count. A count
+ * without a sequence (a rolling deploy) wins as the latest to arrive, until the
+ * next ordered one that isn't older than the last.
+ */
+export function newestCount(
+	applied: AppliedCount,
+	{ unreadCount, unreadSequence }: ServerCount,
+): AppliedCount {
+	const last = applied.unreadSequence
+	if (unreadSequence === undefined)
+		return { unreadCount, unreadSequence: last, unordered: true }
+	if (last !== undefined) {
+		if (unreadSequence < last) return applied
+		if (unreadSequence === last && !applied.unordered) return applied
+	}
+	return { unreadCount, unreadSequence }
+}
+
 export function isUnread(item: NotificationItem): boolean {
 	return item.readAt === null
 }
