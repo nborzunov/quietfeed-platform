@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { InvalidSearchCursor, searchPage } from './search.ts'
 import type {
 	DigestSettings,
 	NotificationItem,
@@ -6,6 +7,7 @@ import type {
 	OpenedPost,
 	PostSummary,
 	RefreshState,
+	SearchRequest,
 	SourceKind,
 	TimelineFeed,
 } from '../../packages/web/src/lib/api.ts'
@@ -156,6 +158,7 @@ const DOMAIN_REFUSALS = [
 	[InvalidTopic, 400, 'invalid-topic'],
 	[SubscriptionNotPlaced, 400, 'not-subscribed'],
 	[StaleTopicStructure, 409, 'stale-topic-structure'],
+	[InvalidSearchCursor, 400, 'invalid-cursor'],
 ] as const
 
 function refusalOf(error: unknown): Refusal | undefined {
@@ -182,7 +185,7 @@ type Handler = (input: Input) => unknown
 export class StandInServer {
 	readonly user: { id: string; email: string }
 	signedIn = true
-	/** Global search is on. Its answers need Elasticsearch, so a spec gives them. */
+	/** Global search is on. */
 	searchEnabled = false
 	sources: SourceRow[] = []
 	posts: PostRow[] = []
@@ -516,6 +519,28 @@ export class StandInServer {
 		return this.#stored().filter(
 			(post) => !post.read && post.rssLink === rssLink,
 		).length
+	}
+
+	/** Global search over active Subscriptions, Favorites and Later. */
+	#search(search: SearchRequest) {
+		const visible = this.#stored().filter(
+			(post) =>
+				(this.follows(post.rssLink) || post.favoriteAt || post.laterAt) &&
+				(!search.kind || this.source(post.rssLink).kind === search.kind) &&
+				(!search.source || post.rssLink === search.source),
+		)
+		const { found, ...page } = searchPage(visible, search, {
+			inText: this.settings.search.text,
+			pageSize: this.pageSize,
+		})
+		return {
+			ok: true,
+			results: found.map(({ post, ...hit }) => ({
+				post: this.summary(post),
+				...hit,
+			})),
+			...page,
+		}
 	}
 
 	#publishUnread(rssLinks: string[]) {
@@ -1105,6 +1130,9 @@ export class StandInServer {
 				position: body['position'],
 				duration: body['duration'],
 			}),
+
+		'POST /search/posts': ({ body }) =>
+			this.#search(body as unknown as SearchRequest),
 
 		'GET /topics': () => this.#treeAnswer(),
 		'POST /topics': ({ body }) => this.#createTopic(body),
