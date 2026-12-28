@@ -18,6 +18,7 @@ import {
     type Reply,
     SECOND,
 } from "../../test/support/mastodonReplay.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import { loadRecorded } from "../../test/support/olderPostsLoad.js"
 import { olderPostsReaders } from "../history/olderPostsReaders.js"
@@ -193,6 +194,7 @@ test("the whole history loads once, with the ids polling gives", async () => {
         (await store.posts.listByLink(ACCOUNT_LINK)).map((post) => post.id)
     assert.deepEqual((await stored()).sort(), ids.sort())
     await refreshSource(ACCOUNT_LINK, {
+        ...featuresOff,
         ...store,
         feeds: sourceReader().reader,
     })
@@ -224,6 +226,7 @@ test("a gone account, a rate limit and unreadable data are that Source's refresh
         const store = await testStorage()
         await assert.rejects(
             refreshSource(ACCOUNT_LINK, {
+                ...featuresOff,
                 ...store,
                 feeds: sourceReader(extra).reader,
             }),

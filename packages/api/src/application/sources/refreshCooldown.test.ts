@@ -8,6 +8,7 @@ import {
     refreshPostsAndSource,
     InvalidRssLink,
 } from "./refreshSource.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 const link = "https://example.com/feed"
 const now = new Date("2026-11-18T12:00:00Z")
 test("failed attempts consume shared manual cooldown and state survives a new service invocation", async () => {
@@ -22,13 +23,13 @@ test("failed attempts consume shared manual cooldown and state survives a new se
         },
     }
     await assert.rejects(
-        refreshSource(link, { ...store, feeds }, "manual", now),
+        refreshSource(link, { ...featuresOff, ...store, feeds }, "manual", now),
         InvalidRssLink,
     )
     await assert.rejects(
         refreshSource(
             link,
-            { ...store, feeds },
+            { ...featuresOff, ...store, feeds },
             "manual",
             new Date(+now + 299999),
         ),
@@ -41,7 +42,7 @@ test("failed attempts consume shared manual cooldown and state survives a new se
     await assert.rejects(
         refreshSource(
             link,
-            { ...store, feeds },
+            { ...featuresOff, ...store, feeds },
             "manual",
             new Date(+now + 300000),
         ),
@@ -66,10 +67,15 @@ test("concurrent automatic and manual requests fetch once", async () => {
             return { title: "Feed", fetchedAt: now, items: [] }
         },
     }
-    const first = refreshSource(link, { ...store, feeds }, "automatic", now)
+    const first = refreshSource(
+        link,
+        { ...featuresOff, ...store, feeds },
+        "automatic",
+        now,
+    )
     const second = refreshPostsAndSource(
         link,
-        { ...store, feeds },
+        { ...featuresOff, ...store, feeds },
         "manual",
         now,
     )
@@ -84,7 +90,7 @@ test("concurrent automatic and manual requests fetch once", async () => {
     )
     const skipped = await refreshPostsAndSource(
         link,
-        { ...store, feeds },
+        { ...featuresOff, ...store, feeds },
         "manual",
         now,
     )
@@ -113,18 +119,18 @@ test("provider retry instructions defer automatic and manual attempts without co
         },
     }
     await assert.rejects(
-        refreshSource(link, { ...store, feeds }, "manual", now),
+        refreshSource(link, { ...featuresOff, ...store, feeds }, "manual", now),
         SourceUnavailable,
     )
     await refreshSource(
         link,
-        { ...store, feeds },
+        { ...featuresOff, ...store, feeds },
         "manual",
         new Date(+now + 300000),
     )
     await refreshSource(
         link,
-        { ...store, feeds },
+        { ...featuresOff, ...store, feeds },
         "automatic",
         new Date(+now + 300000),
     )

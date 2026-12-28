@@ -13,6 +13,7 @@ import { PostgresUserPostRepository } from "../../infrastructure/userPosts/postg
 import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
 import { refreshSource, refreshPostsAndSource } from "./refreshSource.js"
 import { Source } from "../../domain/sources/source.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 if (
     process.env.REQUIRE_DATABASE_TESTS === "1" &&
@@ -34,6 +35,7 @@ test(
             const repositories = () => {
                 const handle = new DatabaseHandle(db, pool)
                 return {
+                    ...featuresOff,
                     sources: new PostgresSourceRepository(handle),
                     sourceHistories: new PostgresSourceHistoryRepository(
                         handle,

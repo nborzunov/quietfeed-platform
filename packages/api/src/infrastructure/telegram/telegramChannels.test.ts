@@ -15,6 +15,7 @@ import {
     carriesShortPosts,
     exportedFeedLink,
 } from "../../domain/sources/sourceLink.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { loadRecorded } from "../../test/support/olderPostsLoad.js"
 import {
     CHANNEL_LINK,
@@ -137,6 +138,7 @@ test("the first Subscription loads the channel to its first message, each Post o
         "complete",
     )
     await refreshSource(CHANNEL_LINK, {
+        ...featuresOff,
         ...store,
         feeds: sourceReader().reader,
     })

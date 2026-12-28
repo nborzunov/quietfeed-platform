@@ -98,8 +98,12 @@ export interface EmailSender {
 }
 
 /**
- * `queued`: the job is (or already was) waiting, delayed or running.
- * `dead-lettered`: the delivery's job used up its attempts; it is not re-added.
+ * `queued`: the job is (or already was) waiting, delayed or running. Without
+ * `replaceFinished` nobody looks, so a finished or dead-lettered job, which
+ * keeps its id and drops the add, reads as `queued` too; the reconciler
+ * settles those.
+ * `dead-lettered` (only with `replaceFinished`): the delivery's job used up its
+ * attempts; it is not re-added.
  */
 export type EnqueueOutcome = "queued" | "dead-lettered"
 

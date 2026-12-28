@@ -6,6 +6,7 @@ import { PrivateProfile } from "../../domain/sources/source.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
 import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
 import { Source } from "../../domain/sources/source.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import {
     ACCOUNT_LINK,
@@ -173,6 +174,7 @@ test("a picture marked as sensitive after it was stored goes away", async () => 
         await refreshSource(
             ACCOUNT_LINK,
             {
+                ...featuresOff,
                 ...store,
                 feeds: new RssFeedFetcher(
                     blueskySources({ feed: { body: { feed: [{ post }] } } }),
@@ -347,7 +349,7 @@ test("a post Bluesky hides after it was stored loses its words and picture", asy
         )
         await refreshSource(
             ACCOUNT_LINK,
-            { ...store, feeds },
+            { ...featuresOff, ...store, feeds },
             "manual",
             new Date(now),
         )
@@ -426,7 +428,7 @@ test("a rate limit on the list of replies keeps the Posts and is waited out", as
     const feeds = new RssFeedFetcher(fetchSource)
     const posts = await refreshSource(
         ACCOUNT_LINK,
-        { ...store, feeds },
+        { ...featuresOff, ...store, feeds },
         "automatic",
         now,
     )

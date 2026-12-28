@@ -7,6 +7,7 @@ import {
     UNREACHABLE_AFTER_FAILURES,
 } from "../../domain/sources/refreshPolicy.js"
 import { PrivateProfile, Source } from "../../domain/sources/source.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import {
     CHANNEL_LINK,
@@ -71,7 +72,7 @@ test("a channel that turns its preview off becomes unreachable", async () => {
     await assert.rejects(
         refreshSource(
             CHANNEL_LINK,
-            { ...store, feeds },
+            { ...featuresOff, ...store, feeds },
             "automatic",
             after(24),
         ),

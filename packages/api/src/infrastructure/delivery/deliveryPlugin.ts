@@ -1,11 +1,10 @@
 import type { FastifyPluginAsync } from "fastify"
 import fp from "fastify-plugin"
-import { deliverEmail } from "../../application/delivery/deliverEmail.js"
+import type { DeliverEmailDeps } from "../../application/delivery/deliverEmail.js"
 import type {
     EmailSender,
     EmailTemplates,
 } from "../../application/delivery/deliveryDeps.js"
-import { reconcileDeliveries } from "../../application/delivery/reconcileDeliveries.js"
 import {
     announceNotification,
     announceNotifications,
@@ -21,10 +20,8 @@ import type { DeliveryPolicy } from "../../domain/notifications/emailDelivery.js
 import { unsubscribeTokens } from "../../application/notifications/unsubscribeTokens.js"
 import { emailLinkBuilder } from "../mail/emailLinks.js"
 import { renderEmailLayout } from "../mail/templates/layout.js"
-import {
-    bullmqEmailDeliveryQueue,
-    type EmailDeliveryJobData,
-} from "./bullmqEmailQueue.js"
+import { bullmqEmailDeliveryQueue } from "./bullmqEmailQueue.js"
+import { registerDeliveryJobs } from "./deliveryJobs.js"
 
 /** Bound notification service for features that create notifications (crawl, digests). */
 export interface NotifyService {
@@ -45,11 +42,6 @@ declare module "fastify" {
         notify: NotifyService
     }
 }
-
-export const RECONCILE_SCHEDULE_ID = "delivery.reconcile"
-export const RECONCILE_EVERY_MS = 3 * 60 * 1000
-/** Emails one instance sends at once. */
-export const EMAIL_CONCURRENCY = 5
 
 export interface DeliveryPluginOptions {
     mailer: EmailSender
@@ -103,7 +95,7 @@ export function deliveryPlugin(
                     announceNotifications(notificationDeps, records),
             } satisfies NotifyService)
 
-            const deliverDeps = {
+            const deliverDeps: DeliverEmailDeps = {
                 emailDeliveries: repositories.emailDeliveries,
                 notifications: repositories.notifications,
                 notificationSettings: repositories.notificationSettings,
@@ -121,48 +113,19 @@ export function deliveryPlugin(
                 policy: options.policy,
                 now,
             }
-            app.jobs.configureQueue("email", { concurrency: EMAIL_CONCURRENCY })
-            app.jobs.handle<EmailDeliveryJobData>(
-                "email.deliver",
-                async (job) => {
-                    const outcome = await deliverEmail(deliverDeps, {
-                        deliveryId: job.data.deliveryId,
-                        attempt: job.attemptsMade + 1,
-                    })
-                    if (outcome === "failed") {
-                        options.onDeliveryFailed?.()
-                        log.error(
-                            { deliveryId: job.data.deliveryId, jobId: job.id },
-                            "email delivery failed without retrying",
-                        )
-                    }
-                    return { outcome }
+            registerDeliveryJobs(
+                app.jobs,
+                {
+                    ...deliverDeps,
+                    emailQueue,
+                    log,
+                },
+                {
+                    reconcileEveryMs: options.reconcileEveryMs,
+                    stuckAfterMs: options.stuckAfterMs,
+                    onDeliveryFailed: options.onDeliveryFailed,
                 },
             )
-
-            app.jobs.configureQueue("reconcile", {
-                concurrency: 1,
-                globalConcurrency: 1,
-            })
-            app.jobs.handle("delivery.reconcile", async () => {
-                const { failed, requeued } = await reconcileDeliveries(
-                    {
-                        emailDeliveries: repositories.emailDeliveries,
-                        emailQueue,
-                        log,
-                        now,
-                        policy: options.policy,
-                    },
-                    { stuckAfterMs: options.stuckAfterMs },
-                )
-                if (failed > 0) options.onDeliveryFailed?.()
-                return { requeued }
-            })
-            app.jobs.schedule({
-                id: RECONCILE_SCHEDULE_ID,
-                jobName: "delivery.reconcile",
-                every: options.reconcileEveryMs ?? RECONCILE_EVERY_MS,
-            })
         },
         {
             name: "delivery",

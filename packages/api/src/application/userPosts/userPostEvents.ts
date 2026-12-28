@@ -10,7 +10,7 @@ import {
 export interface UserPostEventDeps {
     events: LiveEvents
     userPosts: Pick<UserPostRepository, "unreadByUsersForSource">
-    log?: LiveEventLog
+    log: LiveEventLog
 }
 
 /**
@@ -58,7 +58,7 @@ export async function announceReadChanges(
             UserPostRepository,
             "countUnreadByLinks" | "countUnreadTotal"
         >
-        log?: LiveEventLog
+        log: LiveEventLog
     },
     userId: string,
     changed: UserPost[],

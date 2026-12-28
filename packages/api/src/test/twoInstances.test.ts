@@ -6,7 +6,7 @@ import path from "node:path"
 import { after, before, describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
-import { Pool } from "pg"
+import { createScratchDatabase } from "./support/scratchDatabase.js"
 import { StreamClient } from "./support/sseClient.js"
 import {
     dockerAvailable,
@@ -180,25 +180,6 @@ async function eventually<T>(
             if (Date.now() > deadline) throw error
             await sleep(200)
         }
-    }
-}
-
-/**
- * A fresh database next to TEST_DATABASE_URL, so the crawl sees no Sources
- * left by other tests and each run stays instant.
- */
-async function createScratchDatabase() {
-    const name = `two_instances_${randomUUID().replaceAll("-", "").slice(0, 12)}`
-    const admin = new Pool({ connectionString: databaseUrl, max: 1 })
-    await admin.query(`CREATE DATABASE ${name}`)
-    const url = new URL(databaseUrl!)
-    url.pathname = `/${name}`
-    return {
-        url: url.toString(),
-        async drop() {
-            await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
-            await admin.end()
-        },
     }
 }
 

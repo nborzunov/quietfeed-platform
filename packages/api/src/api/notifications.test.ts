@@ -11,6 +11,7 @@ import { replacing, testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { listNotificationsContract } from "./contracts/index.js"
 import { notificationRoutes } from "./notifications.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 
 const rssLink = "https://example.com/feed.xml"
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 23, 12, minute, 0))
@@ -94,7 +95,12 @@ async function start(t: TestContext) {
     const app = await createRouteTestApp(
         t,
         notificationRoutes({
-            deps: { ...repositories, events, now: () => readTime },
+            deps: {
+                ...featuresOff,
+                ...repositories,
+                events,
+                now: () => readTime,
+            },
             sessionUserId: async (token) => {
                 if (token === "valid") return "u1"
                 if (token === "other") return "u2"
@@ -373,6 +379,7 @@ test("mark all read answers and publishes the unread count left after marking", 
         t,
         notificationRoutes({
             deps: {
+                ...featuresOff,
                 ...repositories,
                 notifications,
                 events,
@@ -405,6 +412,7 @@ test("mark all read still succeeds when counting afterwards fails, leaving the c
         t,
         notificationRoutes({
             deps: {
+                ...featuresOff,
                 ...repositories,
                 notifications,
                 events,
@@ -441,6 +449,7 @@ test("mark all read with a failed count still tells the reader's other tabs", as
         t,
         notificationRoutes({
             deps: {
+                ...featuresOff,
                 ...repositories,
                 notifications,
                 events,

@@ -3,7 +3,6 @@ import type {
     EmailTemplate,
 } from "../../../application/delivery/deliveryDeps.js"
 import {
-    noArchivedImages,
     withArchivedImages,
     type ArchivedImageReader,
 } from "../../../application/images/archivedImages.js"
@@ -21,8 +20,8 @@ import { EMAIL_COLORS, EMAIL_FONT, emailButton } from "./layout.js"
 export interface NewPostTemplateDeps {
     posts: PostRepository
     sources: SourceRepository
-    /** Ready archives; absent means provider URLs. */
-    archivedImages?: ArchivedImageReader
+    /** Ready archives for images; `noArchivedImages` when the archive is off. */
+    archivedImages: ArchivedImageReader
 }
 
 const SNIPPET_LENGTH = 220
@@ -47,10 +46,10 @@ export async function loadNewPosts(
         deps.posts.listByIds([...postIds]),
         deps.sources.findByLink(rssLink),
     ])
-    const archived = await withArchivedImages(
-        deps.archivedImages ?? noArchivedImages,
-        { posts, sources: source ? [source] : [] },
-    )
+    const archived = await withArchivedImages(deps.archivedImages, {
+        posts,
+        sources: source ? [source] : [],
+    })
     const byId = new Map(archived.posts.map((post) => [post.id, post]))
     return {
         posts: postIds.flatMap((id) => byId.get(id) ?? []),

@@ -4,6 +4,7 @@ import { storedSourceLinks } from "../application/sources/storedSourceLinks.js"
 import { PrivateProfile, Source } from "../domain/sources/source.js"
 import { Subscription } from "../domain/subscriptions/subscription.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
+import { featuresOff } from "../test/support/featuresOff.js"
 import { testStorage } from "../test/support/testStorage.js"
 import { testUser } from "../test/support/testUser.js"
 import { feedRoutes, type FeedDeps } from "./feed.js"
@@ -24,7 +25,9 @@ test("an account that hid itself can be read and left, but not newly followed", 
         },
     }
     const deps: FeedDeps = {
+        ...featuresOff,
         ...repositories,
+        now: () => new Date(),
         sourceLinks,
         followedLinks: storedSourceLinks(repositories.sources, sourceLinks),
         feeds: {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Source } from "../../domain/sources/source.js"
 import { Subscription } from "../../domain/subscriptions/subscription.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import { testUser } from "../../test/support/testUser.js"
 import { getTimeline } from "./getTimeline.js"
@@ -22,15 +23,19 @@ test("a Subscription names the platform that keeps only part of its history", as
     const rssLinks = Object.keys(links)
     const timeline = await getTimeline(
         { userId: "ada" },
-        await testStorage({
-            users: [testUser("ada")],
-            sources: rssLinks.map(
-                (rssLink) => new Source({ rssLink, lastFetchAt: new Date() }),
-            ),
-            subscriptions: rssLinks.map(
-                (rssLink) => new Subscription({ userId: "ada", rssLink }),
-            ),
-        }),
+        {
+            ...featuresOff,
+            ...(await testStorage({
+                users: [testUser("ada")],
+                sources: rssLinks.map(
+                    (rssLink) =>
+                        new Source({ rssLink, lastFetchAt: new Date() }),
+                ),
+                subscriptions: rssLinks.map(
+                    (rssLink) => new Subscription({ userId: "ada", rssLink }),
+                ),
+            })),
+        },
     )
     assert.deepEqual(
         Object.fromEntries(
