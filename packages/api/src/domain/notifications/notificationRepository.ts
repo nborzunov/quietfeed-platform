@@ -1,5 +1,6 @@
 import type { Page, PageRequest } from "../pagination.js"
 import type { Notification } from "./notification.js"
+import type { UnreadNotificationCount } from "./unreadCount.js"
 
 export interface NotificationRepository {
     /**
@@ -20,8 +21,16 @@ export interface NotificationRepository {
     ): Promise<Notification | null>
     /** Newest first. */
     listByUser(userId: string, page: PageRequest): Promise<Page<Notification>>
-    countUnread(userId: string): Promise<number>
-    countUnreadByUsers(userIds: string[]): Promise<Map<string, number>>
+    /**
+     * The count and its sequence number, read as one snapshot. Every change to a
+     * user's Notifications raises the number in the same transaction, and
+     * changes of one user commit in the order of their numbers.
+     */
+    countUnread(userId: string): Promise<UnreadNotificationCount>
+    /** As `countUnread`, for every one of these users that exists. */
+    countUnreadByUsers(
+        userIds: string[],
+    ): Promise<Map<string, UnreadNotificationCount>>
     /** Idempotent; returns null when the user has no such Notification. */
     markRead(
         userId: string,

@@ -144,6 +144,7 @@ test("the feed lists the user's notifications newest first, with what each item 
         ok: true,
         nextCursor: null,
         unreadCount: 3,
+        unreadSequence: 1,
         notifications: [
             {
                 notificationId: "n-post",
@@ -226,6 +227,7 @@ test("the feed paginates with a cursor and rejects out-of-range page sizes", asy
     )
     assert.equal(second.nextCursor, null)
     assert.equal(second.unreadCount, undefined)
+    assert.equal(second.unreadSequence, undefined)
     for (const limit of [0, 101]) {
         const invalid = await app.inject({
             method: "GET",
@@ -243,7 +245,11 @@ test("marking one read returns the new unread count and announces it once", asyn
         url: "/notifications/unread-count",
         headers: signedIn,
     })
-    assert.deepEqual(count.json(), { ok: true, unreadCount: 3 })
+    assert.deepEqual(count.json(), {
+        ok: true,
+        unreadCount: 3,
+        unreadSequence: 1,
+    })
 
     for (let repeat = 0; repeat < 2; repeat++) {
         const response = await app.inject({
@@ -257,10 +263,16 @@ test("marking one read returns the new unread count and announces it once", asyn
             notificationId: "n-burst",
             readAt: readTime.toISOString(),
             unreadCount: 2,
+            unreadSequence: 2,
         })
     }
     assert.deepEqual(unreadChanges, [
-        { userId: "u1", kind: "notifications", unreadCount: 2 },
+        {
+            userId: "u1",
+            kind: "notifications",
+            unreadCount: 2,
+            unreadSequence: 2,
+        },
     ])
 })
 
@@ -280,7 +292,11 @@ test("another user's or a missing notification is not found and stays unread", a
         url: "/notifications/unread-count",
         headers: otherReader,
     })
-    assert.deepEqual(otherCount.json(), { ok: true, unreadCount: 1 })
+    assert.deepEqual(otherCount.json(), {
+        ok: true,
+        unreadCount: 1,
+        unreadSequence: 1,
+    })
 })
 
 test("mark all read clears the user's unread notifications only", async (t) => {
@@ -290,17 +306,26 @@ test("mark all read clears the user's unread notifications only", async (t) => {
         url: "/notifications/read-all",
         headers: signedIn,
     })
-    assert.deepEqual(response.json(), { ok: true, marked: 3, unreadCount: 0 })
-    for (const [headers, unreadCount] of [
-        [signedIn, 0],
-        [otherReader, 1],
+    assert.deepEqual(response.json(), {
+        ok: true,
+        marked: 3,
+        unreadCount: 0,
+        unreadSequence: 2,
+    })
+    for (const [headers, unreadCount, unreadSequence] of [
+        [signedIn, 0, 2],
+        [otherReader, 1, 1],
     ] as const) {
         const count = await app.inject({
             method: "GET",
             url: "/notifications/unread-count",
             headers,
         })
-        assert.deepEqual(count.json(), { ok: true, unreadCount })
+        assert.deepEqual(count.json(), {
+            ok: true,
+            unreadCount,
+            unreadSequence,
+        })
     }
 
     const again = await app.inject({
@@ -308,9 +333,19 @@ test("mark all read clears the user's unread notifications only", async (t) => {
         url: "/notifications/read-all",
         headers: signedIn,
     })
-    assert.deepEqual(again.json(), { ok: true, marked: 0, unreadCount: 0 })
+    assert.deepEqual(again.json(), {
+        ok: true,
+        marked: 0,
+        unreadCount: 0,
+        unreadSequence: 2,
+    })
     assert.deepEqual(unreadChanges, [
-        { userId: "u1", kind: "notifications", unreadCount: 0 },
+        {
+            userId: "u1",
+            kind: "notifications",
+            unreadCount: 0,
+            unreadSequence: 2,
+        },
     ])
 })
 
@@ -328,6 +363,7 @@ test("opening a Post reads its new_post notification, idempotently, and never a 
             ok: true,
             marked: repeat === 0 ? 1 : 0,
             unreadCount: 2,
+            unreadSequence: 2,
         })
     }
     // "a" is one of the burst's Posts: opening it keeps the burst unread.
@@ -337,7 +373,12 @@ test("opening a Post reads its new_post notification, idempotently, and never a 
         headers: signedIn,
         payload: { postId: "a" },
     })
-    assert.deepEqual(burstPost.json(), { ok: true, marked: 0, unreadCount: 2 })
+    assert.deepEqual(burstPost.json(), {
+        ok: true,
+        marked: 0,
+        unreadCount: 2,
+        unreadSequence: 2,
+    })
     const feed = await app.inject({
         method: "GET",
         url: "/notifications",
@@ -359,9 +400,18 @@ test("opening a Post reads its new_post notification, idempotently, and never a 
         url: "/notifications/unread-count",
         headers: otherReader,
     })
-    assert.deepEqual(otherCount.json(), { ok: true, unreadCount: 1 })
+    assert.deepEqual(otherCount.json(), {
+        ok: true,
+        unreadCount: 1,
+        unreadSequence: 1,
+    })
     assert.deepEqual(unreadChanges, [
-        { userId: "u1", kind: "notifications", unreadCount: 2 },
+        {
+            userId: "u1",
+            kind: "notifications",
+            unreadCount: 2,
+            unreadSequence: 2,
+        },
     ])
 })
 
@@ -373,7 +423,7 @@ test("mark all read answers and publishes the unread count left after marking", 
     events.subscribe("unread.changed", (payload) => unreadChanges.push(payload))
     // A Notification created just after the marking committed stays unread.
     const notifications = replacing(repositories.notifications, {
-        countUnread: async () => 1,
+        countUnread: async () => ({ unreadCount: 1, unreadSequence: 5 }),
     })
     const app = await createRouteTestApp(
         t,
@@ -393,9 +443,19 @@ test("mark all read answers and publishes the unread count left after marking", 
         url: "/notifications/read-all",
         headers: signedIn,
     })
-    assert.deepEqual(response.json(), { ok: true, marked: 3, unreadCount: 1 })
+    assert.deepEqual(response.json(), {
+        ok: true,
+        marked: 3,
+        unreadCount: 1,
+        unreadSequence: 5,
+    })
     assert.deepEqual(unreadChanges, [
-        { userId: "u1", kind: "notifications", unreadCount: 1 },
+        {
+            userId: "u1",
+            kind: "notifications",
+            unreadCount: 1,
+            unreadSequence: 5,
+        },
     ])
 })
 
@@ -464,7 +524,14 @@ test("mark all read with a failed count still tells the reader's other tabs", as
         headers: signedIn,
     })
     assert.deepEqual(response.json(), { ok: true, marked: 3 })
+    // The answer doesn't wait for the event's recount.
+    await t.waitFor(() => assert.equal(unreadChanges.length, 1))
     assert.deepEqual(unreadChanges, [
-        { userId: "u1", kind: "notifications", unreadCount: 0 },
+        {
+            userId: "u1",
+            kind: "notifications",
+            unreadCount: 0,
+            unreadSequence: 2,
+        },
     ])
 })

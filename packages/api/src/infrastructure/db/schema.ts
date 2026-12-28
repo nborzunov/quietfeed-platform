@@ -550,6 +550,20 @@ export const notifications = pgTable(
     ],
 )
 
+/**
+ * The number of each user's latest change to their Notifications, which orders
+ * unread counts. Only the triggers on `notifications` write it (migration
+ * 0023), so every way of changing them counts, in the same transaction. The
+ * row stays locked until that commits: one user's changes commit in order.
+ */
+export const notificationSequences = pgTable("notification_sequences", {
+    // Cascades for an API instance from before this table that erases an account.
+    userId: text("user_id")
+        .primaryKey()
+        .references(() => users.id, { onDelete: "cascade" }),
+    sequence: integer("sequence").notNull(),
+})
+
 export const emailDeliveries = pgTable(
     "email_deliveries",
     {

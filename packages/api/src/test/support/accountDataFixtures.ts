@@ -261,6 +261,11 @@ export function accountFixtures(
                 },
             ],
         },
+        notification_sequences: {
+            owner: [{ userId: ids.owner, sequence: 1 }],
+            shared: [],
+            other: [{ userId: ids.other, sequence: 1 }],
+        },
         notifications: {
             owner: [
                 {

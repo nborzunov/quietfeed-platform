@@ -63,7 +63,15 @@ test("every event has a schema, and samples round-trip", () => {
             unreadCount: 0,
         }),
         { userId: "u", kind: "notifications", unreadCount: 0 },
+        "an API instance from before unread sequences sends none",
     )
+    const ordered = {
+        userId: "u",
+        kind: "notifications",
+        unreadCount: 2,
+        unreadSequence: 7,
+    }
+    assert.deepEqual(parseEventPayload("unread.changed", ordered), ordered)
 })
 
 test("payloads route to one user, or to a Source's subscribers", () => {

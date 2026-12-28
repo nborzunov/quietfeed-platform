@@ -36,6 +36,7 @@ test("creating a notification stores it with its delivery, then announces and en
         userId: USER_ID,
         kind: "notifications",
         unreadCount: 1,
+        unreadSequence: 1,
     })
     assert.deepEqual(await world.enqueued(), [record.delivery.id])
 })
@@ -48,7 +49,11 @@ test("creating the same notification twice keeps one row, one delivery and one s
     assert.equal(second.created, false)
     assert.equal(second.notification.id, first.notification.id)
     assert.equal(second.delivery?.id, first.delivery?.id)
-    assert.equal(await world.repositories.notifications.countUnread(USER_ID), 1)
+    assert.equal(
+        (await world.repositories.notifications.countUnread(USER_ID))
+            .unreadCount,
+        1,
+    )
     assert.equal(world.events.published.length, 2)
     // Announced twice, queued once.
     assert.deepEqual(await world.enqueued(), [first.delivery!.id])
@@ -134,7 +139,11 @@ test("a caller's transaction rolls back the notification and its delivery togeth
         }),
         /digest insert failed/,
     )
-    assert.equal(await world.repositories.notifications.countUnread(USER_ID), 0)
+    assert.equal(
+        (await world.repositories.notifications.countUnread(USER_ID))
+            .unreadCount,
+        0,
+    )
     assert.deepEqual(
         await world.repositories.emailDeliveries.listStuck({
             olderThan: new Date("2100-01-01"),

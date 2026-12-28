@@ -355,3 +355,45 @@ test(
         })
     },
 )
+
+test(
+    "an API instance from before notification sequences can still erase an account",
+    { skip },
+    async () => {
+        await withDatabase(async ({ db, handle, owner }) => {
+            await assert.rejects(
+                handle.transaction(async () => {
+                    const { current } = handle
+                    // It deletes every table it knows; the sequence row is not one.
+                    for (const {
+                        table,
+                        erase,
+                    } of userDataInventory.toReversed()) {
+                        if (typeof erase !== "function") continue
+                        if (table === schema.notificationSequences) continue
+                        await erase(current, {
+                            userId: owner.id,
+                            email: owner.email,
+                            sourceLinks: [],
+                            exclusiveSourceLinks: [],
+                        })
+                    }
+                    const left = await current
+                        .select()
+                        .from(schema.notificationSequences)
+                        .where(
+                            eq(schema.notificationSequences.userId, owner.id),
+                        )
+                    assert.deepEqual(left, [])
+                    throw new Error("erased")
+                }),
+                /erased/,
+            )
+            const kept = await db
+                .select()
+                .from(schema.notificationSequences)
+                .where(eq(schema.notificationSequences.userId, owner.id))
+            assert.equal(kept.length, 1)
+        })
+    },
+)
