@@ -45,6 +45,7 @@ export const ERROR_CODES = [
     "invalid-timezone",
     "invalid-digest-settings",
     "invalid-settings",
+    "invalid-push-device",
     "invalid-shortcut",
     "shortcut-reserved",
     "shortcut-conflict",

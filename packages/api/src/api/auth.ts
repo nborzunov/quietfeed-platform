@@ -5,7 +5,7 @@ import type { AuthDeps } from "../application/auth/authDeps.js"
 import { SESSION_MAX_AGE_SECONDS } from "../domain/auth/signIn.js"
 import { readSession } from "../application/auth/readSession.js"
 import { requestSignInCode } from "../application/auth/requestSignInCode.js"
-import { revokeSession } from "../application/auth/revokeSession.js"
+import { signOut } from "../application/auth/signOut.js"
 import { verifySignInCode } from "../application/auth/verifySignInCode.js"
 import {
     getAccountContract,
@@ -105,8 +105,11 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
         app.route({
             ...signOutContract,
             handler: async (request, reply) => {
-                await revokeSession(
-                    request.cookies[SESSION_COOKIE],
+                await signOut(
+                    {
+                        token: request.cookies[SESSION_COOKIE],
+                        pushEndpoint: request.body?.pushEndpoint,
+                    },
                     options.auth,
                 )
                 reply.clearCookie(

@@ -17,11 +17,13 @@ const columns = {
     id: users.id,
     timezone: users.timezone,
     emailEnabled: users.emailEnabled,
+    pushEnabled: users.pushEnabled,
     digestEnabled: users.digestEnabled,
     digestFrequency: users.digestFrequency,
     digestWeekday: users.digestWeekday,
     digestTime: users.digestTime,
     digestEmail: users.digestEmail,
+    digestPush: users.digestPush,
 }
 
 type Row = {
@@ -33,12 +35,14 @@ function toSettings(row: Row): NotificationSettings {
         userId: row.id,
         timezone: row.timezone,
         emailEnabled: row.emailEnabled,
+        pushEnabled: row.pushEnabled,
         digest: new DigestSchedule({
             enabled: row.digestEnabled,
             frequency: row.digestFrequency as DigestFrequency,
             weekday: row.digestWeekday as IsoWeekday,
             time: row.digestTime,
             email: row.digestEmail,
+            push: row.digestPush,
         }),
     })
 }
@@ -77,11 +81,13 @@ export class PostgresNotificationSettingsRepository implements NotificationSetti
         const values = {
             timezone: patch.timezone,
             emailEnabled: patch.emailEnabled,
+            pushEnabled: patch.pushEnabled,
             digestEnabled: patch.digest?.enabled,
             digestFrequency: patch.digest?.frequency,
             digestWeekday: patch.digest?.weekday,
             digestTime: patch.digest?.time,
             digestEmail: patch.digest?.email,
+            digestPush: patch.digest?.push,
         }
         if (Object.values(values).every((value) => value === undefined))
             return this.find(userId)
@@ -100,11 +106,13 @@ export class PostgresNotificationSettingsRepository implements NotificationSetti
             .set({
                 timezone: settings.timezone,
                 emailEnabled: settings.emailEnabled,
+                pushEnabled: settings.pushEnabled,
                 digestEnabled: settings.digest.enabled,
                 digestFrequency: settings.digest.frequency,
                 digestWeekday: settings.digest.weekday,
                 digestTime: settings.digest.time,
                 digestEmail: settings.digest.email,
+                digestPush: settings.digest.push,
             })
             .where(eq(users.id, settings.userId))
     }

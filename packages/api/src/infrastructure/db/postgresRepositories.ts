@@ -7,6 +7,7 @@ import { PostgresEmailDeliveryRepository } from "../notifications/postgresEmailD
 import { PostgresNotificationRepository } from "../notifications/postgresNotificationRepository.js"
 import { PostgresNotificationSettingsRepository } from "../notifications/postgresNotificationSettingsRepository.js"
 import { PostgresPostRepository } from "../posts/postgresPostRepository.js"
+import { PostgresPushDeviceRepository } from "../push/postgresPushDeviceRepository.js"
 import { PostgresSearchChangeRepository } from "../search/postgresSearchChangeRepository.js"
 import { PostgresSearchSettingsRepository } from "../search/postgresSearchSettingsRepository.js"
 import { PostgresShortcutSettingsRepository } from "../shortcuts/postgresShortcutSettingsRepository.js"
@@ -38,6 +39,7 @@ export function postgresRepositories(database: DatabaseHandle) {
         notifications: new PostgresNotificationRepository(database),
         digests: new PostgresDigestRepository(database),
         emailDeliveries: new PostgresEmailDeliveryRepository(database),
+        pushDevices: new PostgresPushDeviceRepository(database),
         imageAssets: new PostgresImageAssetRepository(database),
         siteWaits: new PostgresSiteWaitRepository(database),
         sourceHistories: new PostgresSourceHistoryRepository(database),

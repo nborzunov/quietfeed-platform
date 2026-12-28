@@ -97,7 +97,7 @@ test("the full export downloads as dated JSON", async (t) => {
     )
     assert.equal(response.headers["cache-control"], "no-store")
     assert.deepEqual(response.json(), {
-        formatVersion: 3,
+        formatVersion: 4,
         exportedAt: now.toISOString(),
         sections: { profile: [{ id: "u1" }] },
     })

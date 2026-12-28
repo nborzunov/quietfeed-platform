@@ -88,42 +88,87 @@ test("opening a Post reads only its new_post notification; reading is idempotent
 })
 
 test("turning Notify on preselects the enabled global channels", () => {
-    const subscription = new Subscription({ userId: "u", rssLink: "s" })
-    assert.deepEqual(subscription.notifyPreference, {
+    const off = new Subscription({ userId: "u", rssLink: "s" })
+    assert.deepEqual(off.notifyPreference, {
         notify: false,
         email: false,
+        push: false,
     })
+    const both = { email: true, push: true }
+    const turnedOn = (channels: typeof both, change = {}) =>
+        off.changeNotify({ notify: true, ...change }, channels).notifyPreference
+    assert.deepEqual(turnedOn(both), { notify: true, email: true, push: true })
+    assert.deepEqual(turnedOn({ email: true, push: false }), {
+        notify: true,
+        email: true,
+        push: false,
+    })
+    assert.deepEqual(turnedOn({ email: false, push: true }), {
+        notify: true,
+        email: false,
+        push: true,
+    })
+    // An explicit choice wins for its channel only.
+    assert.deepEqual(turnedOn(both, { email: false }), {
+        notify: true,
+        email: false,
+        push: true,
+    })
+    assert.deepEqual(turnedOn(both, { push: false }), {
+        notify: true,
+        email: true,
+        push: false,
+    })
+    // Turning off keeps the saved choices.
+    const on = off.changeNotify({ notify: true }, both)
     assert.deepEqual(
-        subscription.changeNotify({ notify: true }, true).notifyPreference,
-        { notify: true, email: true },
-    )
-    assert.deepEqual(
-        subscription.changeNotify({ notify: true }, false).notifyPreference,
-        { notify: true, email: false },
-    )
-    // An explicit choice wins; turning off keeps the saved Email choice.
-    const chosen = subscription.changeNotify(
-        { notify: true, email: false },
-        true,
-    )
-    assert.deepEqual(chosen.notifyPreference, { notify: true, email: false })
-    const on = subscription.changeNotify({ notify: true }, true)
-    assert.deepEqual(
-        on.changeNotify({ notify: false }, true).notifyPreference,
+        on.changeNotify({ notify: false }, both).notifyPreference,
         {
             notify: false,
             email: true,
+            push: true,
         },
     )
     // Already on: changing nothing else never re-preselects.
-    const masked = on.changeNotify({ email: false }, true)
+    const masked = on.changeNotify({ email: false, push: false }, both)
     assert.deepEqual(
-        masked.changeNotify({ notify: true }, true).notifyPreference,
-        {
-            notify: true,
-            email: false,
-        },
+        masked.changeNotify({ notify: true }, both).notifyPreference,
+        { notify: true, email: false, push: false },
     )
+})
+
+test("global Push masks per-item choices without changing them, apart from Email", () => {
+    const subscription = new Subscription({
+        userId: "u",
+        rssLink: "s",
+        notify: true,
+        notifyPush: true,
+    })
+    assert.equal(subscription.pushesNotifications(true), true)
+    assert.equal(subscription.pushesNotifications(false), false)
+    assert.equal(subscription.emailsNotifications(true), false)
+    assert.equal(
+        subscription
+            .changeNotify({ notify: false }, { email: true, push: true })
+            .pushesNotifications(true),
+        false,
+    )
+
+    const settings = NotificationSettings.defaults("u").changeDigest({
+        enabled: true,
+        push: true,
+    })
+    // Push starts off: a browser has to allow it first.
+    assert.equal(settings.pushEnabled, false)
+    assert.equal(settings.pushesDigests, false)
+    const on = settings.changeChannels({ push: true })
+    assert.deepEqual(
+        [on.pushesDigests, on.emailEnabled, on.emailsDigests],
+        [true, true, false],
+    )
+    const off = on.changeChannels({ push: false })
+    assert.deepEqual([off.pushesDigests, off.digest.push], [false, true])
+    assert.equal(on.changeDigest({ enabled: false }).pushesDigests, false)
 })
 
 test("global Email masks per-item choices without changing them", () => {
@@ -162,6 +207,7 @@ test("notification settings defaults and validation", () => {
             weekday: 5,
             time: "12:00",
             email: false,
+            push: false,
         },
     )
     assert.equal(

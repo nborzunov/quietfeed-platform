@@ -2,6 +2,7 @@ import type { TestContext } from "node:test"
 import { feedRoutes } from "../../api/feed.js"
 import { notificationRoutes } from "../../api/notifications.js"
 import { searchRoutes } from "../../api/search.js"
+import { pushRoutes } from "../../api/push.js"
 import { settingsRoutes } from "../../api/settings.js"
 import { shortcutRoutes } from "../../api/shortcuts.js"
 import { topicRoutes } from "../../api/topics.js"
@@ -31,6 +32,7 @@ import { featuresOff } from "../support/featuresOff.js"
 import { fetchedItems } from "../support/fetchedItems.js"
 import { testStorage } from "../support/testStorage.js"
 import {
+    PUSH_KEY,
     READER,
     type ApiUnderTest,
     type World,
@@ -233,11 +235,13 @@ export async function realApi(
         feedRoutes(deps, sessionUserId),
         notificationRoutes({ deps, sessionUserId }),
         settingsRoutes({
+            pushAvailable: true,
             deps: { ...deps, settings: storage.notificationSettings },
             sessionUserId,
         }),
         shortcutRoutes({ deps: storage, sessionUserId }),
         topicRoutes({ deps, sessionUserId }),
+        pushRoutes({ deps, publicKey: PUSH_KEY, sessionUserId }),
         ...(elastic
             ? [
                   searchRoutes({

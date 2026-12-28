@@ -46,6 +46,19 @@ function sourceHistory(rssLink: string) {
     }
 }
 
+function pushDevice(id: string, userId: string) {
+    return {
+        id,
+        userId,
+        endpoint: `https://push.example.com/${id}`,
+        p256dh: "public-key",
+        auth: "secret",
+        browser: "Firefox",
+        os: "Linux",
+        createdAt: at,
+    }
+}
+
 function source(rssLink: string, title: string) {
     return {
         rssLink,
@@ -314,6 +327,11 @@ export function accountFixtures(
                     notificationId: p("other-new-post"),
                 },
             ],
+        },
+        push_devices: {
+            owner: [pushDevice(p("owner-browser"), ids.owner)],
+            shared: [],
+            other: [pushDevice(p("other-browser"), ids.other)],
         },
         image_assets: {
             owner: [],

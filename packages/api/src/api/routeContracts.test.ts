@@ -8,6 +8,7 @@ import { routeContracts } from "./contracts/registry.js"
 import { digestRoutes } from "./digests.js"
 import { feedRoutes } from "./feed.js"
 import { notificationRoutes } from "./notifications.js"
+import { pushRoutes } from "./push.js"
 import { searchRoutes } from "./search.js"
 import { settingsRoutes } from "./settings.js"
 import { shortcutRoutes } from "./shortcuts.js"
@@ -45,7 +46,8 @@ test("every route the web app calls uses a shared contract, and every contract h
         await app.register(digestRoutes(options))
         await app.register(notificationRoutes(options))
         await app.register(searchRoutes(options))
-        await app.register(settingsRoutes(options))
+        await app.register(pushRoutes({ ...options, publicKey: null }))
+        await app.register(settingsRoutes({ ...options, pushAvailable: true }))
         await app.register(shortcutRoutes(options))
         await app.register(topicRoutes(options))
         await app.register(unsubscribeRoutes(unused))

@@ -6,6 +6,7 @@ import type { AuthDeps } from "../application/auth/authDeps.js"
 import { InvalidEmail } from "../domain/users/user.js"
 import { authRoutes } from "./auth.js"
 import { domainFailure } from "./errors.js"
+import { testPushDevice } from "../test/support/testPushDevice.js"
 import { testStorage } from "../test/support/testStorage.js"
 
 const SECRET = "test-session-secret-at-least-32-chars"
@@ -18,7 +19,10 @@ type Harness = {
     setNow: (date: Date) => void
     now: () => Date
     setFailMail: (value: boolean) => void
+    pushDevices: AuthTestStorage["pushDevices"]
 }
+
+type AuthTestStorage = Awaited<ReturnType<typeof testStorage>>
 
 async function start(t: TestContext, secureCookie = false): Promise<Harness> {
     const sent: { email: string; code: string }[] = []
@@ -61,6 +65,7 @@ async function start(t: TestContext, secureCookie = false): Promise<Harness> {
         setFailMail(value) {
             failMail = value
         },
+        pushDevices: storage.pushDevices,
     }
 }
 
@@ -345,4 +350,36 @@ test("sign out revokes only this browser", async (t) => {
     assert.match(setCookie(signedOut), /Max-Age=0/)
     assert.equal((await me(harness.app, phoneToken)).statusCode, 401)
     assert.equal((await me(harness.app, laptopToken)).statusCode, 200)
+})
+
+test("sign out stops this browser's push notifications and no other's", async (t) => {
+    const harness = await start(t)
+    const { app, pushDevices } = harness
+    await requestCode(app, "ada@example.com")
+    const verified = await verifyCode(
+        app,
+        "ada@example.com",
+        latestCode(harness, "ada@example.com"),
+    )
+    const userId = verified.json<{ id: string }>().id
+    const [phone, laptop, old] = ["phone", "laptop", "old"].map((id) =>
+        testPushDevice({ id, userId }),
+    )
+    for (const device of [phone!, laptop!, old!]) await pushDevices.save(device)
+    const left = async () =>
+        (await pushDevices.listByUser(userId)).map(({ id }) => id).sort()
+    const signOut = async (pushEndpoint: string, token?: string) => {
+        const response = await app.inject({
+            method: "POST",
+            url: "/auth/sign-out",
+            headers: token ? { cookie: `session=${token}` } : {},
+            payload: { pushEndpoint },
+        })
+        assert.equal(response.statusCode, 200)
+    }
+    await signOut(phone!.endpoint, sessionToken(verified))
+    assert.deepEqual(await left(), ["laptop", "old"])
+    // The session may be over before the reader signs out.
+    await signOut(old!.endpoint)
+    assert.deepEqual(await left(), ["laptop"])
 })

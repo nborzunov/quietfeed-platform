@@ -31,12 +31,14 @@ import { settingsRoutes } from "./api/settings.js"
 import { shortcutRoutes } from "./api/shortcuts.js"
 import { topicRoutes } from "./api/topics.js"
 import { notificationRoutes } from "./api/notifications.js"
+import { pushRoutes } from "./api/push.js"
 import { newPostsHook } from "./application/notifications/newPostNotifications.js"
 import { digestRoutes } from "./api/digests.js"
 import {
     type EmptyDigestPeriods,
     runDigestTick,
 } from "./application/digests/generateDigests.js"
+import { vapidKeys } from "./infrastructure/push/vapidKeys.js"
 import { createMailer, type AppMailer } from "./infrastructure/mail/mailer.js"
 import { deliveryPolicy } from "./domain/notifications/emailDelivery.js"
 import { DEFAULT_ATTEMPTS } from "./infrastructure/queue/jobs.js"
@@ -241,6 +243,7 @@ export async function buildApp(
                         tracking.capture(error, "email_delivery_failed")),
             },
         )
+    const vapid = vapidKeys(config)
     // Before the feed and crawl deps, which create notifications through `app.notify`.
     await app.register(
         deliveryPlugin({
@@ -353,6 +356,7 @@ export async function buildApp(
         users: app.repositories.users,
         signInCodes: app.repositories.signInCodes,
         sessions: app.repositories.sessions,
+        pushDevices: app.repositories.pushDevices,
         mailer,
         sessionSecret: config.SESSION_SECRET,
         now: () => new Date(),
@@ -418,7 +422,18 @@ export async function buildApp(
         }),
     )
     await app.register(
+        pushRoutes({
+            deps: {
+                pushDevices: app.repositories.pushDevices,
+                now: () => new Date(),
+            },
+            publicKey: vapid?.publicKey ?? null,
+            sessionUserId,
+        }),
+    )
+    await app.register(
         settingsRoutes({
+            pushAvailable: vapid !== undefined,
             deps: {
                 settings: app.repositories.notificationSettings,
                 subscriptions: app.repositories.subscriptions,

@@ -1,6 +1,18 @@
 {
 	"exceptions": [
 		{
+			"file": "packages/api/src/domain/push/pushDevice.ts",
+			"rule": "unlisted-text",
+			"within": "BROWSERS",
+			"reason": "Product names of browsers, the same in every language."
+		},
+		{
+			"file": "packages/api/src/domain/push/pushDevice.ts",
+			"rule": "unlisted-text",
+			"within": "SYSTEMS",
+			"reason": "Product names of operating systems, the same in every language."
+		},
+		{
 			"file": "packages/web/src/lib/notifications/rules.ts",
 			"rule": "inline-text",
 			"value": "UTC",

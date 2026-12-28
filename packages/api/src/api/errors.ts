@@ -10,6 +10,7 @@ import {
     CannotMarkListRead,
     InvalidPostList,
 } from "../domain/posts/postList.js"
+import { InvalidPushDevice } from "../domain/push/pushDevice.js"
 import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
 import {
     InvalidRawRssLink,
@@ -239,6 +240,7 @@ export const domainFailures: ReadonlyArray<
     ],
     // Settings and account
     [InvalidNotificationSettings, 400, { error: "invalid-settings" }],
+    [InvalidPushDevice, 400, { error: "invalid-push-device" }],
     [
         ErasureNotConfirmed,
         400,

@@ -1,6 +1,7 @@
 import {
     applyNotifyChange,
     type NotifyChange,
+    type NotifyChannels,
     type NotifyPreference,
 } from "./notifyChange.js"
 export class InvalidSubscription extends Error {
@@ -30,31 +31,43 @@ export class Subscription {
     readonly rssLink: string
     readonly notify: boolean
     readonly notifyEmail: boolean
+    readonly notifyPush: boolean
 
     remove(now = new Date()): Subscription {
         return new Subscription({ ...this, removedAt: now })
     }
 
     /** Applies a Notify change (`applyNotifyChange`, shared with the web client). */
-    changeNotify(
-        change: NotifyChange,
-        globalEmailEnabled: boolean,
-    ): Subscription {
-        const { notify, email } = applyNotifyChange(
+    changeNotify(change: NotifyChange, channels: NotifyChannels): Subscription {
+        const { notify, email, push } = applyNotifyChange(
             this.notifyPreference,
             change,
-            globalEmailEnabled,
+            channels,
         )
-        return new Subscription({ ...this, notify, notifyEmail: email })
+        return new Subscription({
+            ...this,
+            notify,
+            notifyEmail: email,
+            notifyPush: push,
+        })
     }
 
     get notifyPreference(): NotifyPreference {
-        return { notify: this.notify, email: this.notifyEmail }
+        return {
+            notify: this.notify,
+            email: this.notifyEmail,
+            push: this.notifyPush,
+        }
     }
 
     /** Whether a new-Post notification should also be emailed (global mask applied). */
     emailsNotifications(globalEmailEnabled: boolean): boolean {
         return this.notify && this.notifyEmail && globalEmailEnabled
+    }
+
+    /** Whether a new-Post notification is also pushed to browsers (global mask applied). */
+    pushesNotifications(globalPushEnabled: boolean): boolean {
+        return this.notify && this.notifyPush && globalPushEnabled
     }
 
     constructor(input: {
@@ -64,6 +77,7 @@ export class Subscription {
         removedAt?: Date
         notify?: boolean
         notifyEmail?: boolean
+        notifyPush?: boolean
     }) {
         const userId = input.userId.trim()
         const rssLink = input.rssLink.trim()
@@ -78,5 +92,6 @@ export class Subscription {
         this.rssLink = rssLink
         this.notify = input.notify ?? false
         this.notifyEmail = input.notifyEmail ?? false
+        this.notifyPush = input.notifyPush ?? false
     }
 }

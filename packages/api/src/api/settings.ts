@@ -41,21 +41,28 @@ import {
 export interface SettingsRouteOptions {
     deps: SettingsDeps & SearchSettingsDeps
     sessionUserId: SessionUserId
+    /** The server has push keys; without them the Push channel reads as null. */
+    pushAvailable: boolean
 }
 
 function view(
     settings: NotificationSettings,
     search: SearchSettings,
+    pushAvailable: boolean,
 ): NotificationSettingsView {
     return {
         timezone: settings.timezone,
-        channels: { email: settings.emailEnabled },
+        channels: {
+            email: settings.emailEnabled,
+            push: pushAvailable ? settings.pushEnabled : null,
+        },
         digest: {
             enabled: settings.digest.enabled,
             frequency: settings.digest.frequency,
             weekday: settings.digest.weekday,
             time: settings.digest.time,
             email: settings.digest.email,
+            push: settings.digest.push,
         },
         search: { text: search.text },
     }
@@ -74,6 +81,7 @@ export function settingsRoutes(
             settings: view(
                 settings,
                 await getSearchSettings(settings.userId, deps),
+                options.pushAvailable,
             ),
         })
 
@@ -117,7 +125,7 @@ export function settingsRoutes(
                     await changeChannels(
                         {
                             userId: signedInUserId(request),
-                            email: request.body.email,
+                            ...request.body,
                         },
                         deps,
                     ),

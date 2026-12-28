@@ -39,6 +39,8 @@ export interface TimelineItem {
     notify: boolean
     /** Saved Email choice for Notify, even while the global Email channel masks it. */
     notifyEmail: boolean
+    /** Saved Push choice for Notify, even while the global Push channel masks it. */
+    notifyPush: boolean
     /** Where loading the Source's older Posts stands; absent when it never loaded any. */
     olderPosts?: SourceHistoryState
     /** The platform whose limit ends the Source's history early. */
@@ -94,6 +96,7 @@ export async function getTimeline(
             unreadCount: unreadCounts.get(subscription.rssLink) ?? 0,
             notify: subscription.notify,
             notifyEmail: subscription.notifyEmail,
+            notifyPush: subscription.notifyPush,
             partialHistory: partialHistoryOf(subscription.rssLink),
             ...(histories.has(subscription.rssLink)
                 ? { olderPosts: histories.get(subscription.rssLink) }

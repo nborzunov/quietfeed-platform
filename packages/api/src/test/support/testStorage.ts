@@ -217,6 +217,7 @@ async function store(
                 removedAt: row.removedAt ?? null,
                 notify: row.notify,
                 notifyEmail: row.notifyEmail,
+                notifyPush: row.notifyPush,
             })),
         )
     for (const tree of state.topicTrees ?? [])

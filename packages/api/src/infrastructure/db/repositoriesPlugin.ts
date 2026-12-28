@@ -9,6 +9,7 @@ import type { NotificationSettingsRepository } from "../../domain/notifications/
 import type { SessionRepository } from "../../domain/auth/sessionRepository.js"
 import type { SignInCodeRepository } from "../../domain/auth/signInCodeRepository.js"
 import type { PostRepository } from "../../domain/posts/postRepository.js"
+import type { PushDeviceRepository } from "../../domain/push/pushDeviceRepository.js"
 import type { SearchChangeRepository } from "../../application/search/searchChangeRepository.js"
 import type { SearchSettingsRepository } from "../../domain/search/searchSettingsRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
@@ -39,6 +40,7 @@ declare module "fastify" {
             notifications: NotificationRepository
             digests: DigestRepository
             emailDeliveries: EmailDeliveryRepository
+            pushDevices: PushDeviceRepository
             imageAssets: ImageAssetRepository
             siteWaits: SiteWaitRepository
             sourceHistories: SourceHistoryRepository
