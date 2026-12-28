@@ -1,3 +1,4 @@
+import { withoutTags } from "../rss/feedHtml.js"
 import { decodeHTML } from "entities"
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { shortPostText } from "../../domain/posts/shortPost.js"
@@ -58,12 +59,10 @@ const QUOTE_FALLBACK = /<p class="quote-inline">.*?<\/p>/s
 
 /** The words of a status's HTML, with its line breaks. */
 export function plainText(html: string): string {
-    return decodeHTML(
-        html
-            .replace(/<br\s*\/?>/gi, "\n")
-            .replace(/<\/(?:p|li|blockquote|pre|h\d)>/gi, "\n\n")
-            .replace(/<[^>]*>/g, ""),
-    ).trim()
+    const lines = html
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(?:p|li|blockquote|pre|h\d)>/gi, "\n\n")
+    return decodeHTML(withoutTags(lines)).trim()
 }
 
 /**

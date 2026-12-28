@@ -152,3 +152,20 @@ test("only the counting pixel leaves an article's text", async () => {
         assert.equal(post.content, before! + after)
     }
 })
+
+test("a feed the parser crashes on does not make the next one fail", async () => {
+    for (let round = 0; round < 3; round += 1) {
+        await assert.rejects(item("<title><_/></title>"))
+        assert.equal((await item("<title>Good</title>")).title, "Good")
+    }
+})
+
+test("a feed with broken picture tags is read at once", async () => {
+    for (const html of ["<img ".repeat(200_000), `<img ${"a".repeat(1e6)}`]) {
+        const started = performance.now()
+        await item(`<description><![CDATA[${html}]]></description>`)
+        await item(encoded(html))
+        const took = performance.now() - started
+        assert.ok(took < 3_000, `took ${Math.round(took)} ms`)
+    }
+})

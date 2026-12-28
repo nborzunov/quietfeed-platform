@@ -2,6 +2,7 @@ import { decodeHTML } from "entities"
 import { z } from "zod"
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { endsShort } from "../http/cutOffJson.js"
+import { htmlSnippet, withoutTags } from "../rss/feedHtml.js"
 import { imageFromHtml } from "../rss/rssFeed.js"
 
 /** Posts per REST API page: the most WordPress serves in one. */
@@ -209,13 +210,11 @@ function feedItem(
     const item: FetchedFeedItem = {
         id: guid || post.link,
         // Text, as the feed gives titles: markup dropped, entities read.
-        title: decodeHTML(
-            (post.title?.rendered ?? "").replace(/<[^>]*>/g, ""),
-        ).trim(),
+        title: decodeHTML(withoutTags(post.title?.rendered ?? "")).trim(),
         link: post.link,
         pubDate: publishedAt(post),
         content: excerpt,
-        contentSnippet: snippet(excerpt),
+        contentSnippet: htmlSnippet(excerpt),
         summary: "",
         ...(image ? { imageUrl: image } : {}),
     }
@@ -228,17 +227,6 @@ function feedItem(
  */
 function publishedAt(post: RestPost): string {
     return post.date_gmt ? `${post.date_gmt}Z` : ""
-}
-
-/** Text of an HTML fragment, as the feed parser makes an item's snippet. */
-function snippet(html: string): string {
-    const text = html
-        .replace(
-            /([^\n])<\/?(h|br|p|ul|ol|li|blockquote|section|table|tr|div)(?:.|\n)*?>([^\n])/gm,
-            "$1\n$3",
-        )
-        .replace(/<(?:.|\n)*?>/gm, "")
-    return decodeHTML(text).trim()
 }
 
 function httpUrl(value: string | undefined): URL | undefined {

@@ -1,5 +1,7 @@
 import { Parser as HtmlParser } from "htmlparser2"
 import Parser from "rss-parser"
+import parserUtils from "rss-parser/lib/utils.js"
+import { firstPictureIn, htmlSnippet } from "./feedHtml.js"
 import { feedText } from "./feedText.js"
 import type {
     FetchedFeed,
@@ -47,17 +49,22 @@ export interface ParsedRssFeed {
     idsAreLinks: boolean
 }
 
-const parser = new Parser<RssChannel, RssItem>({
-    customFields: {
-        feed: ["generator"],
-        item: [
-            ["media:thumbnail", "mediaThumbnail", { keepArray: true }],
-            ["media:content", "mediaContent", { keepArray: true }],
-            ["itunes:image", "itunesImage", { keepArray: false }],
-            ["content:encoded", "articles", { keepArray: true }],
-        ],
-    },
-})
+// The parser makes its snippets through this, slowly for a broken text.
+parserUtils.getSnippet = htmlSnippet
+
+/** One for each feed: a feed it crashes on leaves it unable to read the next. */
+const newParser = () =>
+    new Parser<RssChannel, RssItem>({
+        customFields: {
+            feed: ["generator"],
+            item: [
+                ["media:thumbnail", "mediaThumbnail", { keepArray: true }],
+                ["media:content", "mediaContent", { keepArray: true }],
+                ["itunes:image", "itunesImage", { keepArray: false }],
+                ["content:encoded", "articles", { keepArray: true }],
+            ],
+        },
+    })
 
 /** Some sites answer a web page unless a feed is asked for. */
 export const FEED_ACCEPT =
@@ -87,7 +94,7 @@ export async function parseRssFeed(
     xml: string,
     rssLink: string,
 ): Promise<ParsedRssFeed> {
-    const feed = await parser.parseString(xml)
+    const feed = await newParser().parseString(xml)
     const items: FetchedFeedItem[] = []
     const feedImage = imageUrl(feed.itunes?.image) ?? imageUrl(feed.image?.url)
     const sourceImage = feedImage ?? websiteFavicon(feed.link, rssLink)
@@ -295,11 +302,7 @@ function imageUrl(value: unknown): string | undefined {
 
 /** The first https image in an HTML fragment, as polling picks an item's artwork. */
 export function imageFromHtml(value: string): string | undefined {
-    const match = value.match(
-        /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
-    )
-    const source = match?.[1] ?? match?.[2] ?? match?.[3]
-    return imageUrl(source?.replaceAll("&amp;", "&"))
+    return imageUrl(firstPictureIn(value)?.replaceAll("&amp;", "&"))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
