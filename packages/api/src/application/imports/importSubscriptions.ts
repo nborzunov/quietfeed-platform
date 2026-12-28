@@ -10,6 +10,10 @@ import {
     type ImportedSubscriptions,
 } from "../../domain/imports/importedSubscriptions.js"
 import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
+import {
+    isPersonalFeed,
+    withoutPersonalPart,
+} from "../../domain/sources/personalFeed.js"
 import { exportedFeedLink } from "../../domain/sources/sourceLink.js"
 import type { TopicRepository } from "../../domain/topics/topicRepository.js"
 import type { Transaction } from "../transaction.js"
@@ -85,6 +89,9 @@ export async function previewImport(
     }
 }
 
+/** The API's code for `PersonalFeed`, stored like any failed feed's. */
+const PERSONAL_FEED_CODE = "personal-feed"
+
 /** Records an import run, with a Topic for each of the file's groups, and queues it. */
 export async function startImport(
     { userId, file }: { userId: string; file: string },
@@ -106,7 +113,17 @@ export async function startImport(
             startedAt: deps.now(),
             entries: feeds.map(({ link, title, group }, position) => ({
                 position,
-                link,
+                // A member's own address is not kept, not even in the report.
+                ...(isPersonalFeed(link)
+                    ? {
+                          link: withoutPersonalPart(
+                              link,
+                              `removed-${position}`,
+                          ),
+                          outcome: "failed" as const,
+                          error: PERSONAL_FEED_CODE,
+                      }
+                    : { link }),
                 ...(title ? { title } : {}),
                 topicId: group === null ? null : topicIds[group]!,
             })),

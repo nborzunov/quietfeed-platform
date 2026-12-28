@@ -487,6 +487,38 @@ test("a CSV that isn't a list of channels, or holds too many, writes nothing", a
     assert.deepEqual((await store.topics.load("ada")).subscriptions, [])
 })
 
+test("a member's own feed address is refused with a reason, and its secret is never stored", async (t) => {
+    const personal = (name: string) =>
+        `https://www.patreon.com/rss/${name}?auth=made-up-token`
+    const stored = personal("stored")
+    const { start, retry, run, work, store, site } = await world(t, {
+        answers: { [link("good")]: feed("Good") },
+        // Followed by someone else before such addresses were refused.
+        state: {
+            sources: [new Source({ rssLink: stored, lastFetchAt: new Date() })],
+        },
+    })
+    const entry = (address: string) =>
+        `<outline type="rss" text="Show" xmlUrl="${address}"/>`
+    const opml = file(entry(stored) + entry(personal("a")) + outline("good"))
+    await start(opml)
+    await work()
+    const failures = async () =>
+        (await run()).entries.map((e: { error?: string }) => e.error)
+    assert.deepEqual(await failures(), [
+        "personal-feed",
+        "personal-feed",
+        undefined,
+    ])
+    await retry()
+    await work()
+    assert.equal((await failures())[0], "personal-feed")
+    assert.doesNotMatch(JSON.stringify(await run()), /made-up-token/)
+    assert.equal(await store.sources.findByLink(personal("a")), null)
+    assert.ok(!site.calls.some((url) => url.includes("patreon")))
+    assert.equal((await store.topics.load("ada")).subscriptions.length, 1)
+})
+
 test("one import at a time: another, or a retry, waits until it finished", async (t) => {
     const { start, retry, work } = await world(t, {
         answers: { [link("a")]: feed("A") },

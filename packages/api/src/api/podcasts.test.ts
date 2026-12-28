@@ -71,6 +71,22 @@ async function world(t: TestContext, feed: string) {
                 "manual",
                 new Date((clock += 24 * 60 * 60 * 1000)),
             ),
+        follow: async (rawRssLink: string) => {
+            const answers = []
+            for (const url of ["/feed/preview", "/feed"])
+                answers.push(
+                    (
+                        await app.inject({
+                            method: "POST",
+                            url,
+                            headers: { cookie: "session=valid" },
+                            payload: { userId: "u1", rawRssLink },
+                        })
+                    ).json(),
+                )
+            return answers
+        },
+        site,
         get: async (path: string) =>
             (
                 await app.inject({
@@ -123,4 +139,68 @@ test("an article read aloud opens without a player", async (t) => {
     const { post } = await get("/feed/post?postId=a")
     assert.equal(post.kind, "posts")
     assert.equal(post.audioUrl, undefined)
+})
+
+const apple = (...results: object[]) =>
+    JSON.stringify({ resultCount: results.length, results })
+
+test("an Apple Podcasts show link, and an episode's, follow the show's own feed", async (t) => {
+    const { answers, follow, store } = await world(t, show(["a"]))
+    answers["https://new.example/feed"] = show(["n"])
+    answers["https://itunes.apple.com/lookup?id=7&entity=podcast&country=de"] =
+        apple({
+            kind: "podcast",
+            feedUrl: "https://new.example/feed/",
+        })
+    for (const link of [
+        "https://podcasts.apple.com/de/podcast/a-show/id7",
+        "https://podcasts.apple.com/de/podcast/an-episode/id7?i=1000",
+    ]) {
+        const [preview] = await follow(link)
+        assert.equal(preview.rssLink, "https://new.example/feed", link)
+    }
+    const followed = await store.subscriptions.find(
+        "u1",
+        "https://new.example/feed",
+    )
+    assert.ok(followed && !followed.removedAt)
+})
+
+test("an Apple Podcasts link that leads to no public feed says why", async (t) => {
+    const { answers, follow } = await world(t, show(["a"]))
+    answers["https://itunes.apple.com/lookup?id=1&entity=podcast"] = apple()
+    answers["https://itunes.apple.com/lookup?id=2&entity=podcast"] = apple({
+        kind: "podcast",
+    })
+    answers["https://itunes.apple.com/lookup?id=3&entity=podcast"] = apple({
+        kind: "podcast",
+        feedUrl: "http://127.0.0.1/feed",
+    })
+    answers["https://itunes.apple.com/lookup?id=4&entity=podcast"] = apple({
+        kind: "podcast",
+        feedUrl: "https://www.patreon.com/rss/x?auth=made-up-token",
+    })
+    for (const [path, error] of [
+        ["podcast/id1", "podcast-not-found"],
+        ["podcast/id2", "podcast-without-feed"],
+        ["podcast/id3", "podcast-without-feed"],
+        ["podcast/id4", "personal-feed"],
+        ["us/browse", "invalid-profile-link"],
+    ])
+        for (const answer of await follow(`https://podcasts.apple.com/${path}`))
+            assert.equal(answer.error, error, path)
+})
+
+test("a member's own feed address is refused and nothing is stored; a feed with parameters is followed", async (t) => {
+    const { answers, follow, store, site } = await world(t, show(["a"]))
+    const personal = "https://www.patreon.com/rss/show?auth=made-up-token"
+    for (const answer of await follow(personal))
+        assert.equal(answer.error, "personal-feed")
+    assert.equal(await store.sources.findByLink(personal), null)
+    assert.deepEqual(site.calls, [])
+
+    const ordinary = "https://blog.example/feed?key=0f8fad5b&auth=x"
+    answers[ordinary] = show(["o"], "")
+    await follow(ordinary)
+    assert.ok(await store.subscriptions.find("u1", ordinary))
 })

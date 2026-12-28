@@ -47,7 +47,7 @@ export class RssFeedFetcher
         private readonly platformsOff = PlatformsOff.none,
     ) {
         this.#platforms = sourcePlatforms({ fetchSource: fetchPage, spotify })
-        this.#links = platformLinks(this.#platforms, fetchPage)
+        this.#links = platformLinks(this.#platforms, fetchPage, trustedHosts)
         this.#pages = new SiteFeedPages(fetchPage, trustedHosts)
     }
 

@@ -356,6 +356,28 @@ function isMediumFeed(link: string): boolean {
     return isMediumHost(hostname) && /^\/feed(?:\/|$)/.test(pathname)
 }
 
+/** Apple Podcasts, or a podcast in its older iTunes address. */
+export function isApplePodcastsLink(link: URL): boolean {
+    const host = plainHost(link.hostname)
+    return (
+        host === "podcasts.apple.com" ||
+        (host === "itunes.apple.com" && /\/podcast\//.test(link.pathname))
+    )
+}
+
+/** The show an Apple Podcasts link leads to; an episode's link names it too. */
+export function applePodcastFromLink(
+    link: URL,
+): { id: string; country?: string } | undefined {
+    const [, country, id] =
+        link.pathname.match(
+            /^(?:\/([a-z]{2}))?\/podcast(?:\/[^/]+)?\/id(\d{1,15})\/?$/i,
+        ) ?? []
+    return id
+        ? { id, ...(country ? { country: country.toLowerCase() } : {}) }
+        : undefined
+}
+
 /** Every platform the app knows by name, as in its Help page's address. */
 export const PLATFORM_NAMES = [
     "youtube",

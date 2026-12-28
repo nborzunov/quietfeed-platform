@@ -17,6 +17,7 @@ import {
     ImportFileTooLarge,
     TooManyImportedFeeds,
 } from "../domain/imports/importedSubscriptions.js"
+import { PersonalFeed } from "../domain/sources/personalFeed.js"
 import { InvalidUnsubscribeToken } from "../domain/notifications/unsubscribeToken.js"
 import { InvalidPageCursor } from "../domain/pagination.js"
 import {
@@ -36,6 +37,8 @@ import {
     InvalidYouTubeChannel,
     InvalidYouTubePlaylist,
     NoFeedFound,
+    PodcastWithoutFeed,
+    UnknownPodcast,
     SourceNotLoaded,
     PrivateProfile,
     UnreadableProfile,
@@ -160,6 +163,9 @@ export const domainFailures: ReadonlyArray<
     ],
     [InvalidRssLink, 422, { error: "not-a-feed" }],
     [NoFeedFound, 422, { error: "no-feed-found" }],
+    [PersonalFeed, 422, { error: "personal-feed" }],
+    [UnknownPodcast, 422, { error: "podcast-not-found" }],
+    [PodcastWithoutFeed, 422, { error: "podcast-without-feed" }],
     [
         UnreadableYouTubeChannel,
         422,

@@ -335,6 +335,7 @@ export const messages = {
 					links: [
 						'A site’s ordinary address, or any page of it: we look for its feed. If it has several, you pick one.',
 						'The address of an RSS or Atom feed itself.',
+						'A show or an episode in Apple Podcasts: we follow the show’s own feed.',
 					],
 					posts: ['Everything the feed lists.'],
 					older: [
@@ -346,6 +347,7 @@ export const messages = {
 					],
 					limits: [
 						'Paid Substack posts show only their preview.',
+						'A feed address that is personal to your membership, such as Patreon’s, can’t be followed: Sources are shared, so your paid episodes would reach other people.',
 						'Some sites have no feed, or keep it where we can’t find it.',
 					],
 				},
@@ -1346,6 +1348,12 @@ export const messages = {
 		invalidYouTubePlaylist:
 			'Only public playlists can be followed, not Watch Later, Liked videos or a Mix. Paste a public YouTube playlist link.',
 		invalidSpotifyLink: 'Paste a link to a Spotify show.',
+		personalFeed:
+			'This address is personal to your membership. Sources here are shared, so following it would give your paid episodes to other people.',
+		podcastNotFound:
+			'Couldn’t find this show in Apple Podcasts. Check the link.',
+		podcastWithoutFeed:
+			'This show plays only in Apple Podcasts: it has no public feed.',
 		noFeedFound:
 			'We couldn’t find a feed on this page, so the site may not have one.',
 		notAFeed: 'This link isn’t a feed. Try the Source’s RSS link.',

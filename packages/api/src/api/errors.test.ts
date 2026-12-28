@@ -6,6 +6,8 @@ import {
 } from "../domain/muting/muteRule.js"
 import { ShortsNotSupported } from "../domain/sources/youtubeVideo.js"
 import { ImportRunning, MissingImportRun } from "../domain/imports/importRun.js"
+import { PersonalFeed } from "../domain/sources/personalFeed.js"
+import { PodcastWithoutFeed, UnknownPodcast } from "../domain/sources/source.js"
 import {
     InvalidImportFile,
     NoImportedFeeds,
@@ -174,6 +176,14 @@ const userTriggerable: Array<[string, Error, number, string]> = [
     ["InvalidPostList", new InvalidPostList("order"), 400, "invalid-request"],
     ["CannotMarkListRead", new CannotMarkListRead(), 400, "invalid-request"],
     ["TopicNotFound", new TopicNotFound("t"), 404, "topic-not-found"],
+    ["PersonalFeed", new PersonalFeed(), 422, "personal-feed"],
+    ["UnknownPodcast", new UnknownPodcast(), 422, "podcast-not-found"],
+    [
+        "PodcastWithoutFeed",
+        new PodcastWithoutFeed(),
+        422,
+        "podcast-without-feed",
+    ],
     ["InvalidImportFile", new InvalidImportFile(), 400, "invalid-import-file"],
     ["ImportFileTooLarge", new ImportFileTooLarge(), 413, "import-too-large"],
     [
