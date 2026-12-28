@@ -256,6 +256,39 @@ storageScenario(
 )
 
 storageScenario(
+    "lengths are asked for, told once and forgotten within one Source",
+    async ({ open, id, link }) => {
+        const [channel, other] = [link("channel"), link("other")]
+        const [a, b, c] = [id("a"), id("b"), id("c")]
+        const { posts } = await open({
+            sources: [source(channel), source(other)],
+            posts: [post(a, channel), post(b, channel), post(c, other)],
+        })
+        const lengths = async () => {
+            const found = await posts.listByIds([a, b, c])
+            const byId = new Map(found.map((row) => [row.id, row]))
+            return [a, b, c].map((name) => byId.get(name)?.lengthSeconds)
+        }
+        assert.deepEqual(
+            (await posts.lengthUnknown(channel, [a, b, c])).toSorted(),
+            [a, b].toSorted(),
+        )
+        await posts.recordLengths(new Map())
+        await posts.recordLengths(
+            new Map([
+                [a, 60],
+                [c, 90],
+            ]),
+        )
+        await posts.recordLengths(new Map([[a, 61]]))
+        assert.deepEqual(await lengths(), [60, undefined, 90])
+        assert.deepEqual(await posts.lengthUnknown(channel, [a, b]), [b])
+        await posts.forgetLengths(channel)
+        assert.deepEqual(await lengths(), [undefined, undefined, 90])
+    },
+)
+
+storageScenario(
     "a Post's full article: one claim at a time, tried again an hour after a failure, kept by later saves",
     async ({ open, id, link }) => {
         const rssLink = link("news")

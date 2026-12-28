@@ -5,7 +5,7 @@ import type { OpenedPost } from '../api.ts'
 /** The waits between asking whether the article is ready, in milliseconds. */
 const WAITS = [1_000, 1_000, 2_000, 3_000, 5_000, 8_000, 13_000, 13_000]
 
-type LoadedArticle = Pick<OpenedPost, 'postId' | 'content'>
+type LoadedArticle = Pick<OpenedPost, 'postId' | 'content' | 'lengthSeconds'>
 
 /** The open Post with its full article, once that is loaded. */
 export function withFullArticle(
@@ -13,7 +13,7 @@ export function withFullArticle(
 	loaded: LoadedArticle | null,
 ): OpenedPost | null {
 	if (!post || post.fullArticle || loaded?.postId !== post.postId) return post
-	return { ...post, content: loaded.content, fullArticle: true }
+	return { ...post, ...loaded, fullArticle: true }
 }
 
 /**
@@ -33,8 +33,8 @@ export function createFullArticle(
 		const answer = await calls.askForArticle(userId, postId)
 		if (mine !== visit) return
 		if (answer === 'ready') {
-			const { content } = await calls.getPost(userId, postId)
-			if (mine === visit) loaded.set({ postId, content })
+			const { content, lengthSeconds } = await calls.getPost(userId, postId)
+			if (mine === visit) loaded.set({ postId, content, lengthSeconds })
 		} else if (answer === 'loading' && asked < WAITS.length)
 			timer = setTimeout(
 				() => void ask(userId, postId, asked + 1).catch(() => {}),

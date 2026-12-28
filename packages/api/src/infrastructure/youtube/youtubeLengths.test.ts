@@ -76,3 +76,13 @@ test("an outage is no failure, and no log names the key", async () => {
     assert.equal(logged.length, 1)
     assert.doesNotMatch(JSON.stringify(logged), /secret-key/)
 })
+
+test("a live video is not asked about again at every check", async () => {
+    const { batches, lengths, pass } = world(answered, "key")
+    await lengths.of(["video-1"])
+    await lengths.of(["video-1", "video-2"])
+    assert.deepEqual(batches, [["video-1"], ["video-2"]])
+    pass(6 * 60 * 60 * 1000)
+    await lengths.of(["video-1"])
+    assert.equal(batches.length, 3)
+})

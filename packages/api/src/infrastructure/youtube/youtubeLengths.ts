@@ -7,6 +7,8 @@ const BATCH = 50
 const TIMEOUT_MS = 5_000
 /** After a refusal (a used-up quota, a bad key) nothing is asked for this long. */
 const REFUSED_MS = 60 * 60 * 1000
+/** A video without a length yet, such as a live one, is asked about this often. */
+const UNKNOWN_MS = 6 * 60 * 60 * 1000
 
 type VideoList = {
     items?: { id?: string; contentDetails?: { duration?: string } }[]
@@ -29,6 +31,8 @@ export function youtubeLengths({
     now?: () => number
 }): VideoLengths {
     let restUntil = 0
+    /** Videos answered without a length, and when they may be asked about. */
+    const unknown = new Map<string, number>()
 
     async function ask(videoIds: readonly string[]): Promise<VideoList | null> {
         const url = new URL(`${YOUTUBE_API_BASE}/videos`)
@@ -56,14 +60,20 @@ export function youtubeLengths({
         async of(videoIds) {
             const lengths = new Map<string, number>()
             if (!apiKey) return lengths
-            for (let at = 0; at < videoIds.length; at += BATCH) {
+            for (const [id, until] of unknown)
+                if (until <= now()) unknown.delete(id)
+            const wanted = videoIds.filter((id) => !unknown.has(id))
+            for (let at = 0; at < wanted.length; at += BATCH) {
                 if (now() < restUntil) break
-                const answer = await ask(videoIds.slice(at, at + BATCH))
+                const batch = wanted.slice(at, at + BATCH)
+                const answer = await ask(batch)
                 if (!answer) break
                 for (const { id, contentDetails } of answer.items ?? []) {
                     const length = isoLength(contentDetails?.duration ?? "")
                     if (id && length) lengths.set(id, length)
                 }
+                for (const id of batch)
+                    if (!lengths.has(id)) unknown.set(id, now() + UNKNOWN_MS)
             }
             return lengths
         },

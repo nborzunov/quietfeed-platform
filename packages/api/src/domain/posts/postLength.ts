@@ -2,6 +2,7 @@ import { carriesShortPosts } from "../sources/sourceLink.js"
 import type { SourceKind } from "../sources/source.js"
 import { isSummary, isSummaryOnly, RECENT_POSTS } from "./fullArticle.js"
 import { newestFirst, Post } from "./post.js"
+import { youtubeVideo } from "../sources/youtubeVideo.js"
 import { visibleText } from "./visibleText.js"
 
 /** Longer than any real Post; a feed that says more is wrong. */
@@ -60,7 +61,7 @@ export function readingLength(html: string): number | undefined {
  * Posts of one answer with the time their articles take to read. A summary
  * says nothing about its article, so in a summary-only Source short Posts stay
  * without a length until the article is loaded. Videos and episodes keep what
- * their platform said.
+ * their platform said, and so does a Post that links to a YouTube video.
  */
 export function withReadingLengths(
     posts: readonly Post[],
@@ -71,6 +72,7 @@ export function withReadingLengths(
     const isSocial = posts.some(({ rssLink }) => carriesShortPosts(rssLink))
     const summaries = !isSocial && isSummaryOnly(recent)
     return posts.map((post) => {
+        if (youtubeVideo(post.link)) return post
         if (summaries && isSummary(post)) return post
         const lengthSeconds = readingLength(post.content || post.summary)
         return new Post({ ...post, lengthSeconds })

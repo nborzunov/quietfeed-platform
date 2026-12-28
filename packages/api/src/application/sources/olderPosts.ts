@@ -1,5 +1,4 @@
 import { withReadingLengths } from "../../domain/posts/postLength.js"
-import { tellLengths, withLengths, type VideoLengths } from "./videoLengths.js"
 import type { EventBus } from "../../domain/events/eventBus.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { imageUses } from "../../domain/images/imageOrigins.js"
@@ -33,6 +32,7 @@ import {
 } from "../feeds/olderPostsReader.js"
 import type { ImageArchiveRequests } from "../images/imageArchive.js"
 import type { Transaction } from "../transaction.js"
+import { tellLengths, withLengths, type VideoLengths } from "./videoLengths.js"
 
 /**
  * One page of one load: `load` is the load's start (ms), so a page of an

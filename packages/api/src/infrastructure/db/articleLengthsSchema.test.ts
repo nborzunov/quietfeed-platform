@@ -35,7 +35,13 @@ test(
                     ],
                     "https://bsky.app/profile/did:plc:x": ["A short thought."],
                     "https://show.example/feed": [long(300)],
+                    "https://videos.example/feed": [long(400)],
                 }
+                // Its Posts link to YouTube videos.
+                const linkOf = (rssLink: string) =>
+                    rssLink.includes("videos")
+                        ? "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+                        : rssLink
                 const posts: Post[] = []
                 for (const [rssLink, contents] of Object.entries(texts)) {
                     const kind = rssLink.includes("show") ? "podcast" : "posts"
@@ -49,7 +55,7 @@ test(
                                 id: `${rssLink}#${index}`,
                                 rssLink,
                                 title: "T",
-                                link: rssLink,
+                                link: linkOf(rssLink),
                                 content,
                                 contentSnippet: "",
                                 summary: "",
@@ -59,8 +65,14 @@ test(
                     for (const post of stored)
                         await pool.query(
                             `insert into posts (id, rss_link, title, link, pub_date, content, content_snippet, summary)
-                             values ($1, $2, 'T', $2, $3, $4, '', '')`,
-                            [post.id, rssLink, post.publishedAt, post.content],
+                             values ($1, $2, 'T', $5, $3, $4, '', '')`,
+                            [
+                                post.id,
+                                rssLink,
+                                post.publishedAt,
+                                post.content,
+                                post.link,
+                            ],
                         )
                     posts.push(...withReadingLengths(stored, kind))
                 }

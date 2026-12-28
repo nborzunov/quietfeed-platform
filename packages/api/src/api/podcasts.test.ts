@@ -274,3 +274,20 @@ test("a YouTube channel's videos get their length on a refresh, stored ones too;
     await refresh()
     assert.equal(asked.length, 2)
 })
+
+test("a feed that becomes a podcast drops the reading times of its show notes", async (t) => {
+    const { answers, lengths, store, refresh } = await world(
+        t,
+        show(["gone", "a"]),
+    )
+    await refresh()
+    // As the version before left it, read as articles.
+    await store.db.execute("update posts set audio_url = null, length_seconds = 60")
+    await store.db.execute("update sources set kind = 'posts'")
+    answers[rssLink] = show(["a"])
+    await refresh()
+    assert.deepEqual(
+        new Set(await lengths(rssLink)),
+        new Set([3723, undefined]),
+    )
+})

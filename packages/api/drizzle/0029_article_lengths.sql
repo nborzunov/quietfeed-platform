@@ -3,7 +3,7 @@
 -- a script without spaces. Short Posts of a Source whose recent Posts are
 -- mostly short stay without one: they are only summaries (`isSummaryOnly`).
 WITH "texts" AS (
-	SELECT "posts"."id", "posts"."rss_link", "posts"."pub_date", "posts"."content",
+	SELECT "posts"."id", "posts"."rss_link", "posts"."pub_date", "posts"."content", "posts"."link",
 		"sources"."platform" IN ('bluesky', 'mastodon', 'telegram') IS TRUE AS "social",
 		btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
 			CASE WHEN "posts"."content" = '' THEN "posts"."summary" ELSE "posts"."content" END,
@@ -29,7 +29,8 @@ WITH "texts" AS (
 		+ length(regexp_replace("text", '[^\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]', '', 'g')) * 60 / 500.0
 	)::int AS "seconds"
 	FROM "ranked"
-	WHERE NOT ("short" AND "rss_link" IN (SELECT "rss_link" FROM "summary_only"))
+	-- A Post that links to a YouTube video gets the video's length instead.
+	WHERE "link" !~* '^https?://(www\.|m\.)?youtube\.com/(shorts/|watch\?)' AND NOT ("short" AND "rss_link" IN (SELECT "rss_link" FROM "summary_only"))
 )
 UPDATE "posts" SET "length_seconds" = "lengths"."seconds"
 FROM "lengths"

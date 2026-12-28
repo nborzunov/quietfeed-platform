@@ -28,7 +28,8 @@ function world(...answers: (ArticleAnswer | Error)[]) {
 			if (answer instanceof Error) throw answer
 			return answer
 		},
-		getPost: async (_userId, postId) => post({ postId, content: 'Whole' }),
+		getPost: async (_userId, postId) =>
+			post({ postId, content: 'Whole', lengthSeconds: 300 }),
 	})
 	return { asked, article }
 }
@@ -94,4 +95,11 @@ test('videos, podcasts, social Posts and whole articles are not asked about', as
 		article.open(post(patch), 'u')
 	await settle()
 	assert.deepEqual(asked, [])
+})
+
+test('the open Post also gets the length of its full article', async () => {
+	const { article } = world('ready')
+	article.open(post(), 'reader')
+	await settle()
+	assert.equal(withFullArticle(post(), get(article))?.lengthSeconds, 300)
 })

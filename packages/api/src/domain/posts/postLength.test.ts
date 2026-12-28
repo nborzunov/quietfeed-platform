@@ -69,3 +69,21 @@ test("a summary has no length; a short Post among whole articles has one", () =>
     )
     assert.deepEqual(lengths([post("a", 460)], "podcast"), [undefined])
 })
+
+test("a Post that links to a YouTube video has the video's length, or none", () => {
+    const post = (lengthSeconds?: number) =>
+        new Post({
+            id: "a",
+            rssLink: "https://blog.example/feed",
+            title: "",
+            link: "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+            content: "word ".repeat(460),
+            contentSnippet: "",
+            summary: "",
+            lengthSeconds,
+        })
+    const lengths = [post(3600), post()].map(
+        (entry) => withReadingLengths([entry], "posts")[0]!.lengthSeconds,
+    )
+    assert.deepEqual(lengths, [3600, undefined])
+})

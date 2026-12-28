@@ -408,6 +408,15 @@ export class PostgresPostRepository implements PostRepository {
         return unknown
     }
 
+    async forgetLengths(rssLink: string): Promise<void> {
+        await this.database.current
+            .update(posts)
+            .set({ lengthSeconds: null })
+            .where(
+                and(eq(posts.rssLink, rssLink), isNotNull(posts.lengthSeconds)),
+            )
+    }
+
     async recordLengths(lengths: ReadonlyMap<string, number>): Promise<void> {
         for (const batch of batches([...lengths])) {
             const values = sql.join(

@@ -16,7 +16,8 @@ export interface SourceLinkResolver {
 /**
  * The one stored link of the Source a pasted link leads to: its platform's
  * answer, or the link itself, tidied, when it is an RSS link. Throws
- * `PersonalFeed` for one member's own feed address, and `PlatformOff` when that platform is switched off, if possible before asking.
+ * `PersonalFeed` for one member's own feed address, and `PlatformOff` when that
+ * platform is switched off, if possible before asking.
  */
 export async function resolveSourceLink(
     rawRssLink: string,

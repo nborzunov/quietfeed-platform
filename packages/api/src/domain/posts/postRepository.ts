@@ -54,6 +54,8 @@ export interface PostRepository {
     lengthUnknown(rssLink: string, postIds: string[]): Promise<string[]>
     /** Records lengths in seconds, by Post id; one already known stays. */
     recordLengths(lengths: ReadonlyMap<string, number>): Promise<void>
+    /** Makes the length of all the Source's Posts unknown again. */
+    forgetLengths(rssLink: string): Promise<void>
     /**
      * The Source's Posts found since then whose format nobody could tell yet
      * (`Post.isShort`), of the given ones.
