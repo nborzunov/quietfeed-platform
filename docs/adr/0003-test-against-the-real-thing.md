@@ -18,7 +18,7 @@ On 2026-12-23 and 2026-12-24 we put deliberate bugs into the code and looked at 
   The web suites' stand-in for the whole API (`tests/stand-in/server.ts`) is different, and does have shared scenarios. API tests can use PostgreSQL at little cost, so they need no second repository; a browser test would need the API, PostgreSQL and a fresh account each time, so some stand-in stays. Contracts check only the shape of its answers, and it had drifted: after unsubscribing, its unread total stayed at 4 while its own counts added up to 2. There is now one stand-in instead of two, and the same scenarios run on it and on the real routes.
 - **Generate the web client from the API.** Not needed for now: comparing the client's types with the contracts in `pnpm check` finds the same renames without a build step.
 - **Test the reader's rules only in the browser.** Rejected: those suites passed with the bugs in place, and a failure there does not point to the rule that broke.
-- **Run the end-to-end scenarios in the pre-push hook as well.** Rejected: they take minutes. The hook runs only the smoke test.
+- **Run the end-to-end scenarios in the pre-push hook as well.** Rejected: they take minutes. Since 2026-12-28 the hook runs only quick checks and related unit tests; the suites run in CI on the pull request.
 
 ## Consequences
 

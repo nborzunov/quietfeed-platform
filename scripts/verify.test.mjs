@@ -48,8 +48,8 @@ test('CI runs each stage after static in a job the required check waits for', ()
 	)
 	const names = Object.keys(stages).filter((name) => name !== 'static')
 	const needs = /\n {2}verify:\n[\s\S]*?needs: \[([^\]]*)\]/.exec(workflow)
-	// `e2e` is no stage of `pnpm verify`: it takes too long for a push.
-	assert.deepEqual(needs?.[1].split(', '), [...names, 'e2e'])
+	// `e2e` is no stage of `pnpm verify`: CI runs it as its own job.
+	assert.deepEqual(needs?.[1].split(', '), [...names, 'e2e', 'merged'])
 	assert.match(
 		workflow,
 		/\n {2}e2e:\n(?:(?: {4}.*)?\n)*? +- run: pnpm test:e2e --grep-invert @smoke\n/,
@@ -65,6 +65,33 @@ test('CI runs each stage after static in a job the required check waits for', ()
 		)
 		assert.ok(workflow.includes(`needs.${name}.result != 'success'`))
 	}
+})
+
+test('every CI job runs unless a pull request already verified the same code', () => {
+	const workflow = readFileSync(
+		new URL('../.github/workflows/verify.yml', import.meta.url),
+		'utf8',
+	)
+	const jobs = [
+		...workflow
+			.slice(workflow.indexOf('\njobs:\n'))
+			.matchAll(/^ {2}(\w+):\n((?:(?: {4}.*)?\n)+)/gm),
+	]
+	assert.ok(jobs.length >= 8)
+	for (const [, name, body] of jobs) {
+		if (name === 'merged' || name === 'verify') continue
+		assert.match(body, /^ {4}needs: merged$/m, name)
+		assert.ok(
+			body.includes(
+				"if: ${{ !cancelled() && needs.merged.outputs.verified != 'true' }}",
+			),
+			name,
+		)
+	}
+	const verify = jobs.find(([, name]) => name === 'verify')[2]
+	assert.ok(
+		verify.includes("if: needs.merged.outputs.verified != 'true' && (needs."),
+	)
 })
 
 test('the UI stage needs no database, and the browser runs against the build', () => {
