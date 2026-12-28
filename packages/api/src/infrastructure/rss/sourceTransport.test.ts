@@ -106,3 +106,25 @@ test("public relative redirects return the destination content", async () => {
         "new feed",
     )
 })
+
+test("IPv6 forms of private addresses are private", async () => {
+    for (const address of [
+        "::ffff:7f00:1",
+        "64:ff9b::7f00:1",
+        "2002:7f00:1::",
+        "::127.0.0.1",
+    ]) {
+        const transport = createSourceFetch({
+            resolveHost: async () => [address],
+            fetchPage: async () => assert.fail(`${address} was asked`),
+        })
+        await assert.rejects(
+            transport("https://source.example/feed"),
+            InvalidRawRssLink,
+        )
+        await assert.rejects(
+            transport(`http://[${address}]/feed`),
+            InvalidRawRssLink,
+        )
+    }
+})

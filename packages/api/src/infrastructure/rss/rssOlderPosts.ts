@@ -24,6 +24,7 @@ import {
     type SubstackArchive,
     type SubstackArchivePage,
 } from "../substack/substackArchive.js"
+import { withFeedPostIds } from "../../application/feeds/feedPostIds.js"
 import { createSourceFetch } from "./sourceTransport.js"
 import { readRssFeed, type ParsedRssFeed } from "./rssFeed.js"
 
@@ -106,7 +107,15 @@ export class RssOlderPosts implements OlderPostsReader {
         cursor: string | undefined,
         options: { signal?: AbortSignal } = {},
     ): Promise<OlderPostsPage> {
-        const job = options.signal
+        const page = await this.#readPage(rssLink, cursor, options.signal)
+        return { ...page, items: withFeedPostIds(page.items, rssLink) }
+    }
+
+    async #readPage(
+        rssLink: string,
+        cursor: string | undefined,
+        job: AbortSignal | undefined,
+    ): Promise<OlderPostsPage> {
         if (cursor === undefined) return this.#firstPage(rssLink, job)
         const position = decodeCursor(cursor)
         if (position.via === "wp-rest") return this.#restPage(position, job)

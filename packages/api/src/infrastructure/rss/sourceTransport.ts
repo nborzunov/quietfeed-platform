@@ -8,11 +8,12 @@ import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
 import {
     canonicalizeRssLink,
-    isPublicAddress,
     isTrustedFeedHost,
     NO_TRUSTED_FEED_HOSTS,
     type TrustedFeedHosts,
 } from "../../domain/sources/canonicalizeRssLink.js"
+import { isPublicAddress } from "../../domain/sources/publicAddress.js"
+import { publicFetch } from "../http/publicFetch.js"
 import { InvalidRawRssLink } from "../../domain/sources/source.js"
 
 /** When a refusing host says to come back: its `retry-after`, or its limit's reset. */
@@ -49,9 +50,10 @@ export function createSourceFetch(
         trustedHosts?: TrustedFeedHosts
     } = {},
 ): typeof fetch {
-    const fetchPage = options.fetchPage ?? fetch
     const userAgent = options.userAgent ?? crawlerUserAgent()
     const trusted = options.trustedHosts ?? NO_TRUSTED_FEED_HOSTS
+    const fetchPage =
+        options.fetchPage ?? publicFetch({ trustedHosts: trusted })
     const resolveHost =
         options.resolveHost ??
         (async (hostname) => {

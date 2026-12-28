@@ -5,6 +5,17 @@ import {
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SourceLinkResolver } from "./resolveSourceLink.js"
 
+export interface StoredSourceLinks {
+    /**
+     * `beforeAsking` runs before a link that is not stored is asked for
+     * outside, and stops that by throwing.
+     */
+    resolve(
+        rawRssLink: string,
+        beforeAsking?: () => Promise<void>,
+    ): Promise<string>
+}
+
 /**
  * Resolves links, but knows a stored Source's own link without asking its
  * platform: reading, refreshing and unsubscribing keep working while the
@@ -17,12 +28,13 @@ export function storedSourceLinks(
     sources: Pick<SourceRepository, "findByLink">,
     resolver: SourceLinkResolver,
     trustedHosts?: TrustedFeedHosts,
-): SourceLinkResolver {
+): StoredSourceLinks {
     return {
-        async resolve(rawRssLink) {
+        async resolve(rawRssLink, beforeAsking) {
             const link = canonicalizeRssLink(rawRssLink, trustedHosts)
             const source = await sources.findByLink(link)
             if (source && source.lastFetchAt.getTime() > 0) return link
+            await beforeAsking?.()
             return resolver.resolve(rawRssLink)
         },
     }

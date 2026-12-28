@@ -1,6 +1,4 @@
 import { crawlerUserAgent } from "../http/crawlerUserAgent.js"
-import { lookup as dnsLookup } from "node:dns/promises"
-import type { LookupAddress, LookupOptions } from "node:dns"
 import { isIP } from "node:net"
 import { Agent, request, type Dispatcher } from "undici"
 import {
@@ -8,7 +6,13 @@ import {
     type FetchedImage,
     type ImageFetcher,
 } from "../../application/images/imageArchive.js"
-import { isPublicAddress } from "./addressPolicy.js"
+import { isPublicAddress } from "../../domain/sources/publicAddress.js"
+import {
+    blockedAddressIn,
+    guardedLookup,
+    systemResolve,
+    type ResolveHost,
+} from "../http/guardedLookup.js"
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 export const MAX_IMAGE_REDIRECTS = 5
@@ -28,8 +32,6 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 /** Provider answers worth retrying; every other non-2xx is permanent. */
 const TRANSIENT_STATUSES = new Set([408, 425, 429])
 
-export type ResolveHost = (hostname: string) => Promise<LookupAddress[]>
-
 export interface GuardedImageFetcherOptions {
     userAgent?: string
     /** DNS resolution; defaults to the system resolver with every address. */
@@ -45,76 +47,10 @@ export interface GuardedImageFetcherOptions {
     totalTimeoutMs?: number
 }
 
-const systemResolve: ResolveHost = (hostname) =>
-    dnsLookup(hostname, { all: true, verbatim: true })
-
-/** Marks a connection refused by the address policy, so it is not retried. */
-class BlockedAddress extends ImageRejected {}
-
-/**
- * A `lookup` for `net.connect` that only ever hands out checked addresses.
- * The socket connects to exactly the addresses validated here, so DNS
- * rebinding between a check and the connect is impossible. Any non-public
- * answer rejects the whole host.
- */
-export function guardedLookup(
-    resolve: ResolveHost,
-    isAllowedAddress: (address: string) => boolean,
-) {
-    return (
-        hostname: string,
-        options: LookupOptions,
-        callback: (
-            error: NodeJS.ErrnoException | null,
-            address: string | LookupAddress[],
-            family?: number,
-        ) => void,
-    ): void => {
-        resolve(hostname)
-            .then((answers) => {
-                if (answers.length === 0)
-                    throw new BlockedAddress(`${hostname} has no addresses`)
-                const blocked = answers.find(
-                    (answer) => !isAllowedAddress(answer.address),
-                )
-                if (blocked)
-                    throw new BlockedAddress(
-                        `${hostname} resolves to a non-public address`,
-                    )
-                const family =
-                    options.family === "IPv4"
-                        ? 4
-                        : options.family === "IPv6"
-                          ? 6
-                          : options.family
-                const usable = family
-                    ? answers.filter((answer) => answer.family === family)
-                    : answers
-                const first = usable[0]
-                if (!first)
-                    throw new BlockedAddress(
-                        `${hostname} has no usable address`,
-                    )
-                if (options.all) callback(null, usable)
-                else callback(null, first.address, first.family)
-            })
-            .catch((error: NodeJS.ErrnoException) => callback(error, ""))
-    }
-}
-
 function rejectedCause(error: unknown): ImageRejected | undefined {
-    let current: unknown = error
-    for (let depth = 0; depth < 5 && current; depth += 1) {
-        if (current instanceof ImageRejected) return current
-        if (current instanceof AggregateError) {
-            const inner = current.errors.find(
-                (item) => item instanceof ImageRejected,
-            )
-            if (inner) return inner as ImageRejected
-        }
-        current = (current as { cause?: unknown }).cause
-    }
-    return undefined
+    if (error instanceof ImageRejected) return error
+    const blocked = blockedAddressIn(error)
+    return blocked && new ImageRejected(blocked.message)
 }
 
 function checkTarget(url: URL, isAllowedAddress: (a: string) => boolean) {
@@ -125,7 +61,7 @@ function checkTarget(url: URL, isAllowedAddress: (a: string) => boolean) {
     const host = url.hostname.replace(/^\[|\]$/g, "")
     // Literal IPs skip `lookup` in net.connect, so they are checked here.
     if (isIP(host) !== 0 && !isAllowedAddress(host))
-        throw new BlockedAddress("Image host is a non-public address")
+        throw new ImageRejected("Image host is a non-public address")
 }
 
 function contentType(headers: Dispatcher.ResponseData["headers"]): string {

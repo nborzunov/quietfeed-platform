@@ -52,6 +52,7 @@ import type { UserPostRepository } from "../domain/userPosts/userPostRepository.
 import type { TopicRepository } from "../domain/topics/topicRepository.js"
 import type { FeedFetcher } from "../application/feeds/feedFetcher.js"
 import type { Transaction } from "../application/transaction.js"
+import type { StoredSourceLinks } from "../application/sources/storedSourceLinks.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
@@ -77,7 +78,7 @@ export type FeedDeps = {
     /** Resolves a pasted link, asking its platform: preview and subscribe. */
     sourceLinks: SourceLinkResolver
     /** Resolves the link of a Source already followed; `sourceLinks` by default. */
-    followedLinks?: SourceLinkResolver
+    followedLinks?: StoredSourceLinks
     /** Queues archiving of newly ingested images; `noImageArchive` when the archive is off. */
     images: ImageArchiveRequests
     /** Ready archives for responses; `noArchivedImages` when the archive is off. */
@@ -107,33 +108,36 @@ const SOURCE_IMAGE_SIZE = 160
  * status and `failure` code.
  */
 
-const previewWindows = [
+/** How many links one reader may have asked for outside. */
+const linkWindows = [
     { max: 50, timeWindow: "1 hour" },
     { max: 100, timeWindow: "12 hours" },
     { max: 150, timeWindow: "24 hours" },
 ] as const
 
-function previewUserId(request: FastifyRequest): string | undefined {
-    const body = request.body
-    if (typeof body !== "object" || body === null || !("userId" in body))
-        return undefined
-    if (typeof body.userId !== "string") return undefined
-    const userId = body.userId.trim()
-    return userId.length > 0 ? userId : undefined
+/** The signed-in reader, as the routes' `userId` names them. */
+function readerId(request: FastifyRequest): string | undefined {
+    for (const input of [request.body, request.query]) {
+        if (typeof input !== "object" || input === null) continue
+        if (!("userId" in input) || typeof input.userId !== "string") continue
+        const userId = input.userId.trim()
+        if (userId.length > 0) return userId
+    }
+    return undefined
 }
 
-type PreviewLimitCheck = (
+type LinkLimitCheck = (
     request: FastifyRequest,
 ) => Promise<
     { isAllowed: true } | { isAllowed: false; isExceeded: boolean; ttl: number }
 >
 
-async function limitPreview(
+/** Counts a link asked for outside; over the limit, how long until the next one may be. */
+async function countLink(
     request: FastifyRequest,
-    reply: FastifyReply,
-    checks: PreviewLimitCheck[],
-) {
-    if (!previewUserId(request)) return
+    checks: LinkLimitCheck[],
+): Promise<number | undefined> {
+    if (!readerId(request)) return undefined
 
     let retryInMs = 0
     for (const check of checks) {
@@ -142,11 +146,22 @@ async function limitPreview(
             retryInMs = Math.max(retryInMs, result.ttl)
         }
     }
-    if (retryInMs === 0) return
+    return retryInMs > 0 ? retryInMs : undefined
+}
 
-    const retryAfterSeconds = Math.max(1, Math.ceil(retryInMs / 1000))
-    return reply
-        .header("retry-after", String(retryAfterSeconds))
+function retryAfter(reply: FastifyReply, retryInMs: number): FastifyReply {
+    const seconds = Math.max(1, Math.ceil(retryInMs / 1000))
+    return reply.header("retry-after", String(seconds))
+}
+
+async function limitLinks(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    checks: LinkLimitCheck[],
+) {
+    const retryInMs = await countLink(request, checks)
+    if (retryInMs === undefined) return
+    return retryAfter(reply, retryInMs)
         .code(429)
         .send({
             error: RATE_LIMITED.error,
@@ -158,7 +173,9 @@ export function feedRoutes(
     deps: FeedDeps,
     sessionUserId: (token: string | undefined) => Promise<string | undefined>,
 ): FastifyPluginAsyncZod {
-    const followedLinks = deps.followedLinks ?? deps.sourceLinks
+    const followedLinks: StoredSourceLinks = deps.followedLinks ?? {
+        resolve: (rawRssLink) => deps.sourceLinks.resolve(rawRssLink),
+    }
     return async (app) => {
         await app.register(rateLimit, { global: false })
         app.addHook("preHandler", async (request, reply) => {
@@ -178,18 +195,40 @@ export function feedRoutes(
             }
             reply.header("cache-control", "no-store")
         })
-        const checkPreviewLimit = previewWindows.map((window) =>
-            app.createRateLimit({
-                max: window.max,
-                timeWindow: window.timeWindow,
-                keyGenerator: (request) => previewUserId(request) ?? request.ip,
-            }),
-        )
+        const linkLimit = () =>
+            linkWindows.map((window) =>
+                app.createRateLimit({
+                    max: window.max,
+                    timeWindow: window.timeWindow,
+                    keyGenerator: (request) => readerId(request) ?? request.ip,
+                }),
+            )
+        const previewLimit = linkLimit()
+        // Apart, because every new Subscription is previewed first.
+        const subscribeLimit = linkLimit()
+        /**
+         * The links of a route for followed Sources. One that is not stored
+         * has to be asked for outside, which counts as a preview.
+         */
+        const linksFor = (
+            request: FastifyRequest,
+            reply: FastifyReply,
+        ): SourceLinkResolver => ({
+            resolve: (rawRssLink) =>
+                followedLinks.resolve(rawRssLink, async () => {
+                    const retryInMs = await countLink(request, previewLimit)
+                    if (retryInMs === undefined) return
+                    retryAfter(reply, retryInMs)
+                    throw Object.assign(new Error("Too many links"), {
+                        statusCode: 429,
+                    })
+                }),
+        })
 
         app.route({
             ...refreshFeedContract,
-            handler: async (request) => {
-                const rssLink = await followedLinks.resolve(
+            handler: async (request, reply) => {
+                const rssLink = await linksFor(request, reply).resolve(
                     request.body.rawRssLink,
                 )
                 if (
@@ -241,6 +280,8 @@ export function feedRoutes(
 
         app.route({
             ...subscribeContract,
+            preHandler: async (request, reply) =>
+                limitLinks(request, reply, subscribeLimit),
             handler: async (request) => {
                 const subscription = await subscribeToSource(request.body, deps)
                 return { ok: true as const, rssLink: subscription.rssLink }
@@ -250,7 +291,7 @@ export function feedRoutes(
         app.route({
             ...previewFeedContract,
             preHandler: async (request, reply) =>
-                limitPreview(request, reply, checkPreviewLimit),
+                limitLinks(request, reply, previewLimit),
             handler: async (request) => {
                 const preview = await previewFeed(request.body, deps)
                 return {
@@ -275,13 +316,13 @@ export function feedRoutes(
 
         app.route({
             ...unsubscribeContract,
-            handler: async (request) => {
+            handler: async (request, reply) => {
                 const subscription = await unsubscribeFromSource(
                     {
                         userId: request.query.userId,
                         rawRssLink: request.query.rawRssLink,
                     },
-                    { ...deps, sourceLinks: followedLinks },
+                    { ...deps, sourceLinks: linksFor(request, reply) },
                 )
                 return { ok: true as const, rssLink: subscription.rssLink }
             },
@@ -320,12 +361,15 @@ export function feedRoutes(
         })
 
         /** The list a query names, with its canonical Source link. */
-        async function listOf(query: PostListQuery): Promise<PostListRequest> {
+        async function listOf(
+            query: PostListQuery,
+            links: SourceLinkResolver,
+        ): Promise<PostListRequest> {
             const scope: PostListRequestScope =
                 query.list === "subscription"
                     ? {
                           list: "subscription",
-                          rssLink: await followedLinks.resolve(
+                          rssLink: await links.resolve(
                               query.rssLink ??
                                   missing(
                                       "A Subscription list needs its Source",
@@ -355,7 +399,7 @@ export function feedRoutes(
 
         app.route({
             ...reachListEndContract,
-            handler: async (request) => {
+            handler: async (request, reply) => {
                 const { userId, list, rssLink, topicId } = request.body
                 const loading = await reachListEnd(
                     {
@@ -364,7 +408,10 @@ export function feedRoutes(
                             list === "subscription"
                                 ? {
                                       list,
-                                      rssLink: await followedLinks.resolve(
+                                      rssLink: await linksFor(
+                                          request,
+                                          reply,
+                                      ).resolve(
                                           rssLink ??
                                               missing(
                                                   "A Subscription list needs its Source",
@@ -388,11 +435,11 @@ export function feedRoutes(
 
         app.route({
             ...listPostsContract,
-            handler: async (request) => {
+            handler: async (request, reply) => {
                 const { order, cursor, ...query } = request.query
                 const page = await listPosts(
                     {
-                        ...(await listOf(query)),
+                        ...(await listOf(query, linksFor(request, reply))),
                         order,
                         page: { cursor, limit: POST_LIST_PAGE_SIZE },
                     },
@@ -432,13 +479,16 @@ export function feedRoutes(
 
         app.route({
             ...markListReadContract,
-            handler: async (request) => {
+            handler: async (request, reply) => {
                 const { foundBefore, favorites, ...query } = request.body
-                const list = await listOf({
-                    ...query,
-                    unread: true,
-                    favorites: favorites ?? false,
-                })
+                const list = await listOf(
+                    {
+                        ...query,
+                        unread: true,
+                        favorites: favorites ?? false,
+                    },
+                    linksFor(request, reply),
+                )
                 const marked = await markListRead(
                     { ...list, foundBefore: new Date(foundBefore) },
                     deps,

@@ -4,12 +4,12 @@ import type { AddressInfo } from "node:net"
 import type { LookupAddress } from "node:dns"
 import { after, before, describe, test } from "node:test"
 import { ImageRejected } from "../../application/images/imageArchive.js"
-import { isPublicAddress } from "./addressPolicy.js"
+import { isPublicAddress } from "../../domain/sources/publicAddress.js"
 import {
     createGuardedImageFetcher,
     MAX_IMAGE_BYTES,
-    type ResolveHost,
 } from "./guardedImageFetcher.js"
+import type { ResolveHost } from "../http/guardedLookup.js"
 
 /*
  * The fetcher talks to a real local HTTP server. In most tests 127.0.0.1 stands
