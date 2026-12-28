@@ -52,15 +52,48 @@ type Attribute = {
     end: number
 }
 
-const IMG_TAG = /<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi
 const ATTRIBUTE =
     /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
 
+/**
+ * Where the `<img ...>` tags are; a `>` in quotes doesn't end one. A place
+ * that a tag without an end went through is not looked at again, so that a
+ * broken text of thousands of them takes one pass.
+ */
+function* imgTagPlaces(
+    html: string,
+): Generator<{ start: number; end: number }> {
+    const opening = /<img\b/gi
+    const mark = /[>"']/g
+    const markFrom = (from: number) => {
+        mark.lastIndex = from
+        return mark.exec(html)?.index ?? -1
+    }
+    const endless = new Set<number>()
+    let first = -1
+    for (;;) {
+        const match = opening.exec(html)
+        if (!match) return
+        if (first < opening.lastIndex) first = markFrom(opening.lastIndex)
+        if (first < 0) return
+        let at = first
+        const passed: number[] = []
+        while (at >= 0 && html[at] !== ">" && !endless.has(at)) {
+            passed.push(at)
+            const quoteEnd = html.indexOf(html[at]!, at + 1)
+            at = quoteEnd < 0 ? -1 : markFrom(quoteEnd + 1)
+        }
+        if (at >= 0 && html[at] === ">") {
+            yield { start: match.index, end: at + 1 }
+            opening.lastIndex = at + 1
+        } else for (const place of passed) endless.add(place)
+    }
+}
+
 function imgTags(html: string): ImgTag[] {
     const tags: ImgTag[] = []
-    for (const match of html.matchAll(IMG_TAG)) {
-        const start = match.index
-        const tag = match[0]
+    for (const { start, end } of imgTagPlaces(html)) {
+        const tag = html.slice(start, end)
         const attributes: Attribute[] = []
         // Skip "<img" and the closing ">" (or "/>").
         const body = tag.slice(4, tag.length - 1)
@@ -73,7 +106,7 @@ function imgTags(html: string): ImgTag[] {
                 end: start + 4 + attribute.index + attribute[0].length,
             })
         }
-        tags.push({ start, end: start + tag.length, attributes })
+        tags.push({ start, end, attributes })
     }
     return tags
 }

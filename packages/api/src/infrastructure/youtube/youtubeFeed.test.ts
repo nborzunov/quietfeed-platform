@@ -47,3 +47,21 @@ test("a youtube feed is a video source", async () => {
         assert.equal(feed.items[0]?.[key], expected[key])
     }
 })
+
+test("a channel's feed the parser crashes on does not make the next one fail", async () => {
+    const link =
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UCQXaIyeRqHjK9EK41b8J3yQ"
+    const read = (body: string) =>
+        new RssFeedFetcher(async () => new Response(body)).fetch(link, {
+            existingSourceImageUrl:
+                "https://yt3.googleusercontent.com/channel-avatar",
+        })
+    const broken = xml.replace(
+        /<title>How[^<]*<\/title>/,
+        "<title><_/></title>",
+    )
+    for (let round = 0; round < 3; round += 1) {
+        await assert.rejects(read(broken))
+        assert.equal((await read(xml)).items.length, 1)
+    }
+})

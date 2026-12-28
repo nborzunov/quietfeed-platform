@@ -1,5 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { fetchedPost } from "../../application/feeds/fetchedPost.js"
+import { imageUses } from "../../domain/images/imageOrigins.js"
+import { postSummary } from "../../domain/posts/post.js"
+import parserUtils from "rss-parser/lib/utils.js"
+import { htmlSnippet } from "./feedHtml.js"
 import { parseRssFeed, readArticle } from "./rssFeed.js"
 
 const PIXEL =
@@ -151,4 +156,32 @@ test("only the counting pixel leaves an article's text", async () => {
         const post = await item(encoded(before + PIXEL + after))
         assert.equal(post.content, before! + after)
     }
+})
+
+test("a feed the parser crashes on does not make the next one fail", async () => {
+    for (let round = 0; round < 3; round += 1) {
+        await assert.rejects(item("<title><_/></title>"))
+        assert.equal((await item("<title>Good</title>")).title, "Good")
+    }
+})
+
+test("a feed with broken picture tags is read at once", async () => {
+    for (const html of ["<img ".repeat(200_000), `<img ${"a".repeat(1e6)}`]) {
+        const started = performance.now()
+        for (const body of [
+            `<description><![CDATA[${html}]]></description>`,
+            encoded(html),
+        ]) {
+            const post = fetchedPost("https://b.example", await item(body))
+            // What a refresh and a list read of it.
+            imageUses({ posts: [post] })
+            postSummary(post)
+        }
+        const took = performance.now() - started
+        assert.ok(took < 3_000, `took ${Math.round(took)} ms`)
+    }
+})
+
+test("the parser makes its snippets with our reader", () => {
+    assert.equal(parserUtils.getSnippet, htmlSnippet)
 })

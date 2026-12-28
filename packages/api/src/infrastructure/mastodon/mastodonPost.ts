@@ -1,3 +1,4 @@
+import { withoutTags } from "../rss/feedHtml.js"
 import { decodeHTML } from "entities"
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
 import { shortPostText } from "../../domain/posts/shortPost.js"
@@ -54,16 +55,18 @@ export type MastodonStatus = {
 }
 
 /** The "RE: <link>" line Mastodon adds for apps that do not show quotes. */
-const QUOTE_FALLBACK = /<p class="quote-inline">.*?<\/p>/s
+function withoutQuoteFallback(html: string): string {
+    const start = html.indexOf('<p class="quote-inline">')
+    const end = start < 0 ? -1 : html.indexOf("</p>", start)
+    return end < 0 ? html : html.slice(0, start) + html.slice(end + 4)
+}
 
 /** The words of a status's HTML, with its line breaks. */
 export function plainText(html: string): string {
-    return decodeHTML(
-        html
-            .replace(/<br\s*\/?>/gi, "\n")
-            .replace(/<\/(?:p|li|blockquote|pre|h\d)>/gi, "\n\n")
-            .replace(/<[^>]*>/g, ""),
-    ).trim()
+    const lines = html
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(?:p|li|blockquote|pre|h\d)>/gi, "\n\n")
+    return decodeHTML(withoutTags(lines)).trim()
 }
 
 /**
@@ -84,7 +87,7 @@ export function mastodonPost(
     const link = webUrl(status.url) ?? webUrl(status.uri) ?? ""
     const quoted = status.quote?.quoted_status
     const html = quoted
-        ? (status.content ?? "").replace(QUOTE_FALLBACK, "")
+        ? withoutQuoteFallback(status.content ?? "")
         : (status.content ?? "")
     const text = plainText(html)
     const warning = status.spoiler_text?.trim()

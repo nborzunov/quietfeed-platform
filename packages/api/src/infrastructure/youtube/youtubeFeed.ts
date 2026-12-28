@@ -26,14 +26,16 @@ type YoutubeItem = {
     }
 }
 
-const parser = new Parser<Record<string, never>, YoutubeItem>({
-    customFields: {
-        item: [
-            ["media:group", "mediaGroup", { keepArray: false }],
-            ["yt:videoId", "videoId"],
-        ],
-    },
-})
+/** One for each feed: a feed it crashes on leaves it unable to read the next. */
+const newParser = () =>
+    new Parser<Record<string, never>, YoutubeItem>({
+        customFields: {
+            item: [
+                ["media:group", "mediaGroup", { keepArray: false }],
+                ["yt:videoId", "videoId"],
+            ],
+        },
+    })
 
 export async function fetchYoutubeFeed(
     rssLink: string,
@@ -49,7 +51,7 @@ export async function fetchYoutubeFeed(
             signal: AbortSignal.timeout(15_000),
         })
         if (!response.ok) throw new UnreadableYouTubeChannel()
-        feed = await parser.parseString(await response.text())
+        feed = await newParser().parseString(await response.text())
     } catch {
         throw new UnreadableYouTubeChannel()
     }
