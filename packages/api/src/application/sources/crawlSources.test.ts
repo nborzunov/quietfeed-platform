@@ -105,7 +105,18 @@ test("a crawl checks several sites at once, but never two Sources of one site", 
             ? `https://many.example/${index}`
             : `https://site${index}.example/feed`,
     )
-    const { crawl, checked, together } = await crawlOf(links, () => sleep(20))
+    // The first checks wait for each other, however slowly they start.
+    const four = Promise.withResolvers<void>()
+    let started = 0
+    const { crawl, checked, together } = await crawlOf(links, async () => {
+        if (++started === 4) four.resolve()
+        await Promise.race([
+            four.promise,
+            sleep(5_000, undefined, { ref: false }),
+        ])
+        // Long enough for a fifth to show, if the crawl allowed one.
+        await sleep(20)
+    })
     await crawl({ sitesAtOnce: 4 })
     assert.deepEqual([...checked].sort(), [...links].sort())
     assert.equal(together.most, 4)
