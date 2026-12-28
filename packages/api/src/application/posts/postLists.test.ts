@@ -21,6 +21,7 @@ import {
     openPost,
     reachListEnd,
 } from "./postLists.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 
 const articles = "https://example.com/articles.xml"
 const videos = "https://example.com/videos.xml"
@@ -97,7 +98,10 @@ async function world(extraPosts = 0) {
                 }),
         ),
     })
-    return { deps: { ...repositories, events, now: () => now }, events }
+    return {
+        deps: { ...featuresOff, ...repositories, events, now: () => now },
+        events,
+    }
 }
 
 test("New posts pages unread Posts of active Subscriptions, newest first, without content", async () => {
@@ -546,7 +550,10 @@ test("an opened Post says when it is a short social Post", async () => {
                 }),
             ],
         })
-        return openPost({ userId: "ada", postId: "p" }, store)
+        return openPost(
+            { userId: "ada", postId: "p" },
+            { ...featuresOff, ...store },
+        )
     }
     assert.equal(
         (await opened("https://bsky.app/profile/did:plc:abc")).short,
@@ -590,7 +597,7 @@ test("a list row says when it is a short social Post", async () => {
     })
     const { items } = await listPosts(
         { userId: "ada", scope: { list: "new" }, page: { limit: 10 } },
-        store,
+        { ...featuresOff, ...store },
     )
     assert.deepEqual(
         new Map(items.map((item) => [item.rssLink, item.short])),

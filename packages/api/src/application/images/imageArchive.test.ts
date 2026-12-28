@@ -5,9 +5,11 @@ import { ImageAsset } from "../../domain/images/imageAsset.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import {
-    memoryImageArchiveQueue,
-    memoryImageBucket,
-} from "../../test/support/memoryImageArchive.js"
+    bullmqImageArchiveQueue,
+    type ArchiveJobData,
+} from "../../infrastructure/images/imageJobs.js"
+import { memoryImageBucket } from "../../test/support/memoryImageArchive.js"
+import { testQueues } from "../../test/support/testQueues.js"
 import { replacing, testStorage } from "../../test/support/testStorage.js"
 import { archiveImage } from "./archiveImage.js"
 import {
@@ -66,6 +68,21 @@ async function archiveDeps(fetcher: ImageFetcher) {
         },
     }
 }
+
+/** The real archive queue, and the jobs waiting on it. */
+async function imageQueue() {
+    const queues = await testQueues()
+    return {
+        queue: bullmqImageArchiveQueue(queues.jobs),
+        queued: async () =>
+            (await queues.waiting<ArchiveJobData>("images")).map(
+                (job) => job.data,
+            ),
+    }
+}
+
+const urls = async (jobs: () => Promise<ArchiveJobData[]>) =>
+    (await jobs()).map((job) => job.originUrl)
 
 describe("archiving one image", () => {
     test("stores every variant under content-hash keys and marks the asset ready", async () => {
@@ -245,7 +262,7 @@ describe("requesting archives", () => {
                 }),
             ],
         })
-        const queue = memoryImageArchiveQueue()
+        const { queue, queued: jobs } = await imageQueue()
         const queued = await requestImageArchive(
             [
                 "https://e.com/new.png",
@@ -262,7 +279,7 @@ describe("requesting archives", () => {
             "https://e.com/new.png",
             "https://e.com/pending.png",
         ])
-        assert.deepEqual(queue.queued, queued)
+        assert.deepEqual(await urls(jobs), queued)
         assert.equal(
             (
                 await repositories.imageAssets.findByOriginUrl(
@@ -277,7 +294,7 @@ describe("requesting archives", () => {
 describe("requesting archives by use (#80)", () => {
     test("each queued image carries its uses; an image of unknown use carries none", async () => {
         const repositories = await testStorage()
-        const queue = memoryImageArchiveQueue()
+        const { queue, queued: jobs } = await imageQueue()
         await requestImageArchive(
             [
                 "https://e.com/cover.png",
@@ -293,7 +310,7 @@ describe("requesting archives by use (#80)", () => {
             },
         )
         assert.deepEqual(
-            [...queue.uses],
+            (await jobs()).map((job) => [job.originUrl, job.uses]),
             [
                 ["https://e.com/cover.png", ["artwork"]],
                 ["https://e.com/figure.png", ["inline"]],
@@ -317,7 +334,7 @@ describe("a ready image is never archived again (#80 option C: no re-archive)", 
         const repositories = await testStorage({
             imageAssets: [artworkOnly("https://e.com/cover.png")],
         })
-        const queue = memoryImageArchiveQueue()
+        const { queue, queued: jobs } = await imageQueue()
         const queued = await requestImageArchive(
             ["https://e.com/cover.png"],
             { imageAssets: repositories.imageAssets, queue, now: () => now },
@@ -328,7 +345,7 @@ describe("a ready image is never archived again (#80 option C: no re-archive)", 
             },
         )
         assert.deepEqual(queued, [])
-        assert.deepEqual(queue.queued, [])
+        assert.deepEqual(await urls(jobs), [])
     })
 
     test("archiving a ready image under another use returns it untouched", async () => {
@@ -398,10 +415,10 @@ describe("backfill", () => {
                 }),
             ],
         })
-        const queue = memoryImageArchiveQueue()
+        const { queue, queued: jobs } = await imageQueue()
         return {
             repositories,
-            queue,
+            jobs,
             deps: { ...repositories, queue, now: () => now },
         }
     }
@@ -424,7 +441,7 @@ describe("backfill", () => {
     }
 
     test("queues Source images, lost jobs and every Post image in bounded steps", async () => {
-        const { deps, queue } = await setup()
+        const { deps, jobs } = await setup()
         const cursors = await run(deps)
         assert.deepEqual(cursors, [
             { phase: "sources" },
@@ -432,7 +449,7 @@ describe("backfill", () => {
             { phase: "posts", afterPostId: "p2" },
             { phase: "posts", afterPostId: "p4" },
         ])
-        assert.deepEqual(queue.queued, [
+        assert.deepEqual(await urls(jobs), [
             "https://e.com/source.png",
             "https://e.com/lost.png",
             "https://e.com/p1.png",
@@ -442,10 +459,10 @@ describe("backfill", () => {
     })
 
     test("queues each image with its uses; a lost job's image, of unknown use, keeps every size (#80)", async () => {
-        const { deps, queue } = await setup()
+        const { deps, jobs } = await setup()
         await run(deps)
         assert.deepEqual(
-            [...queue.uses],
+            (await jobs()).map((job) => [job.originUrl, job.uses]),
             [
                 ["https://e.com/source.png", ["artwork"]],
                 ["https://e.com/lost.png", undefined],
@@ -457,9 +474,9 @@ describe("backfill", () => {
     })
 
     test("resumes from a cursor and is idempotent when repeated", async () => {
-        const { deps, queue } = await setup()
+        const { deps, jobs } = await setup()
         await run(deps, { phase: "posts", afterPostId: "p2" })
-        assert.deepEqual(queue.queued, ["https://e.com/p4.png"])
+        assert.deepEqual(await urls(jobs), ["https://e.com/p4.png"])
 
         const again = await backfillImages(
             { phase: "posts", afterPostId: "p2" },
@@ -467,7 +484,7 @@ describe("backfill", () => {
             { batchSize: 2, stalePendingAfterMs: 0 },
         )
         assert.equal(again.queued, 1)
-        assert.deepEqual(queue.queued, ["https://e.com/p4.png"])
+        assert.deepEqual(await urls(jobs), ["https://e.com/p4.png"])
     })
 })
 

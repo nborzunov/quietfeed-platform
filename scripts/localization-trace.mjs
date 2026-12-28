@@ -901,6 +901,13 @@ export class Program {
 	}
 
 	report(node, value) {
+		// A request's key is no text, whichever other `headers` a guess came from.
+		if (
+			this.guess &&
+			ts.isPropertyAssignment(node.parent) &&
+			keyName(node.parent.name) === 'authorization'
+		)
+			return
 		const ast = node.getSourceFile()
 		this.found(ast.module, node.getStart(ast) + ast.base, value, node)
 	}

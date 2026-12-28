@@ -1,8 +1,6 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
-import { after, before, describe, test } from "node:test"
+import { describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
-import type { Redis } from "ioredis"
 import type {
     ImageFetcher,
     ImageProcessor,
@@ -12,29 +10,13 @@ import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
 import { memoryImageBucket } from "../../test/support/memoryImageArchive.js"
 import { testStorage } from "../../test/support/testStorage.js"
-import {
-    skipWithoutDocker,
-    startRedisContainer,
-    type RedisContainer,
-} from "../../test/support/redisContainer.js"
-import { JobRuntime, type JobLog } from "../queue/jobRuntime.js"
-import {
-    closeRedisConnection,
-    createRedisConnection,
-} from "../redis/redisConnection.js"
+import { quietLog, testQueues } from "../../test/support/testQueues.js"
 import {
     archiveJobId,
     bullmqImageArchiveQueue,
     imageArchiveRequests,
     registerImageJobs,
 } from "./imageJobs.js"
-
-const silent: JobLog = {
-    debug() {},
-    info() {},
-    warn() {},
-    error() {},
-}
 
 async function eventually(
     check: () => void | Promise<void>,
@@ -68,36 +50,7 @@ const processor: ImageProcessor = {
     },
 }
 
-describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
-    let redis: RedisContainer
-    const connections: Redis[] = []
-    const runtimes: JobRuntime[] = []
-
-    function runtime(prefix: string) {
-        const producer = createRedisConnection(redis.url, "producer")
-        const worker = createRedisConnection(redis.url, "worker")
-        connections.push(producer, worker)
-        const jobs = new JobRuntime({
-            producer,
-            worker,
-            prefix,
-            log: silent,
-            retryDelayMs: 100,
-        })
-        runtimes.push(jobs)
-        return jobs
-    }
-
-    before(async () => {
-        redis = await startRedisContainer()
-    })
-
-    after(async () => {
-        await Promise.all(runtimes.map((jobs) => jobs.close()))
-        await Promise.all(connections.map(closeRedisConnection))
-        redis?.remove()
-    })
-
+describe("image jobs on BullMQ", () => {
     test("ingest requests archive each URL once; the backfill walks every Post in steps", async () => {
         const rssLink = "https://e.com/feed"
         const posts = Array.from(
@@ -131,7 +84,7 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
                 return { bytes: Buffer.from(url), contentType: "image/png" }
             },
         }
-        const jobs = runtime(`t-${randomUUID()}`)
+        const jobs = (await testQueues()).instance()
         const queue = bullmqImageArchiveQueue(jobs)
         const deps = {
             ...repositories,
@@ -142,7 +95,7 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
             now: () => new Date(),
         }
         registerImageJobs(jobs, deps, {
-            log: silent,
+            log: quietLog,
             settings: {
                 backfillDelayMs: 50,
                 backfill: { batchSize: 2, stalePendingAfterMs: 60_000 },
@@ -151,7 +104,7 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
         jobs.start()
         await jobs.schedulersReady()
 
-        const requests = imageArchiveRequests(deps, silent)
+        const requests = imageArchiveRequests(deps, quietLog)
         await Promise.all([
             requests.request(["https://e.com/p0.png"]),
             requests.request(["https://e.com/p0.png"]),
@@ -184,7 +137,7 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
     })
 
     test("an image asked for again under another use keeps its one archive job (#80 option C: no re-archive)", async () => {
-        const jobs = runtime(`t-${randomUUID()}`)
+        const jobs = (await testQueues()).instance()
         const queue = bullmqImageArchiveQueue(jobs)
         const url = "https://e.com/cover.png"
 
@@ -199,7 +152,7 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
     })
 
     test("an empty list of uses is queued like an unknown use (#80)", async () => {
-        const jobs = runtime(`t-${randomUUID()}`)
+        const jobs = (await testQueues()).instance()
         const url = "https://e.com/any.png"
         await bullmqImageArchiveQueue(jobs).enqueue([url], {
             uses: new Map([[url, []]]),
@@ -215,7 +168,7 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
                 return { bytes: Buffer.from(url), contentType: "image/png" }
             },
         }
-        const jobs = runtime(`t-${randomUUID()}`)
+        const jobs = (await testQueues()).instance()
         const queue = bullmqImageArchiveQueue(jobs)
         const deps = {
             ...repositories,
@@ -225,11 +178,11 @@ describe("image jobs on BullMQ", { skip: skipWithoutDocker() }, () => {
             queue,
             now: () => new Date(),
         }
-        registerImageJobs(jobs, deps, { log: silent })
+        registerImageJobs(jobs, deps, { log: quietLog })
         jobs.start()
         asked.length = 0
 
-        await imageArchiveRequests(deps, silent).request(
+        await imageArchiveRequests(deps, quietLog).request(
             ["https://e.com/figure.png"],
             { uses: new Map([["https://e.com/figure.png", ["inline"]]]) },
         )

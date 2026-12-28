@@ -5,7 +5,12 @@ import {
     noArchivedImages,
     type ArchivedImageReader,
 } from "../../application/images/archivedImages.js"
-import type { ImageArchiveRequests } from "../../application/images/imageArchive.js"
+import {
+    noImageArchive,
+    type ImageArchiveRequests,
+    type ImageBucket,
+    type ImageFetcher,
+} from "../../application/images/imageArchive.js"
 import type { Config } from "../config/configPlugin.js"
 import { createGuardedImageFetcher } from "./guardedImageFetcher.js"
 import {
@@ -23,6 +28,13 @@ export interface Images {
     archived: ArchivedImageReader
 }
 
+/** What the archive reaches outside the app: where images come from and go to. */
+export interface ImageHosts {
+    fetcher: ImageFetcher
+    bucket: ImageBucket
+    close(): Promise<void>
+}
+
 declare module "fastify" {
     interface FastifyInstance {
         images: Images
@@ -30,7 +42,7 @@ declare module "fastify" {
 }
 
 const disabled: Images = {
-    requests: { async request() {} },
+    requests: noImageArchive,
     archived: noArchivedImages,
 }
 
@@ -38,14 +50,36 @@ export function imageArchiveConfigured(config: Config): boolean {
     return Boolean(config.IMAGE_BUCKET && config.IMAGE_PUBLIC_BASE_URL)
 }
 
+function realImageHosts(config: Config): ImageHosts {
+    const bucket = new S3ImageBucket({
+        bucket: config.IMAGE_BUCKET!,
+        region: config.IMAGE_BUCKET_REGION,
+        endpoint: config.IMAGE_BUCKET_ENDPOINT,
+        accessKeyId: config.IMAGE_BUCKET_ACCESS_KEY_ID,
+        secretAccessKey: config.IMAGE_BUCKET_SECRET_ACCESS_KEY,
+        forcePathStyle: config.IMAGE_BUCKET_FORCE_PATH_STYLE === "true",
+    })
+    const fetcher = createGuardedImageFetcher({
+        userAgent: crawlerUserAgent(config.WEB_ORIGIN),
+    })
+    return {
+        fetcher,
+        bucket,
+        async close() {
+            await fetcher.close()
+            bucket.close()
+        },
+    }
+}
+
 /**
  * Wires the permanent image archive: S3 bucket, guarded fetcher, sharp
  * pipeline, the `images` queue handlers and the daily backfill. Without bucket
  * settings it decorates no-op `app.images` and every image stays on its
- * provider URL.
+ * provider URL. Tests pass `hosts` in place of the bucket and the fetcher.
  */
-export const imagesPlugin = fp(
-    async function imagesPlugin(fastify) {
+export const imagesPlugin = fp<{ hosts?: ImageHosts }>(
+    async function imagesPlugin(fastify, options) {
         const config = fastify.config
         if (!imageArchiveConfigured(config)) {
             fastify.log.info(
@@ -62,17 +96,7 @@ export const imagesPlugin = fp(
             )
         }
         const log = fastify.log.child({ component: "images" })
-        const bucket = new S3ImageBucket({
-            bucket: config.IMAGE_BUCKET!,
-            region: config.IMAGE_BUCKET_REGION,
-            endpoint: config.IMAGE_BUCKET_ENDPOINT,
-            accessKeyId: config.IMAGE_BUCKET_ACCESS_KEY_ID,
-            secretAccessKey: config.IMAGE_BUCKET_SECRET_ACCESS_KEY,
-            forcePathStyle: config.IMAGE_BUCKET_FORCE_PATH_STYLE === "true",
-        })
-        const fetcher = createGuardedImageFetcher({
-            userAgent: crawlerUserAgent(config.WEB_ORIGIN),
-        })
+        const hosts = options.hosts ?? realImageHosts(config)
         const { imageAssets, posts, sources } = fastify.repositories
         const now = () => new Date()
         const queue = bullmqImageArchiveQueue(fastify.jobs)
@@ -83,9 +107,9 @@ export const imagesPlugin = fp(
                 imageAssets,
                 posts,
                 sources,
-                fetcher,
+                fetcher: hosts.fetcher,
                 processor: createSharpImageProcessor(),
-                bucket,
+                bucket: hosts.bucket,
                 queue,
                 now,
             },
@@ -98,8 +122,7 @@ export const imagesPlugin = fp(
         fastify.addHook("onClose", async () => {
             // This hook runs before the queue plugin's; let archive jobs drain first.
             await fastify.jobs.close()
-            await fetcher.close()
-            bucket.close()
+            await hosts.close()
         })
     },
     { name: "images", dependencies: ["config", "repositories", "jobs"] },

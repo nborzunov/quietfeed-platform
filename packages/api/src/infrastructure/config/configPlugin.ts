@@ -101,6 +101,11 @@ export function loadConfig(): Config {
     })
 }
 
+/** A config from the given settings and the defaults only: no environment, no `.env`. */
+export function configFrom(settings: Record<string, string>): Config {
+    return envSchema<Config>({ schema, data: settings, env: false })
+}
+
 /** Without these the app runs but can't do its job: email sign-in codes, or load older Posts. */
 const REQUIRED_IN_PRODUCTION = [
     "RESEND_API_KEY",

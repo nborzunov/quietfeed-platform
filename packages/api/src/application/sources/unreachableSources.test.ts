@@ -6,6 +6,7 @@ import {
 } from "../../domain/sources/refreshPolicy.js"
 import { Source } from "../../domain/sources/source.js"
 import { RssFeedFetcher } from "../../infrastructure/rss/rssFeedFetcher.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { replacing, testStorage } from "../../test/support/testStorage.js"
 import { refreshStateView } from "./refreshEvents.js"
 import {
@@ -24,6 +25,7 @@ test("the crawl stops asking a Source that keeps failing until a reader refreshe
     let calls = 0
     let down = true
     const deps = {
+        ...featuresOff,
         ...store,
         feeds: {
             async fetch() {
@@ -91,6 +93,7 @@ async function pollFor(
         ),
     })
     const deps = {
+        ...featuresOff,
         ...store,
         feeds: {
             async fetch(link: string) {
@@ -134,6 +137,7 @@ test("a failure to store what a Source sent never counts against it", async () =
     })
     let now = Date.parse("2026-11-18T12:00:00Z")
     const deps = {
+        ...featuresOff,
         ...store,
         posts: replacing(store.posts, {
             storedIds: async () => {
@@ -155,6 +159,7 @@ test("the only Source of an install still becomes unreachable when its answers a
         sources: [new Source({ rssLink, lastFetchAt: new Date(0) })],
     })
     const deps = {
+        ...featuresOff,
         ...store,
         feeds: new RssFeedFetcher(async () => new Response("not a feed")),
     }
@@ -192,7 +197,7 @@ test("a reader's refresh that joined another instance's run reports the Source a
         }
         return refreshPostsAndSource(
             rssLink,
-            { ...store, sources, feeds },
+            { ...featuresOff, ...store, sources, feeds },
             "manual",
         )
     }

@@ -75,17 +75,17 @@ export type FeedDeps = {
     sourceLinks: SourceLinkResolver
     /** Resolves the link of a Source already followed; `sourceLinks` by default. */
     followedLinks?: SourceLinkResolver
-    /** Queues archiving of newly ingested images; absent means no archive. */
-    images?: ImageArchiveRequests
-    /** Ready archives for responses; absent means provider URLs. */
-    archivedImages?: ArchivedImageReader
-    /** Notifies readers of new Posts after a refresh; absent means no notifications. */
-    newPosts?: NewPostsHook
-    /** Starts loading a Source's older Posts on its first Subscription; absent means none. */
-    olderPosts?: OlderPostsHook
+    /** Queues archiving of newly ingested images; `noImageArchive` when the archive is off. */
+    images: ImageArchiveRequests
+    /** Ready archives for responses; `noArchivedImages` when the archive is off. */
+    archivedImages: ArchivedImageReader
+    /** Notifies readers of new Posts after a refresh. */
+    newPosts: NewPostsHook
+    /** Starts loading a Source's older Posts on its first Subscription. */
+    olderPosts: OlderPostsHook
     /** Where each Source's older-Posts load stands, for `GET /feed`. */
     sourceHistories: Pick<SourceHistoryRepository, "statesByLinks" | "find">
-} & Partial<NotificationReadDeps>
+} & NotificationReadDeps
 
 type PostListQuery = z.output<typeof postListQuery>
 
@@ -203,7 +203,7 @@ export function feedRoutes(
                 // Within the cooldown the Source was not asked, so its older
                 // Posts are not either; nor while the platform asks for a wait.
                 if (refreshed && !source?.refresh.waiting(new Date()))
-                    await deps.olderPosts?.retry(rssLink)
+                    await deps.olderPosts.retry(rssLink)
                 return {
                     ok: true as const,
                     lastFetchAt: source?.lastFetchAt.toISOString(),
@@ -458,7 +458,7 @@ export function feedRoutes(
             handler: async (request) => {
                 const { userPost, finished } = await saveUserPostPlayback(
                     request.body,
-                    { ...deps, now: deps.now ?? (() => new Date()) },
+                    deps,
                 )
                 const { playback } = userPost
                 if (!playback) throw new Error("The saved position was lost")

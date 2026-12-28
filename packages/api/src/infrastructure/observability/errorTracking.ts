@@ -3,6 +3,9 @@ import { JOB_QUEUES } from "../queue/jobs.js"
 import type { Config } from "../config/configPlugin.js"
 import { scrubEvent, type FailureSignal } from "./scrubEvent.js"
 
+/** Undefined when no `SENTRY_DSN` is set. */
+export type ErrorTracking = Awaited<ReturnType<typeof startErrorTracking>>
+
 export async function startErrorTracking(
     config: Pick<
         Config,

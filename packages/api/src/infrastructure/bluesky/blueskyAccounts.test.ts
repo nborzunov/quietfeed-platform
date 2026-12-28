@@ -18,6 +18,7 @@ import {
     SECOND,
     type Reply,
 } from "../../test/support/blueskyReplay.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import { loadRecorded } from "../../test/support/olderPostsLoad.js"
 import { olderPostsReaders } from "../history/olderPostsReaders.js"
@@ -225,7 +226,11 @@ test("the whole history loads once: read, and with the ids polling gives", async
     const ids = [...FIRST.feed, ...SECOND.feed].map((item) => item.post.uri)
     assert.deepEqual(stored.map((post) => post.id).sort(), ids.sort())
     const { reader } = sourceReader()
-    await refreshSource(ACCOUNT_LINK, { ...store, feeds: reader })
+    await refreshSource(ACCOUNT_LINK, {
+        ...featuresOff,
+        ...store,
+        feeds: reader,
+    })
     assert.equal(
         (await store.posts.listByLink(ACCOUNT_LINK)).length,
         ids.length,
@@ -263,6 +268,7 @@ test("a gone account, a rate limit and unreadable data are that Source's refresh
         const store = await testStorage()
         await assert.rejects(
             refreshSource(ACCOUNT_LINK, {
+                ...featuresOff,
                 ...store,
                 feeds: sourceReader(extra).reader,
             }),

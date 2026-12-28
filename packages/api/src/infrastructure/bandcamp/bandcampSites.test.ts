@@ -4,6 +4,7 @@ import type { FeedFetchOptions } from "../../application/feeds/feedFetcher.js"
 import { SourceHistory } from "../../domain/sources/sourceHistory.js"
 import { InvalidOlderPostsCursor } from "../../application/feeds/olderPostsReader.js"
 import { refreshSource } from "../../application/sources/refreshSource.js"
+import { featuresOff } from "../../test/support/featuresOff.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import {
     faultOf,
@@ -227,7 +228,7 @@ test("refreshes read the whole catalogue only once the Source's history is loade
             fetch: (link: string, options?: FeedFetchOptions) =>
                 sites.latest(link, options),
         }
-        const deps = { ...store, feeds }
+        const deps = { ...featuresOff, ...store, feeds }
         return (await refreshSource(SITE, deps, mode, new Date(NOW))).length
     }
     for (const mode of ["preview", "automatic", "manual"] as const) {
