@@ -42,3 +42,12 @@ test("newest first puts undated Posts last and breaks ties by id", () => {
         ["newer", "a", "b", "undated"],
     )
 })
+
+test("a broken date of 1 MB is refused at once", () => {
+    for (const text of [`x${"(".repeat(1e6)}`, `x${" ".repeat(1e6)}y`]) {
+        const started = performance.now()
+        assert.equal(parsePublicationDate(text), undefined)
+        const took = performance.now() - started
+        assert.ok(took < 3_000, `${Math.round(took)} ms`)
+    }
+})

@@ -94,6 +94,9 @@ export function postSummary(post: Post): PostSummary {
     }
 }
 
+/** Longer text is no date, and the patterns for one would take long on it. */
+const LONGEST_DATE_TEXT = 200
+
 /**
  * Reads the publication date a feed sent: RFC 822/1123, RFC 850 or ISO 8601
  * text, as the 0011 migration read the dates stored before it. Undefined when
@@ -104,6 +107,7 @@ export function parsePublicationDate(text: string): Date | undefined {
     if (trimmed.length === 0) return undefined
     const direct = Date.parse(trimmed)
     if (!Number.isNaN(direct)) return new Date(direct)
+    if (trimmed.length > LONGEST_DATE_TEXT) return undefined
     const cleaned = trimmed
         .replace(/\s*\([^)]*\)\s*$/, "")
         .replace(/^[A-Za-z]+,\s*/, "")

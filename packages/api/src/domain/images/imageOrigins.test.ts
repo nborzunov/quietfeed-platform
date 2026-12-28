@@ -124,3 +124,43 @@ test("each image URL knows its uses: own images are artwork, images in text are 
         ],
     )
 })
+
+test("img tags are found as with the pattern for them, in random texts", () => {
+    const pattern = /<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi
+    const parts = ["<img", "<img ", "<IMG ", "<imgs ", '"', "'", ">", "/", " "]
+    parts.push(
+        'src="https://a.example/1.png"',
+        " src='https://a.example/2.png'",
+    )
+    parts.push("<", "=", "alt", "\n", "x")
+    let seed = 7
+    const next = (below: number) => {
+        seed = (seed * 48_271) % 2_147_483_647
+        return seed % below
+    }
+    for (let run = 0; run < 40_000; run += 1) {
+        const html = Array.from(
+            { length: 1 + next(16) },
+            () => parts[next(parts.length)],
+        ).join("")
+        // Alone, each tag gives the pictures it gives in the text.
+        const alone = (html.match(pattern) ?? []).flatMap((tag) =>
+            inlineImageUrls(tag),
+        )
+        assert.deepEqual(
+            inlineImageUrls(html),
+            [...new Set(alone)],
+            JSON.stringify(html),
+        )
+    }
+})
+
+test("the pictures of a broken text of 1 MB are found at once", () => {
+    for (const part of ["<img ", '<img "', `<img "'`, `<img '"`, "<img a='"]) {
+        const html = part.repeat(Math.ceil(1_000_000 / part.length))
+        const started = performance.now()
+        inlineImageUrls(html)
+        const took = performance.now() - started
+        assert.ok(took < 3_000, `${part}: ${Math.round(took)} ms`)
+    }
+})

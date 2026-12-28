@@ -1,3 +1,4 @@
+/// <reference path="./rss-parser-utils.d.ts" />
 import { Parser as HtmlParser } from "htmlparser2"
 import Parser from "rss-parser"
 import parserUtils from "rss-parser/lib/utils.js"

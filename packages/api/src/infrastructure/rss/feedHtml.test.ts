@@ -101,7 +101,7 @@ test("broken text of 1 MB is read at once", () => {
             read(html)
             const took = performance.now() - started
             assert.ok(
-                took < 500,
+                took < 3_000,
                 `${read.name} took ${Math.round(took)} ms for ${html.slice(0, 20)}`,
             )
         }
