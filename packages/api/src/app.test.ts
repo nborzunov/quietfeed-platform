@@ -528,7 +528,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         })
         t.after(() => stream.close())
         await ada.call("POST", "/import", {
-            opml: `<opml version="2.0"><body><outline text="Blog" xmlUrl="${ada.rssLink}"/></body></opml>`,
+            file: `<opml version="2.0"><body><outline text="Blog" xmlUrl="${ada.rssLink}"/></body></opml>`,
         })
         await eventually(async () => {
             const { run } = (await ada.call("GET", "/import")).json() as {

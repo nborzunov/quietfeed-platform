@@ -141,7 +141,7 @@ A **Mute rule** is a reader's word or phrase that mutes matching new Posts (`dom
 
 ## Imports
 
-`POST /import/preview` and the confirmation, `POST /import`, read an OPML file (`domain/imports/opmlSubscriptions.ts`). The confirmation stores an **import run**, one confirmed import with an outcome per feed. Runs take turns on the `imports` queue, a few feeds per turn and three runs at once, so a large file never holds up another reader's. Requests to one site are spaced per API instance. The reconciler queues a run whose job was lost, and "Try failed again" gives only the failed feeds another turn.
+`POST /import/preview` and the confirmation, `POST /import`, read a file: OPML (`domain/imports/opmlSubscriptions.ts`), or Google Takeout's `subscriptions.csv` of YouTube channels (`domain/imports/takeoutSubscriptions.ts`), whose columns are told apart by their values because its header is translated. Both end as `ImportedSubscriptions` and share everything after that. The confirmation stores an **import run**, one confirmed import with an outcome per feed. Runs take turns on the `imports` queue, a few feeds per turn and three runs at once, so a large file never holds up another reader's. Requests to one site are spaced per API instance. The reconciler queues a run whose job was lost, and "Try failed again" gives only the failed feeds another turn.
 
 ## Digests
 

@@ -9,7 +9,7 @@ import { toasts } from '../toasts/toasts.ts'
 const UNREADABLE_FILE_BYTES = 20_000_000
 
 /** A picked file. */
-type OpmlFile = Pick<File, 'name' | 'size' | 'text'>
+type PickedFile = Pick<File, 'name' | 'size' | 'text'>
 
 export type ImportState = {
 	open: boolean
@@ -45,7 +45,7 @@ const initial = (): ImportState => ({
 })
 
 /**
- * Importing Subscriptions from an OPML file: the dialog's steps, the import's
+ * Importing Subscriptions from a file: the dialog's steps, the import's
  * live progress and the toast when it finishes elsewhere in the app. The signed-in
  * shell calls `connect()` once; its result releases it on sign-out.
  */
@@ -69,7 +69,8 @@ export function createImportState(overrides: Partial<Effects> = {}) {
 	})
 	const patch = (change: Partial<ImportState>) =>
 		store.update((s) => ({ ...s, ...change }))
-	let opml = ''
+	/** The picked file's text. */
+	let picked = ''
 	/** The step in progress; closing, picking again or signing out drops its answer. */
 	let revision = 0
 	let session = 0
@@ -137,7 +138,7 @@ export function createImportState(overrides: Partial<Effects> = {}) {
 
 	function close() {
 		revision += 1
-		opml = ''
+		picked = ''
 		patch({ open: false, busy: null, discarding: false })
 	}
 
@@ -160,7 +161,7 @@ export function createImportState(overrides: Partial<Effects> = {}) {
 				for (const stop of stops) stop()
 				session += 1
 				revision += 1
-				opml = ''
+				picked = ''
 				store.set(initial())
 			}
 		},
@@ -168,7 +169,7 @@ export function createImportState(overrides: Partial<Effects> = {}) {
 		async openDialog() {
 			if (current.open) return
 			const { run } = current
-			opml = ''
+			picked = ''
 			store.set({
 				...initial(),
 				open: true,
@@ -201,29 +202,29 @@ export function createImportState(overrides: Partial<Effects> = {}) {
 			if (current.run) patch({ step: 'report', message: '' })
 		},
 		importAnother() {
-			opml = ''
+			picked = ''
 			patch({ step: 'file', summary: null, fileName: '', message: '' })
 		},
-		async pick(file: OpmlFile) {
+		async pick(file: PickedFile) {
 			if (!current.open || current.busy === 'starting') return
-			opml = ''
+			picked = ''
 			patch({ summary: null, fileName: file.name })
 			await step('reading', async () => {
 				const mine = revision
 				if (file.size > UNREADABLE_FILE_BYTES)
-					return { message: m.errors.opmlTooLarge }
+					return { message: m.errors.importTooLarge }
 				const text = await file.text()
 				if (mine !== revision) return {}
 				const summary = await deps.preview(text)
-				if (mine === revision) opml = text
+				if (mine === revision) picked = text
 				return { summary }
 			})
 		},
 		async confirm() {
-			if (!opml || current.busy) return
+			if (!picked || current.busy) return
 			await step('starting', async () => {
-				const run = await deps.start(opml)
-				opml = ''
+				const run = await deps.start(picked)
+				picked = ''
 				return { ...report(run), summary: null, fileName: '' }
 			})
 		},

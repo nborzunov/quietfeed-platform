@@ -13,6 +13,7 @@ import {
     bullmqImportQueue,
     registerImportJobs,
 } from "../infrastructure/imports/importJobs.js"
+import { readImportFile } from "../infrastructure/imports/readImportFile.js"
 import { readOpml } from "../infrastructure/imports/readOpml.js"
 import { RssFeedFetcher } from "../infrastructure/rss/rssFeedFetcher.js"
 import { createRouteTestApp } from "../test/support/createRouteTestApp.js"
@@ -75,7 +76,7 @@ async function world(
         feedPages: reader,
         sourceLinks: reader,
         followedLinks: storedSourceLinks(store.sources, reader),
-        readOpml,
+        readImportFile,
         importLimits: { maxBytes: 100_000, maxFeeds: 50, ...limits },
         importQueue: queue,
         takeTurn: async (address: string) => void turns.push(address),
@@ -101,7 +102,7 @@ async function world(
             method,
             url,
             headers: { cookie: `session=${user}` },
-            ...(opml === undefined ? {} : { payload: { opml } }),
+            ...(opml === undefined ? {} : { payload: { file: opml } }),
         })
         return { status: response.statusCode, body: response.json() }
     }
@@ -374,23 +375,116 @@ test("a file that can't be imported says why, and nothing is stored", async (t) 
         limits: { maxFeeds: 2, maxBytes: 500 },
     })
     const cases: [string, number, string][] = [
-        ["not xml at all", 400, "invalid-opml"],
-        ["<html><body><p>Hi</p></body></html>", 400, "invalid-opml"],
-        ["<opml version='2.0'><head/></opml>", 400, "invalid-opml"],
-        [file(""), 400, "opml-empty"],
-        [file('<outline text="Empty"/>'), 400, "opml-empty"],
+        ["not xml at all", 400, "invalid-import-file"],
+        ["<html><body><p>Hi</p></body></html>", 400, "invalid-import-file"],
+        ["<opml version='2.0'><head/></opml>", 400, "invalid-import-file"],
+        [file(""), 400, "import-empty"],
+        [file('<outline text="Empty"/>'), 400, "import-empty"],
         [
             file(["a", "b", "c"].map((name) => outline(name)).join("")),
             400,
-            "opml-too-many-feeds",
+            "import-too-many-feeds",
         ],
-        [file(outline("a") + " ".repeat(500)), 413, "opml-too-large"],
-        [file(" ".repeat(5_000)), 413, "opml-too-large"],
+        [file(outline("a") + " ".repeat(500)), 413, "import-too-large"],
+        [file(" ".repeat(5_000)), 413, "import-too-large"],
     ]
     for (const [opml, status, error] of cases)
         for (const send of [preview, start])
             assert.deepEqual(await send(opml), { status, body: { error } })
     assert.equal(await run(), null)
+})
+
+/** Google Takeout's `subscriptions.csv`, with a header in the reader's language. */
+const takeout = (...rows: string[]) =>
+    ["\uFEFFID канала,URL канала,Название канала", ...rows, ""].join("\r\n")
+const youtube = (letter: string) => {
+    const id = `UC${letter.repeat(22)}`
+    return {
+        id,
+        page: `http://www.youtube.com/channel/${id}`,
+        feed: `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`,
+    }
+}
+
+test("a Takeout list of YouTube channels follows them all, outside any Topic", async (t) => {
+    const [a, b, c] = ["a", "b", "c"].map(youtube) as [
+        ReturnType<typeof youtube>,
+        ReturnType<typeof youtube>,
+        ReturnType<typeof youtube>,
+    ]
+    const { preview, start, run, work, store } = await world(t, {
+        answers: Object.fromEntries(
+            [a, b, c].map((channel) => [channel.feed, feed(channel.id)]),
+        ),
+    })
+    const csv = takeout(
+        `${a.id},${a.page},"Bread, butter and ""jam"""`,
+        `${b.id},${b.page},"Two`,
+        `lines"`,
+        `${c.id},${c.page},`,
+        `${a.id},${a.page},Again`,
+    )
+    assert.deepEqual((await preview(csv)).body, {
+        ok: true,
+        feeds: 3,
+        groups: 0,
+        alreadySubscribed: 0,
+    })
+    assert.equal((await start(csv)).status, 200)
+    await work()
+    const finished = await run()
+    assert.deepEqual(
+        finished.entries.map(
+            ({ link, title, outcome }: Record<string, string>) => [
+                link,
+                title,
+                outcome,
+            ],
+        ),
+        [
+            [a.feed, 'Bread, butter and "jam"', "subscribed"],
+            [b.feed, "Two lines", "subscribed"],
+            [c.feed, undefined, "subscribed"],
+        ],
+    )
+    const tree = await store.topics.load("ada")
+    assert.deepEqual(tree.topics, [])
+
+    assert.equal((await preview(csv)).body.alreadySubscribed, 3)
+    await start(csv)
+    await work()
+    assert.equal((await run()).alreadySubscribed, 3)
+})
+
+test("a CSV that isn't a list of channels, or holds too many, writes nothing", async (t) => {
+    const { preview, start, run, store } = await world(t, {
+        limits: { maxFeeds: 1, maxBytes: 500 },
+    })
+    const row = (letter: string) =>
+        `${youtube(letter).id},${youtube(letter).page},Name`
+    const files: [string, number, string][] = [
+        ["Name,Amount\r\nBread,2\r\n", 400, "invalid-import-file"],
+        [takeout(), 400, "invalid-import-file"],
+        [`Id,Url,Name\n${youtube("a").id},,`, 400, "invalid-import-file"],
+        [
+            // The channel and its address must be the same one.
+            takeout(`${youtube("a").id},${youtube("b").page},Name`),
+            400,
+            "invalid-import-file",
+        ],
+        [takeout(row("a"), row("b")), 400, "import-too-many-feeds"],
+        [takeout(row("a")) + "x".repeat(500), 413, "import-too-large"],
+    ]
+    for (const [text, status, error] of files)
+        for (const send of [preview, start]) {
+            const answer = await send(text)
+            assert.deepEqual(
+                [answer.status, answer.body.error],
+                [status, error],
+            )
+        }
+    assert.equal(await run(), null)
+    assert.deepEqual((await store.topics.load("ada")).subscriptions, [])
 })
 
 test("one import at a time: another, or a retry, waits until it finished", async (t) => {

@@ -2,12 +2,13 @@ import { z } from "zod"
 import { failure, isoDateTime } from "./common.js"
 
 /*
- * Importing Subscriptions from an OPML file. The first request only reads the
+ * Importing Subscriptions from a file. The first request only reads the
  * file; the second, the reader's confirmation, sends it again and starts an
  * import run, whose progress comes as `import.progress` events.
  */
 
-const opmlFile = z.object({ opml: z.string() })
+/** An OPML file, or the `subscriptions.csv` of Google Takeout. */
+const importFile = z.object({ file: z.string() })
 
 /** One feed of the file; without an outcome its turn has not come. */
 export const importEntry = z.object({
@@ -40,7 +41,7 @@ export const previewImportContract = {
     method: "POST",
     url: "/import/preview",
     schema: {
-        body: opmlFile,
+        body: importFile,
         response: {
             200: z.object({
                 ok: z.literal(true),
@@ -59,7 +60,7 @@ export const startImportContract = {
     method: "POST",
     url: "/import",
     schema: {
-        body: opmlFile,
+        body: importFile,
         response: {
             200: started,
             400: failure,

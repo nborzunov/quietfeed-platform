@@ -26,7 +26,7 @@ import {
     bullmqImportQueue,
     registerImportJobs,
 } from "./infrastructure/imports/importJobs.js"
-import { readOpml } from "./infrastructure/imports/readOpml.js"
+import { readImportFile } from "./infrastructure/imports/readImportFile.js"
 import { sitePace } from "./infrastructure/imports/sitePace.js"
 import { feedRoutes } from "./api/feed.js"
 import { unsubscribeRoutes } from "./api/unsubscribe.js"
@@ -378,7 +378,7 @@ export async function buildApp(
             maxBytes: config.OPML_IMPORT_MAX_BYTES,
             maxFeeds: config.OPML_IMPORT_MAX_FEEDS,
         },
-        readOpml,
+        readImportFile,
         takeTurn: sitePace(1_000),
         errorCode: (error: unknown) => domainFailure(error)?.body.error,
         log: importLog,

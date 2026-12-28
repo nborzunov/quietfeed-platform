@@ -522,7 +522,7 @@ export const userPosts = pgTable(
     ],
 )
 
-/** A reader's latest OPML import; the next one takes its place. */
+/** A reader's latest import; the next one takes its place. */
 export const importRuns = pgTable("import_runs", {
     id: text("id").primaryKey(),
     userId: text("user_id")

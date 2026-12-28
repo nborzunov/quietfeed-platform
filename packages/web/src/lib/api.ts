@@ -599,7 +599,7 @@ export function setHideShorts(
 	)
 }
 
-/** What a picked OPML file holds, before anything is imported. */
+/** What a picked file holds, before anything is imported. */
 export type ImportSummary = {
 	feeds: number
 	groups: number
@@ -628,19 +628,19 @@ export type ImportRun = {
 }
 
 export function previewImport(
-	opml: string,
+	file: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<ImportSummary> {
-	return request('/import/preview', jsonInit('POST', { opml }), fetchImpl)
+	return request('/import/preview', jsonInit('POST', { file }), fetchImpl)
 }
 
 export async function startImport(
-	opml: string,
+	file: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<ImportRun> {
 	const { run } = await request<{ run: ImportRun }>(
 		'/import',
-		jsonInit('POST', { opml }),
+		jsonInit('POST', { file }),
 		fetchImpl,
 	)
 	return run

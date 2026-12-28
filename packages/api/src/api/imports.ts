@@ -9,7 +9,7 @@ import {
     type ImportDeps,
 } from "../application/imports/importSubscriptions.js"
 import { importProgress, type ImportRun } from "../domain/imports/importRun.js"
-import { OpmlTooLarge } from "../domain/imports/opmlSubscriptions.js"
+import { ImportFileTooLarge } from "../domain/imports/importedSubscriptions.js"
 import { SESSION_COOKIE } from "./auth.js"
 import {
     getImportContract,
@@ -60,7 +60,7 @@ export function importRoutes(
         bodyLimit: deps.importLimits.maxBytes * 2 + 1024,
         errorHandler: (error: FastifyError) => {
             throw error.code === "FST_ERR_CTP_BODY_TOO_LARGE"
-                ? new OpmlTooLarge()
+                ? new ImportFileTooLarge()
                 : error
         },
         // Reading a large file is work, so each session is throttled.
@@ -85,7 +85,7 @@ export function importRoutes(
                 ...(await previewImport(
                     {
                         userId: signedInUserId(request),
-                        opml: request.body.opml,
+                        file: request.body.file,
                     },
                     deps,
                 )),
@@ -101,7 +101,7 @@ export function importRoutes(
                     await startImport(
                         {
                             userId: signedInUserId(request),
-                            opml: request.body.opml,
+                            file: request.body.file,
                         },
                         deps,
                     ),

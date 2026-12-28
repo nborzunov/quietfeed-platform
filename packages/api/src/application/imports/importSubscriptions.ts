@@ -6,11 +6,9 @@ import {
 } from "../../domain/imports/importRun.js"
 import type { ImportRunRepository } from "../../domain/imports/importRunRepository.js"
 import {
-    OpmlTooLarge,
-    opmlSubscriptions,
-    type OpmlOutline,
-    type OpmlSubscriptions,
-} from "../../domain/imports/opmlSubscriptions.js"
+    ImportFileTooLarge,
+    type ImportedSubscriptions,
+} from "../../domain/imports/importedSubscriptions.js"
 import { canonicalizeRssLink } from "../../domain/sources/canonicalizeRssLink.js"
 import { exportedFeedLink } from "../../domain/sources/sourceLink.js"
 import type { TopicRepository } from "../../domain/topics/topicRepository.js"
@@ -22,14 +20,17 @@ export interface ImportLimits {
     maxFeeds: number
 }
 
+/** Reads a file of any format an import takes; throws `InvalidImportFile` for others. */
+export type ReadImportFile = (
+    text: string,
+    limits: Pick<ImportLimits, "maxFeeds">,
+) => ImportedSubscriptions
+
 export interface ImportDeps {
     importRuns: ImportRunRepository
     topics: TopicRepository
     transaction: Transaction
-    readOpml: (text: string) => {
-        outlines: OpmlOutline[]
-        ownExport: boolean
-    }
+    readImportFile: ReadImportFile
     importLimits: ImportLimits
     importQueue: ImportQueue
     log: { warn(details: object, message: string): void }
@@ -38,16 +39,15 @@ export interface ImportDeps {
 }
 
 function read(
-    opml: string,
-    { readOpml, importLimits }: Pick<ImportDeps, "readOpml" | "importLimits">,
-): OpmlSubscriptions {
-    if (Buffer.byteLength(opml) > importLimits.maxBytes)
-        throw new OpmlTooLarge()
-    const { outlines, ownExport } = readOpml(opml)
-    return opmlSubscriptions(outlines, {
-        maxFeeds: importLimits.maxFeeds,
-        ownExport,
-    })
+    file: string,
+    {
+        readImportFile,
+        importLimits,
+    }: Pick<ImportDeps, "readImportFile" | "importLimits">,
+): ImportedSubscriptions {
+    if (Buffer.byteLength(file) > importLimits.maxBytes)
+        throw new ImportFileTooLarge()
+    return readImportFile(file, importLimits)
 }
 
 function canonical(link: string): string {
@@ -68,10 +68,10 @@ export function followedAddresses(rssLink: string): string[] {
  * a followed account written in an unusual way may not count as subscribed yet.
  */
 export async function previewImport(
-    { userId, opml }: { userId: string; opml: string },
-    deps: Pick<ImportDeps, "readOpml" | "importLimits" | "topics">,
+    { userId, file }: { userId: string; file: string },
+    deps: Pick<ImportDeps, "readImportFile" | "importLimits" | "topics">,
 ): Promise<{ feeds: number; groups: number; alreadySubscribed: number }> {
-    const { feeds, groups } = read(opml, deps)
+    const { feeds, groups } = read(file, deps)
     const { subscriptions } = await deps.topics.load(userId)
     const followed = new Set(
         subscriptions.flatMap(({ rssLink }) => followedAddresses(rssLink)),
@@ -87,10 +87,10 @@ export async function previewImport(
 
 /** Records an import run, with a Topic for each of the file's groups, and queues it. */
 export async function startImport(
-    { userId, opml }: { userId: string; opml: string },
+    { userId, file }: { userId: string; file: string },
     deps: ImportDeps,
 ): Promise<ImportRun> {
-    const { feeds, groups } = read(opml, deps)
+    const { feeds, groups } = read(file, deps)
     const newId = deps.newId ?? randomUUID
     const run = await deps.transaction(async () => {
         // Locks the reader's Topics, so two confirmations come one after the other.

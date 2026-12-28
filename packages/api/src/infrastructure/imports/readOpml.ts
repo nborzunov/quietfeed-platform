@@ -1,13 +1,11 @@
 import { Parser } from "htmlparser2"
-import {
-    InvalidOpml,
-    type OpmlOutline,
-} from "../../domain/imports/opmlSubscriptions.js"
+import { InvalidImportFile } from "../../domain/imports/importedSubscriptions.js"
+import type { OpmlOutline } from "../../domain/imports/opmlSubscriptions.js"
 
 /** Written by our own export on its root element. */
 const OWN_NAMESPACE = "urn:media-crawler:opml"
 
-/** The outlines of an OPML file's body. Throws `InvalidOpml` for any other text. */
+/** The outlines of an OPML file's body. Throws `InvalidImportFile` for any other text. */
 export function readOpml(text: string): {
     outlines: OpmlOutline[]
     ownExport: boolean
@@ -22,7 +20,7 @@ export function readOpml(text: string): {
             onopentag(rawName, attributes) {
                 const name = rawName.toLowerCase()
                 if (open.length === 0) {
-                    if (name !== "opml") throw new InvalidOpml()
+                    if (name !== "opml") throw new InvalidImportFile()
                     ownExport =
                         Object.values(attributes).includes(OWN_NAMESPACE)
                 }
@@ -49,6 +47,6 @@ export function readOpml(text: string): {
         { xmlMode: true },
     )
     parser.end(text.replace(/^\uFEFF/, ""))
-    if (!hasBody) throw new InvalidOpml()
+    if (!hasBody) throw new InvalidImportFile()
     return { outlines, ownExport }
 }

@@ -617,7 +617,7 @@ export const messages = {
 						heading: 'Import your feeds',
 						steps: [
 							'In your other reader, export your feeds. The file is called OPML.',
-							'Here, open Settings → Data and choose Import OPML.',
+							'Here, open Settings → Data and choose Import a file.',
 							'Choose the file, check what it holds, then confirm.',
 						],
 						paragraphs: [
@@ -628,9 +628,20 @@ export const messages = {
 						],
 					},
 					{
+						heading: 'Bring your YouTube channels',
+						steps: [
+							'Open takeout.google.com and choose Deselect all.',
+							'Select YouTube and YouTube Music. Under All YouTube data included, keep only subscriptions.',
+							'Create the export. Google emails you when it is ready to download.',
+							'Unpack the zip. The file is subscriptions.csv, in the subscriptions folder. The names can be in your Google account’s language.',
+							'Here, open Settings → Data, choose Import a file, and choose that file.',
+						],
+						paragraphs: ['The channels are added outside your Topics.'],
+					},
+					{
 						heading: 'If some feeds failed',
 						steps: [
-							'Open Settings → Data, choose Import OPML, then Show the last import.',
+							'Open Settings → Data, choose Import a file, then Show the last import.',
 							'Each failed feed says why. For sites that were down, wait a few minutes, then choose Try failed again.',
 						],
 					},
@@ -1363,11 +1374,12 @@ export const messages = {
 		invalidTopic: 'A Topic needs a name and can’t go inside itself.',
 		staleTopicStructure:
 			'Your Topics changed while you were editing. Reload the page.',
-		invalidOpml: 'This isn’t an OPML file. Export one from your other reader.',
-		opmlTooLarge: 'This file is too large to import.',
-		opmlTooManyFeeds:
+		invalidImportFile:
+			'This is neither an OPML file nor YouTube’s subscriptions.csv. Choose another one.',
+		importTooLarge: 'This file is too large to import.',
+		importTooManyFeeds:
 			'This file has too many feeds to import. Split it, then import each part.',
-		opmlEmpty: 'There are no feeds in this file. Choose another one.',
+		importEmpty: 'There are no feeds in this file. Choose another one.',
 		muteRuleNotFound: 'This rule no longer exists.',
 		invalidMuteRule: 'Enter a word or phrase of up to 100 characters.',
 		tooManyMuteRules:
@@ -1585,10 +1597,12 @@ export const messages = {
 	account: 'Account',
 	imports: {
 		title: 'Import subscriptions',
-		description: 'From an OPML file that another reader exported.',
-		action: 'Import OPML',
+		description: 'From another reader’s OPML file, or from YouTube.',
+		action: 'Import a file',
 		dialogDescription:
 			'Most readers can export your feeds as an OPML file. Groups in it become Topics.',
+		youtubeDescription:
+			'For YouTube, choose the subscriptions.csv file from Google Takeout. If you downloaded a zip, unpack it first.',
 		chooseFile: 'Choose a file',
 		chooseAnother: 'Choose another file',
 		reading: 'Reading the file…',

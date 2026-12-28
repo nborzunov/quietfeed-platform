@@ -45,10 +45,10 @@ export const ERROR_CODES = [
     "invalid-topic",
     "stale-topic-structure",
     // Importing Subscriptions
-    "invalid-opml",
-    "opml-too-large",
-    "opml-too-many-feeds",
-    "opml-empty",
+    "invalid-import-file",
+    "import-too-large",
+    "import-too-many-feeds",
+    "import-empty",
     "import-running",
     "several-feeds",
     // Muting

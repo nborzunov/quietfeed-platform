@@ -14,7 +14,7 @@
 	} from '#lib/reader/styles.ts'
 	import { feedAddress } from '#lib/reader/text.ts'
 
-	/** Importing an OPML file: pick, confirm, and the report of the latest import. */
+	/** Importing a file of Subscriptions: pick, confirm, and the report of the latest import. */
 	let {
 		view,
 		onRequestClose,
@@ -94,6 +94,11 @@
 						{m.imports.finished(run.subscribed, run.failed)}
 					{/if}
 				</Dialog.Description>
+				{#if !run && !view.summary}
+					<p class="mt-3 text-base leading-relaxed text-muted">
+						{m.imports.youtubeDescription}
+					</p>
+				{/if}
 
 				{#if run && !run.finishedAt}
 					<div class="mt-6" role="status">
@@ -158,7 +163,7 @@
 					id={pickerId}
 					type="file"
 					class="hidden"
-					accept=".opml,.xml,text/xml,text/x-opml,application/xml"
+					accept=".opml,.xml,.csv,text/xml,text/x-opml,application/xml,text/csv"
 					aria-label={m.imports.chooseFile}
 					onchange={(event) => {
 						const [file] = event.currentTarget.files ?? []

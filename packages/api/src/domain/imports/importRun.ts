@@ -1,5 +1,5 @@
 /**
- * An import run: one confirmed import of one OPML file, with the outcome of
+ * An import run: one confirmed import of one file, with the outcome of
  * each of its feeds. A reader has at most one, their latest.
  */
 export type ImportOutcome = "subscribed" | "alreadySubscribed" | "failed"
