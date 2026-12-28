@@ -208,6 +208,25 @@ curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
 
 `media_crawler_dead_letter_jobs` counts retained failures per BullMQ queue. `media_crawler_email_deliveries` counts durable PostgreSQL rows by `pending`, `sending` and `failed`. Failed rows reflect terminal delivery state and stay counted until the data changes. Investigate sustained pending or sending growth across multiple reconciliation intervals. Missing Redis or email series mean those counts could not be read. Each authorized scrape checks Redis and runs one grouped query over the existing email status index. A one-minute scrape interval is enough for these queues. Use a single scrape target for the shared counts across replicas.
 
+### Platforms
+
+`media_crawler_source_refreshes{platform,result}` in the same answer counts the refreshes of the last 24 hours, by platform (`rss` is every Source without one) and by how they ended: `worked`, or why not.
+
+| Result         | What happened                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `blocked`      | The platform refused us (401, 403 or another 4xx).                                         |
+| `rate-limited` | It says we ask too often (429). The app waits as long as it asks.                          |
+| `not-found`    | The account is gone, or no longer public. For most Sources at once: its addresses changed. |
+| `site-error`   | The platform itself failed (5xx).                                                          |
+| `unreadable`   | It answered with something we can't read: its page or answer changed.                      |
+| `no-answer`    | A timeout or a broken connection.                                                          |
+| `ours`         | Our key, configuration or storage.                                                         |
+
+```bash
+curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
+  https://web-production-f949fa7e.up.railway.app/api/metrics | grep 'source_refreshes.* [1-9]'
+```
+
 ### External readiness monitor
 
 In [UptimeRobot](https://uptimerobot.com/free-uptime-monitoring/), create a keyword monitor for `https://web-production-f949fa7e.up.railway.app/api/health/ready`. Require the exact case-sensitive keyword `"ready"` (including quotes). Set a five-minute interval and enable down and recovery notifications to the owner's verified email. Its free plan supports this body check and email notifications. The public check exercises Caddy, the API and PostgreSQL, and also detects Redis degradation, which the API deliberately reports as HTTP 200 with `"status":"degraded"`. Keep Railway's deployment probe alongside it.

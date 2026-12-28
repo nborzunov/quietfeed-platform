@@ -294,6 +294,7 @@ export async function buildApp(
     const deps = {
         sources: app.repositories.sources,
         siteWaits: app.repositories.siteWaits,
+        platformHealth: app.repositories.platformHealth,
         subscriptions: app.repositories.subscriptions,
         posts: app.repositories.posts,
         userPosts: app.repositories.userPosts,

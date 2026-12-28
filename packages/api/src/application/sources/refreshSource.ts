@@ -16,6 +16,11 @@ import {
     UnreadableYouTubeChannel,
 } from "../../domain/sources/source.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
+import {
+    failureReasonOf,
+    platformGroupOf,
+} from "../../domain/sources/platformHealth.js"
+import type { PlatformHealthRepository } from "../../domain/sources/platformHealthRepository.js"
 import { checkPace } from "../../domain/sources/audience.js"
 import { siteOf } from "../../domain/sources/site.js"
 import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
@@ -46,6 +51,8 @@ export class InvalidRssLink extends Error {
 export interface RefreshSourceDeps {
     sources: SourceRepository
     siteWaits: SiteWaitRepository
+    /** Counts how refreshes end, for the operator. */
+    platformHealth: Pick<PlatformHealthRepository, "record">
     sourceHistories: Pick<SourceHistoryRepository, "find">
     posts: PostRepository
     subscriptions: SubscriptionRepository
@@ -91,6 +98,26 @@ async function countsAgainst(
                 rssLink,
             ),
     )
+}
+
+/**
+ * Counts how a refresh ended. A Source that was never read is left out while
+ * it fails: its link may only be a reader's mistake. Never rejects.
+ */
+async function countRefresh(
+    source: Source,
+    failure: { error: unknown } | undefined,
+    deps: RefreshSourceDeps,
+    now: Date,
+): Promise<void> {
+    if (failure && source.lastFetchAt.getTime() === 0) return
+    await deps.platformHealth
+        .record(
+            platformGroupOf(source.rssLink),
+            failure ? failureReasonOf(failure.error) : "worked",
+            now,
+        )
+        .catch(() => {})
 }
 
 async function fetchAndStoreSource(
@@ -374,7 +401,13 @@ export async function refreshPostsAndSource(
         const result = deps.sources.serializeRefresh
             ? await deps.sources.serializeRefresh(rssLink, work, mode)
             : await deps.transaction(work)
-        if (result.finalSource)
+        if (result.finalSource) {
+            await countRefresh(
+                result.finalSource,
+                "error" in result ? { error: result.error } : undefined,
+                deps,
+                now,
+            )
             // After commit, so a reader that reloads sees the stored outcome.
             await publishRefreshState(
                 deps.events,
@@ -382,6 +415,7 @@ export async function refreshPostsAndSource(
                 "error" in result ? "failed" : "succeeded",
                 result.finalSource,
             )
+        }
         if ("error" in result) throw result.error
         // Outside the refresh lock; the request never rejects.
         const imageOrigins = "imageOrigins" in result ? result.imageOrigins : []

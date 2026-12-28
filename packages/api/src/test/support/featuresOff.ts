@@ -58,6 +58,7 @@ export const featuresOff = {
             return undefined
         },
     },
+    platformHealth: { async record() {} },
     events: { async publish() {} },
     emailQueue: {
         async enqueue() {

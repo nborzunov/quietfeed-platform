@@ -317,17 +317,19 @@ function isMediumFeed(link: string): boolean {
 }
 
 /** Every platform the app knows by name, as in its Help page's address. */
-export type PlatformName =
-    | "youtube"
-    | "spotify"
-    | "bluesky"
-    | "telegram"
-    | "soundcloud"
-    | "bandcamp"
-    | "vimeo"
-    | "twitch"
-    | "mastodon"
-    | "medium"
+export const PLATFORM_NAMES = [
+    "youtube",
+    "spotify",
+    "bluesky",
+    "telegram",
+    "soundcloud",
+    "bandcamp",
+    "vimeo",
+    "twitch",
+    "mastodon",
+    "medium",
+] as const
+export type PlatformName = (typeof PLATFORM_NAMES)[number]
 
 /** The platforms that keep, or list, only the newest part of a Source's Posts. */
 export const PARTIAL_HISTORIES = ["medium", "twitch"] as const
@@ -421,11 +423,18 @@ const PLATFORM_SOURCES: Record<PlatformName, PlatformSources> = {
     },
 }
 
-function platformSources(rssLink: string): PlatformSources | undefined {
+/**
+ * The platform a Source is on; undefined for an RSS feed. `sources.platform`
+ * stores it, so a change of what a platform owns needs a migration.
+ */
+export function platformOf(rssLink: string): PlatformName | undefined {
     if (!URL.canParse(rssLink)) return undefined
-    return Object.values(PLATFORM_SOURCES).find((platform) =>
-        platform.owns(rssLink),
-    )
+    return PLATFORM_NAMES.find((name) => PLATFORM_SOURCES[name].owns(rssLink))
+}
+
+function platformSources(rssLink: string): PlatformSources | undefined {
+    const name = platformOf(rssLink)
+    return name && PLATFORM_SOURCES[name]
 }
 
 /**

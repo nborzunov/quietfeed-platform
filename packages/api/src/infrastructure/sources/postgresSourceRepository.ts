@@ -18,6 +18,7 @@ import {
     Source,
     type SourceKind,
 } from "../../domain/sources/source.js"
+import { platformGroupOf } from "../../domain/sources/platformHealth.js"
 import { siteOf } from "../../domain/sources/site.js"
 import type {
     DueSource,
@@ -233,6 +234,7 @@ export class PostgresSourceRepository implements SourceRepository {
             lastFetchAt: source.lastFetchAt,
             refreshState: JSON.stringify(source.refresh.state),
             site: siteOf(source.rssLink),
+            platform: platformGroupOf(source.rssLink),
             dueAt: source.nextCheckAt ?? null,
             popular: source.refresh.state.pace === "popular",
         }

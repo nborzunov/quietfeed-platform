@@ -38,6 +38,7 @@ const skip = !process.env.TEST_DATABASE_URL
       : false
 
 const ARCHIVE = "https://archive.example"
+const METRICS_TOKEN = "composed-app-metrics-token-32-chars"
 
 type Item = { id: string; publishedAt: Date }
 
@@ -121,6 +122,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             SEARCH_ENABLED: "true",
             SESSION_SECRET: "composed-app-test-secret-at-least-32-chars",
             LOG_LEVEL: "fatal",
+            METRICS_TOKEN,
             IMAGE_BUCKET: "images",
             IMAGE_PUBLIC_BASE_URL: ARCHIVE,
             OLDER_POSTS_PAGES_PER_SECOND: "50",
@@ -256,6 +258,19 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
                 (await ada.posts()).map((post) => post.postId),
                 ["older.example-latest", "older.example-older"],
             ),
+        )
+    })
+
+    test("the operator's metrics count refreshes", async () => {
+        const ada = await reader("state.example")
+        await ada.preview()
+        const { body } = await app.inject({
+            url: "/metrics",
+            headers: { authorization: `Bearer ${METRICS_TOKEN}` },
+        })
+        assert.match(
+            body,
+            /source_refreshes\{platform="rss",result="worked"\} [1-9]/,
         )
     })
 
