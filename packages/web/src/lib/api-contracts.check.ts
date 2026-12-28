@@ -123,6 +123,15 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<
+			{ unread: string[] },
+			Ok<C.ContractResponse<typeof C.unreadAmongContract>>
+		>
+	>,
+	Expect<
+		Same<api.UnreadAmongRequest, C.ContractBody<typeof C.unreadAmongContract>>
+	>,
+	Expect<
+		Same<
 			Result<typeof api.toggleCollection>,
 			Ok<C.ContractResponse<typeof C.toggleCollectionContract>>
 		>

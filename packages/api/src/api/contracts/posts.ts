@@ -150,6 +150,27 @@ export const markListReadContract = {
     },
 } as const
 
+export const UNREAD_AMONG_LIMIT = 500
+
+/**
+ * Which of these Posts are unread, for a page that shows Posts of many lists
+ * and hears that many were read elsewhere. The others are read or gone.
+ */
+export const unreadAmongContract = {
+    method: "POST",
+    url: "/feed/posts/unread-among",
+    schema: {
+        body: z.object({
+            userId: z.string(),
+            postIds: z.array(z.string()).max(UNREAD_AMONG_LIMIT),
+        }),
+        response: {
+            200: z.object({ ok: z.literal(true), unread: z.array(z.string()) }),
+            400: failure,
+        },
+    },
+} as const
+
 /** Undo of Mark all as read: the Posts of that batch become unread again. */
 export const markPostsUnreadContract = {
     method: "POST",

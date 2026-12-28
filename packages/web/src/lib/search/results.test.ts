@@ -38,6 +38,12 @@ function setup() {
 		answer: (value: Answer) => Promise<void>
 		fail: (error: unknown) => Promise<void>
 	}[] = []
+	/** Questions which of some Posts are unread. */
+	const states: {
+		postIds: string[]
+		answer: (unread: string[]) => Promise<void>
+		fail: (error: unknown) => Promise<void>
+	}[] = []
 	const settled = () => new Promise<void>((resolve) => setImmediate(resolve))
 	const results = createSearchResults({
 		limit: 2,
@@ -50,9 +56,17 @@ function setup() {
 					fail: (error) => (reject(error), settled()),
 				})
 			}),
+		unreadAmong: (postIds) =>
+			new Promise((resolve, reject) => {
+				states.push({
+					postIds,
+					answer: (unread) => (resolve(unread), settled()),
+					fail: (error) => (reject(error), settled()),
+				})
+			}),
 	})
 	const ids = () => get(results).results.map(({ post }) => post.postId)
-	return { results, asked, ids }
+	return { results, asked, states, ids }
 }
 
 test('a search shows its results; the earlier ones stay until the answer', async () => {
@@ -177,12 +191,6 @@ test('a Post read or marked meanwhile changes in place', async () => {
 	assert.equal('favoriteAt' in get(results).results[0]!.post, false)
 })
 
-/** A page whose Posts are all read. */
-const readPage = (...args: Parameters<typeof page>) => {
-	const found = page(...args)
-	for (const { post } of found.results) post.read = true
-	return found
-}
 /** Two pages of results, and how to see which are read. */
 async function loadedPages() {
 	const world = setup()
@@ -198,111 +206,130 @@ async function loadedPages() {
 	return { ...world, read }
 }
 
+test('a refresh asks which of the shown Posts are unread, and never searches again', async () => {
+	const { results, asked, states, ids, read } = await loadedPages()
+	void results.refresh()
+	assert.deepEqual(states[0]!.postIds, ['a', 'b', 'c', 'd'])
+	await states[0]!.answer(['b'])
+	assert.deepEqual(read(), ['a', 'c', 'd'])
+	assert.deepEqual(ids(), ['a', 'b', 'c', 'd'])
+	assert.equal(asked.length, 2)
+})
+
 test('a second change during a refresh asks again, so the last one wins', async () => {
-	const { results, asked, read } = await loadedPages()
+	const { results, states, read } = await loadedPages()
 	void results.refresh()
 	void results.refresh()
-	assert.equal(asked.length, 3)
-	await asked[2]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
-	await asked[3]!.answer(readPage(['c', 'd']))
-	await asked[4]!.answer(page(['a', 'b'], { nextCursor: '2' }))
-	await asked[5]!.answer(page(['c', 'd']))
+	assert.equal(states.length, 1)
+	await states[0]!.answer([])
+	await states[1]!.answer(['a', 'b', 'c', 'd'])
 	assert.deepEqual(read(), [])
-	assert.equal(asked.length, 6)
+	assert.equal(states.length, 2)
 })
 
 test('a page asked for before the change is refreshed too', async () => {
-	const { results, asked, read } = await loadedPages()
+	const { results, asked, states, read } = await loadedPages()
 	void results.loadMore()
 	void results.refresh()
-	await asked[3]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
-	await asked[4]!.answer(readPage(['c', 'd'], { nextCursor: '4' }))
+	await states[0]!.answer([])
 	await asked[2]!.answer(page(['e']))
-	await asked[5]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
-	await asked[6]!.answer(readPage(['c', 'd'], { nextCursor: '4' }))
-	await asked[7]!.answer(readPage(['e']))
+	assert.deepEqual(states[1]!.postIds, ['a', 'b', 'c', 'd', 'e'])
+	await states[1]!.answer([])
 	assert.deepEqual(read(), ['a', 'b', 'c', 'd', 'e'])
 })
 
+test('a search asked for before the change is refreshed once it answers', async () => {
+	const { results, asked, states, read } = await loadedPages()
+	results.show({ q: 'batt' })
+	void results.refresh()
+	await asked[2]!.answer(page(['x', 'y']))
+	await states.at(-1)!.answer(['y'])
+	assert.deepEqual(states.at(-1)!.postIds, ['x', 'y'])
+	assert.deepEqual(read(), ['x'])
+	assert.equal(asked.length, 3)
+})
+
+test('states of results replaced meanwhile are dropped', async () => {
+	const { results, asked, states, read } = await loadedPages()
+	void results.refresh()
+	results.show({ q: 'batt' })
+	await asked[2]!.answer(page(['a', 'x']))
+	await states[0]!.answer([])
+	assert.deepEqual(read(), [])
+})
+
 test('a refresh takes only the read state, and not over a newer one', async () => {
-	const { results, asked, read } = await loadedPages()
+	const { results, states, read } = await loadedPages()
 	void results.refresh()
 	results.patch('a', { playback: { position: 5, duration: 10 } })
 	results.patch('b', { read: false })
-	await asked[2]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
-	await asked[3]!.answer(readPage(['c', 'd']))
+	await states[0]!.answer([])
 	assert.deepEqual(read(), ['a', 'c', 'd'])
 	assert.equal(get(results).results[0]!.post.playback?.position, 5)
 })
 
-test('a refresh looks for results that newer matches pushed down', async () => {
-	const { results, asked, read } = await loadedPages()
-	void results.refresh()
-	await asked[2]!.answer(readPage(['new', 'a'], { nextCursor: '2' }))
-	await asked[3]!.answer(readPage(['b', 'c'], { nextCursor: '4' }))
-	await asked[4]!.answer(readPage(['d', 'e'], { nextCursor: '6' }))
-	assert.deepEqual(read(), ['a', 'b', 'c', 'd'])
-	assert.equal(asked.length, 5)
-})
-
-test('a failed refresh keeps what it learned and tries again', async (t) => {
-	mock.timers.enable({ apis: ['setTimeout'] })
-	t.after(() => mock.timers.reset())
-	const { results, asked, read } = await loadedPages()
-	void results.refresh()
-	await asked[2]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
-	await asked[3]!.fail(new ApiError(503, 'search-unavailable'))
-	assert.deepEqual(read(), ['a', 'b'])
-	assert.equal(get(results).error, null)
+const down = () => new ApiError(503, 'unavailable')
+/** Lets a failed refresh try again. */
+async function later() {
 	mock.timers.tick(REFRESH_RETRY_MS)
 	await new Promise((done) => setImmediate(done))
-	await asked[4]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
-	await asked[5]!.answer(readPage(['c', 'd']))
+}
+
+test('a failed refresh is quiet and tries again', async (t) => {
+	mock.timers.enable({ apis: ['setTimeout'] })
+	t.after(() => mock.timers.reset())
+	const { results, states, read } = await loadedPages()
+	void results.refresh()
+	await states[0]!.fail(down())
+	assert.deepEqual(read(), [])
+	assert.equal(get(results).error, null)
+	await later()
+	await states[1]!.answer([])
 	assert.deepEqual(read(), ['a', 'b', 'c', 'd'])
+})
+
+test('a refresh that keeps failing stops after three attempts', async (t) => {
+	mock.timers.enable({ apis: ['setTimeout'] })
+	t.after(() => mock.timers.reset())
+	const { results, states } = await loadedPages()
+	void results.refresh()
+	for (let attempt = 0; attempt < 3; attempt++) {
+		await states[attempt]!.fail(down())
+		await later()
+	}
+	assert.equal(states.length, 3)
 })
 
 test('a change that comes while refreshes fail gets its own attempts', async (t) => {
 	mock.timers.enable({ apis: ['setTimeout'] })
 	t.after(() => mock.timers.reset())
-	const { results, asked, read } = await loadedPages()
-	const down = () => new ApiError(503, 'search-unavailable')
-	const later = async () => {
-		mock.timers.tick(REFRESH_RETRY_MS)
-		await new Promise((done) => setImmediate(done))
-	}
+	const { results, states, read } = await loadedPages()
 	void results.refresh()
-	await asked[2]!.fail(down())
+	await states[0]!.fail(down())
 	await later()
-	await asked[3]!.fail(down())
+	await states[1]!.fail(down())
 	await later()
 	void results.refresh()
-	await asked[4]!.fail(down())
+	await states[2]!.fail(down())
 	await later()
-	await asked[5]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
-	await asked[6]!.answer(readPage(['c', 'd']))
+	await states[3]!.answer([])
 	assert.deepEqual(read(), ['a', 'b', 'c', 'd'])
 })
 
 test('a change that comes between two failed attempts gets its own attempts', async (t) => {
 	mock.timers.enable({ apis: ['setTimeout'] })
 	t.after(() => mock.timers.reset())
-	const { results, asked, read } = await loadedPages()
-	const down = () => new ApiError(503, 'search-unavailable')
-	const later = async () => {
-		mock.timers.tick(REFRESH_RETRY_MS)
-		await new Promise((done) => setImmediate(done))
-	}
+	const { results, states, read } = await loadedPages()
 	void results.refresh()
-	await asked[2]!.fail(down())
+	await states[0]!.fail(down())
 	await later()
-	await asked[3]!.fail(down())
+	await states[1]!.fail(down())
 	void results.refresh()
 	await later()
-	await asked[4]!.fail(down())
+	await states[2]!.fail(down())
 	await later()
-	await asked[5]!.fail(down())
+	await states[3]!.fail(down())
 	await later()
-	await asked[6]!.answer(readPage(['a', 'b'], { nextCursor: '2' }))
-	await asked[7]!.answer(readPage(['c', 'd']))
+	await states[4]!.answer([])
 	assert.deepEqual(read(), ['a', 'b', 'c', 'd'])
 })
