@@ -16,6 +16,8 @@
 	--breakpoint-3xl: 120rem;
 	--breakpoint-4xl: 150rem;
 	--font-sans: 'Source Sans 3 Variable', ui-sans-serif, system-ui, sans-serif;
+	/* The reader's own serif: a reading setting, only for a Post's body. */
+	--font-serif: ui-serif, Georgia, Cambria, 'Times New Roman', serif;
 	--font-mono: ui-monospace, monospace;
 	--color-canvas: oklch(0.955 0.01 78);
 	--color-reader: oklch(0.992 0.006 78);
@@ -174,8 +176,29 @@ a {
 	--tw-prose-pre-bg: var(--color-sunken);
 	--tw-prose-th-borders: var(--color-line);
 	--tw-prose-td-borders: var(--color-line);
-	font-size: 1.125rem;
+	font-size: calc(1.125rem * var(--reading-scale, 1));
 	line-height: 1.75;
+}
+
+/* Reading settings (lib/reader/reading-rule.ts): the Post body alone, never menus or lists. */
+[data-reading-font='serif'] .prose {
+	font-family: var(--font-serif);
+}
+
+[data-reading-size='1'] .prose {
+	--reading-scale: 0.889;
+}
+
+[data-reading-size='3'] .prose {
+	--reading-scale: 1.111;
+}
+
+[data-reading-size='4'] .prose {
+	--reading-scale: 1.222;
+}
+
+[data-reading-size='5'] .prose {
+	--reading-scale: 1.333;
 }
 
 .prose :where(h1, h2, h3, h4) {
@@ -191,19 +214,19 @@ a {
 .prose :where(h2) {
 	margin-top: 2em;
 	margin-bottom: 0.75em;
-	font-size: clamp(1.5rem, 3vw, 1.9rem);
+	font-size: calc(clamp(1.5rem, 3vw, 1.9rem) * var(--reading-scale, 1));
 }
 
 .prose :where(h3) {
 	margin-top: 1.75em;
 	margin-bottom: 0.65em;
-	font-size: clamp(1.25rem, 2.5vw, 1.5rem);
+	font-size: calc(clamp(1.25rem, 2.5vw, 1.5rem) * var(--reading-scale, 1));
 }
 
 .prose :where(h4) {
 	margin-top: 1.5em;
 	margin-bottom: 0.5em;
-	font-size: 1.125rem;
+	font-size: calc(1.125rem * var(--reading-scale, 1));
 }
 
 .prose a {

@@ -359,12 +359,6 @@
 		{
 			"file": "packages/web/src/routes/layout.css",
 			"rule": "literal-style",
-			"value": "font-size: 1.125rem",
-			"reason": "Incumbent prose spacing, embed geometry or motion setting; preserve the documented reading and media layout."
-		},
-		{
-			"file": "packages/web/src/routes/layout.css",
-			"rule": "literal-style",
 			"value": "margin-block: 1.25em",
 			"reason": "Incumbent prose spacing, embed geometry or motion setting; preserve the documented reading and media layout."
 		},

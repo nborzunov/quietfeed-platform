@@ -210,6 +210,7 @@
 			read={item.read}
 			favorite={!!item.favoriteAt}
 			later={!!item.laterAt}
+			link={item.link}
 			{busy}
 			{onToggle}
 			{onCollection}

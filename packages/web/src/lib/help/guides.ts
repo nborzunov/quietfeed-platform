@@ -12,6 +12,7 @@ const ACTIONS: Record<GuideSlug, string | null> = {
 	topics: null,
 	notify: '/settings?tab=notifications',
 	digests: '/settings?tab=notifications',
+	'read-and-share': '/settings?tab=appearance',
 	shortcuts: '/settings?tab=shortcuts',
 }
 

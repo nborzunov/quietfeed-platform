@@ -44,6 +44,8 @@
 		shortcuts,
 		useShortcuts,
 	} from '#lib/shortcuts/state.ts'
+	// Applies this device's reading settings, on every page.
+	import '#lib/reader/reading.svelte.ts'
 	import './layout.css'
 
 	let { data, children }: LayoutProps = $props()

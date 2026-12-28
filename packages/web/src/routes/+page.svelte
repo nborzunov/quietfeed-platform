@@ -72,6 +72,7 @@
 		textButtonClass,
 	} from '#lib/reader/styles.ts'
 	import { sourceHost, sourceKind, sourceTitle } from '#lib/reader/text.ts'
+	import { postLinks } from '#lib/reader/post-link.ts'
 	import { readerShortcuts } from '#lib/reader/shortcuts.ts'
 	import {
 		arrowsFree,
@@ -232,6 +233,7 @@
 					focusSearch: focusVisibleSearch,
 					openOriginal: (url) =>
 						void window.open(url, '_blank', 'noopener,noreferrer'),
+					copyLink: (url) => void postLinks.copy(url),
 					markAllRead: () => void postList.markAllRead(),
 					undo: () => void postList.undo(),
 					loadMore: () => void postList.loadMore(),

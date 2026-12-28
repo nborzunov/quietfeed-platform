@@ -23,6 +23,7 @@
 	import { scrollMemory } from '#lib/navigation/scroll-memory.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
 	import { createPagePlayer } from '#lib/reader/player.svelte.ts'
+	import { postLinks } from '#lib/reader/post-link.ts'
 	import { latestOpenedPost } from '#lib/reader/session.ts'
 	import { textButtonClass } from '#lib/reader/styles.ts'
 	import { sourceKind, sourceTitle } from '#lib/reader/text.ts'
@@ -161,6 +162,7 @@
 						void reader.toggleCollection(postId, collection),
 					openOriginal: (url) =>
 						void window.open(url, '_blank', 'noopener,noreferrer'),
+					copyLink: (url) => void postLinks.copy(url),
 					loadMore: () => void results.loadMore(),
 				},
 			),

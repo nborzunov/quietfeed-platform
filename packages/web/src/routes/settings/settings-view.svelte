@@ -3,6 +3,8 @@
 	import { Dialog, Tabs } from 'bits-ui'
 	import { messages as m, languages } from '#lib/i18n/en.ts'
 	import { theme } from '#lib/reader/theme.svelte.ts'
+	import { reading } from '#lib/reader/reading.svelte.ts'
+	import ReadingSettings from '#lib/components/reading-settings.svelte'
 	import {
 		fieldClass,
 		iconButtonClass,
@@ -230,6 +232,12 @@
 					</option>
 				</select>
 			</SettingsRow>
+			<ReadingSettings
+				font={reading.font}
+				size={reading.size}
+				onFont={(font) => reading.chooseFont(font)}
+				onSize={(size) => reading.chooseSize(size)}
+			/>
 		</Tabs.Content>
 		{#if signedIn && $finePointer}
 			<Tabs.Content value="shortcuts">

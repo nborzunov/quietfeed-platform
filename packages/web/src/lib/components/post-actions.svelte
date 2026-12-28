@@ -10,12 +10,16 @@
 		DotsThreeIcon,
 		HeartIcon,
 		ArrowSquareOutIcon,
+		LinkSimpleIcon,
+		ShareNetworkIcon,
 	} from 'phosphor-svelte'
 	import {
 		iconButtonClass,
 		menuClass,
 		menuItemClass,
 	} from '#lib/reader/styles.ts'
+	import { postLinks } from '#lib/reader/post-link.ts'
+	import { httpLink } from '#lib/reader/text.ts'
 
 	let {
 		title,
@@ -25,17 +29,22 @@
 		busy,
 		onToggle,
 		onCollection,
-		original,
+		link,
+		showOriginal = false,
 	}: {
 		title: string
 		read: boolean
 		favorite: boolean
 		later: boolean
-		original?: string
+		/** The Post's address on its own site: what Copy link and Share pass on. */
+		link: string
+		/** Adds Open original, for an open Post without room for its button. */
+		showOriginal?: boolean
 		busy: boolean
 		onToggle: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
 	} = $props()
+	let original = $derived(httpLink(link))
 </script>
 
 <DropdownMenu.Root>
@@ -96,23 +105,39 @@
 				<span class="flex-1">{later ? m.removeFromLater : m.saveForLater}</span>
 				<KeyHint action="post.later" variant="surface" />
 			</DropdownMenu.CheckboxItem>
-			{#if original}<DropdownMenu.Separator
-					class="my-1 h-px bg-line/70"
-				/><DropdownMenu.Item>
-					{#snippet child({ props })}<a
-							{...props}
-							class={menuItemClass}
-							href={original}
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							<ArrowSquareOutIcon size={19} aria-hidden="true" /><span
-								class="flex-1"
+			{#if original}
+				<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
+				{#if showOriginal}<DropdownMenu.Item>
+						{#snippet child({ props })}<a
+								{...props}
+								class={menuItemClass}
+								href={original}
+								target="_blank"
+								rel="noopener noreferrer"
 							>
-								{m.openOriginal}
-							</span><KeyHint action="post.openOriginal" variant="surface" />
-						</a>{/snippet}
-				</DropdownMenu.Item>{/if}
+								<ArrowSquareOutIcon size={19} aria-hidden="true" /><span
+									class="flex-1"
+								>
+									{m.openOriginal}
+								</span><KeyHint action="post.openOriginal" variant="surface" />
+							</a>{/snippet}
+					</DropdownMenu.Item>{/if}
+				<DropdownMenu.Item
+					class={menuItemClass}
+					onSelect={() => void postLinks.copy(original)}
+				>
+					<LinkSimpleIcon size={19} aria-hidden="true" />
+					<span class="flex-1">{m.copyLink}</span>
+					<KeyHint action="post.copyLink" variant="surface" />
+				</DropdownMenu.Item>
+				{#if postLinks.canShare({ title, link })}<DropdownMenu.Item
+						class={menuItemClass}
+						onSelect={() => void postLinks.share({ title, link })}
+					>
+						<ShareNetworkIcon size={19} aria-hidden="true" />
+						<span class="flex-1">{m.share}</span>
+					</DropdownMenu.Item>{/if}
+			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Portal>
 </DropdownMenu.Root>

@@ -461,6 +461,27 @@ export const messages = {
 				],
 				action: 'Digest settings',
 			},
+			'read-and-share': {
+				title: 'Read and share a Post',
+				summary: 'Make the text comfortable, and pass a Post on.',
+				sections: [
+					{
+						heading: 'Change the text',
+						paragraphs: [
+							'In Settings → Appearance, choose the font and the text size of an open Post. The preview below them shows your choice at once.',
+							'They’re kept on this device, so your phone and your computer can differ.',
+						],
+					},
+					{
+						heading: 'Pass on the original',
+						paragraphs: [
+							'Copy link is on the open Post, and in the options menu of every Post in a list. It copies the address of the original.',
+							'On devices that can share, Share is beside it and opens the device’s own share menu.',
+						],
+					},
+				],
+				action: 'Change the text',
+			},
 			shortcuts: {
 				title: 'Keyboard shortcuts',
 				summary: 'Move through the reader without the mouse.',
@@ -568,6 +589,7 @@ export const messages = {
 			'post.favorite': 'Favorite',
 			'post.later': 'Later',
 			'post.openOriginal': 'Open the original',
+			'post.copyLink': 'Copy link',
 			'list.markAllRead': 'Mark all as read',
 			'list.undo': 'Undo Mark all as read',
 			'subscription.refresh': 'Refresh',
@@ -853,6 +875,24 @@ export const messages = {
 	appearance: 'Appearance',
 	language: 'Language',
 	colorTheme: 'Color theme',
+	/** Reading settings: how the text of an open Post looks. */
+	reading: {
+		font: 'Post font',
+		description: 'Only for the text of an open Post.',
+		fonts: { sans: 'Sans serif', serif: 'Serif' },
+		size: 'Post text size',
+		sizes: {
+			1: 'Small',
+			2: 'Standard',
+			3: 'Large',
+			4: 'Larger',
+			5: 'Largest',
+		},
+		preview: 'Your text looks like this',
+		sampleHeading: 'A quiet morning',
+		sampleText:
+			'The kettle clicked off and the street was still empty. She opened the window, sat down with the long article she had saved on Tuesday, and read it to the end.',
+	},
 	light: 'Light',
 	dark: 'Dark',
 	close: 'Close',
@@ -862,6 +902,12 @@ export const messages = {
 	subscriptionReadHistory:
 		'Existing Posts start read and new ones arrive unread. Resubscribing keeps your read history.',
 	openOriginal: 'Open original',
+	copyLink: 'Copy link',
+	linkCopied: 'Link copied',
+	linkNotCopied:
+		'Couldn’t copy the link. Open the original and copy it from there.',
+	share: 'Share',
+	linkNotShared: 'Couldn’t share the link. Copy it instead.',
 	backToSubscriptionList: 'Back to subscriptions',
 	backToPosts: 'Back to posts',
 	newPosts: 'New posts',

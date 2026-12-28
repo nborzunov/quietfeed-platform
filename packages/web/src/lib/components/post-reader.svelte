@@ -7,6 +7,8 @@
 		ClockIcon,
 		CheckCircleIcon,
 		KeyboardIcon,
+		LinkSimpleIcon,
+		ShareNetworkIcon,
 	} from 'phosphor-svelte'
 	import type { OpenedPost, SourceKind } from '#lib/api.ts'
 	import EmptyState from '#lib/components/empty-state.svelte'
@@ -20,6 +22,7 @@
 	import { SEEK_SECONDS } from '#lib/reader/playback.ts'
 	import { articleHtml } from '#lib/reader/html.ts'
 	import { postMedia } from '#lib/reader/media.ts'
+	import { postLinks } from '#lib/reader/post-link.ts'
 	import { iconButtonClass } from '#lib/reader/styles.ts'
 	import { isPlainClick } from '#lib/navigation/plain-click.ts'
 	import {
@@ -227,6 +230,31 @@
 								<ArrowSquareOutIcon size={19} aria-hidden="true" />
 							</a>{/snippet}
 					</Tip>
+					<Tip content={m.copyLink} side="bottom" shortcut="post.copyLink">
+						{#snippet trigger({ props })}<button
+								{...props}
+								type="button"
+								class={iconButtonClass}
+								aria-label={m.copyLink}
+								onclick={() => void postLinks.copy(original)}
+							>
+								<LinkSimpleIcon size={19} aria-hidden="true" />
+							</button>{/snippet}
+					</Tip>
+					{#if postLinks.canShare({ title, link: post.link })}
+						<Tip content={m.share} side="bottom">
+							{#snippet trigger({ props })}<button
+									{...props}
+									type="button"
+									class={iconButtonClass}
+									aria-label={m.share}
+									onclick={() =>
+										void postLinks.share({ title, link: post.link })}
+								>
+									<ShareNetworkIcon size={19} aria-hidden="true" />
+								</button>{/snippet}
+						</Tip>
+					{/if}
 				{/if}
 			</div>
 			<div class="shrink-0 @xl:hidden">
@@ -238,7 +266,8 @@
 					{busy}
 					{onToggle}
 					{onCollection}
-					original={original ?? undefined}
+					link={post.link}
+					showOriginal
 				/>
 			</div>
 		</header>
@@ -294,9 +323,7 @@
 				{@html html}
 			</div>
 		{:else if snippet}
-			<p class="mt-5 max-w-[75ch] text-lg leading-relaxed text-ink">
-				{snippet}
-			</p>
+			<div class="prose mt-5 max-w-[75ch]"><p>{snippet}</p></div>
 		{:else if !playable}
 			<EmptyState
 				title={m.noWrittenContent}
