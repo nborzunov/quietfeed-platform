@@ -44,8 +44,9 @@ export function failureKind(failure: ApiFailure): FailureKind {
 	// A 401 with another code (a wrong sign-in code) is the form's own failure.
 	if (code === 'signed-out' || (status === 401 && !code)) return 'signed-out'
 	if (status === 429) return 'rate-limited'
-	if (status === 503) return 'unavailable'
-	if (status >= 500) return 'server'
+	// Import reports keep only the code.
+	if (status === 503 || code === 'unavailable') return 'unavailable'
+	if (status >= 500 || code === 'internal') return 'server'
 	if (status === 403) return 'forbidden'
 	if (status === 404 || code === 'not-subscribed') return 'not-found'
 	return 'invalid'
