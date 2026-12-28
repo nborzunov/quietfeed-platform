@@ -15,6 +15,8 @@ import { Subscription } from "../../domain/subscriptions/subscription.js"
 import { RssFeedFetcher } from "../../infrastructure/rss/rssFeedFetcher.js"
 import { createRouteTestApp } from "../../test/support/createRouteTestApp.js"
 import { featuresOff } from "../../test/support/featuresOff.js"
+import { pageQueue } from "../../test/support/olderPostsLoad.js"
+import { testQueues } from "../../test/support/testQueues.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import { testUser } from "../../test/support/testUser.js"
 import { post } from "../../test/storage/storageScenario.js"
@@ -25,7 +27,6 @@ import {
     olderPostsHook,
     reconcileOlderPosts,
     type OlderPostsDeps,
-    type OlderPostsPageJob,
 } from "./olderPosts.js"
 import { refreshSource } from "./refreshSource.js"
 import { storedSourceLinks } from "./storedSourceLinks.js"
@@ -233,7 +234,7 @@ test("older Posts wait while the platform is off, and go on once it is on", asyn
     await store.sourceHistories.start(
         SourceHistory.start(failing, started).fail("403", started),
     )
-    const queued: OlderPostsPageJob[] = []
+    const { queue, waitingPages } = pageQueue(await testQueues())
     const reads: string[] = []
     const deps: OlderPostsDeps = {
         ...featuresOff,
@@ -248,20 +249,12 @@ test("older Posts wait while the platform is off, and go on once it is on", asyn
                 },
             }),
         },
-        queue: {
-            ...featuresOff.olderPostsQueue,
-            async enqueuePage(job) {
-                queued.push(job)
-            },
-            async hurryPage(job) {
-                queued.push(job)
-            },
-        },
+        queue,
         now: () => NOW,
     }
     await reconcileOlderPosts(deps)
     assert.deepEqual(
-        queued.map((job) => job.rssLink),
+        (await waitingPages()).map((job) => job.rssLink),
         [site],
     )
     const hook = olderPostsHook({ ...deps, subscriptions: store.subscriptions })
@@ -275,8 +268,10 @@ test("older Posts wait while the platform is off, and go on once it is on", asyn
     assert.deepEqual(await store.sourceHistories.find(channel), history)
 
     const on = { ...deps, platformsOff: PlatformsOff.none }
-    queued.length = 0
     await reconcileOlderPosts(on)
-    assert.equal(queued.length, 3)
+    assert.deepEqual(
+        new Set((await waitingPages()).map((job) => job.rssLink)),
+        new Set([site, channel, failing]),
+    )
     assert.equal((await loadOlderPostsPage(page, on)).status, "stored")
 })

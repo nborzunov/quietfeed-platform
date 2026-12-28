@@ -14,14 +14,12 @@ import { migrateWithLock } from "../../infrastructure/db/migrateWithLock.js"
 import { retrySourcesCommand } from "../../infrastructure/sources/retrySourcesCommand.js"
 import { featuresOff } from "../../test/support/featuresOff.js"
 import { createScratchDatabase } from "../../test/support/scratchDatabase.js"
+import { pageQueue } from "../../test/support/olderPostsLoad.js"
+import { testQueues } from "../../test/support/testQueues.js"
 import { testStorage } from "../../test/support/testStorage.js"
 import { testUser } from "../../test/support/testUser.js"
 import { crawlSources } from "./crawlSources.js"
-import {
-    nextPageJob,
-    reconcileOlderPosts,
-    type OlderPostsPageJob,
-} from "./olderPosts.js"
+import { nextPageJob, reconcileOlderPosts } from "./olderPosts.js"
 import { refreshStateView } from "./refreshEvents.js"
 import { retryPlatform } from "./retryPlatform.js"
 
@@ -136,21 +134,16 @@ test("a stopped load of older Posts goes on from where it stopped", async () => 
     const history = (await store.sourceHistories.find(channels[0]!))!
     assert.equal(history.state, "failed")
     assert.equal(history.failures, 0)
-    const queued: OlderPostsPageJob[] = []
+    const { queue, waitingPages } = pageQueue(await testQueues())
     await reconcileOlderPosts({
         ...featuresOff,
         ...store,
         histories: store.sourceHistories,
         readers: { readerFor: () => undefined },
-        queue: {
-            ...featuresOff.olderPostsQueue,
-            async enqueuePage(job) {
-                queued.push(job)
-            },
-        },
+        queue,
         now: () => NOW,
     })
-    assert.deepEqual(queued, [nextPageJob(history)])
+    assert.deepEqual(await waitingPages(), [nextPageJob(history)])
     const other = await store.sourceHistories.find(site)
     assert.equal(other?.state, "unreachable")
 })
