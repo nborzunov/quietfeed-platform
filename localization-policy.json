@@ -1,6 +1,12 @@
 {
 	"exceptions": [
 		{
+			"file": "packages/api/src/infrastructure/db/schema.ts",
+			"rule": "unlisted-text",
+			"value": "set null",
+			"reason": "SQL foreign key action, not text for a reader."
+		},
+		{
 			"file": "packages/web/src/lib/notifications/rules.ts",
 			"rule": "inline-text",
 			"value": "UTC",

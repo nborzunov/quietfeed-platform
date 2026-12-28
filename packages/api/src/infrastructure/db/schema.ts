@@ -413,6 +413,59 @@ export const userPosts = pgTable(
     ],
 )
 
+/** A reader's latest OPML import; the next one takes its place. */
+export const importRuns = pgTable("import_runs", {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+        .notNull()
+        .unique()
+        .references(() => users.id),
+    /** Raised by each retry of the failed feeds. */
+    round: integer("round").notNull().default(0),
+    startedAt: timestamp("started_at", {
+        withTimezone: true,
+        mode: "date",
+    }).notNull(),
+    /** Null while feeds wait for their turn. */
+    finishedAt: timestamp("finished_at", {
+        withTimezone: true,
+        mode: "date",
+    }),
+})
+
+/** The feeds of an import run, in file order. */
+export const importEntries = pgTable(
+    "import_entries",
+    {
+        runId: text("run_id")
+            .notNull()
+            .references(() => importRuns.id, { onDelete: "cascade" }),
+        position: integer("position").notNull(),
+        link: text("link").notNull(),
+        title: text("title"),
+        /** Null for the root, also once the Topic is deleted. */
+        topicId: text("topic_id").references(() => topics.id, {
+            onDelete: "set null",
+        }),
+        /** Null until the feed's turn came. */
+        outcome: text("outcome"),
+        /** Why it failed, as an API error code. */
+        error: text("error"),
+    },
+    (table) => [
+        primaryKey({ columns: [table.runId, table.position] }),
+        index("import_entries_topic_id_idx").on(table.topicId),
+        check(
+            "import_entries_outcome_check",
+            sql`${table.outcome} in ('subscribed', 'alreadySubscribed', 'failed')`,
+        ),
+        check(
+            "import_entries_error_check",
+            sql`(${table.outcome} is not distinct from 'failed') = (${table.error} is not null)`,
+        ),
+    ],
+)
+
 export const digests = pgTable(
     "digests",
     {

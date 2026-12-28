@@ -7,6 +7,8 @@ import {
     emailDeliveries,
     imageAssets,
     imageObjectDeletions,
+    importEntries,
+    importRuns,
     notifications,
     posts,
     searchIndexChanges,
@@ -176,6 +178,34 @@ export const userDataInventory: InventoryEntry[] = [
             db.delete(userPosts).where(eq(userPosts.userId, scope.userId)),
     },
     {
+        table: importRuns,
+        export: {
+            section: "importRuns",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(importRuns)
+                    .where(eq(importRuns.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db.delete(importRuns).where(eq(importRuns.userId, scope.userId)),
+    },
+    {
+        table: importEntries,
+        export: {
+            section: "importEntries",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(importEntries)
+                    .where(inArray(importEntries.runId, userRunIds(db, scope))),
+        },
+        erase: (db, scope) =>
+            db
+                .delete(importEntries)
+                .where(inArray(importEntries.runId, userRunIds(db, scope))),
+    },
+    {
         table: digests,
         export: {
             section: "digests",
@@ -268,6 +298,13 @@ export const userDataInventory: InventoryEntry[] = [
 /** Every UserPost column but `read_batch`, an internal Undo token with no meaning to the reader. */
 const { readBatch: _readBatch, ...exportedUserPostColumns } =
     getTableColumns(userPosts)
+
+function userRunIds(db: Database, scope: Pick<AccountExportScope, "userId">) {
+    return db
+        .select({ id: importRuns.id })
+        .from(importRuns)
+        .where(eq(importRuns.userId, scope.userId))
+}
 
 function userDigestIds(
     db: Database,

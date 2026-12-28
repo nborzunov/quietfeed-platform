@@ -1,4 +1,11 @@
 import assert from "node:assert/strict"
+import { ImportRunning, MissingImportRun } from "../domain/imports/importRun.js"
+import {
+    InvalidOpml,
+    NoOpmlFeeds,
+    OpmlTooLarge,
+    TooManyOpmlFeeds,
+} from "../domain/imports/opmlSubscriptions.js"
 import { Writable } from "node:stream"
 import { test } from "node:test"
 import rateLimit from "@fastify/rate-limit"
@@ -155,6 +162,12 @@ const userTriggerable: Array<[string, Error, number, string]> = [
     ["InvalidPostList", new InvalidPostList("order"), 400, "invalid-request"],
     ["CannotMarkListRead", new CannotMarkListRead(), 400, "invalid-request"],
     ["TopicNotFound", new TopicNotFound("t"), 404, "topic-not-found"],
+    ["InvalidOpml", new InvalidOpml(), 400, "invalid-opml"],
+    ["OpmlTooLarge", new OpmlTooLarge(), 413, "opml-too-large"],
+    ["TooManyOpmlFeeds", new TooManyOpmlFeeds(), 400, "opml-too-many-feeds"],
+    ["NoOpmlFeeds", new NoOpmlFeeds(), 400, "opml-empty"],
+    ["ImportRunning", new ImportRunning(), 409, "import-running"],
+    ["MissingImportRun", new MissingImportRun(), 404, "not-found"],
     ["InvalidTopic", new InvalidTopic("cycle"), 400, "invalid-topic"],
     [
         "StaleTopicStructure",

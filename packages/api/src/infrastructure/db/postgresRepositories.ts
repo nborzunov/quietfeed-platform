@@ -4,6 +4,7 @@ import { PostgresSignInCodeRepository } from "../auth/postgresSignInCodeReposito
 import { PostgresDigestRepository } from "../digests/postgresDigestRepository.js"
 import { PostgresImageAssetRepository } from "../images/postgresImageAssetRepository.js"
 import { PostgresEmailDeliveryRepository } from "../notifications/postgresEmailDeliveryRepository.js"
+import { PostgresImportRunRepository } from "../imports/postgresImportRunRepository.js"
 import { PostgresNotificationRepository } from "../notifications/postgresNotificationRepository.js"
 import { PostgresNotificationSettingsRepository } from "../notifications/postgresNotificationSettingsRepository.js"
 import { PostgresPostRepository } from "../posts/postgresPostRepository.js"
@@ -35,6 +36,7 @@ export function postgresRepositories(database: DatabaseHandle) {
         ),
         shortcuts: new PostgresShortcutSettingsRepository(database),
         topics: new PostgresTopicRepository(database),
+        importRuns: new PostgresImportRunRepository(database),
         notifications: new PostgresNotificationRepository(database),
         digests: new PostgresDigestRepository(database),
         emailDeliveries: new PostgresEmailDeliveryRepository(database),

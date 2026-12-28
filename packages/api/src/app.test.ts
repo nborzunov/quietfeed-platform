@@ -126,7 +126,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             OLDER_POSTS_PAGES_PER_SECOND: "50",
             // Without a DNS lookup: the blogs only exist here.
             DEV_TRUSTED_FEED_HOSTS:
-                "older.example,state.example,images.example,email.example,digest.example,live.example,search.example,waiting.example",
+                "older.example,state.example,images.example,email.example,digest.example,live.example,search.example,waiting.example,import.example",
         })
         app = await buildApp(config, {
             tracking: undefined,
@@ -380,6 +380,29 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             searchEnabled: true,
             searchText: false,
         })
+    })
+
+    test("a confirmed import subscribes in the background and tells the open event stream", async (t) => {
+        const ada = await reader("import.example")
+        const { port } = app.addresses()[0]!
+        const stream = await StreamClient.open(`http://127.0.0.1:${port}`, {
+            cookie: ada.cookie,
+        })
+        t.after(() => stream.close())
+        await ada.call("POST", "/import", {
+            opml: `<opml version="2.0"><body><outline text="Blog" xmlUrl="${ada.rssLink}"/></body></opml>`,
+        })
+        await eventually(async () => {
+            const { run } = (await ada.call("GET", "/import")).json() as {
+                run: { finishedAt?: string; subscribed: number }
+            }
+            assert.ok(run.finishedAt)
+            assert.equal(run.subscribed, 1)
+        })
+        assert.ok(await ada.subscription())
+        await eventually(() =>
+            assert.ok(stream.events("import.progress").length > 0),
+        )
     })
 
     test("opening the app makes a Source that was not checked for hours due", async () => {

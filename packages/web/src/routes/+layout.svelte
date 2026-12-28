@@ -11,6 +11,7 @@
 	import { Tooltip } from 'bits-ui'
 	import ConnectionBanner from '#lib/components/connection-banner.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
+	import { subscriptionImport } from '#lib/imports/state.ts'
 	import { sharedRealtime } from '#lib/realtime/state.ts'
 	import { SESSION_ENDED_PARAM } from '#lib/auth/session.ts'
 	import { page } from '$app/state'
@@ -103,6 +104,7 @@
 		if (!accountId) return
 		const release = sharedRealtime().connect()
 		notificationFeed.start()
+		const stopImports = subscriptionImport.connect(invalidateAll)
 		// The account's keyboard shortcuts, and the ones that work on every page.
 		void shortcuts.load()
 		const stopListening = listenForShortcuts()
@@ -131,6 +133,7 @@
 			shortcuts.clear()
 			stopWatching()
 			notificationFeed.stop()
+			stopImports()
 			release()
 		}
 	}

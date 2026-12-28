@@ -1,4 +1,5 @@
 import { browserAccountSync } from '#lib/auth/account-sync.ts'
+import type { ErrorCode } from '../../../api/src/api/errorCodes.ts'
 import {
 	failureKind,
 	failureMessage,
@@ -492,6 +493,75 @@ export function subscribeToSource(
 		jsonInit<SourceLinkRequest>('POST', { userId, rawRssLink }),
 		fetchImpl,
 	)
+}
+
+/** What a picked OPML file holds, before anything is imported. */
+export type ImportSummary = {
+	feeds: number
+	groups: number
+	alreadySubscribed: number
+}
+
+export type ImportEntry = {
+	link: string
+	title?: string
+	/** Absent until its turn came. */
+	outcome?: 'subscribed' | 'alreadySubscribed' | 'failed'
+	error?: ErrorCode
+}
+
+/** The reader's latest import, running or finished. */
+export type ImportRun = {
+	id: string
+	startedAt: string
+	finishedAt?: string
+	total: number
+	done: number
+	subscribed: number
+	alreadySubscribed: number
+	failed: number
+	entries: ImportEntry[]
+}
+
+export function previewImport(
+	opml: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ImportSummary> {
+	return request('/import/preview', jsonInit('POST', { opml }), fetchImpl)
+}
+
+export async function startImport(
+	opml: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ImportRun> {
+	const { run } = await request<{ run: ImportRun }>(
+		'/import',
+		jsonInit('POST', { opml }),
+		fetchImpl,
+	)
+	return run
+}
+
+export async function getImport(
+	fetchImpl: typeof fetch = fetch,
+): Promise<ImportRun | null> {
+	const { run } = await request<{ run: ImportRun | null }>(
+		'/import',
+		undefined,
+		fetchImpl,
+	)
+	return run
+}
+
+export async function retryImport(
+	fetchImpl: typeof fetch = fetch,
+): Promise<ImportRun> {
+	const { run } = await request<{ run: ImportRun }>(
+		'/import/retry',
+		jsonInit('POST'),
+		fetchImpl,
+	)
+	return run
 }
 
 export function unsubscribeFromSource(

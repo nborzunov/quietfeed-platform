@@ -312,7 +312,7 @@ test(
 		await subscribe(page, quietSource)
 		await openHelp(page, isMobile)
 		const main = page.getByRole('main')
-		await expect(main.getByRole('listitem')).toHaveCount(8)
+		await expect(main.getByRole('listitem')).toHaveCount(9)
 		await page.screenshot({ path: info.outputPath('help.png') })
 
 		await main

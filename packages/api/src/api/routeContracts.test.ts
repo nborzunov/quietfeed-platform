@@ -7,6 +7,7 @@ import { authRoutes } from "./auth.js"
 import { routeContracts } from "./contracts/registry.js"
 import { digestRoutes } from "./digests.js"
 import { feedRoutes } from "./feed.js"
+import { importRoutes } from "./imports.js"
 import { notificationRoutes } from "./notifications.js"
 import { searchRoutes } from "./search.js"
 import { settingsRoutes } from "./settings.js"
@@ -43,6 +44,12 @@ test("every route the web app calls uses a shared contract, and every contract h
             }),
         )
         await app.register(digestRoutes(options))
+        await app.register(
+            importRoutes({
+                deps: { importLimits: { maxBytes: 1, maxFeeds: 1 } } as never,
+                sessionUserId,
+            }),
+        )
         await app.register(notificationRoutes(options))
         await app.register(searchRoutes(options))
         await app.register(settingsRoutes(options))

@@ -104,6 +104,13 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	'topic-not-found': () => m.errors.topicNotFound,
 	'invalid-topic': () => m.errors.invalidTopic,
 	'stale-topic-structure': () => m.errors.staleTopicStructure,
+	// Importing Subscriptions
+	'invalid-opml': () => m.errors.invalidOpml,
+	'opml-too-large': () => m.errors.opmlTooLarge,
+	'opml-too-many-feeds': () => m.errors.opmlTooManyFeeds,
+	'opml-empty': () => m.errors.opmlEmpty,
+	'import-running': () => m.errors.importRunning,
+	'several-feeds': () => m.errors.severalFeeds,
 	// Settings and account
 	'invalid-timezone': () => m.errors.invalidTimezone,
 	'invalid-digest-settings': () => m.errors.invalidDigestSettings,

@@ -4,6 +4,13 @@ import { ErasureNotConfirmed } from "../domain/accounts/account.js"
 import { MissingDigest } from "../domain/digests/digest.js"
 import { MissingNotification } from "../domain/notifications/notification.js"
 import { InvalidNotificationSettings } from "../domain/notifications/notificationSettings.js"
+import { ImportRunning, MissingImportRun } from "../domain/imports/importRun.js"
+import {
+    InvalidOpml,
+    NoOpmlFeeds,
+    OpmlTooLarge,
+    TooManyOpmlFeeds,
+} from "../domain/imports/opmlSubscriptions.js"
 import { InvalidUnsubscribeToken } from "../domain/notifications/unsubscribeToken.js"
 import { InvalidPageCursor } from "../domain/pagination.js"
 import {
@@ -241,6 +248,13 @@ export const domainFailures: ReadonlyArray<
             error: "not-subscribed",
         },
     ],
+    // Importing Subscriptions
+    [InvalidOpml, 400, { error: "invalid-opml" }],
+    [OpmlTooLarge, 413, { error: "opml-too-large" }],
+    [TooManyOpmlFeeds, 400, { error: "opml-too-many-feeds" }],
+    [NoOpmlFeeds, 400, { error: "opml-empty" }],
+    [ImportRunning, 409, { error: "import-running" }],
+    [MissingImportRun, 404, NOT_FOUND],
     // Settings and account
     [InvalidNotificationSettings, 400, { error: "invalid-settings" }],
     [

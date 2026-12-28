@@ -23,6 +23,8 @@
 	import { page } from '$app/state'
 	import { createAccountState, confirmsEmail } from '#lib/account/state.ts'
 	import { saveFile } from '#lib/account/save-file.ts'
+	import ImportDialog from '#lib/components/import-dialog.svelte'
+	import { subscriptionImport } from '#lib/imports/state.ts'
 	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte'
 	import { createNotificationSettingsState } from '#lib/notifications/state.ts'
 	import NotificationsTab from '#lib/components/notifications/notifications-tab.svelte'
@@ -40,7 +42,12 @@
 		navigateForced,
 	} from '#lib/auth/forced-navigation.ts'
 	import type { Account } from '#lib/api.ts'
-	import { ArrowLeftIcon, DownloadSimpleIcon, TrashIcon } from 'phosphor-svelte'
+	import {
+		ArrowLeftIcon,
+		DownloadSimpleIcon,
+		FileArrowUpIcon,
+		TrashIcon,
+	} from 'phosphor-svelte'
 
 	const groupClass = `mt-6 ${listClass}`
 	const tabClass =
@@ -261,6 +268,21 @@
 			<Tabs.Content value="data" class="mt-6">
 				<div class={listClass}>
 					<SettingsRow
+						id="import-subscriptions"
+						title={m.imports.title}
+						description={m.imports.description}
+					>
+						<button
+							type="button"
+							class="{quietButtonClass} w-full sm:w-auto"
+							aria-describedby="import-subscriptions-description"
+							onclick={() => void subscriptionImport.openDialog()}
+						>
+							<FileArrowUpIcon size={18} aria-hidden="true" />
+							<span>{m.imports.action}</span>
+						</button>
+					</SettingsRow>
+					<SettingsRow
 						id="export-subscriptions"
 						title={m.exportSubscriptions}
 						description={m.exportSubscriptionsDescription}
@@ -331,6 +353,17 @@
 					</SettingsRow>
 				</div>
 			</Tabs.Content>
+			<ImportDialog
+				view={$subscriptionImport}
+				onRequestClose={subscriptionImport.requestClose}
+				onPick={(file) => void subscriptionImport.pick(file)}
+				onConfirm={() => void subscriptionImport.confirm()}
+				onRetry={() => void subscriptionImport.retry()}
+				onShowReport={subscriptionImport.showReport}
+				onAnother={subscriptionImport.importAnother}
+				onKeepEditing={subscriptionImport.keepEditing}
+				onDiscard={subscriptionImport.discard}
+			/>
 			<DeleteAccountDialog
 				open={$account.deleteOpen}
 				{email}

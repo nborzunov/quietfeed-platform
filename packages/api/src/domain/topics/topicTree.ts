@@ -270,6 +270,44 @@ export class TopicTree {
         ])
     }
 
+    /**
+     * A Topic for each group of an imported file, whose parents come first: the
+     * one with that name at that level, in any case, or a new one at its end.
+     */
+    withGroups(
+        groups: readonly { name: string; parent: number | null }[],
+        newId: () => string,
+    ): { tree: TopicTree; topicIds: string[] } {
+        const key = (parentId: string | null, name: string) =>
+            JSON.stringify([parentId, name.toLowerCase()])
+        const known = new Map<string, string>()
+        for (const topic of this.topics.toSorted(byPosition)) {
+            const place = key(topic.parentId, topic.name)
+            if (!known.has(place)) known.set(place, topic.id)
+        }
+        const created: TopicNode[] = []
+        const topicIds: string[] = []
+        for (const group of groups) {
+            const parentId =
+                group.parent === null ? null : topicIds[group.parent]!
+            const name = topicName(group.name)
+            const place = key(parentId, name)
+            let id = known.get(place)
+            if (!id) {
+                id = newId()
+                known.set(place, id)
+                created.push({
+                    id,
+                    parentId,
+                    name,
+                    position: this.topics.length + created.length,
+                })
+            }
+            topicIds.push(id)
+        }
+        return { tree: this.with([...this.topics, ...created]), topicIds }
+    }
+
     renameTopic(id: string, name: string): TopicTree {
         this.topic(id)
         const renamed = topicName(name)

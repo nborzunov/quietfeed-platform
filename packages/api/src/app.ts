@@ -17,10 +17,17 @@ import {
 } from "@fastify/type-provider-zod"
 import { z } from "zod"
 import { authRoutes, SESSION_COOKIE } from "./api/auth.js"
-import { registerErrorHandling } from "./api/errors.js"
+import { domainFailure, registerErrorHandling } from "./api/errors.js"
 import { accountRoutes } from "./api/account.js"
 import { eventRoutes, subscriptionChangeHook } from "./api/events.js"
 import { RealtimeHub } from "./application/realtime/realtimeHub.js"
+import { importRoutes } from "./api/imports.js"
+import {
+    bullmqImportQueue,
+    registerImportJobs,
+} from "./infrastructure/imports/importJobs.js"
+import { readOpml } from "./infrastructure/imports/readOpml.js"
+import { sitePace } from "./infrastructure/imports/sitePace.js"
 import { feedRoutes } from "./api/feed.js"
 import { unsubscribeRoutes } from "./api/unsubscribe.js"
 import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens.js"
@@ -328,6 +335,21 @@ export async function buildApp(
         now: () => new Date(),
     }
 
+    const importLog = app.log.child({ component: "imports" })
+    const importDeps = {
+        ...deps,
+        importRuns: app.repositories.importRuns,
+        importQueue: bullmqImportQueue(app.jobs),
+        importLimits: {
+            maxBytes: config.OPML_IMPORT_MAX_BYTES,
+            maxFeeds: config.OPML_IMPORT_MAX_FEEDS,
+        },
+        readOpml,
+        takeTurn: sitePace(1_000),
+        errorCode: (error: unknown) => domainFailure(error)?.body.error,
+        log: importLog,
+    }
+
     const postIndex = postIndexFromConfig(config)
     if (config.SEARCH_ENABLED === "true" && !postIndex)
         app.log.warn(
@@ -459,6 +481,17 @@ export async function buildApp(
             sessionUserId,
         }),
     )
+    await app.register(
+        importRoutes({
+            deps: importDeps,
+            sessionUserId,
+            rateLimit: redisRateLimit(app.redis.command, {
+                nameSpace: "media-crawler:rate-limit:import:",
+                failClosed: false,
+            }),
+        }),
+    )
+    registerImportJobs(app.jobs, importDeps, { log: importLog })
     await app.register(
         digestRoutes({
             deps: {

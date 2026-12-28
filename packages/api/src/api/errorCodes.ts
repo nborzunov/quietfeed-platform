@@ -43,6 +43,13 @@ export const ERROR_CODES = [
     "topic-not-found",
     "invalid-topic",
     "stale-topic-structure",
+    // Importing Subscriptions
+    "invalid-opml",
+    "opml-too-large",
+    "opml-too-many-feeds",
+    "opml-empty",
+    "import-running",
+    "several-feeds",
     // Settings and account
     "invalid-timezone",
     "invalid-digest-settings",

@@ -74,6 +74,20 @@ export type ContractChecks = [
 	Expect<
 		Same<api.AccountDeletion, C.ContractBody<typeof C.deleteAccountContract>>
 	>,
+	// Importing Subscriptions
+	Expect<
+		Same<
+			Result<typeof api.previewImport>,
+			Ok<C.ContractResponse<typeof C.previewImportContract>>
+		>
+	>,
+	Expect<Same<api.ImportRun, C.ImportRunView>>,
+	Expect<
+		Same<
+			{ run: Result<typeof api.getImport> },
+			Ok<C.ContractResponse<typeof C.getImportContract>>
+		>
+	>,
 	// Subscriptions
 	Expect<
 		Same<

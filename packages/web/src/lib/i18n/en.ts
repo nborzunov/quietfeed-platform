@@ -19,6 +19,14 @@ export const messages = {
 		topicMoved: (name: string, place: string) => `Moved ${name} to ${place}`,
 		structureSaved: 'Topics saved',
 		settingsSaved: 'Changes saved',
+		imported: ({
+			subscribed,
+			failed,
+		}: {
+			subscribed: number
+			failed: number
+		}) =>
+			`Import finished: ${subscribed} subscribed${failed > 0 ? `, ${failed} failed` : ''}`,
 		shortcutsReset: 'Shortcuts reset',
 		notifyAllOff: 'Subscription notifications turned off',
 		notificationsRead: 'All Notifications marked as read',
@@ -487,6 +495,41 @@ export const messages = {
 					},
 				],
 				action: 'Change the text',
+			},
+			'move-from-another-reader': {
+				title: 'Move from another reader',
+				summary: 'Import your feeds from a file, or take them with you.',
+				action: 'Open Data settings',
+				sections: [
+					{
+						heading: 'Import your feeds',
+						steps: [
+							'In your other reader, export your feeds. The file is called OPML.',
+							'Here, open Settings → Data and choose Import OPML.',
+							'Choose the file, check what it holds, then confirm.',
+						],
+						paragraphs: [
+							'Groups become Topics. A group with the name of a Topic you have fills that Topic.',
+							'Sources you already follow stay where they are.',
+							'New Subscriptions start with their existing Posts read and Notify off.',
+							'It runs in the background, so you can close the page.',
+						],
+					},
+					{
+						heading: 'If some feeds failed',
+						steps: [
+							'Open Settings → Data, choose Import OPML, then Show the last import.',
+							'Each failed feed says why. For sites that were down, wait a few minutes, then choose Try failed again.',
+						],
+					},
+					{
+						heading: 'Take your feeds with you',
+						steps: [
+							'Open Settings → Data and choose Download OPML.',
+							'Import the file in another reader, or here in another account.',
+						],
+					},
+				],
 			},
 			shortcuts: {
 				title: 'Keyboard shortcuts',
@@ -1165,6 +1208,14 @@ export const messages = {
 		invalidTopic: 'A Topic needs a name and can’t go inside itself.',
 		staleTopicStructure:
 			'Your Topics changed while you were editing. Reload the page.',
+		invalidOpml: 'This isn’t an OPML file. Export one from your other reader.',
+		opmlTooLarge: 'This file is too large to import.',
+		opmlTooManyFeeds:
+			'This file has too many feeds to import. Split it, then import each part.',
+		opmlEmpty: 'There are no feeds in this file. Choose another one.',
+		importRunning: 'An import is still running. Wait until it finishes.',
+		severalFeeds:
+			'This site has several feeds. Paste its link in Add a subscription to pick one.',
 		invalidTimezone: 'Choose a time zone from the list.',
 		invalidDigestSettings: 'Choose a day and time for your Digest.',
 		invalidSettings: 'Some settings aren’t valid. Check them, then save again.',
@@ -1370,6 +1421,40 @@ export const messages = {
 	retrying: 'Retrying…',
 	data: 'Data',
 	account: 'Account',
+	imports: {
+		title: 'Import subscriptions',
+		description: 'From an OPML file that another reader exported.',
+		action: 'Import OPML',
+		dialogDescription:
+			'Most readers can export your feeds as an OPML file. Groups in it become Topics.',
+		chooseFile: 'Choose a file',
+		chooseAnother: 'Choose another file',
+		reading: 'Reading the file…',
+		lastReport: 'Show the last import',
+		summary: (feeds: number, groups: number) =>
+			`${feeds} ${feeds === 1 ? 'feed' : 'feeds'}${groups > 0 ? ` in ${groups} ${groups === 1 ? 'group' : 'groups'}` : ''}`,
+		summaryFollowed: (count: number) =>
+			`You already follow ${count} of them. They stay where they are.`,
+		summaryRules:
+			'New Subscriptions start with their existing Posts read and Notify off.',
+		confirm: (feeds: number) =>
+			`Import ${feeds} ${feeds === 1 ? 'feed' : 'feeds'}`,
+		starting: 'Starting…',
+		running: (done: number, total: number) => `${done} of ${total} feeds`,
+		runningTitle: 'Importing',
+		runningHint: 'You can close this and keep reading.',
+		finishedTitle: 'Import finished',
+		finished: (subscribed: number, failed: number) =>
+			`${subscribed} subscribed${failed > 0 ? `, ${failed} failed` : ''}`,
+		outcomes: {
+			failed: (count: number) => `Failed (${count})`,
+			subscribed: (count: number) => `Subscribed (${count})`,
+			alreadySubscribed: (count: number) => `Already subscribed (${count})`,
+		},
+		retry: 'Try failed again',
+		another: 'Import another file',
+		discard: 'The file you chose won’t be imported.',
+	},
 	exportSubscriptions: 'Export subscriptions',
 	exportSubscriptionsDescription: 'For importing into another reader.',
 	downloadOpml: 'Download OPML',

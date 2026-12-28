@@ -3,6 +3,12 @@
 	"description": "Exact incumbent exceptions scoped by file. New exceptions require a reason and design review; no automatic baseline-update command.",
 	"exceptions": [
 		{
+			"file": "packages/web/src/lib/components/import-dialog.svelte",
+			"rule": "arbitrary-utility",
+			"value": "w-[min(34rem,calc(100vw-1.5rem))]",
+			"reason": "The Add a subscription dialog's documented width: importing is its sibling, with the same content width."
+		},
+		{
 			"file": "packages/web/src/lib/components/add-source-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "w-[min(34rem,calc(100vw-1.5rem))]",

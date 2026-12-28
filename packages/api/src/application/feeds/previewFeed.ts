@@ -87,14 +87,16 @@ function toPreview(
     }
 }
 
+export type PreviewFeedDeps = RefreshSourceDeps & {
+    sourceLinks: SourceLinkResolver
+    /** Finds the feed when the link opens a web page instead. */
+    feedPages: FeedPages
+    archivedImages: ArchivedImageReader
+}
+
 export async function previewFeed(
     input: PreviewFeedInput,
-    deps: RefreshSourceDeps & {
-        sourceLinks: SourceLinkResolver
-        /** Finds the feed when the link opens a web page instead. */
-        feedPages: FeedPages
-        archivedImages: ArchivedImageReader
-    },
+    deps: PreviewFeedDeps,
 ): Promise<PreviewFeedResult | { choices: FeedChoice[] }> {
     const userId = input.userId.trim()
     if (userId.length === 0)

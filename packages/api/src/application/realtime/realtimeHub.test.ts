@@ -147,6 +147,28 @@ test("invalidate reloads the list so a new Subscription's Source events arrive",
     hub.close()
 })
 
+test("an import's progress reloads the list, for the Sources it subscribed to", async () => {
+    const { bus, hub, links } = setup()
+    const sink = new RecordingSink()
+    await hub.connect("u1", sink)
+    links.set("u1", [feedA, feedB])
+    await bus.publish("import.progress", {
+        userId: "u1",
+        runId: "r1",
+        state: "running",
+        total: 2,
+        done: 1,
+        subscribed: 1,
+        alreadySubscribed: 0,
+        failed: 0,
+    })
+    await eventually(async () => {
+        await bus.publish("source.refreshState", refreshing(feedB))
+        assert.ok(sink.names().includes("source.refreshState"))
+    })
+    hub.close()
+})
+
 test("a user event naming an unknown Source reloads the list, at most once per gap", async () => {
     const { bus, hub, links, queries, clock } = setup({
         audienceHintGapMs: 5_000,
