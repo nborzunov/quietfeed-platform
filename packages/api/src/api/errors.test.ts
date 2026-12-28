@@ -21,7 +21,10 @@ import {
     InvalidPostList,
 } from "../domain/posts/postList.js"
 import { InvalidPost } from "../domain/posts/post.js"
-import { SourceUnavailable } from "../domain/sources/refreshPolicy.js"
+import {
+    RefreshesBusy,
+    SourceUnavailable,
+} from "../domain/sources/refreshPolicy.js"
 import {
     InvalidRawRssLink,
     InvalidSource,
@@ -254,6 +257,7 @@ for (const [name, error] of [
         }),
     ],
     ["a pool timeout", new Error("timeout exceeded when trying to connect")],
+    ["a refresh whose turn did not come", new RefreshesBusy()],
     [
         "Redis refusing a command",
         new Error(

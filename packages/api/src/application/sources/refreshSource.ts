@@ -372,7 +372,7 @@ export async function refreshPostsAndSource(
     }
     const request = (async () => {
         const result = deps.sources.serializeRefresh
-            ? await deps.sources.serializeRefresh(rssLink, work)
+            ? await deps.sources.serializeRefresh(rssLink, work, mode)
             : await deps.transaction(work)
         if (result.finalSource)
             // After commit, so a reader that reloads sees the stored outcome.
