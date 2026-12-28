@@ -4,6 +4,10 @@
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import type { Snippet } from 'svelte'
 	import type { Attachment } from 'svelte/attachments'
+	import { nearEnd } from '#lib/navigation/near-end.ts'
+	import CarryOverLink from '#lib/components/search/carry-over.svelte'
+	import LoadMoreRow from '#lib/components/load-more-row.svelte'
+	import { noTitlesCopy, type CarryOver } from '#lib/search/copy.ts'
 	import PostRow from '#lib/components/post-row.svelte'
 	import Spinner from '#lib/components/spinner.svelte'
 	import Tip from '#lib/components/tip.svelte'
@@ -25,7 +29,7 @@
 		type KindFilter,
 	} from '#lib/reader/href.ts'
 	import { NEW_POSTS, type OlderPostsNote } from '#lib/reader/post-list.ts'
-	import { iconButtonClass, quietButtonClass } from '#lib/reader/styles.ts'
+	import { iconButtonClass } from '#lib/reader/styles.ts'
 	import { kindLabel, postCountLabel } from '#lib/reader/text.ts'
 	import { listHasArtwork } from '#lib/reader/media.ts'
 
@@ -67,6 +71,7 @@
 		refresh,
 		emptyDescription,
 		emptyAction,
+		carryOver,
 	}: {
 		/** `NEW_POSTS`, a collection (`favorite`, `later`) or a Source link. */
 		view: string
@@ -79,6 +84,8 @@
 		emptyDescription?: string
 		/** What to do about a list without Posts (not a filtered one). */
 		emptyAction?: Snippet
+		/** The title filter has words: global search takes them further. */
+		carryOver: CarryOver | null
 		items: FeedItem[]
 		/** Posts in the list with its filters. */
 		count: number
@@ -138,25 +145,6 @@
 	let listHref = $derived(readerHref({ kind, source: SUBSCRIPTIONS_VIEW }))
 	/** A search or filter narrows the list: the count then stays in view. */
 	let filtered = $derived(count !== listCount)
-
-	/**
-	 * Runs `action` when the end of the list comes into view: the next page, or
-	 * older Posts sooner. It observes again after each page and load, so a
-	 * sentinel that stays in view still asks.
-	 */
-	const nearEnd =
-		(action: () => void, ..._watched: unknown[]): Attachment<HTMLElement> =>
-		(node) => {
-			const root = node.closest('[data-scroll-viewport]')
-			const observer = new IntersectionObserver(
-				(entries) => {
-					if (entries.some((entry) => entry.isIntersecting)) action()
-				},
-				{ root, rootMargin: '0px 0px 600px 0px' },
-			)
-			observer.observe(node)
-			return () => observer.disconnect()
-		}
 
 	/** After leaving a Post, its row (or the next unread one) is selected and in view. */
 	function revealSelected(postId: string): Attachment<HTMLElement> {
@@ -294,6 +282,16 @@
 				</div>
 			{/each}
 		</div>
+	{:else if items.length === 0 && carryOver && !awaitingOlder && olderNotes.length === 0}
+		{@const copy = noTitlesCopy(view, carryOver)}
+		<EmptyState
+			class="min-h-0 flex-1 overflow-y-auto"
+			illustration="search"
+			title={copy.title}
+			description={copy.description}
+		>
+			<CarryOverLink to={carryOver} variant="button" />
+		</EmptyState>
 	{:else if items.length === 0 && !awaitingOlder && olderNotes.length === 0}
 		<EmptyState
 			class="min-h-0 flex-1 overflow-y-auto"
@@ -314,7 +312,7 @@
 							? m.nothingSavedForLater
 							: m.noPostsYet}
 			description={listCount > 0
-				? m.clearSearchOrFilters
+				? m.clearYourFilters
 				: (emptyDescription ??
 					(newPosts
 						? m.allCaughtUpDescription
@@ -358,34 +356,13 @@
 						/>
 					{/each}
 					{#if hasMore || loadingMore || moreError}
-						<li
-							class="grid min-h-16 place-items-center py-3"
-							{@attach nearEnd(
-								() => onLoadMore(),
-								items.length,
-								loading,
-								loadingMore,
-							)}
-						>
-							{#if moreError}
-								<div class="grid justify-items-center gap-2">
-									<p class="text-sm text-accent" role="status">
-										{m.morePostsFailed}
-									</p>
-									<button
-										type="button"
-										class={quietButtonClass}
-										onclick={() => onLoadMore({ retry: true })}
-									>
-										{m.retry}
-									</button>
-								</div>
-							{:else}
-								<span class="text-muted" role="status">
-									<Spinner /><span class="sr-only">{m.loadingMorePosts}</span>
-								</span>
-							{/if}
-						</li>
+						<LoadMoreRow
+							shown={items.length}
+							{loading}
+							{loadingMore}
+							{moreError}
+							{onLoadMore}
+						/>
 					{:else if awaitingOlder}
 						<li
 							class="grid min-h-16 place-items-center py-3"
@@ -413,6 +390,9 @@
 							</p>
 						</li>
 					{/each}
+					{#if carryOver && !hasMore && !loadingMore && !moreError && !awaitingOlder}
+						<li><CarryOverLink to={carryOver} variant="row" /></li>
+					{/if}
 				</ul>
 			</ScrollArea.Viewport>
 			<ScrollArea.Scrollbar

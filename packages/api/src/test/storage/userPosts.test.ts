@@ -219,3 +219,85 @@ storageScenario(
         assert.deepEqual(await read("oldest", 2), newest.toReversed())
     },
 )
+
+storageScenario(
+    "a search may find followed Sources, and Favorite and Later Posts of others",
+    async (scenario) => {
+        const { storage, ada, grace, news, videos, left } =
+            await readers(scenario)
+        const { id } = scenario
+        const reach = async (
+            userId: string,
+            filters: Parameters<typeof storage.userPosts.searchableBy>[1] = {},
+        ) => {
+            const found = await storage.userPosts.searchableBy(userId, filters)
+            return {
+                rssLinks: found.rssLinks.toSorted(),
+                postIds: found.postIds.toSorted(),
+            }
+        }
+        // `l1` is only unread, and `n3` is a Favorite of a followed Source.
+        assert.deepEqual(await reach(ada), {
+            rssLinks: [news, videos].toSorted(),
+            postIds: [],
+        })
+        await storage.userPosts.toggle(ada, id("l1"), "later")
+        assert.deepEqual((await reach(ada)).postIds, [id("l1")])
+        assert.deepEqual(await reach(ada, { rssLink: left }), {
+            rssLinks: [],
+            postIds: [id("l1")],
+        })
+        assert.deepEqual(await reach(ada, { rssLink: news }), {
+            rssLinks: [news],
+            postIds: [],
+        })
+        // These Sources have no Kind yet, which counts as Posts.
+        assert.equal((await reach(ada, { kind: "posts" })).rssLinks.length, 2)
+        assert.deepEqual(await reach(ada, { kind: "video" }), {
+            rssLinks: [],
+            postIds: [],
+        })
+        assert.deepEqual(await reach(grace), { rssLinks: [news], postIds: [] })
+    },
+)
+
+storageScenario(
+    "Posts by id come with the reader's own state; ones that are gone are left out",
+    async (scenario) => {
+        const { storage, ada, grace } = await readers(scenario)
+        const { id } = scenario
+        const listed = async (userId: string) =>
+            (
+                await storage.userPosts.listByIds(userId, [
+                    id("n1"),
+                    id("n3"),
+                    id("l1"),
+                    id("gone"),
+                ])
+            )
+                .map(({ post, userPost, subscribed }) => [
+                    post.id,
+                    userPost.readState,
+                    Boolean(userPost.favoriteAt),
+                    subscribed,
+                ])
+                .toSorted()
+        assert.deepEqual(
+            await listed(ada),
+            [
+                [id("n1"), "unread", false, true],
+                [id("n3"), "read", true, true],
+                [id("l1"), "unread", false, false],
+            ].toSorted(),
+        )
+        assert.deepEqual(
+            await listed(grace),
+            [
+                [id("n1"), "unread", false, true],
+                [id("n3"), "read", false, true],
+                [id("l1"), "read", false, false],
+            ].toSorted(),
+        )
+        assert.deepEqual(await storage.userPosts.listByIds(ada, []), [])
+    },
+)

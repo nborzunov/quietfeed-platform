@@ -21,6 +21,7 @@
 	import { articleHtml } from '#lib/reader/html.ts'
 	import { spotifyEpisodeId, youtubeId } from '#lib/reader/media.ts'
 	import { iconButtonClass } from '#lib/reader/styles.ts'
+	import { isPlainClick } from '#lib/navigation/plain-click.ts'
 	import {
 		formatWhen,
 		httpLink,
@@ -33,6 +34,8 @@
 		sourceName,
 		sourceKind,
 		backHref,
+		backLabel = m.backToPosts,
+		onBack,
 		busy,
 		onToggle,
 		onCollection,
@@ -46,6 +49,10 @@
 		sourceName: string
 		sourceKind: SourceKind | undefined
 		backHref: string
+		/** Where Back leads, when not to a Post list. */
+		backLabel?: string
+		/** Takes over a plain click on Back, whose link still opens elsewhere. */
+		onBack?: () => void
 		busy: boolean
 		onSubscribe: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
@@ -77,12 +84,17 @@
 	<!-- One centred reading column, so a wide Post pane has no empty band on one side. -->
 	<div class="mx-auto max-w-3xl @7xl:max-w-4xl">
 		<header class="flex items-start gap-3">
-			<Tip content={m.backToPosts} side="bottom" shortcut="post.close">
+			<Tip content={backLabel} side="bottom" shortcut="post.close">
 				{#snippet trigger({ props })}<a
 						{...props}
 						href={backHref}
 						class="{iconButtonClass} shrink-0"
-						aria-label={m.backToPosts}
+						aria-label={backLabel}
+						onclick={(event) => {
+							if (!onBack || !isPlainClick(event)) return
+							event.preventDefault()
+							onBack()
+						}}
 					>
 						<ArrowLeftIcon size={20} aria-hidden="true" />
 					</a>{/snippet}

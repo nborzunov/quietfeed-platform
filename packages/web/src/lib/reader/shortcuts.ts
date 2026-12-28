@@ -63,10 +63,38 @@ export type ReaderShortcutActions = {
 	loadMore: () => void
 }
 
-function step<T>(list: T[], index: number, by: 1 | -1): T | undefined {
+/** The neighbour of `index` in a list; from no selection, its first or last. */
+export function step<T>(list: T[], index: number, by: 1 | -1): T | undefined {
 	if (list.length === 0) return undefined
 	if (index < 0) return by === 1 ? list[0] : list[list.length - 1]
 	return list[index + by]
+}
+
+/** The keys that act on the open Post, wherever it is open; without one they do nothing. */
+export function openPostShortcuts(
+	view: () => Pick<ReaderShortcutView, 'openPost' | 'busy'>,
+	actions: Pick<
+		ReaderShortcutActions,
+		'toggleRead' | 'toggleCollection' | 'openOriginal'
+	>,
+): ShortcutHandlers {
+	const withOpenPost = (run: (post: { postId: string }) => void) => () => {
+		const { openPost, busy } = view()
+		if (openPost && !busy) run(openPost)
+	}
+	return {
+		'post.toggleRead': withOpenPost((post) => actions.toggleRead(post.postId)),
+		'post.favorite': withOpenPost((post) =>
+			actions.toggleCollection(post.postId, 'favorite'),
+		),
+		'post.later': withOpenPost((post) =>
+			actions.toggleCollection(post.postId, 'later'),
+		),
+		'post.openOriginal': () => {
+			const link = httpLink(view().openPost?.link ?? '')
+			if (link) actions.openOriginal(link)
+		},
+	}
 }
 
 /**
@@ -77,7 +105,6 @@ export function readerShortcuts(
 	view: () => ReaderShortcutView,
 	actions: ReaderShortcutActions,
 ): ShortcutHandlers {
-	const openPost = () => view().openPost
 	const movePost = (by: 1 | -1) => {
 		const { items, post, focusPostId, focusIsNext, kind, source, hasMore } =
 			view()
@@ -105,11 +132,8 @@ export function readerShortcuts(
 		const next = step(shown, index, by)
 		if (next) actions.navigate(readerHref({ kind, source: next.rssLink }))
 	}
-	const withOpenPost = (run: (post: { postId: string }) => void) => () => {
-		const post = openPost()
-		if (post && !view().busy) run(post)
-	}
 	return {
+		...openPostShortcuts(view, actions),
 		'post.next': () => movePost(1),
 		'post.previous': () => movePost(-1),
 		'subscription.next': () => moveSubscription(1),
@@ -117,17 +141,6 @@ export function readerShortcuts(
 		'post.close': () => {
 			const { kind, source, post } = view()
 			if (post) actions.navigate(readerHref({ kind, source }))
-		},
-		'post.toggleRead': withOpenPost((post) => actions.toggleRead(post.postId)),
-		'post.favorite': withOpenPost((post) =>
-			actions.toggleCollection(post.postId, 'favorite'),
-		),
-		'post.later': withOpenPost((post) =>
-			actions.toggleCollection(post.postId, 'later'),
-		),
-		'post.openOriginal': () => {
-			const link = httpLink(openPost()?.link ?? '')
-			if (link) actions.openOriginal(link)
 		},
 		'subscription.refresh': () => {
 			const { openFeed: feed, busy, refreshing, now } = view()

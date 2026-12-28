@@ -22,6 +22,7 @@ test("metrics distinguish zero counts from unavailable data", () => {
     const metrics = prometheusMetrics({
         redisUp: false,
         email: { pending: 2, sending: 0, failed: 1 },
+        search: { waiting: 3, rejected: 1, oldestSeconds: 12.5 },
     })
     assert.match(metrics, /media_crawler_redis_up 0\n/)
     assert.doesNotMatch(metrics, /media_crawler_dead_letter_jobs/)
@@ -37,8 +38,14 @@ test("metrics distinguish zero counts from unavailable data", () => {
         metrics,
         /media_crawler_email_deliveries\{status="failed"\} 1\n/,
     )
+    assert.match(metrics, /media_crawler_search_changes\{state="waiting"\} 3\n/)
+    assert.match(
+        metrics,
+        /media_crawler_search_changes\{state="rejected"\} 1\n/,
+    )
+    assert.match(metrics, /media_crawler_search_oldest_change_seconds 12\.5\n/)
     assert.doesNotMatch(
         prometheusMetrics({ redisUp: false }),
-        /media_crawler_email_deliveries/,
+        /media_crawler_(email_deliveries|search)/,
     )
 })

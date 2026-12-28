@@ -98,6 +98,10 @@ function failure(response: Response, body: FailureBody | null): ApiError {
 export type Account = {
 	id: string
 	email: string
+	/** Global search is on for this deployment. */
+	searchEnabled: boolean
+	/** The reader's setting: global search also looks in the text of Posts. */
+	searchText: boolean
 }
 
 export type SignInCodeRequest = { email: string }
@@ -347,7 +351,15 @@ export async function readAccount(
 		if (!response.ok) return accountFailure(response)
 		const account = (await response.json().catch(() => null)) as Account | null
 		if (!account) return { account: null, connection: 'unreachable' }
-		return { account, connection: null }
+		return {
+			// An API from before global search says nothing about it.
+			account: {
+				...account,
+				searchEnabled: account.searchEnabled ?? false,
+				searchText: account.searchText ?? true,
+			},
+			connection: null,
+		}
 	}
 	const first = await attempt()
 	// Answers and being offline are final; any other fault gets one more try.
@@ -516,6 +528,50 @@ export async function listPosts(
 	const { ok: _ok, ...body } = await request<PostPage & { ok: true }>(
 		`/feed/posts?${params}`,
 		undefined,
+		fetchImpl,
+	)
+	return body
+}
+
+/** A part of a result's text; `hit` marks what the search matched. */
+export type SearchPiece = { text: string; hit: boolean }
+
+export type SearchResult = {
+	post: PostSummary
+	title: SearchPiece[]
+	/** Where the text matched; empty when only titles are searched. */
+	excerpt: SearchPiece[]
+}
+
+export type SearchOrder = 'best' | 'newest' | 'oldest'
+
+/** A global search over every Post the reader may see. */
+export type SearchRequest = {
+	q: string
+	kind?: SourceKind
+	source?: string
+	order?: SearchOrder
+	limit?: number
+	cursor?: string
+}
+
+export type SearchResultPage = {
+	results: SearchResult[]
+	nextCursor: string | null
+	count: number
+	/** Nothing matched exactly: these Posts have similar words. */
+	approximate: boolean
+}
+
+/** The words travel in the body, so no log or address on the way keeps them. */
+export async function searchPosts(
+	search: SearchRequest,
+	options: { signal?: AbortSignal } = {},
+	fetchImpl: typeof fetch = fetch,
+): Promise<SearchResultPage> {
+	const { ok: _ok, ...body } = await request<SearchResultPage & { ok: true }>(
+		'/search/posts',
+		{ ...jsonInit<SearchRequest>('POST', search), signal: options.signal },
 		fetchImpl,
 	)
 	return body
@@ -784,6 +840,8 @@ export type NotificationSettings = {
 	/** Global channels; in-app is always on. */
 	channels: { email: boolean }
 	digest: DigestSettings
+	/** Global search also looks in the text of Posts. */
+	search: { text: boolean }
 }
 
 export type SubscriptionNotify = {
@@ -946,6 +1004,18 @@ export async function updateChannels(
 	const body = await request<{ settings: NotificationSettings }>(
 		'/settings/channels',
 		jsonInit('PUT', channels),
+		fetchImpl,
+	)
+	return body.settings
+}
+
+export async function updateSearchSettings(
+	search: { text: boolean },
+	fetchImpl: typeof fetch = fetch,
+): Promise<NotificationSettings> {
+	const body = await request<{ settings: NotificationSettings }>(
+		'/settings/search',
+		jsonInit('PUT', search),
 		fetchImpl,
 	)
 	return body.settings

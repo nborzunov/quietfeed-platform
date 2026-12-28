@@ -1,15 +1,13 @@
 import { writable, type Readable } from 'svelte/store'
-// The one runtime import from the API, allowed because the file imports nothing
-// (enforced by `notifications/rules.shared.test.ts`).
-import {
-	effectiveBindings,
-	type ShortcutActionId,
-	type ShortcutBindings,
+import type {
+	ShortcutActionId,
+	ShortcutBindings,
 } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
+import { deviceBindings } from './device.ts'
 
 export type { ShortcutActionId, ShortcutBindings }
 
-const bindings = writable<ShortcutBindings>(effectiveBindings({}))
+const bindings = writable<ShortcutBindings>(deviceBindings({}))
 
 /**
  * The key of every action, for display only (tooltips, menu hints). It holds

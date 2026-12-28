@@ -23,6 +23,13 @@ export const quietButtonClass =
 export const dialogPanelClass =
 	'modal-panel fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1.5rem)] -translate-x-1/2 -translate-y-1/2 rounded-[2rem] border border-line/70 bg-canvas p-1.5 shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)] outline-none'
 
+/**
+ * The global search overlay: near the top, so results grow downwards, on the reader surface.
+ * It keeps the dialog's radius and shadow.
+ */
+export const overlayPanelClass =
+	'fixed inset-x-3 top-24 z-50 mx-auto flex max-h-3/4 max-w-2xl flex-col overflow-hidden rounded-[2rem] border border-line/70 bg-reader shadow-[0_28px_72px_-34px_rgba(24,24,27,0.42)] outline-none'
+
 export const dialogBodyClass = 'rounded-[calc(2rem-0.375rem)] bg-reader'
 
 export const tooltipClass =

@@ -48,6 +48,7 @@ async function signInApp(
         authRoutes({
             auth,
             secureCookie: false,
+            search: { enabled: true, settings: storage.searchSettings },
             rateLimitMax: max,
             rateLimit: redisRateLimit(redis, {
                 nameSpace: "test:auth:",

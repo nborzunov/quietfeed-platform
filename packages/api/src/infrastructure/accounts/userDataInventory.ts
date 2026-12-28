@@ -9,6 +9,7 @@ import {
     imageObjectDeletions,
     notifications,
     posts,
+    searchIndexChanges,
     sessions,
     signInCodes,
     sourceHistories,
@@ -240,6 +241,16 @@ export const userDataInventory: InventoryEntry[] = [
         erase: {
             retained:
                 "Bucket objects of the shared image archive waiting for deletion hold no account data",
+        },
+    },
+    {
+        table: searchIndexChanges,
+        export: {
+            excluded: "Search upkeep: shared Post ids with no account data",
+        },
+        erase: {
+            retained:
+                "Its rows make `search.sync` remove the search copies of erased Posts; they hold shared Post ids only and go once processed",
         },
     },
 ]

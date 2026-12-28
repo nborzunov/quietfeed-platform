@@ -44,7 +44,8 @@
 		class: frame,
 	}: {
 		title: string
-		description: string
+		/** Text, or text with a link in it. */
+		description: string | Snippet
 		children?: Snippet
 		illustration?: ComponentProps<typeof EmptyIllustration>['variant']
 		/** Classes for the frame that places the state (e.g. centring in a pane). */
@@ -66,7 +67,7 @@
 		<p
 			class="empty-state-description max-w-sm text-base leading-relaxed text-pretty text-muted"
 		>
-			{description}
+			{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
 		</p>
 		{#if children}{@render children()}{/if}
 	</div>

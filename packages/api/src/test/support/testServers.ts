@@ -15,12 +15,19 @@ const { startRedisContainer } = (await tsImport(
 /*
  * Runs once around a whole test run (`--test-global-setup`): starts a
  * disposable PostgreSQL without a TEST_DATABASE_URL, and a disposable Redis
- * without a TEST_REDIS_URL. Test processes inherit the addresses.
+ * without a TEST_REDIS_URL. Test processes inherit the addresses. It also names
+ * the run's Elasticsearch container, which the first search test starts
+ * (`elasticsearchContainer.ts`).
  */
 
 const started: (() => void)[] = []
 
 export async function globalSetup() {
+    const search = `rf-test-elasticsearch-${randomUUID().slice(0, 8)}`
+    process.env.TEST_ELASTICSEARCH_CONTAINER = search
+    // Nothing to remove when no search test ran.
+    if (dockerAvailable())
+        started.push(() => docker(["rm", "-f", "-v", search]))
     try {
         if (!process.env.TEST_REDIS_URL && dockerAvailable()) {
             const redis = await startRedisContainer()

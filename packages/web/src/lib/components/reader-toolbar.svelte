@@ -4,7 +4,7 @@
 	import {
 		ArrowDownIcon,
 		CheckIcon,
-		MagnifyingGlassIcon,
+		FunnelSimpleIcon,
 		SlidersHorizontalIcon,
 		TreeStructureIcon,
 		XIcon,
@@ -66,6 +66,9 @@
 	let sortLabel = $derived(
 		sorts.find((sort) => sort.value === value.sort)?.label ?? m.sort,
 	)
+	let fieldLabel = $derived(
+		scope === 'sources' ? m.filterSubscriptions : m.filterByTitle,
+	)
 	const selectClass =
 		'min-h-11 w-full rounded-xl border border-line bg-reader py-2 pl-3 pr-9 text-sm text-ink focus:border-accent focus:ring-accent/20'
 </script>
@@ -74,9 +77,9 @@
 	<div class="grid min-w-0 gap-2 @lg:grid-cols-[minmax(0,1fr)_auto]">
 		<label class="relative block min-w-0">
 			<span class="sr-only">
-				{scope === 'sources' ? m.searchSourceTitles : m.searchPostTitles}
+				{fieldLabel}
 			</span>
-			<MagnifyingGlassIcon
+			<FunnelSimpleIcon
 				class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
 				size={17}
 				aria-hidden="true"
@@ -84,9 +87,7 @@
 			<input
 				type="search"
 				class="h-10 w-full rounded-xl border border-line/70 bg-sunken/35 pr-3 pl-9 text-sm text-ink shadow-none placeholder:text-faint focus:border-accent focus:ring-2 focus:ring-accent/15"
-				placeholder={scope === 'sources'
-					? m.searchSubscriptions
-					: m.searchPosts}
+				placeholder={fieldLabel}
 				value={value.search}
 				data-search={scope}
 				oninput={(event) => onChange({ search: event.currentTarget.value })}

@@ -330,7 +330,7 @@ test('a Topic names its Sources whose older Posts failed; one that loaded its wh
 	await page.screenshot({ path: testInfo.outputPath('older-posts-topic.png') })
 
 	// A search that matches nothing says so, rather than only the note.
-	await page.getByPlaceholder(m.searchPosts).fill('zzz')
+	await page.getByPlaceholder(m.filterByTitle).fill('zzz')
 	await expect(list.getByText(m.noMatchingPosts)).toBeVisible()
 	await expect(list.locator('[data-older-posts-note]')).toHaveCount(0)
 })

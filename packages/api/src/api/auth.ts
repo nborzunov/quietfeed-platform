@@ -1,5 +1,6 @@
 import rateLimit, { type RateLimitPluginOptions } from "@fastify/rate-limit"
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod"
+import type { SearchSettingsRepository } from "../domain/search/searchSettingsRepository.js"
 import type { AuthDeps } from "../application/auth/authDeps.js"
 import { SESSION_MAX_AGE_SECONDS } from "../domain/auth/signIn.js"
 import { readSession } from "../application/auth/readSession.js"
@@ -11,6 +12,7 @@ import {
     requestSignInCodeContract,
     signOutContract,
     verifySignInCodeContract,
+    type AccountView,
 } from "./contracts/index.js"
 import {
     CODE_TOO_SOON,
@@ -25,6 +27,8 @@ export const SESSION_COOKIE = "session"
 export interface AuthRouteOptions {
     auth: AuthDeps
     secureCookie: boolean
+    /** What the account says about global search. */
+    search: { enabled: boolean; settings: SearchSettingsRepository }
     rateLimitMax?: number
     /**
      * Store settings for the sign-in limits, such as a shared Redis store.
@@ -36,6 +40,19 @@ export interface AuthRouteOptions {
 
 export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
     const max = options.rateLimitMax ?? 10
+
+    async function accountView(user: {
+        id: string
+        email: string
+    }): Promise<AccountView> {
+        const settings = await options.search.settings.find(user.id)
+        return {
+            id: user.id,
+            email: user.email,
+            searchEnabled: options.search.enabled,
+            searchText: settings?.text ?? true,
+        }
+    }
 
     return async (app) => {
         app.addHook("onRequest", async (_request, reply) => {
@@ -79,7 +96,7 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                     ...cookieOptions(options.secureCookie),
                     maxAge: SESSION_MAX_AGE_SECONDS,
                 })
-                return { id: result.id, email: result.email }
+                return accountView(result)
             },
         })
 
@@ -106,7 +123,7 @@ export function authRoutes(options: AuthRouteOptions): FastifyPluginAsyncZod {
                     options.auth,
                 )
                 if (!user) return reply.code(401).send(SIGNED_OUT)
-                return { id: user.id, email: user.email }
+                return accountView(user)
             },
         })
     }

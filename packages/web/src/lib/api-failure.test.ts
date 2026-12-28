@@ -329,7 +329,12 @@ function sequence(...responses: Array<() => Promise<Response>>) {
 	return Object.assign(fetchImpl, { calls: () => calls })
 }
 
-const me = { id: 'u1', email: 'reader@local.test' }
+const me = {
+	id: 'u1',
+	email: 'reader@local.test',
+	searchEnabled: false,
+	searchText: true,
+}
 const poolTimeout = json(500, {
 	error: 'internal',
 	message: 'timeout exceeded when trying to connect',
@@ -513,9 +518,21 @@ test('the app shell keeps the confirmed account only through network faults and 
 	forgetAccount()
 })
 
+test('an account from an API without global search has it off', async () => {
+	forgetAccount()
+	const old = { id: 'u1', email: 'reader@local.test' }
+	const { account } = await readAccount(async () => Response.json(old))
+	assert.deepEqual(account, me)
+})
+
 test('a different account replaces the confirmed one at once', async () => {
 	forgetAccount()
-	const other = { id: 'u2', email: 'other@local.test' }
+	const other = {
+		id: 'u2',
+		email: 'other@local.test',
+		searchEnabled: false,
+		searchText: true,
+	}
 	await loadAccount(json(200, me), noWait)
 	assert.deepEqual(await loadAccount(json(200, other), noWait), {
 		account: other,
