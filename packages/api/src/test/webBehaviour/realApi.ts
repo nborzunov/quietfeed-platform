@@ -1,6 +1,7 @@
 import type { TestContext } from "node:test"
 import { feedRoutes } from "../../api/feed.js"
 import { notificationRoutes } from "../../api/notifications.js"
+import { searchRoutes } from "../../api/search.js"
 import { settingsRoutes } from "../../api/settings.js"
 import { shortcutRoutes } from "../../api/shortcuts.js"
 import { topicRoutes } from "../../api/topics.js"
@@ -10,6 +11,7 @@ import {
     recordSourceNotifications,
 } from "../../application/notifications/createNotification.js"
 import { newPostsHook } from "../../application/notifications/newPostNotifications.js"
+import { syncSearchIndex } from "../../application/search/syncSearchIndex.js"
 import { olderPostsHook } from "../../application/sources/olderPosts.js"
 import { resolveSourceLink } from "../../application/sources/resolveSourceLink.js"
 import type { EventPayloads } from "../../domain/events/payloads.js"
@@ -24,6 +26,7 @@ import { UserPost } from "../../domain/userPosts/userPost.js"
 import { User } from "../../domain/users/user.js"
 import { MemoryEventBus } from "../../infrastructure/events/memoryEventBus.js"
 import { createRouteTestApp } from "../support/createRouteTestApp.js"
+import type { TestPostIndex } from "../support/elasticsearchContainer.js"
 import { featuresOff } from "../support/featuresOff.js"
 import { fetchedItems } from "../support/fetchedItems.js"
 import { testStorage } from "../support/testStorage.js"
@@ -52,10 +55,14 @@ function toPost(post: WorldPost): Post {
     })
 }
 
-/** The real routes on PostgreSQL, holding `world`; only the feeds' own servers are fake. */
+/**
+ * The real routes on PostgreSQL, holding `world`; only the feeds' own servers
+ * are fake. With `elastic`, global search too, over the Posts at the start.
+ */
 export async function realApi(
     t: TestContext,
     world: World,
+    elastic?: TestPostIndex,
 ): Promise<ApiUnderTest> {
     const posts = world.posts ?? []
     const stored = posts.filter((post) => !post.waiting)
@@ -150,6 +157,17 @@ export async function realApi(
         ),
     })
 
+    if (elastic) {
+        await elastic.reset()
+        await syncSearchIndex({
+            changes: storage.searchChanges,
+            posts: storage.posts,
+            copies: elastic.index,
+            log: { warn() {} },
+        })
+        await elastic.index.refresh()
+    }
+
     const events = new MemoryEventBus<EventPayloads>()
     const log = { debug() {}, info() {}, warn() {}, error() {} }
     const notify = {
@@ -220,6 +238,14 @@ export async function realApi(
         }),
         shortcutRoutes({ deps: storage, sessionUserId }),
         topicRoutes({ deps, sessionUserId }),
+        ...(elastic
+            ? [
+                  searchRoutes({
+                      deps: { ...deps, index: elastic.index },
+                      sessionUserId,
+                  }),
+              ]
+            : []),
     )
     return {
         async send({ method, path, query, body }) {

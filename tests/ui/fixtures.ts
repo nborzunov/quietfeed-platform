@@ -13,7 +13,6 @@ import type { Playback } from '../../packages/api/src/domain/userPosts/playback.
 import type { WorldPost } from '../../packages/api/src/test/webBehaviour/world.ts'
 import { serverOf, type StandInAnswer } from '../stand-in/server.ts'
 import { rawServerText } from './off-contract.ts'
-import { searchAnswer } from './search-answer.ts'
 
 export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '5187'}`
 
@@ -349,26 +348,7 @@ export async function readerFixture(
 					}),
 				)
 			applyOptions()
-			if (path === '/search/posts') {
-				searches.push(body as SearchRequest)
-				return route.fulfill({
-					json: searchAnswer(
-						server.posts
-							.filter(
-								(post) =>
-									post.favoriteAt ||
-									post.laterAt ||
-									server.subscriptions.some(
-										(row) => row.rssLink === post.rssLink && !row.removedAt,
-									),
-							)
-							.map((post) => server.opened(post.postId)!),
-						body as SearchRequest,
-						server.settings.search.text,
-						options.pageSize ?? 50,
-					),
-				})
-			}
+			if (path === '/search/posts') searches.push(body as SearchRequest)
 			const query = url.searchParams
 			return route.fulfill(
 				adjusted(path, server.answer({ method, path, query, body })),
