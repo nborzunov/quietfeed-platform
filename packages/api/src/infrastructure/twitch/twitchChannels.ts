@@ -19,7 +19,7 @@ import {
     twitchChannelLink,
     twitchNameFromLink,
 } from "../../domain/sources/sourceLink.js"
-import { mediaPost } from "../platforms/mediaPost.js"
+import { listedPosts, mediaPost } from "../platforms/mediaPost.js"
 import { webUrl } from "../platforms/postHtml.js"
 import {
     readJson,
@@ -149,7 +149,10 @@ export class TwitchChannels implements SourcePlatform, OlderPostsReader {
         const edges = channel.videos?.edges ?? []
         return {
             channel,
-            items: edges.flatMap((edge) => broadcastPost(edge?.node)),
+            items: listedPosts(
+                edges.filter((edge) => !unfinished(edge?.node)),
+                (edge) => broadcastPost(edge?.node),
+            ),
         }
     }
 
@@ -194,10 +197,13 @@ function refusesClientId(error: unknown): boolean {
     )
 }
 
-/**
- * Nothing for a broadcast still going on, which arrives once it has ended, or
- * for an entry that names none.
- */
+/** A broadcast still going on, which arrives once it has ended. */
+function unfinished(broadcast: Broadcast | null | undefined): boolean {
+    const status: unknown = broadcast?.status
+    return typeof status === "string" && status !== "RECORDED"
+}
+
+/** Nothing for an entry that names no finished broadcast. */
 function broadcastPost(
     broadcast: Broadcast | null | undefined,
 ): FetchedFeedItem[] {

@@ -16,6 +16,7 @@ import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import { fetchedPost } from "../feeds/fetchedPost.js"
+import { failureCounts } from "./failureCounts.js"
 import {
     InvalidOlderPostsCursor,
     type OlderPostsPage,
@@ -84,7 +85,7 @@ const OLDER_IMAGE_PAGE = 500
 export interface OlderPostsDeps {
     histories: SourceHistoryRepository
     /** Tells an outage of ours from a Source that does not answer. */
-    sources: Pick<SourceRepository, "anyReachedSince">
+    sources: Pick<SourceRepository, "anyReachedSince" | "neighboursReadable">
     posts: Pick<PostRepository, "addOlder" | "olderImagePosts">
     readers: OlderPostsReaders
     queue: OlderPostsQueue
@@ -297,13 +298,16 @@ export async function failOlderPosts(
             : current.fail(
                   error,
                   deps.now(),
-                  fault === "source" ||
-                      (fault === "unclear" &&
-                          (await deps.sources.anyReachedSince(
+                  await failureCounts(
+                      { rssLink: input.rssLink, fault, now: deps.now() },
+                      deps.sources,
+                      () =>
+                          deps.sources.anyReachedSince(
                               new Date(
                                   deps.now().getTime() - REACHED_WITHIN_MS,
                               ),
-                          ))),
+                          ),
+                  ),
               )
         await deps.histories.save(next)
         return {

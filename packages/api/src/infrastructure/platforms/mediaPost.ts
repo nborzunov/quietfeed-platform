@@ -1,5 +1,20 @@
 import type { FetchedFeedItem } from "../../application/feeds/feedFetcher.js"
+import { UnreadableAnswer } from "./readAnswer.js"
 import { escapeHtml, paragraphsHtml, webUrl } from "./postHtml.js"
+
+/**
+ * The Posts of the entries a platform lists. One that cannot be read is left
+ * out; when none can, the platform changed, which must not look like a Source
+ * with nothing new.
+ */
+export function listedPosts<Entry>(
+    entries: readonly Entry[],
+    read: (entry: Entry) => FetchedFeedItem[],
+): FetchedFeedItem[] {
+    const items = entries.flatMap(read)
+    if (entries.length > 0 && items.length === 0) throw new UnreadableAnswer()
+    return items
+}
 
 /**
  * A track, release or video as a Post, with its plain `description`; nothing

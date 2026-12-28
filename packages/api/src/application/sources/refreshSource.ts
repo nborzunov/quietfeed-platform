@@ -28,6 +28,7 @@ import {
 } from "../../domain/images/imageOrigins.js"
 import type { Transaction } from "../transaction.js"
 import type { NewPostsHook } from "../notifications/newPostNotifications.js"
+import { failureCounts } from "./failureCounts.js"
 import { publishRefreshState, type RefreshEvents } from "./refreshEvents.js"
 
 export class InvalidRssLink extends Error {
@@ -53,15 +54,16 @@ export interface RefreshSourceDeps {
 }
 
 /**
- * Whether a failed refresh counts towards unreachable: it is the Source's
- * own failure, or nobody's for certain while another Source was reached
- * since this one's previous attempt. An outage of ours can so add one failure
- * at most, which only tips a Source that already failed all the others.
+ * Whether a failed refresh counts towards unreachable (`failureCounts`). An
+ * unclear failure needs another Source reached since this one's previous
+ * attempt, so an outage of ours can add one failure at most, which only tips
+ * a Source that already failed all the others.
  */
 async function countsAgainst(
     source: Source,
     error: unknown,
     deps: RefreshSourceDeps,
+    now: Date,
 ): Promise<boolean> {
     const fromSource =
         error instanceof SourceUnavailable ||
@@ -72,11 +74,15 @@ async function countsAgainst(
         error instanceof InvalidRssLink
     // Anything else broke while storing what the Source sent.
     if (!fromSource) return false
-    const fault = faultOf(error)
-    if (fault !== "unclear") return fault === "source"
-    return deps.sources.anyReachedSince(
-        new Date(source.refresh.state.attemptAt ?? 0),
-        source.rssLink,
+    const { rssLink } = source
+    return failureCounts(
+        { rssLink, fault: faultOf(error), now },
+        deps.sources,
+        () =>
+            deps.sources.anyReachedSince(
+                new Date(source.refresh.state.attemptAt ?? 0),
+                rssLink,
+            ),
     )
 }
 
@@ -265,7 +271,7 @@ export async function refreshPostsAndSource(
                     error instanceof SourceUnavailable && error.removed,
                     mode,
                     mode === "automatic" &&
-                        (await countsAgainst(source, error, deps)),
+                        (await countsAgainst(source, error, deps, now)),
                 )
                 .completed(performance.timeOrigin + performance.now())
             const finalSource = new Source({

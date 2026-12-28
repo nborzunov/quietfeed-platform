@@ -22,4 +22,14 @@ export interface SourceRepository {
     save(source: Source): Promise<void>
     /** Whether any Source, `except` this one, was fetched successfully after `since`. */
     anyReachedSince(since: Date, except?: string): Promise<boolean>
+    /**
+     * Whether the last attempt of any other Source matching `links` (`*` is
+     * any text) could be read, of those tried after `since`; undefined when
+     * none was tried.
+     */
+    neighboursReadable(
+        rssLink: string,
+        links: readonly string[],
+        since: Date,
+    ): Promise<boolean | undefined>
 }

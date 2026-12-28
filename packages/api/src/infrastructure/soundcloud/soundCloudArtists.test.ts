@@ -16,6 +16,7 @@ import {
     recorded,
     siteSources,
 } from "../../test/support/siteReplay.js"
+import { UnreadableAnswer } from "../platforms/readAnswer.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
 import { SoundCloudArtists } from "./soundCloudArtists.js"
 
@@ -243,4 +244,14 @@ test("a search for the client id refused again is not tried a third time", async
         (error: SourceUnavailable) => faultOf(error) === "ours",
     )
     assert.equal(sources.calls.length, 2)
+})
+
+test("tracks that are all unreadable are a failure, not an empty Source", async () => {
+    const { artists } = soundCloud((address) =>
+        address.pathname.endsWith("/tracks")
+            ? JSON.stringify({ collection: [{ trackId: 1, title: "One" }] })
+            : undefined,
+    )
+    await assert.rejects(artists.latest(ARTIST), UnreadableAnswer)
+    await assert.rejects(artists.readPage(ARTIST, undefined), UnreadableAnswer)
 })

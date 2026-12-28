@@ -92,3 +92,23 @@ test(
         )
     },
 )
+
+test(
+    "migration 0019 also runs where the feature branch's own 0017 already did (#106)",
+    { skip },
+    async () => {
+        await withDatabaseBefore(
+            "0019_unreachable_sources",
+            async (pool, migrateRest) => {
+                await pool.query(
+                    `alter table source_histories add column failures integer default 0 not null`,
+                )
+                await migrateRest()
+                const { rows } = await pool.query(
+                    `select failures from source_histories`,
+                )
+                assert.deepEqual(rows, [])
+            },
+        )
+    },
+)
