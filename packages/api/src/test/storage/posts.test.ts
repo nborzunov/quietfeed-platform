@@ -192,6 +192,26 @@ storageScenario(
 )
 
 storageScenario(
+    "a load's checkpoint is stored with its progress, and cleared with it",
+    async ({ open, id, link }) => {
+        const rssLink = link("loading")
+        const { sourceHistories } = await open({ sources: [source(rssLink)] })
+        const load = SourceHistory.start(rssLink, PAST)
+        await sourceHistories.start(load)
+        assert.deepEqual(await sourceHistories.find(rssLink), load)
+
+        const { history } = load.takePage([post(id("a"), rssLink)], "c1", PAST)
+        assert.equal(history.checkpoint?.pages, 1)
+        await sourceHistories.save(history)
+        assert.deepEqual(await sourceHistories.find(rssLink), history)
+
+        const restarted = history.failFromStart("cursor unreadable", PAST)
+        await sourceHistories.save(restarted)
+        assert.deepEqual(await sourceHistories.find(rssLink), restarted)
+    },
+)
+
+storageScenario(
     "existing Posts are told from ones that are gone, whatever their Source",
     async ({ open, id, link }) => {
         const [first, second] = [link("first"), link("second")]

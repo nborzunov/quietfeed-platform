@@ -26,6 +26,14 @@ function toHistory(row: typeof sourceHistories.$inferSelect): SourceHistory {
         startedAt: row.startedAt,
         updatedAt: row.updatedAt,
         ...(row.error !== null ? { error: row.error } : {}),
+        ...(row.checkpoint !== null && row.checkpointPages !== null
+            ? {
+                  checkpoint: {
+                      fingerprint: row.checkpoint,
+                      pages: row.checkpointPages,
+                  },
+              }
+            : {}),
     })
 }
 
@@ -40,6 +48,8 @@ function toRow(history: SourceHistory) {
         startedAt: history.startedAt,
         updatedAt: history.updatedAt,
         error: history.error ?? null,
+        checkpoint: history.checkpoint?.fingerprint ?? null,
+        checkpointPages: history.checkpoint?.pages ?? null,
     }
 }
 

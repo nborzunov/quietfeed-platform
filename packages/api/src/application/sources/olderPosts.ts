@@ -285,15 +285,25 @@ async function storePage(
         const taken = current.takePage(posts, next, deps.now())
         const stored = await deps.posts.addOlder(taken.posts)
         await deps.histories.save(taken.history)
-        return { history: taken.history, stored: stored.length }
+        return {
+            history: taken.history,
+            stored: stored.length,
+            repeated: taken.repeated,
+        }
     })
     if (!result) return { status: "skipped" }
-    if (result.history.isLoading) {
+    const { history: taken, stored, repeated } = result
+    if (repeated)
+        deps.log.warn(
+            { rssLink, pages: taken.pages, loaded: taken.loaded },
+            "the provider repeated a page of older Posts; the load ends here",
+        )
+    if (taken.isLoading) {
         // Lists at their end continue with the stored page.
-        await publishOlderPosts(deps, result.history)
-        await deps.queue.enqueuePage(nextPageJob(result.history))
-    } else await finished(result.history, deps)
-    return { status: "stored", ...result }
+        await publishOlderPosts(deps, taken)
+        await deps.queue.enqueuePage(nextPageJob(taken))
+    } else await finished(taken, deps)
+    return { status: "stored", history: taken, stored }
 }
 
 /**

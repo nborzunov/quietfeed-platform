@@ -248,3 +248,157 @@ test("a cursor the reader cannot read is never retried: the retry starts again f
     assert.equal(again.loaded, 50)
     assert.equal(again.state, "loading")
 })
+
+type Page = { posts: Post[]; next: string }
+
+/** Takes pages until the load ends or none is left; `repeated` as the last page said. */
+function takeAll(history: SourceHistory, pages: Page[]) {
+    let taken = 0
+    let repeated = false
+    for (const { posts, next } of pages) {
+        if (!history.isLoading) break
+        ;({ history, repeated } = history.takePage(posts, next, startedAt))
+        taken++
+    }
+    return { history, repeated, taken }
+}
+
+/** `lead` pages of their own, then `length` pages over and over. */
+function cycle(lead: number, length: number, count: number): Page[] {
+    return Array.from({ length: count }, (_, index) => {
+        const page = index < lead ? index : lead + ((index - lead) % length)
+        return { posts: older(5, page * 5), next: `c${index + 1}` }
+    })
+}
+
+test("a load whose pages go round in a loop completes, wherever the loop begins and however long it is (#82)", () => {
+    for (const lead of [0, 1, 2, 3, 7, 20])
+        for (const length of [1, 2, 3, 5, 16]) {
+            const { history, repeated, taken } = takeAll(
+                SourceHistory.start(rssLink, startedAt),
+                cycle(lead, length, 200),
+            )
+            const label = `${lead} pages, then a loop of ${length}`
+            assert.equal(history.state, "complete", label)
+            assert.equal(repeated, true, label)
+            assert.equal(history.cursor, undefined, label)
+            assert.equal(history.checkpoint, undefined, label)
+            assert.ok(taken > lead + length, label)
+            assert.ok(taken <= 3 * (lead + length), `${label}: ${taken}`)
+        }
+})
+
+test("the page that ends a loop adds no Posts and is not counted as loaded", () => {
+    const first = SourceHistory.start(rssLink, startedAt).takePage(
+        older(5),
+        "c1",
+        startedAt,
+    )
+    assert.equal(first.repeated, false)
+    const second = first.history.takePage(older(5), "c2", startedAt)
+    assert.equal(second.repeated, true)
+    assert.deepEqual(second.posts, [])
+    assert.equal(second.history.loaded, 5)
+})
+
+test("the same Posts in another order are the same page; one other Post makes it another", () => {
+    const { history } = SourceHistory.start(rssLink, startedAt).takePage(
+        older(5),
+        "c1",
+        startedAt,
+    )
+    const take = (posts: Post[]) => history.takePage(posts, "c2", startedAt)
+    assert.equal(take(older(5).toReversed()).repeated, true)
+    assert.equal(take(older(5, 1)).repeated, false)
+    assert.equal(take(older(4)).repeated, false)
+})
+
+test("a page is compared as the provider gave it: Posts left to polling count too", () => {
+    const fresh = (id: string) => post(id, new Date(startedAt.getTime() + 1))
+    const { history } = SourceHistory.start(rssLink, startedAt).takePage(
+        [fresh("a")],
+        "c1",
+        startedAt,
+    )
+    const other = history.takePage([fresh("b")], "c2", startedAt)
+    assert.deepEqual(other.posts, [])
+    assert.equal(other.repeated, false)
+    assert.equal(history.takePage([fresh("a")], "c2", startedAt).repeated, true)
+})
+
+test("empty pages never count as a repeat, and do not hide a loop around them", () => {
+    const empty = Array.from({ length: 50 }, (_, index) => ({
+        posts: [],
+        next: `e${index}`,
+    }))
+    const idle = takeAll(SourceHistory.start(rssLink, startedAt), empty)
+    assert.equal(idle.history.state, "loading")
+    assert.equal(idle.taken, 50)
+
+    const mixed = cycle(0, 2, 40).flatMap((page) => [
+        page,
+        { posts: [], next: `${page.next}-empty` },
+    ])
+    const looped = takeAll(SourceHistory.start(rssLink, startedAt), mixed)
+    assert.equal(looped.history.state, "complete")
+    assert.equal(looped.repeated, true)
+})
+
+test("a last page that repeats an earlier one is the provider's end, not a loop", () => {
+    const { history } = SourceHistory.start(rssLink, startedAt).takePage(
+        older(5),
+        "c1",
+        startedAt,
+    )
+    const last = history.takePage(older(5), undefined, startedAt)
+    assert.equal(last.history.state, "complete")
+    assert.equal(last.repeated, false)
+})
+
+test("a restart from the newest page reads the same pages again without ending as a loop", () => {
+    const pages = cycle(20, 1, 20)
+    const { history } = takeAll(SourceHistory.start(rssLink, startedAt), pages)
+    const failed = history.failFromStart("cursor unreadable", startedAt)
+    assert.equal(failed.checkpoint, undefined)
+
+    let again = failed
+    for (const { posts, next } of pages)
+        ({ history: again } = again.takePage(posts, next, startedAt))
+    assert.equal(again.state, "loading")
+    assert.equal(again.loaded, 100)
+})
+
+test("a retry after a failure may meet the last stored page again: Posts published meanwhile moved it", () => {
+    const { history } = SourceHistory.start(rssLink, startedAt).takePage(
+        older(5),
+        "offset-5",
+        startedAt,
+    )
+    const failed = history.fail("quota exceeded", startedAt)
+    // Five new Posts: offset 5 now holds what offset 0 did.
+    const retried = failed.takePage(older(5), "offset-10", startedAt)
+    assert.equal(retried.repeated, false)
+    assert.equal(retried.history.state, "loading")
+    // A real loop is still caught after the retry.
+    const { history: done } = retried.history.takePage(
+        older(5),
+        "offset-15",
+        startedAt,
+    )
+    assert.equal(done.state, "complete")
+})
+
+test("a load already under way without a checkpoint carries on and is checked from there", () => {
+    const history = new SourceHistory({
+        rssLink,
+        state: "loading",
+        cursor: "c37",
+        pages: 37,
+        loaded: 185,
+        startedAt,
+        updatedAt: startedAt,
+    })
+    const { history: done, taken } = takeAll(history, cycle(3, 2, 40))
+    assert.equal(done.state, "complete")
+    assert.ok(taken > 5)
+})
