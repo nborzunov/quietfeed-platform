@@ -152,6 +152,19 @@ export type ContractChecks = [
 	Expect<Same<api.NotificationSettings, C.NotificationSettingsView>>,
 	Expect<Same<api.DigestSettings, C.DigestSettings>>,
 	Expect<Same<api.SubscriptionNotify, C.SubscriptionNotifyView>>,
+	Expect<Same<api.PushDeviceView, C.PushDeviceView>>,
+	Expect<
+		Same<
+			api.PushDevices,
+			Ok<C.ContractResponse<typeof C.listPushDevicesContract>>
+		>
+	>,
+	Expect<
+		Same<
+			api.PushRegistration,
+			C.ContractBody<typeof C.registerPushDeviceContract>
+		>
+	>,
 	Expect<Same<api.SourceRef, C.SourceRef>>,
 	Expect<Same<api.NotificationItem, C.NotificationItem>>,
 	Expect<Same<api.NotificationType, C.NotificationType>>,
@@ -286,7 +299,12 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<
-			{ rssLink: string; notify?: boolean; email?: boolean },
+			{
+				rssLink: string
+				notify?: boolean
+				email?: boolean
+				push?: boolean
+			},
 			C.ContractBody<typeof C.updateSubscriptionNotifyContract>
 		>
 	>,

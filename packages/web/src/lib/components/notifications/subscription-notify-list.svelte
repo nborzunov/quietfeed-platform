@@ -4,14 +4,15 @@
 	import type { SubscriptionNotify } from '#lib/api.ts'
 	import SourceArtwork from '#lib/components/source-artwork.svelte'
 	import { sourceTitle } from '#lib/reader/text.ts'
-	import EmailToggle from './email-toggle.svelte'
+	import type { Channels, NotifyChange } from '#lib/notifications/rules.ts'
+	import ChannelToggle from './channel-toggle.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 
 	let {
 		subscriptions,
 		total,
 		query,
-		emailEnabled,
+		channels,
 		onQuery,
 		onChange,
 	}: {
@@ -19,13 +20,10 @@
 		subscriptions: SubscriptionNotify[]
 		total: number
 		query: string
-		/** The global Email channel. */
-		emailEnabled: boolean
+		/** The global channels. */
+		channels: Channels
 		onQuery: (query: string) => void
-		onChange: (
-			rssLink: string,
-			change: { notify?: boolean; email?: boolean },
-		) => void
+		onChange: (rssLink: string, change: NotifyChange) => void
 	} = $props()
 </script>
 
@@ -79,11 +77,23 @@
 							accessibleLabel={m.notify.notifyFor(title)}
 							onChange={(notify) => onChange(subscription.rssLink, { notify })}
 						/>
-						<EmailToggle
+						{#if channels.push !== null}
+							<ChannelToggle
+								channel="push"
+								checked={subscription.push}
+								label={m.notify.pushCaption}
+								accessibleLabel={m.notify.pushFor(title)}
+								masked={!channels.push}
+								showMaskNote={false}
+								onChange={(push) => onChange(subscription.rssLink, { push })}
+							/>
+						{/if}
+						<ChannelToggle
+							channel="email"
 							checked={subscription.email}
 							label={m.notify.emailCaption}
 							accessibleLabel={m.notify.emailFor(title)}
-							masked={!emailEnabled}
+							masked={!channels.email}
 							showMaskNote={false}
 							onChange={(email) => onChange(subscription.rssLink, { email })}
 						/>

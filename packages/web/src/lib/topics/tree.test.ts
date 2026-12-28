@@ -27,6 +27,7 @@ const feed = (
 	postCount: 10,
 	notify: false,
 	notifyEmail: false,
+	notifyPush: false,
 	...(kind ? { kind } : {}),
 })
 

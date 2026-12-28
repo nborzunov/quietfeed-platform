@@ -20,7 +20,7 @@ export const fixtureOrigin = `http://127.0.0.1:${process.env.UI_TEST_PORT || '51
 export function isFixtureApiUrl(url: URL, origin = fixtureOrigin) {
 	return (
 		url.origin === origin &&
-		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|topics(?:\/|$)|search(?:\/|$)|events$)/.test(
+		/^\/api\/(?:auth\/|feed(?:\/|$)|account(?:\/|$)|settings(?:\/|$)|notifications(?:\/|$)|topics(?:\/|$)|search(?:\/|$)|push\/|events$)/.test(
 			url.pathname,
 		)
 	)

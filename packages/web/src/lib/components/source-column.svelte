@@ -35,6 +35,7 @@
 	import EmptyState from '#lib/components/empty-state.svelte'
 	import KindIcon from '#lib/components/kind-icon.svelte'
 	import SourceArtwork from '#lib/components/source-artwork.svelte'
+	import type { Channels, NotifyChange } from '#lib/notifications/rules.ts'
 	import SourceRowActions from '#lib/components/notifications/source-row-actions.svelte'
 	import { readerHref, topicView, type KindFilter } from '#lib/reader/href.ts'
 	import { kindLabel, sourceHost, sourceTitle } from '#lib/reader/text.ts'
@@ -66,7 +67,7 @@
 		onRetry,
 		onAdd,
 		onUnsubscribe,
-		emailEnabled,
+		channels,
 		onNotify,
 		toolbar,
 		totalCount,
@@ -120,11 +121,8 @@
 		onRetry: () => void
 		onAdd: () => void
 		onUnsubscribe: (rssLink: string) => void
-		emailEnabled: boolean
-		onNotify: (
-			rssLink: string,
-			change: { notify?: boolean; email?: boolean },
-		) => void
+		channels: Channels
+		onNotify: (rssLink: string, change: NotifyChange) => void
 	} = $props()
 
 	const kindOrder: KindFilter[] = ['all', 'posts', 'video', 'podcast']
@@ -434,7 +432,8 @@
 				label={m.subscriptionActionsFor(name)}
 				notify={feed.notify}
 				email={feed.notifyEmail}
-				{emailEnabled}
+				push={feed.notifyPush}
+				{channels}
 				onNotifyChange={(change) => onNotify(feed.rssLink, change)}
 				onUnsubscribe={() => onUnsubscribe(feed.rssLink)}
 				move={topicsAvailable

@@ -462,6 +462,7 @@ const feeds = [
 		postCount: 9,
 		notify: false,
 		notifyEmail: false,
+		notifyPush: false,
 	},
 	{
 		rssLink: 'v',
@@ -470,6 +471,7 @@ const feeds = [
 		postCount: 5,
 		notify: false,
 		notifyEmail: false,
+		notifyPush: false,
 	},
 ]
 
@@ -675,6 +677,7 @@ test('a Topic lists its Posts, read ones too, per Kind tab like a Subscription; 
 				postCount: 9,
 				notify: false,
 				notifyEmail: false,
+				notifyPush: false,
 			},
 		],
 		items: [row('c')],

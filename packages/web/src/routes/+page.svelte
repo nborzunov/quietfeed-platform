@@ -528,7 +528,7 @@
 							busy={$reader.busy}
 							onRetry={reader.retryPosts}
 							onAdd={() => reader.setAddOpen(true)}
-							emailEnabled={data.emailEnabled}
+							channels={data.channels}
 							onNotify={reader.changeNotify}
 							onUnsubscribe={reader.unsubscribe}
 						>
@@ -630,7 +630,8 @@
 									onToggle={reader.toggleRead}
 									notify={selectedFeed?.notify ?? false}
 									notifyEmail={selectedFeed?.notifyEmail ?? false}
-									emailEnabled={data.emailEnabled}
+									notifyPush={selectedFeed?.notifyPush ?? false}
+									channels={data.channels}
 									onNotify={(change) => reader.changeNotify(listView, change)}
 									onUnsubscribe={() => reader.unsubscribe(listView)}
 									emptyDescription={continueFeed

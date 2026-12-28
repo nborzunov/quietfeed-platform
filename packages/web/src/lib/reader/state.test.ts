@@ -143,6 +143,7 @@ test('changing Kind keeps only a compatible Source and Post selection', async ()
 				unreadCount: 1,
 				notify: false,
 				notifyEmail: false,
+				notifyPush: false,
 			},
 		],
 	}
@@ -268,7 +269,7 @@ test('changing Notify saves the choice and reloads the feeds; failures surface',
 		},
 		updateNotify: async (change) => {
 			saved.push(change)
-			return { ...change, notify: true, email: true }
+			return { push: false, ...change, notify: true, email: true }
 		},
 	})
 	await reader.changeNotify('https://example.com/feed', { notify: true })

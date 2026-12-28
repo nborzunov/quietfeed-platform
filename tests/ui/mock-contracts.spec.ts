@@ -15,6 +15,7 @@ test.describe('what counts as an answer the API gives', () => {
 		unreadCount: 2,
 		notify: false,
 		notifyEmail: false,
+		notifyPush: false,
 	}
 	const feeds = (...feeds: object[]) => ({ json: { ok: true, feeds } })
 

@@ -13,6 +13,9 @@ import {
 /** The global channels as the settings expose them; in-app is always on. */
 export type Channels = NotificationSettings['channels']
 
+/** A channel the reader can turn off. */
+export type Channel = keyof Channels
+
 export type { NotifyChange }
 
 /**
@@ -21,11 +24,14 @@ export type { NotifyChange }
  * replaces it.
  */
 export function applyNotifyChange<
-	T extends Pick<SubscriptionNotify, 'notify' | 'email'>,
+	T extends Pick<SubscriptionNotify, 'notify' | 'email' | 'push'>,
 >(subscription: T, change: NotifyChange, channels: Channels): T {
 	return {
 		...subscription,
-		...applyNotifyRule(subscription, change, channels.email),
+		...applyNotifyRule(subscription, change, {
+			email: channels.email,
+			push: channels.push ?? false,
+		}),
 	}
 }
 
@@ -72,7 +78,7 @@ export function timezoneOptions(current: string | null): string[] {
 /**
  * Settings tabs with an explicit Save: General holds the time zone and whether
  * global search looks inside Posts; Notifications
- * holds Email, the Digest and per-Subscription Notify.
+ * holds the channels, the Digest and per-Subscription Notify.
  */
 export type SettingsScope = 'general' | 'notifications'
 
@@ -86,10 +92,13 @@ export type SettingsValues = {
 export type PendingChanges = {
 	timezone?: string
 	search?: NotificationSettings['search']
-	channels?: Channels
+	/** Only the channels that differ. */
+	channels?: { email?: boolean; push?: boolean }
 	digest?: Partial<DigestSettings>
 	/** Explicit choices, so the API's Notify-on preselection never applies twice. */
-	subscriptions: Array<{ rssLink: string; notify: boolean; email: boolean }>
+	subscriptions: Array<
+		Pick<SubscriptionNotify, 'rssLink' | 'notify' | 'email' | 'push'>
+	>
 }
 
 /** The difference between the saved values and the draft, limited to one tab. */
@@ -107,8 +116,10 @@ export function pendingChanges(
 			changes.search = { text: draft.settings.search.text }
 		return changes
 	}
-	if (draft.settings.channels.email !== saved.settings.channels.email)
-		changes.channels = { email: draft.settings.channels.email }
+	const { email, push } = draft.settings.channels
+	if (email !== saved.settings.channels.email) changes.channels = { email }
+	if (push !== null && push !== saved.settings.channels.push)
+		changes.channels = { ...changes.channels, push }
 	const digest: Partial<DigestSettings> = {}
 	for (const key of Object.keys(draft.settings.digest) as Array<
 		keyof DigestSettings
@@ -123,12 +134,14 @@ export function pendingChanges(
 		if (
 			previous &&
 			(previous.notify !== subscription.notify ||
-				previous.email !== subscription.email)
+				previous.email !== subscription.email ||
+				previous.push !== subscription.push)
 		)
 			changes.subscriptions.push({
 				rssLink: subscription.rssLink,
 				notify: subscription.notify,
 				email: subscription.email,
+				push: subscription.push,
 			})
 	}
 	return changes

@@ -37,6 +37,7 @@ function feed(patch: Partial<TimelineFeed> = {}): TimelineFeed {
 		unreadCount: 2,
 		notify: false,
 		notifyEmail: false,
+		notifyPush: false,
 		...patch,
 	}
 }

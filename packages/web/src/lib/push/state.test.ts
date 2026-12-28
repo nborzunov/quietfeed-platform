@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { get } from 'svelte/store'
+import { ApiError, type PushDeviceView } from '../api.ts'
+import { messages as m } from '../i18n/en.ts'
+import { toasts } from '../toasts/toasts.ts'
+import { createPushState } from './state.ts'
+import { device, fakeBrowser } from './testing.ts'
+
+const clearToasts = () => {
+	for (const { id } of get(toasts)) toasts.dismiss(id)
+}
+
+async function setup(
+	options: Parameters<typeof fakeBrowser>[0] & {
+		devices?: PushDeviceView[]
+		down?: boolean
+	} = {},
+) {
+	clearToasts()
+	const fake = fakeBrowser(options)
+	const api: string[] = []
+	const down = () => {
+		if (options.down) throw new ApiError(503, 'unavailable')
+	}
+	const push = createPushState({
+		browser: fake.browser,
+		list: async () => ({ publicKey: 'KEY', devices: options.devices ?? [] }),
+		register: async ({ endpoint }) => {
+			api.push(`register:${endpoint}`)
+			down()
+			return device('here', endpoint)
+		},
+		remove: async (deviceId) => {
+			api.push(`remove:${deviceId}`)
+			down()
+			return { ok: true }
+		},
+	})
+	await push.load()
+	return { ...fake, push, api, view: () => get(push) }
+}
+
+test('opening Settings never asks for permission', async () => {
+	const { calls, view } = await setup({ devices: [device('phone')] })
+	assert.deepEqual(calls, [])
+	assert.equal(view().here, null)
+	assert.deepEqual(
+		view().others.map((d) => d.deviceId),
+		['phone'],
+	)
+})
+
+test('turning on asks, subscribes with the server’s key and registers this browser', async () => {
+	const { push, calls, api, view } = await setup({ devices: [device('phone')] })
+	assert.equal(await push.turnOn(), true)
+	assert.deepEqual(calls, ['ask', 'subscribe:KEY'])
+	assert.deepEqual(api, ['register:https://push.test/here'])
+	assert.equal(view().here?.deviceId, 'here')
+	assert.deepEqual(
+		view().others.map((d) => d.deviceId),
+		['phone'],
+	)
+	assert.equal(view().problem, null)
+})
+
+test('a refused permission registers nothing and says how to unblock', async () => {
+	const { push, calls, api, view, setPermission } = await setup({
+		answer: 'denied',
+	})
+	assert.equal(await push.turnOn(), false)
+	assert.deepEqual([calls, api], [['ask'], []])
+	assert.equal(view().problem, 'blocked')
+	// Allowed again in the browser's own settings.
+	setPermission('granted')
+	assert.equal(view().problem, null)
+})
+
+test('the account’s channel turns on when some browser can get push', async () => {
+	const here = await setup()
+	assert.equal(await here.push.turnOnChannel(), true)
+	const nobody = await setup({ answer: 'denied' })
+	assert.equal(await nobody.push.turnOnChannel(), false)
+	const phone = await setup({ answer: 'denied', devices: [device('phone')] })
+	assert.equal(await phone.push.turnOnChannel(), true)
+	assert.equal(phone.view().here, null)
+})
+
+test('a browser that already blocks says so before anything is pressed', async () => {
+	const { view } = await setup({ permission: 'denied' })
+	assert.equal(view().problem, 'blocked')
+})
+
+test('closing the browser’s question leaves Push off and invites another try', async () => {
+	const { push, view } = await setup({ answer: 'default' })
+	assert.equal(await push.turnOn(), false)
+	assert.equal(view().problem, 'dismissed')
+})
+
+test('a browser without push is never asked', async () => {
+	for (const support of ['unsupported', 'install'] as const) {
+		const { push, calls, view } = await setup({ support })
+		assert.equal(await push.turnOn(), false)
+		assert.deepEqual(calls, [])
+		assert.equal(view().problem, support)
+	}
+})
+
+test('this browser is recognised by its push address and turns off here and at the API', async () => {
+	const { push, calls, api, view, held } = await setup({
+		permission: 'granted',
+		holds: 'https://push.test/mine',
+		devices: [device('mine'), device('phone')],
+	})
+	assert.equal(view().here?.deviceId, 'mine')
+	await push.turnOff()
+	assert.deepEqual([calls, api], [['unsubscribe'], ['remove:mine']])
+	assert.equal(held(), null)
+	assert.equal(view().here, null)
+	assert.deepEqual(
+		view().others.map((d) => d.deviceId),
+		['phone'],
+	)
+})
+
+test('a failure keeps the state and answers with a toast', async () => {
+	const refused = await setup({ fails: true })
+	assert.equal(await refused.push.turnOn(), false)
+	assert.equal(refused.view().here, null)
+	assert.equal(refused.view().busy, false)
+	assert.deepEqual(
+		get(toasts).map((toast) => toast.message),
+		[m.push.turnOnFailed],
+	)
+
+	const down = await setup({
+		permission: 'granted',
+		holds: 'https://push.test/mine',
+		devices: [device('mine')],
+		down: true,
+	})
+	await down.push.turnOff()
+	assert.equal(down.view().here?.deviceId, 'mine')
+	assert.equal(down.held(), 'https://push.test/mine')
+	assert.deepEqual(
+		get(toasts).map((toast) => toast.message),
+		[new ApiError(503, 'unavailable').message],
+	)
+	clearToasts()
+})
+
+test('another browser is removed only after confirming', async () => {
+	const { push, api, view, calls } = await setup({
+		devices: [device('phone'), device('work')],
+	})
+	push.askRemove(view().others[0]!)
+	assert.equal(view().removing?.deviceId, 'phone')
+	push.cancelRemove()
+	await push.confirmRemove()
+	assert.deepEqual(api, [])
+	push.askRemove(view().others[0]!)
+	await push.confirmRemove()
+	assert.deepEqual([api, calls], [['remove:phone'], []])
+	assert.equal(view().removing, null)
+	assert.deepEqual(
+		view().others.map((d) => d.deviceId),
+		['work'],
+	)
+})
+
+test('a failed removal stays open and says why', async () => {
+	const { push, view } = await setup({ devices: [device('phone')], down: true })
+	push.askRemove(view().others[0]!)
+	await push.confirmRemove()
+	assert.equal(view().removing?.deviceId, 'phone')
+	assert.equal(view().removeMessage, new ApiError(503, 'unavailable').message)
+	assert.equal(view().others.length, 1)
+})

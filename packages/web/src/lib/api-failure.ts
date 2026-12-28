@@ -106,6 +106,7 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	'invalid-timezone': () => m.errors.invalidTimezone,
 	'invalid-digest-settings': () => m.errors.invalidDigestSettings,
 	'invalid-settings': () => m.errors.invalidSettings,
+	'invalid-push-device': () => m.errors.invalidPushDevice,
 	'invalid-shortcut': () => m.errors.invalidShortcut,
 	'shortcut-reserved': () => m.errors.shortcutReserved,
 	'shortcut-conflict': () => m.errors.shortcutConflict,
