@@ -22,7 +22,6 @@
 	import SearchField from '#lib/components/search/search-field.svelte'
 	import { scrollMemory } from '#lib/navigation/scroll-memory.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
-	import { applyLiveItems } from '#lib/reader/live.ts'
 	import { createPagePlayer } from '#lib/reader/player.svelte.ts'
 	import { latestOpenedPost } from '#lib/reader/session.ts'
 	import { textButtonClass } from '#lib/reader/styles.ts'
@@ -108,13 +107,8 @@
 	})
 	onDestroy(session.dispose)
 
-	let posts = $derived(
-		applyLiveItems(
-			$results.results.map(({ post }) => post),
-			$live,
-		),
-	)
-	/** The open Post with the results' and other tabs' latest read, Favorite and Later. */
+	let posts = $derived($results.results.map(({ post }) => post))
+	/** The open Post with its latest read, Favorite and Later. */
 	let openPost = $derived(
 		latestOpenedPost(
 			{

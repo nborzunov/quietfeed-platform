@@ -1,5 +1,6 @@
-import type { SearchOrder } from '../api.ts'
+import type { SearchOrder, TimelineFeed } from '../api.ts'
 import { kindFromParam, routeKey, type KindFilter } from '../reader/href.ts'
+import { sourceKind } from '../reader/text.ts'
 
 /** Where the reader is in global search, as the page's address keeps it. */
 export type SearchPlace = {
@@ -45,4 +46,19 @@ export function searchPlace(url: {
 		sort: sortFromParam(param('sort')),
 		post: param('post') ?? '',
 	}
+}
+
+/** The place with a change; of a Source and a Kind that don't fit each other, the changed one stays. */
+export function fittingPlace(
+	place: SearchPlace,
+	change: Partial<SearchPlace>,
+	feeds: Pick<TimelineFeed, 'rssLink' | 'kind'>[],
+): SearchPlace {
+	const next = { ...place, ...change }
+	if (next.kind === 'all' || !next.source) return next
+	const feed = feeds.find(({ rssLink }) => rssLink === next.source)
+	if (feed && sourceKind(feed.kind) === next.kind) return next
+	return change.source && !change.kind
+		? { ...next, kind: 'all' }
+		: { ...next, source: '' }
 }

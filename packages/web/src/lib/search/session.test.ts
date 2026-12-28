@@ -920,3 +920,32 @@ test('a read state set late by hand does not reach the next account', async () =
 	await marking
 	assert.equal(page.row('a').read, false)
 })
+
+test('a change that arrives while a Post opens shows on it, also outside the results', async () => {
+	const page = await openSearch('/search?q=a')
+	unmatched.add('a')
+	page.session.results.retry()
+	await settle()
+	const loaded = page.hold()
+	void page.follow('/search?q=a&post=a')
+	await page.push('userPost.changed', {
+		postId: 'a',
+		rssLink: news,
+		read: false,
+		favoriteAt: '2026-12-24T10:00:00.000Z',
+		laterAt: null,
+	} as RealtimeEvents['userPost.changed'])
+	await loaded()
+	assert.equal(page.openPost()?.favoriteAt, '2026-12-24T10:00:00.000Z')
+})
+
+test('a change made while a search loads is kept by its answer', async () => {
+	const page = await openSearch('/search?q=a')
+	const release = holdAnswer('POST /search/posts')
+	page.session.results.retry()
+	await settle()
+	await page.session.reader.toggleRead('a')
+	assert.equal(page.row('a').read, true)
+	await release()
+	assert.equal(page.row('a').read, true)
+})
