@@ -85,10 +85,9 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 
 ## Global search handoff (#30)
 
-- **Working branch** is `nborzunov/full-text-search-30`, [PR #119](https://github.com/nborzunov/quietfeed-platform/pull/119) for [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30). It holds slices S1–S7: the index and its sync, the rebuild, the search API and setting, the filters' new wording, the search page, the overlay and the docs. Checks and the reviewed range are recorded on the PR.
-- **Reviewed:** four rounds; all their findings are fixed, each with a test that failed first. The last three (a reload across an account change, retries of Mark all as read, a filter chosen before Back) are recorded on PR #119.
-- **Production API:** it had stayed on the version of 2026-12-18 for missing YouTube and Spotify keys. They were set on 2026-12-28 with the owner's approval, and `main` at `7019246` deployed.
-- **Next action:** the owner approved merging PR #119 and S8 on 2026-12-28. Follow the steps in [Deployment](docs/deployment.md#global-search); #30 records how far they are.
+- **Live since 2026-12-28:** [PR #119](https://github.com/nborzunov/quietfeed-platform/pull/119) is merged (`09a87f0`), Elasticsearch runs on Railway and `SEARCH_ENABLED` is `true`. Counts, speed and memory are in [Deployment](docs/deployment.md#global-search); the reviewed range is on the PR.
+- **Next action:** the owner searches once as a reader and sees a newly published Post become findable, then [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30) can close.
+- **Open follow-ups**, when two people use one browser tab: a save still on its way can show on the next account's open Post (`lib/search/session.ts`), and a video can resume at the earlier account's position (`sentPositions` in `lib/reader/playback.ts`, older than search). The end-to-end test "a burst of more than three new Posts" failed once in CI and passed on a rerun and 12 times locally.
 - **Known limits**: a Post id over 512 bytes can be read but not found; middle-of-word matching works only in the title filters; transcripts aren't searched.
 
 ## Phase and iteration
