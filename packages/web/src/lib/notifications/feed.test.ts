@@ -137,7 +137,7 @@ test('first load failure shows an error and retry recovers', async () => {
 			if (fail) throw new Error('down')
 			return { notifications: [post('1')], nextCursor: null }
 		},
-		count: async () => 1,
+		count: async () => ({ unreadCount: 1 }),
 	})
 	feed.start()
 	await flush()
@@ -156,7 +156,7 @@ test('opening marks one read, takes the server count, and ignores read items', a
 			notifications: [post('2'), post('1', 'x')],
 			nextCursor: null,
 		}),
-		count: async () => 1,
+		count: async () => ({ unreadCount: 1 }),
 		markRead: async (id) => {
 			marked.push(id)
 			return { notificationId: id, readAt: 'now', unreadCount: 0 }
@@ -263,7 +263,7 @@ test('load more appends the next page by cursor and can retry', async () => {
 			if (fail) throw new Error('down')
 			return { notifications: [post('1')], nextCursor: null }
 		},
-		count: async () => 3,
+		count: async () => ({ unreadCount: 3 }),
 	})
 	feed.start()
 	await flush()
@@ -287,7 +287,7 @@ test("opening a Post always asks the server to read its single-Post Notification
 	const feed = createNotificationFeed({
 		realtime,
 		list: async () => ({ notifications: [post('1'), burst], nextCursor: null }),
-		count: async () => 2,
+		count: async () => ({ unreadCount: 2 }),
 		now: () => 'now',
 		markPostRead: async (postId) => {
 			opened.push(postId)
@@ -320,7 +320,7 @@ test('a failed open restores the unread state from the server', async () => {
 	const feed = createNotificationFeed({
 		realtime: fakeRealtime(),
 		list: async () => ({ notifications: [post('1')], nextCursor: null }),
-		count: async () => 1,
+		count: async () => ({ unreadCount: 1 }),
 		markPostRead: async () => {
 			throw new Error('down')
 		},
@@ -342,6 +342,7 @@ test('a count pushed during the first-page request wins over the page count', as
 		notifications: NotificationItem[]
 		nextCursor: null
 		unreadCount: number
+		unreadSequence: number
 	}>()
 	const feed = createNotificationFeed({ realtime, list: () => page.promise })
 	feed.start()
@@ -349,8 +350,14 @@ test('a count pushed during the first-page request wins over the page count', as
 		userId: 'u',
 		kind: 'notifications',
 		unreadCount: 4,
+		unreadSequence: 8,
 	})
-	page.resolve({ notifications: [post('1')], nextCursor: null, unreadCount: 1 })
+	page.resolve({
+		notifications: [post('1')],
+		nextCursor: null,
+		unreadCount: 1,
+		unreadSequence: 7,
+	})
 	await flush()
 	assert.equal(get(feed).unreadCount, 4)
 	assert.equal(get(feed).status, 'ready')
@@ -366,7 +373,7 @@ test('Mark all read asks first, and only while something is unread', async () =>
 			notifications: [post('2'), post('1')],
 			nextCursor: null,
 		}),
-		count: async () => unread,
+		count: async () => ({ unreadCount: unread }),
 		markAllRead: async () => {
 			marked++
 			unread = 0
@@ -641,6 +648,7 @@ test('a successful mark all read without a count drops an older count pushed whi
 				notifications: [post('3'), post('2'), post('1')],
 				nextCursor: null,
 				unreadCount: 3,
+				unreadSequence: 6,
 			}
 		},
 		markAllRead: () => marking.promise,
@@ -652,12 +660,184 @@ test('a successful mark all read without a count drops an older count pushed whi
 	// A count from before the marking committed arrives while it runs.
 	realtime.emit('unread.changed', {
 		kind: 'notifications',
-		unreadCount: 3,
+		unreadCount: 2,
+		unreadSequence: 5,
 	} as never)
 	marked = true
 	marking.resolve({ marked: 3 })
 	await done
 	await flush()
 	assert.equal(get(feed).unreadCount, 0)
+	feed.stop()
+})
+
+/** A started feed whose account has `unreadCount` at `unreadSequence`; its reloads then fail. */
+async function feedWithoutReloads(
+	unreadCount: number,
+	unreadSequence: number,
+	overrides: Parameters<typeof createNotificationFeed>[0] = {},
+) {
+	const realtime = fakeRealtime()
+	let loaded = false
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => {
+			if (loaded) throw new Error('down')
+			loaded = true
+			return {
+				notifications: [post('2'), post('1')],
+				nextCursor: null,
+				unreadCount,
+				unreadSequence,
+			}
+		},
+		now: () => 'now',
+		...overrides,
+	})
+	feed.start()
+	await flush()
+	const push = (unreadCount: number, unreadSequence?: number) =>
+		realtime.emit('unread.changed', {
+			userId: 'u',
+			kind: 'notifications',
+			unreadCount,
+			unreadSequence,
+		})
+	return { feed, push, shown: () => get(feed).unreadCount }
+}
+
+test('race: a Notification that arrives before the Mark all read answer stays counted', async () => {
+	const marking = deferred<{ unreadCount: number; unreadSequence: number }>()
+	const { feed, push, shown } = await feedWithoutReloads(2, 5, {
+		markAllRead: () => marking.promise,
+	})
+	const done = feed.markAllRead()
+	push(1, 7)
+	marking.resolve({ unreadCount: 0, unreadSequence: 6 })
+	await done
+	await flush()
+	assert.equal(shown(), 1)
+	feed.stop()
+})
+
+test('race: the count of a new Notification that is pushed after Mark all read is ignored', async () => {
+	const { feed, push, shown } = await feedWithoutReloads(2, 5, {
+		markAllRead: async () => ({ unreadCount: 0, unreadSequence: 7 }),
+	})
+	await feed.markAllRead()
+	push(3, 6)
+	assert.equal(shown(), 0)
+	feed.stop()
+})
+
+test('Mark all read without a count keeps a newer count that arrived meanwhile', async () => {
+	const marking = deferred<{ unreadCount?: number }>()
+	const { feed, push, shown } = await feedWithoutReloads(2, 5, {
+		markAllRead: () => marking.promise,
+	})
+	const done = feed.markAllRead()
+	// The server's own recount, with a Notification created after the marking.
+	push(1, 7)
+	marking.resolve({})
+	await done
+	await flush()
+	assert.equal(shown(), 1)
+	feed.stop()
+})
+
+test('an older answer to opening a Notification or a Post does not replace a newer count', async () => {
+	const answer = { unreadCount: 1, unreadSequence: 6 }
+	const { feed, push, shown } = await feedWithoutReloads(2, 5, {
+		markRead: async () => answer,
+		markPostRead: async () => answer,
+	})
+	push(4, 9)
+	await feed.open(get(feed).items[0])
+	assert.equal(shown(), 4)
+	await feed.openedPost('post-1')
+	assert.equal(shown(), 4)
+	feed.stop()
+})
+
+test('an equal number is the same count: it ends the optimistic change and nothing else', async () => {
+	const { feed, push, shown } = await feedWithoutReloads(1, 5, {
+		// Another tab had read it, so this changed nothing on the server.
+		markRead: async () => ({ unreadCount: 1, unreadSequence: 5 }),
+	})
+	const opening = feed.open(get(feed).items[0])
+	assert.equal(shown(), 0)
+	push(1, 5)
+	assert.equal(shown(), 0)
+	await opening
+	assert.equal(shown(), 1)
+	feed.stop()
+})
+
+test("a reload's older count is ignored, while its Notifications show", async () => {
+	const realtime = fakeRealtime()
+	const page = (id: string, unreadCount: number, unreadSequence: number) => ({
+		notifications: [post(id)],
+		nextCursor: null,
+		unreadCount,
+		unreadSequence,
+	})
+	let answer = page('1', 1, 5)
+	const feed = createNotificationFeed({ realtime, list: async () => answer })
+	feed.start()
+	await flush()
+	answer = page('2', 9, 4)
+	await realtime.refetch()
+	assert.equal(get(feed).unreadCount, 1)
+	assert.equal(get(feed).items[0].notificationId, '2')
+	feed.stop()
+})
+
+test('another account starts its own order, and an answer to the one before is dropped', async () => {
+	const realtime = fakeRealtime()
+	const answer = deferred<{ unreadCount: number; unreadSequence: number }>()
+	let sequence = 90
+	const feed = createNotificationFeed({
+		realtime,
+		list: async () => ({
+			notifications: [post('1')],
+			nextCursor: null,
+			unreadCount: 1,
+			unreadSequence: sequence,
+		}),
+		markRead: () => answer.promise,
+	})
+	feed.start()
+	await flush()
+	const opening = feed.open(get(feed).items[0])
+	feed.stop()
+	sequence = 2
+	feed.start()
+	await flush()
+	assert.equal(get(feed).unreadCount, 1)
+	answer.resolve({ unreadCount: 7, unreadSequence: 91 })
+	await opening
+	assert.equal(get(feed).unreadCount, 1)
+	realtime.emit('unread.changed', {
+		userId: 'v',
+		kind: 'notifications',
+		unreadCount: 2,
+		unreadSequence: 3,
+	})
+	assert.equal(get(feed).unreadCount, 2)
+	feed.stop()
+})
+
+test('counts without a number (an API from before them) apply as they arrive, then the order resumes', async () => {
+	const { feed, push, shown } = await feedWithoutReloads(2, 5)
+	push(4)
+	assert.equal(shown(), 4)
+	push(9, 4)
+	assert.equal(shown(), 4, 'an older number is still older')
+	push(2, 5)
+	assert.equal(shown(), 2, 'the last number again corrects what had none')
+	push(6, 5)
+	assert.equal(shown(), 2)
+	push(3, 6)
+	assert.equal(shown(), 3)
 	feed.stop()
 })

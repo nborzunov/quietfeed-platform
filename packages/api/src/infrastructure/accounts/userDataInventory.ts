@@ -8,6 +8,7 @@ import {
     imageAssets,
     imageObjectDeletions,
     notifications,
+    notificationSequences,
     posts,
     searchIndexChanges,
     sessions,
@@ -204,6 +205,18 @@ export const userDataInventory: InventoryEntry[] = [
             db
                 .delete(digestPosts)
                 .where(inArray(digestPosts.digestId, userDigestIds(db, scope))),
+    },
+    {
+        // Before `notifications`: erasing those still raises the number.
+        table: notificationSequences,
+        export: {
+            excluded:
+                "Upkeep of the unread count: how many times the notifications changed, which are exported themselves",
+        },
+        erase: (db, scope) =>
+            db
+                .delete(notificationSequences)
+                .where(eq(notificationSequences.userId, scope.userId)),
     },
     {
         table: notifications,
