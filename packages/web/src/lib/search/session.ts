@@ -95,6 +95,8 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	let navigating: symbol | null = null
 	/** What the reader changed meanwhile, to go into the address after it. */
 	let waiting: Partial<SearchPlace> | null = null
+	/** The part of `waiting` chosen since Back was pressed, while it loads. */
+	let sinceBack: Partial<SearchPlace> | null = null
 	/** The words this page last put in the address; others came with Back or a link. */
 	let written: string | null = null
 	let account = ''
@@ -152,17 +154,19 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 				settle()
 				const mine: OpenChange = { postId: opened?.postId ?? '', change: {} }
 				reloads.add(mine)
+				/** Another account signing in meanwhile drops it. */
+				let current = false
 				try {
 					await seams.reloadPage()
 				} finally {
 					settle()
-					reloads.delete(mine)
+					current = reloads.delete(mine)
 				}
 				// The open Post is as fresh as the page; one that failed to load is not left.
 				const { openedPost } = page()
 				if (openedPost) {
 					// Another Post may have opened meanwhile, with data of its own.
-					if (openedPost.postId === mine.postId) openChange.set(mine)
+					if (current && openedPost.postId === mine.postId) openChange.set(mine)
 					followOpenedPost()
 				}
 				void unreadTotal.refresh()
@@ -309,17 +313,24 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			: { ...next, source: '' }
 	}
 
+	/** Two choices made while waiting may not fit each other: the later one is kept. */
+	function joined(
+		earlier: Partial<SearchPlace> | null,
+		change: Partial<SearchPlace>,
+	): Partial<SearchPlace> {
+		const next = { ...earlier, ...change }
+		if (change.source && next.kind)
+			next.kind = fitting({ ...page().place, ...next }, change).kind
+		return next
+	}
+
 	/** Puts the typed words, and any other change, in the address. */
 	function write(change: Partial<SearchPlace> = {}) {
 		clearTimeout(typing)
 		typing = undefined
 		if (navigating) {
-			waiting = { ...waiting, ...change }
-			// Two choices made while waiting may not fit each other: keep the later one.
-			if (change.source && waiting.kind) {
-				const { kind } = fitting({ ...page().place, ...waiting }, change)
-				waiting.kind = kind
-			}
+			waiting = joined(waiting, change)
+			if (sinceBack) sinceBack = joined(sinceBack, change)
 			return
 		}
 		const { place } = page()
@@ -330,6 +341,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 	/** The navigation ended, so what waited for it can go into the address. */
 	function navigated() {
 		navigating = null
+		sinceBack = null
 		if (!waiting) return
 		const change = waiting
 		waiting = null
@@ -399,6 +411,10 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 				if (navigating === mine && !disposed && !seams.isLoading()) navigated()
 			})
 		},
+		/** The browser's Back or Forward was pressed; the router may not report it. */
+		wentBack() {
+			sinceBack = {}
+		},
 		/** The page's data loaded again, maybe without a navigation. */
 		received() {
 			if (!followAccount()) return
@@ -413,6 +429,8 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 				clearTimeout(typing)
 				written = place.q
 				typed.set(place.q)
+				// What was chosen before Back belongs to the search it left.
+				if (sinceBack) waiting = sinceBack
 			}
 			if (!place.post) behind = searchHref(place)
 			results.show(placeQuery(place))

@@ -62,8 +62,6 @@ The API doesn't start in production without `RESEND_API_KEY`, `MAIL_FROM`, `YOUT
 
 Railway's HTTP log records the path `/search` without the query (checked in production on 2026-12-28), so readers' words don't reach it.
 
-**Blocked first:** since 2026-12-23 every `api` deployment has failed with "Required in production: YOUTUBE_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET", and production still runs the API of 2026-12-18. Set those three on `api` before anything below.
-
 To switch it on, after the code is on `main`:
 
 1. Run `railway config plan`. It should add `elasticsearch` and `elasticsearch-volume` and change nothing else. Then run `railway config apply`.

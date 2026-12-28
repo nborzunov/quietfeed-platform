@@ -144,6 +144,42 @@ test('Back goes from the Post to the results to where the reader started', async
 	await expect(page).toHaveURL('/digests')
 })
 
+test('an order chosen before Back is not taken to the search before', async ({
+	page,
+}) => {
+	test.skip(!wide(page), 'On a phone the Post covers the results')
+	await readerFixture(page, { search: true })
+	await page.goto('/search?q=rhythm')
+	await result(page, 'craft').getByRole('link').click()
+	await expect(article(page)).toBeVisible()
+	// Before the search: hovering a result already loads its Post.
+	let load = () => {}
+	const loading = new Promise<void>((resolve) => (load = resolve))
+	await page.route(
+		(url) => url.pathname === '/api/feed/post',
+		async (route) => {
+			await loading
+			await route.fallback()
+		},
+	)
+	await field(page).fill('bridge')
+	await expect(result(page, 'bridges')).toBeVisible()
+	await expect(page).toHaveURL(/q=bridge/)
+	await result(page, 'bridges').getByRole('link').click()
+	await page.getByRole('button', { name: startsWith(m.search.order) }).click()
+	await page.getByRole('menuitemradio', { name: m.search.newest }).click()
+	// The chosen Post is still loading, so the order waits.
+	await expect(page).toHaveURL('/search?q=bridge&post=craft')
+	await page.goBack()
+	load()
+	await expect(field(page)).toHaveValue('rhythm')
+	await expect(results(page)).toHaveCount(6)
+	await expect(page).toHaveURL('/search?q=rhythm')
+	await expect(
+		page.getByRole('button', { name: startsWith(m.search.order) }),
+	).toContainText(m.search.best)
+})
+
 test('an article is read on leaving it and stays listed', async ({ page }) => {
 	await readerFixture(page, { search: true })
 	await page.goto('/search?q=rhythm')

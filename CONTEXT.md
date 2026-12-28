@@ -86,9 +86,9 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 ## Global search handoff (#30)
 
 - **Working branch** is `nborzunov/full-text-search-30`, [PR #119](https://github.com/nborzunov/quietfeed-platform/pull/119) for [issue #30](https://github.com/nborzunov/quietfeed-platform/issues/30). It holds slices S1–S7: the index and its sync, the rebuild, the search API and setting, the filters' new wording, the search page, the overlay and the docs. Checks and the reviewed range are recorded on the PR.
-- **Fixed since:** the seven findings of the third review round (`bcb9ff8`), then `main` was merged in (`f702fa9`). A fourth review found three more races in the search page's state, listed on PR #119. They are open, because the review limit is reached.
-- **Blocked:** production's API has run the version of 2026-12-18 since every later deployment failed for missing `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. The owner sets those on Railway.
-- **Next action** is the owner's: set the three keys, decide on the three findings, and agree to merge PR #119. Then S8 follows the steps in [Deployment](docs/deployment.md#global-search); its cost was approved on 2026-12-28, and its image and Railway configuration are in the PR, not applied.
+- **Reviewed:** four rounds; all their findings are fixed, each with a test that failed first. The last three (a reload across an account change, retries of Mark all as read, a filter chosen before Back) are recorded on PR #119.
+- **Production API:** it had stayed on the version of 2026-12-18 for missing YouTube and Spotify keys. They were set on 2026-12-28 with the owner's approval, and `main` at `7019246` deployed.
+- **Next action:** the owner approved merging PR #119 and S8 on 2026-12-28. Follow the steps in [Deployment](docs/deployment.md#global-search); #30 records how far they are.
 - **Known limits**: a Post id over 512 bytes can be read but not found; middle-of-word matching works only in the title filters; transcripts aren't searched.
 
 ## Phase and iteration

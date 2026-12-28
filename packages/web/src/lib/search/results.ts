@@ -175,15 +175,18 @@ export function createSearchResults(options: {
 		if (current.loading && query) return void load(query)
 		if (refreshing) return
 		refreshing = true
+		/** Failed attempts in a row for the change `failing`. */
 		let failures = 0
+		let failing = 0
 		for (let done = 0; query && done !== changesElsewhere;) {
 			const target = changesElsewhere
 			const outcome = await reread(query)
 			if (outcome === 'done') done = target
 			if (outcome !== 'failed') continue
-			// A change that came meanwhile gets attempts of its own.
-			if (target !== changesElsewhere) failures = 0
-			else if (++failures === 3) break
+			// Each change gets attempts of its own.
+			failures = target === failing ? failures + 1 : 1
+			failing = target
+			if (failures >= 3 && target === changesElsewhere) break
 			await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_MS))
 		}
 		refreshing = false

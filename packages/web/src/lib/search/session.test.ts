@@ -204,11 +204,16 @@ async function openSearch(href: string) {
 		await settle()
 	}
 	const back = async () => {
-		session.leaving(Promise.resolve())
+		session.wentBack()
+		// Like a newer navigation, it cancels one that is still loading.
+		latest += 1
+		if (!loading) session.leaving(Promise.resolve())
+		loading = true
 		const waiting = gate
 		gate = null
 		if (waiting) await waiting
 		history.pop()
+		loading = false
 		await land()
 	}
 	/** Like the router: a newer navigation cancels one that is still loading. */
@@ -770,6 +775,49 @@ test('an order chosen while Back loads applies to the earlier words', async () =
 	await loaded()
 	assert.equal(page.history.at(-1), '/search?q=old&sort=newest')
 	assert.equal(get(page.session.typed), 'old')
+})
+
+test('an order chosen before Back stays with the search it was chosen for', async () => {
+	const page = await openSearch('/search?q=old')
+	await page.follow('/search?q=new')
+	page.hold()
+	void page.follow('/search?q=new&post=a')
+	page.session.setSort('newest')
+	await page.back()
+	assert.equal(page.history.at(-1), '/search?q=old')
+})
+
+test('an order chosen before Back is kept when the words stay the same', async () => {
+	const page = await openSearch('/search?q=bat')
+	await page.follow('/search?q=bat&post=a')
+	page.hold()
+	void page.follow('/search?q=bat&post=b')
+	page.session.setSort('newest')
+	await page.back()
+	assert.equal(page.history.at(-1), '/search?q=bat&sort=newest')
+})
+
+test('a reload that ends after another account signed in keeps nothing of the earlier one', async () => {
+	posts = [post('v', { kind: 'video' })]
+	const page = await openSearch('/search?q=a&post=v')
+	unmatched.add('v')
+	page.session.results.retry()
+	await settle()
+	page.duringReload(async () => {
+		for (const [position, playing] of [
+			[10, true],
+			[95, false],
+		] as const)
+			page.session.playback.report({ position, duration: 100, playing }, 'v')
+		await settle()
+		assert.equal(page.openPost()?.read, true)
+		posts = [post('v', { kind: 'video' })]
+		await page.accountChanged('reader-2')
+	})
+	await page.session.reader.retryPosts()
+	await settle()
+	assert.equal(page.openPost()?.playback, undefined)
+	assert.equal(page.openPost()?.read, false)
 })
 
 const readAll = (rssLink: string) => ({

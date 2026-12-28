@@ -195,6 +195,8 @@
 		})
 </script>
 
+<svelte:window onpopstate={session.wentBack} />
+
 <svelte:head>
 	<title>{openPost?.title?.trim() || m.search.title}</title>
 </svelte:head>
