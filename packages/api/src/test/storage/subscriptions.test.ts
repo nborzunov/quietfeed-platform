@@ -279,3 +279,33 @@ storageScenario(
         assert.ok(dueAt! <= Date.now())
     },
 )
+
+storageScenario(
+    "a reader is subscribed, without an error, when the Source cannot be brought forward",
+    async ({ open, id, link }) => {
+        const ada = id("ada")
+        const quiet = link("quiet")
+        const storage = await open({
+            users: [testUser(ada)],
+            sources: [new Source({ rssLink: quiet, lastFetchAt: PAST })],
+        })
+        const sources = replacing(storage.sources, {
+            async bringForward() {
+                throw new Error("storage is busy")
+            },
+        })
+        await subscribeToSource(
+            { userId: ada, rawRssLink: quiet },
+            {
+                ...featuresOff,
+                ...storage,
+                sources,
+                sourceLinks: { resolve: async (raw) => raw },
+            },
+        )
+        assert.equal(
+            (await storage.subscriptions.audienceOf(quiet)).subscribers,
+            1,
+        )
+    },
+)

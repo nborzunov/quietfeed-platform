@@ -43,7 +43,9 @@ export async function subscribeToSource(
     // Nobody may have come for a while, so its next check may be a day away.
     // After commit: readers subscribing together share the Source's lock, and
     // would each wait for the others to let them change it.
-    if (quiet) await deps.sources.bringForward([rssLink], now)
+    // The reader is subscribed by now: without this the Source is only checked
+    // at its old time, which is no reason to answer with an error.
+    if (quiet) await deps.sources.bringForward([rssLink], now).catch(() => {})
     if (history) await deps.olderPosts.announce(history)
     return subscription
 }
