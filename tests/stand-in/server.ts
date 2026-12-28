@@ -16,6 +16,17 @@ import type {
 	EventPayloads,
 } from '../../packages/api/src/domain/events/payloads.ts'
 import {
+	MAX_MUTE_RULES,
+	MuteRule,
+	muteReasonFor,
+	InvalidMuteRule,
+	normalized,
+	type MutePlace,
+	type MuteReason,
+	type MuteScope,
+	type MuteText,
+} from '../../packages/api/src/domain/muting/muteRule.ts'
+import {
 	CannotMarkListRead,
 	comparePostListEntries,
 	comparePostListPositions,
@@ -38,6 +49,7 @@ import {
 } from '../../packages/api/src/domain/shortcuts/shortcutCatalog.ts'
 import {
 	carriesShortPosts,
+	isYoutubeLink,
 	partialHistoryOf,
 } from '../../packages/api/src/domain/sources/sourceLink.ts'
 import { applyNotifyChange } from '../../packages/api/src/domain/subscriptions/notifyChange.ts'
@@ -106,8 +118,10 @@ export type PostRow = {
 	favoriteAt?: string
 	laterAt?: string
 	playback?: Playback
-	/** The Mark all as read that read it, for Undo. */
+	/** The Mark all as read (or muting) that read it, for Undo. */
 	readBatch?: string
+	/** Why it is muted for the reader. */
+	mute?: MuteReason
 }
 
 type SubscriptionRow = {
@@ -119,6 +133,7 @@ type SubscriptionRow = {
 	notifyEmail: boolean
 	topicId: string | null
 	position: number
+	hideShorts?: boolean
 }
 
 export type StandInRequest = {
@@ -159,6 +174,7 @@ const DOMAIN_REFUSALS = [
 	[SubscriptionNotPlaced, 400, 'not-subscribed'],
 	[StaleTopicStructure, 409, 'stale-topic-structure'],
 	[InvalidSearchCursor, 400, 'invalid-cursor'],
+	[InvalidMuteRule, 400, 'invalid-mute-rule'],
 ] as const
 
 function refusalOf(error: unknown): Refusal | undefined {
@@ -191,6 +207,8 @@ export class StandInServer {
 	posts: PostRow[] = []
 	/** Active and ended, in the order they were first made. */
 	subscriptions: SubscriptionRow[] = []
+	/** The reader's Mute rules, oldest first. */
+	muteRules: MuteRule[] = []
 	/** The Notification feed as the API lists it. */
 	notifications: NotificationItem[] = []
 	shortcuts: { custom: CustomShortcuts } = { custom: {} }
@@ -324,6 +342,7 @@ export class StandInServer {
 				notifyEmail: row.notifyEmail,
 				olderPosts: source.olderPosts,
 				partialHistory: partialHistoryOf(row.rssLink),
+				hideShorts: holdsShorts(row.rssLink) ? !!row.hideShorts : undefined,
 			}
 		})
 	}
@@ -455,13 +474,17 @@ export class StandInServer {
 		for (const post of arrived) {
 			post.waiting = false
 			post.foundAt = foundAt
-			post.read = !this.follows(source.rssLink)
+			const subscription = this.#activeSubscription(source.rssLink)
+			post.mute = subscription && this.#muteReason(subscription, post)
+			post.read = !subscription || !!post.mute
 		}
 		return arrived
 	}
 
-	#announceArrived({ rssLink, title, kind }: SourceRow, arrived: PostRow[]) {
+	#announceArrived({ rssLink, title, kind }: SourceRow, stored: PostRow[]) {
 		const subscription = this.#activeSubscription(rssLink)
+		// A muted Post arrives without a word.
+		const arrived = stored.filter((post) => !post.mute)
 		if (!subscription || arrived.length === 0) return
 		const created: NotificationItem[] = []
 		if (subscription.notify) {
@@ -570,6 +593,7 @@ export class StandInServer {
 				post.favoriteAt ||
 				post.laterAt ||
 				post.playback ||
+				post.mute ||
 				post.readBatch)
 		const followedWhenFound =
 			subscription &&
@@ -600,6 +624,7 @@ export class StandInServer {
 			canSubscribe: source.fetched,
 			subscribed: this.follows(post.rssLink),
 			...(carriesShortPosts(post.rssLink) ? { short: true } : {}),
+			muted: this.#mutedView(post),
 		}
 	}
 
@@ -626,6 +651,7 @@ export class StandInServer {
 			read: post.read,
 			favoriteAt: date(post.favoriteAt),
 			laterAt: date(post.laterAt),
+			muted: !!post.mute,
 			subscribed: this.follows(post.rssLink),
 		}
 	}
@@ -658,6 +684,7 @@ export class StandInServer {
 				search: params.get('search') ?? undefined,
 				unreadOnly: params.get('unread') === '1',
 				favoritesOnly: params.get('favorites') === '1',
+				showMuted: params.get('muted') === '1',
 				rssLink: params.get('source') ?? undefined,
 			},
 		})
@@ -688,7 +715,11 @@ export class StandInServer {
 		const endCursor = last
 			? encodeCursor(positionOf(list.order, last.entry))
 			: cursor
-		const everything = postList({ userId: this.user.id, scope: list.scope })
+		const everything = postList({
+			userId: this.user.id,
+			scope: list.scope,
+			filters: { showMuted: true },
+		})
 		return {
 			ok: true,
 			posts: shown.map(({ post }) => this.summary(post)),
@@ -718,13 +749,18 @@ export class StandInServer {
 		const marked = this.#stored().filter((post) =>
 			marking.covers(this.#entry(post)),
 		)
+		return { ok: true, ...this.#readBatch(marked) }
+	}
+
+	/** Reads these Posts at once; the answer's `batchId` undoes it. */
+	#readBatch(marked: PostRow[], mute?: MuteReason) {
 		const batchId = this.#newId('batch')
 		// Only the latest marking that changed something can be undone.
 		if (marked.length > 0) for (const post of this.posts) delete post.readBatch
 		for (const post of marked)
-			Object.assign(post, { read: true, readBatch: batchId })
+			Object.assign(post, { read: true, readBatch: batchId, mute })
 		this.#announceReadChanges(marked, true)
-		return { ok: true, batchId, count: marked.length }
+		return { batchId, count: marked.length }
 	}
 
 	#undoMarkRead(batchId: string) {
@@ -732,6 +768,7 @@ export class StandInServer {
 		for (const post of marked) {
 			post.read = false
 			delete post.readBatch
+			delete post.mute
 		}
 		this.#announceReadChanges(marked, false)
 		return { ok: true, count: marked.length }
@@ -767,6 +804,7 @@ export class StandInServer {
 		const post = this.#postOf(postId)
 		post.read = read ?? !post.read
 		delete post.readBatch
+		if (!post.read) delete post.mute
 		this.#announcePost(post, true)
 		return { ok: true, postId, read: post.read }
 	}
@@ -814,6 +852,150 @@ export class StandInServer {
 				(rssLink) => this.source(rssLink).olderPosts === 'loading',
 			),
 		}
+	}
+
+	// Mute rules
+
+	/** Unread Posts of active Subscriptions. */
+	#unreadPosts() {
+		return this.#stored().filter(
+			(post) => !post.read && this.follows(post.rssLink),
+		)
+	}
+
+	#place(rssLink: string): MutePlace {
+		const tree = this.tree()
+		const holding = tree.topics.filter(({ id }) =>
+			tree.subscriptionsUnder(id).includes(rssLink),
+		)
+		return { rssLink, topicIds: holding.map(({ id }) => id) }
+	}
+
+	#muteReason(row: SubscriptionRow, post: PostRow): MuteReason | undefined {
+		return muteReasonFor(
+			{
+				rules: this.muteRules,
+				place: this.#place(row.rssLink),
+				hideShorts: !!row.hideShorts,
+			},
+			muteTextOf(post),
+			new Date(this.now()),
+		)
+	}
+
+	#mutedView({ mute }: PostRow): PostSummary['muted'] {
+		if (!mute) return undefined
+		if (mute.kind === 'short') return { reason: 'short' }
+		const { id, phrase } = this.#muteRule(mute.ruleId)
+		return { reason: 'rule', ruleId: id, phrase }
+	}
+
+	#muteRule(ruleId: string): MuteRule {
+		const rule = this.muteRules.find((entry) => entry.id === ruleId)
+		if (!rule) throw new Refusal(404, 'mute-rule-not-found')
+		return rule
+	}
+
+	#listMuteRules() {
+		const now = new Date(this.now())
+		const nameOf = (scope: MuteScope) =>
+			scope.kind === 'topic'
+				? this.#topics.find((topic) => topic.id === scope.topicId)?.name
+				: scope.kind === 'subscription'
+					? this.source(scope.rssLink).title
+					: undefined
+		return {
+			ok: true,
+			rules: this.muteRules.toReversed().map((rule) => ({
+				id: rule.id,
+				phrase: rule.phrase,
+				field: rule.field,
+				scope: rule.scope,
+				scopeName: nameOf(rule.scope),
+				expiresAt: rule.expiresAt?.toISOString(),
+				expired: !rule.isActive(now),
+				mutedCount: this.posts.filter(
+					({ mute }) => mute?.kind === 'rule' && mute.ruleId === rule.id,
+				).length,
+			})),
+		}
+	}
+
+	/** The scope's Sources; the reader must have it. */
+	#checkMuteScope(scope: MuteScope) {
+		if (scope.kind === 'subscription' && !this.follows(scope.rssLink))
+			throw notSubscribed()
+		if (scope.kind === 'topic' && scope.topicId !== null)
+			this.tree().subscriptionsUnder(scope.topicId)
+	}
+
+	#createMuteRule(body: Body) {
+		const rule = MuteRule.create(
+			{ ...(body as object), id: this.#newId('rule') } as never,
+			new Date(this.now()),
+		)
+		this.#checkMuteScope(rule.scope)
+		if (this.muteRules.length >= MAX_MUTE_RULES)
+			throw new Refusal(409, 'too-many-mute-rules')
+		this.muteRules.push(rule)
+		const matching = this.#unreadPosts().filter(
+			(post) =>
+				rule.covers(this.#place(post.rssLink)) &&
+				rule.matches(muteTextOf(post)),
+		)
+		const muted = this.#readBatch(matching, { kind: 'rule', ruleId: rule.id })
+		return { ok: true, ruleId: rule.id, ...muted }
+	}
+
+	#editMuteRule(ruleId: string, body: Body) {
+		const rule = this.#muteRule(ruleId)
+		if (JSON.stringify(rule.scope) !== JSON.stringify(body['scope']))
+			this.#checkMuteScope(body['scope'])
+		const edited = rule.edit(body as never, new Date(this.now()))
+		this.muteRules = this.muteRules.map((entry) =>
+			entry === rule ? edited : entry,
+		)
+		return { ok: true }
+	}
+
+	#deleteMuteRule(ruleId: string) {
+		const rule = this.#muteRule(ruleId)
+		const unmuted = this.#unmute(
+			({ mute }) => mute?.kind === 'rule' && mute.ruleId === ruleId,
+		)
+		this.muteRules = this.muteRules.filter((entry) => entry !== rule)
+		return { ok: true, unmuted }
+	}
+
+	#unmute(covers: (post: PostRow) => boolean): number {
+		const muted = this.posts.filter((post) => post.mute && covers(post))
+		for (const post of muted) delete post.mute
+		this.#announceReadChanges(muted, true)
+		return muted.length
+	}
+
+	#unmutePost(postId: string) {
+		const post = this.#postOf(postId)
+		this.#unmute((entry) => entry === post)
+		return { ok: true }
+	}
+
+	#hideShorts(body: Body) {
+		const rssLink: string = body['rssLink']
+		const row = this.#activeSubscription(rssLink)
+		if (!row) throw notSubscribed()
+		if (!holdsShorts(rssLink)) throw new Refusal(400, 'shorts-not-supported')
+		row.hideShorts = body['hide']
+		if (!row.hideShorts) {
+			this.#unmute(
+				(post) => post.rssLink === rssLink && post.mute?.kind === 'short',
+			)
+			return { ok: true }
+		}
+		const shorts = this.#unreadPosts().filter(
+			(post) => post.rssLink === rssLink && isShort(post),
+		)
+		return { ok: true, muted: this.#readBatch(shorts, { kind: 'short' }) }
 	}
 
 	// Topics
@@ -1153,6 +1335,14 @@ export class StandInServer {
 		'DELETE /topics/:id': ({ params: [id] }) =>
 			this.#changeTree((tree) => tree.deleteTopic(id!)),
 
+		'GET /mute-rules': () => this.#listMuteRules(),
+		'POST /mute-rules': ({ body }) => this.#createMuteRule(body),
+		'PUT /mute-rules/:id': ({ params: [id], body }) =>
+			this.#editMuteRule(id!, body),
+		'DELETE /mute-rules/:id': ({ params: [id] }) => this.#deleteMuteRule(id!),
+		'POST /mute-rules/unmute': ({ body }) => this.#unmutePost(body['postId']),
+		'POST /mute-rules/hide-shorts': ({ body }) => this.#hideShorts(body),
+
 		'GET /notifications': ({ query }) => this.#listNotifications(query),
 		'GET /notifications/unread-count': () => ({
 			ok: true,
@@ -1227,6 +1417,18 @@ class File {
 		this.answer = answer
 	}
 }
+
+const holdsShorts = (rssLink: string) => isYoutubeLink(new URL(rssLink))
+
+/** YouTube's feeds link a Short under `/shorts/`; the stand-in asks nobody else. */
+const isShort = (post: PostRow) =>
+	/^https:\/\/www\.youtube\.com\/shorts\//.test(post.link)
+
+const muteTextOf = (post: PostRow): MuteText => ({
+	title: normalized(post.title),
+	text: normalized(post.content.replace(/<[^>]*>/g, ' ')),
+	isShort: isShort(post),
+})
 
 function pubDate(post: PostRow): string {
 	return post.publishedAt ? new Date(post.publishedAt).toISOString() : ''

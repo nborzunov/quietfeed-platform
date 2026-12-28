@@ -19,6 +19,7 @@ import type { UserPostRepository } from "../../domain/userPosts/userPostReposito
 import type { UserRepository } from "../../domain/users/userRepository.js"
 import type { ShortcutSettingsRepository } from "../../domain/shortcuts/shortcutSettingsRepository.js"
 import type { TopicRepository } from "../../domain/topics/topicRepository.js"
+import type { MuteRuleRepository } from "../../domain/muting/muteRuleRepository.js"
 import type { ImportRunRepository } from "../../domain/imports/importRunRepository.js"
 import { DatabaseHandle } from "./databaseHandle.js"
 import { postgresRepositories } from "./postgresRepositories.js"
@@ -38,6 +39,7 @@ declare module "fastify" {
             shortcuts: ShortcutSettingsRepository
             topics: TopicRepository
             importRuns: ImportRunRepository
+            muteRules: MuteRuleRepository
             notifications: NotificationRepository
             digests: DigestRepository
             emailDeliveries: EmailDeliveryRepository

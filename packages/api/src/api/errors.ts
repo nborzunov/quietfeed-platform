@@ -6,6 +6,12 @@ import { MissingNotification } from "../domain/notifications/notification.js"
 import { InvalidNotificationSettings } from "../domain/notifications/notificationSettings.js"
 import { ImportRunning, MissingImportRun } from "../domain/imports/importRun.js"
 import {
+    InvalidMuteRule,
+    MissingMuteRule,
+    TooManyMuteRules,
+} from "../domain/muting/muteRule.js"
+import { ShortsNotSupported } from "../domain/sources/youtubeVideo.js"
+import {
     InvalidOpml,
     NoOpmlFeeds,
     OpmlTooLarge,
@@ -255,6 +261,11 @@ export const domainFailures: ReadonlyArray<
     [NoOpmlFeeds, 400, { error: "opml-empty" }],
     [ImportRunning, 409, { error: "import-running" }],
     [MissingImportRun, 404, NOT_FOUND],
+    // Muting
+    [MissingMuteRule, 404, { error: "mute-rule-not-found" }],
+    [InvalidMuteRule, 400, { error: "invalid-mute-rule" }],
+    [TooManyMuteRules, 409, { error: "too-many-mute-rules" }],
+    [ShortsNotSupported, 400, { error: "shorts-not-supported" }],
     // Settings and account
     [InvalidNotificationSettings, 400, { error: "invalid-settings" }],
     [

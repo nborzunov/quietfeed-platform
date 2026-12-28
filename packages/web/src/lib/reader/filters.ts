@@ -5,6 +5,8 @@ export type Filters = {
 	search: string
 	unread: boolean
 	favorites: boolean
+	/** Subscription and Topic lists: muted Posts show too. */
+	showMuted?: boolean
 	kind: string
 	source: string
 	sort: string
@@ -43,7 +45,12 @@ export function createFilters(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
 			let value = defaults(view)
 			try {
 				const saved = JSON.parse((storage ?? localStorage).getItem(key) ?? '{}')
-				for (const field of ['unread', 'favorites', 'showTopics'] as const)
+				for (const field of [
+					'unread',
+					'favorites',
+					'showMuted',
+					'showTopics',
+				] as const)
 					if (typeof saved[field] === 'boolean') value[field] = saved[field]
 				for (const field of ['kind', 'source', 'sort'] as const)
 					if (typeof saved[field] === 'string') value[field] = saved[field]

@@ -4,6 +4,7 @@ import { notificationRoutes } from "../../api/notifications.js"
 import { searchRoutes } from "../../api/search.js"
 import { settingsRoutes } from "../../api/settings.js"
 import { shortcutRoutes } from "../../api/shortcuts.js"
+import { muteRuleRoutes } from "../../api/muteRules.js"
 import { topicRoutes } from "../../api/topics.js"
 import { noArchivedImages } from "../../application/images/archivedImages.js"
 import {
@@ -204,6 +205,7 @@ export async function realApi(
             },
         },
         feedPages: featuresOff.feedPages,
+        shorts: featuresOff.shorts,
         newPosts: newPostsHook({
             notify: {
                 recordSourceNotifications: (input) =>
@@ -239,6 +241,7 @@ export async function realApi(
         }),
         shortcutRoutes({ deps: storage, sessionUserId }),
         topicRoutes({ deps, sessionUserId }),
+        muteRuleRoutes({ deps, sessionUserId }),
         ...(elastic
             ? [
                   searchRoutes({

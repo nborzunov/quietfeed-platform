@@ -10,6 +10,7 @@ import { notificationFeed } from '../notifications/feed.ts'
 import { createOnboarding } from '../onboarding/state.ts'
 import type { Realtime } from '../realtime/state.ts'
 import { createTopicState } from '../topics/state.ts'
+import { muting, type Muting } from '../muting/state.ts'
 import { createStructureDialog } from '../topics/structure.ts'
 import { subscriptionsUnder } from '../topics/tree.ts'
 import { createFilters, type Filters } from './filters.ts'
@@ -57,6 +58,7 @@ type Seams = {
 	/** Changes the address without navigating. */
 	replaceUrl: (url: URL) => void
 	realtime?: Pick<Realtime, 'on' | 'onRefetch'>
+	muting?: Pick<Muting, 'onChanged'>
 }
 
 /** The reader's address, as SvelteKit's read-only `page.url` gives it. */
@@ -86,6 +88,8 @@ export function latestOpenedPost(
 	const merged: OpenedPost = { ...opened }
 	if (listed) {
 		merged.read = listed.read
+		// A muted Post is read: marking it unread unmutes it.
+		if (!listed.read) delete merged.muted
 		if (listed.favoriteAt) merged.favoriteAt = listed.favoriteAt
 		else delete merged.favoriteAt
 		if (listed.laterAt) merged.laterAt = listed.laterAt
@@ -322,7 +326,13 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 		connect(userId: string): () => void {
 			unreadTotal.start(userId)
 			const stopLive = live.start()
+			// A rule or Hide Shorts changed which Posts the open list holds.
+			const stopMuting = (seams.muting ?? muting).onChanged(() => {
+				void postList.reload()
+				return reload()
+			})
 			return () => {
+				stopMuting()
 				stopLive()
 				unreadTotal.stop()
 			}

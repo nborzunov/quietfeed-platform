@@ -25,6 +25,20 @@ export interface SubscriptionRepository {
         rssLink: string,
         change: NotifyChange,
     ): Promise<Subscription>
+    /**
+     * Switches Hide Shorts on an active Subscription; throws NotSubscribed
+     * otherwise.
+     */
+    saveHideShorts(
+        userId: string,
+        rssLink: string,
+        hide: boolean,
+    ): Promise<void>
+    /**
+     * Who hides the Source's Shorts. Inside a transaction, none of them can
+     * switch it off before it ends.
+     */
+    hidingShorts(rssLink: string): Promise<Set<string>>
     /** Turns Email off for one Source, including a removed Subscription so resubscribing keeps it off. */
     disableSourceEmail(userId: string, rssLink: string): Promise<void>
     /** Number of active Subscriptions with Notify on. */

@@ -1,4 +1,10 @@
 import assert from "node:assert/strict"
+import {
+    InvalidMuteRule,
+    MissingMuteRule,
+    TooManyMuteRules,
+} from "../domain/muting/muteRule.js"
+import { ShortsNotSupported } from "../domain/sources/youtubeVideo.js"
 import { ImportRunning, MissingImportRun } from "../domain/imports/importRun.js"
 import {
     InvalidOpml,
@@ -166,6 +172,15 @@ const userTriggerable: Array<[string, Error, number, string]> = [
     ["OpmlTooLarge", new OpmlTooLarge(), 413, "opml-too-large"],
     ["TooManyOpmlFeeds", new TooManyOpmlFeeds(), 400, "opml-too-many-feeds"],
     ["NoOpmlFeeds", new NoOpmlFeeds(), 400, "opml-empty"],
+    ["MissingMuteRule", new MissingMuteRule(), 404, "mute-rule-not-found"],
+    ["InvalidMuteRule", new InvalidMuteRule("x"), 400, "invalid-mute-rule"],
+    ["TooManyMuteRules", new TooManyMuteRules(), 409, "too-many-mute-rules"],
+    [
+        "ShortsNotSupported",
+        new ShortsNotSupported(),
+        400,
+        "shorts-not-supported",
+    ],
     ["ImportRunning", new ImportRunning(), 409, "import-running"],
     ["MissingImportRun", new MissingImportRun(), 404, "not-found"],
     ["InvalidTopic", new InvalidTopic("cycle"), 400, "invalid-topic"],

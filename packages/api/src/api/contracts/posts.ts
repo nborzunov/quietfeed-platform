@@ -42,6 +42,8 @@ export const postListQuery = z.object({
     search: z.string().max(500).optional(),
     unread: flag,
     favorites: flag,
+    /** Show muted Posts too; Favorites and Later always hold theirs. */
+    muted: flag,
     /** One Source within a collection. */
     source: z.string().min(1).optional(),
 })
@@ -73,6 +75,18 @@ export const postSummary = z.object({
     subscribed: z.boolean(),
     /** A short social Post: its title is only the start of its plain text. */
     short: z.boolean().optional(),
+    /** Why the Post is muted for the reader; absent when it is not. */
+    muted: z
+        .discriminatedUnion("reason", [
+            z.object({
+                reason: z.literal("rule"),
+                ruleId: z.string(),
+                phrase: z.string(),
+            }),
+            /** A Short, by Hide Shorts. */
+            z.object({ reason: z.literal("short") }),
+        ])
+        .optional(),
 })
 
 export const openedPost = postSummary.extend({
@@ -139,10 +153,12 @@ export const markListReadContract = {
     method: "POST",
     url: "/feed/posts/read",
     schema: {
-        body: postListQuery.omit({ unread: true, favorites: true }).extend({
-            favorites: z.boolean().optional(),
-            foundBefore: isoDateTime,
-        }),
+        body: postListQuery
+            .omit({ unread: true, favorites: true, muted: true })
+            .extend({
+                favorites: z.boolean().optional(),
+                foundBefore: isoDateTime,
+            }),
         response: {
             200: z.object({
                 ok: z.literal(true),

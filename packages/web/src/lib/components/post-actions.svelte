@@ -12,6 +12,8 @@
 		ArrowSquareOutIcon,
 		LinkSimpleIcon,
 		ShareNetworkIcon,
+		SpeakerHighIcon,
+		SpeakerSlashIcon,
 	} from 'phosphor-svelte'
 	import {
 		iconButtonClass,
@@ -31,6 +33,9 @@
 		onCollection,
 		link,
 		showOriginal = false,
+		muted = false,
+		onMute,
+		onUnmute,
 	}: {
 		title: string
 		read: boolean
@@ -41,6 +46,11 @@
 		/** Adds Open original, for an open Post without room for its button. */
 		showOriginal?: boolean
 		busy: boolean
+		muted?: boolean
+		/** Adds Mute posts like this…, which opens the rule form. */
+		onMute?: () => void
+		/** Adds Unmute to a muted Post. */
+		onUnmute?: () => void
 		onToggle: () => void
 		onCollection: (collection: 'favorite' | 'later') => void
 	} = $props()
@@ -105,6 +115,25 @@
 				<span class="flex-1">{later ? m.removeFromLater : m.saveForLater}</span>
 				<KeyHint action="post.later" variant="surface" />
 			</DropdownMenu.CheckboxItem>
+			{#if (muted && onUnmute) || onMute}
+				<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
+				{#if muted && onUnmute}
+					<DropdownMenu.Item
+						class={menuItemClass}
+						onSelect={onUnmute}
+						disabled={busy}
+					>
+						<SpeakerHighIcon size={19} aria-hidden="true" />
+						{m.muting.unmute}
+					</DropdownMenu.Item>
+				{/if}
+				{#if onMute}
+					<DropdownMenu.Item class={menuItemClass} onSelect={onMute}>
+						<SpeakerSlashIcon size={19} aria-hidden="true" />
+						{m.muting.likeThis}
+					</DropdownMenu.Item>
+				{/if}
+			{/if}
 			{#if original}
 				<DropdownMenu.Separator class="my-1 h-px bg-line/70" />
 				{#if showOriginal}<DropdownMenu.Item>

@@ -9,6 +9,7 @@ import {
     imageObjectDeletions,
     importEntries,
     importRuns,
+    muteRules,
     notifications,
     posts,
     searchIndexChanges,
@@ -163,6 +164,20 @@ export const userDataInventory: InventoryEntry[] = [
             db
                 .delete(subscriptions)
                 .where(eq(subscriptions.userId, scope.userId)),
+    },
+    {
+        // Before UserPosts, which reference the rule that muted them.
+        table: muteRules,
+        export: {
+            section: "muteRules",
+            rows: (db, scope) =>
+                db
+                    .select()
+                    .from(muteRules)
+                    .where(eq(muteRules.userId, scope.userId)),
+        },
+        erase: (db, scope) =>
+            db.delete(muteRules).where(eq(muteRules.userId, scope.userId)),
     },
     {
         table: userPosts,

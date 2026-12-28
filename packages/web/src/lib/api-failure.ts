@@ -109,6 +109,10 @@ const byCode: Record<ErrorCode, (failure: ApiFailure) => string> = {
 	'opml-too-large': () => m.errors.opmlTooLarge,
 	'opml-too-many-feeds': () => m.errors.opmlTooManyFeeds,
 	'opml-empty': () => m.errors.opmlEmpty,
+	'mute-rule-not-found': () => m.errors.muteRuleNotFound,
+	'invalid-mute-rule': () => m.errors.invalidMuteRule,
+	'too-many-mute-rules': () => m.errors.tooManyMuteRules,
+	'shorts-not-supported': () => m.errors.shortsNotSupported,
 	'import-running': () => m.errors.importRunning,
 	'several-feeds': () => m.errors.severalFeeds,
 	// Settings and account

@@ -70,6 +70,9 @@ export type PostListItem = {
     subscribed: boolean
     /** A short social Post: its title is only the start of its plain text. */
     short?: boolean
+    /** Why the Post is muted for the reader. */
+    muted?:
+        { reason: "rule"; ruleId: string; phrase: string } | { reason: "short" }
 }
 
 /** An opened Post: its row plus its content (inline images point at archives). */
@@ -86,7 +89,7 @@ export type PostListPage = Page<PostListItem> & {
         foundBefore: Date
         /** Posts in the list with its filters. */
         count: number
-        /** Posts in the list without its filters. */
+        /** Posts in the list without its filters, muted ones too. */
         listCount: number
     }
 }
@@ -112,7 +115,20 @@ async function resolveScope(
     return { ...scope, rssLinks: tree.subscriptionsUnder(scope.topicId) }
 }
 
-function toItem({ userPost, post, source, subscribed }: ListedPost) {
+function mutedView({ userPost: { mute }, mutePhrase }: ListedPost) {
+    if (!mute) return undefined
+    return mute.kind === "short"
+        ? { reason: "short" as const }
+        : {
+              reason: "rule" as const,
+              ruleId: mute.ruleId,
+              phrase: mutePhrase ?? "",
+          }
+}
+
+function toItem(row: ListedPost) {
+    const { userPost, post, source, subscribed } = row
+    const muted = mutedView(row)
     return {
         postId: post.id,
         rssLink: post.rssLink,
@@ -142,6 +158,7 @@ function toItem({ userPost, post, source, subscribed }: ListedPost) {
         canSubscribe: source?.canSubscribe() ?? false,
         subscribed,
         ...(carriesShortPosts(post.rssLink) ? { short: true } : {}),
+        ...(muted ? { muted } : {}),
     }
 }
 
@@ -177,7 +194,11 @@ export async function listPosts(
             : Promise.all([
                   deps.userPosts.countList(list),
                   deps.userPosts.countList(
-                      postList({ userId: input.userId, scope }),
+                      postList({
+                          userId: input.userId,
+                          scope,
+                          filters: { showMuted: true },
+                      }),
                   ),
               ]),
     ])

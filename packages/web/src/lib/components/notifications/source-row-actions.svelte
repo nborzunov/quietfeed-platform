@@ -4,7 +4,7 @@
 	import NotifyPopover from './notify-popover.svelte'
 	import type { MoveTarget } from '#lib/topics/tree.ts'
 
-	/** A Source row's menu: Notifications (opens the Notify popover) and Unsubscribe. */
+	/** A Source row's menu: Notifications (opens the Notify popover), muting and Unsubscribe. */
 	let {
 		label,
 		sourceName,
@@ -15,6 +15,9 @@
 		onNotifyChange,
 		onUnsubscribe,
 		move,
+		onMute,
+		hideShorts,
+		onHideShorts,
 	}: {
 		label: string
 		sourceName: string
@@ -30,6 +33,10 @@
 			onMove: (parentId: string | null) => void
 			onNewTopic: () => void
 		}
+		onMute: () => void
+		/** Undefined for a Source without Shorts. */
+		hideShorts: boolean | undefined
+		onHideShorts: (hide: boolean) => void
 	} = $props()
 
 	let open = $state(false)
@@ -52,6 +59,9 @@
 		{label}
 		{onUnsubscribe}
 		{move}
+		{onMute}
+		{hideShorts}
+		{onHideShorts}
 		onNotifications={openNotifications}
 	/>
 </div>

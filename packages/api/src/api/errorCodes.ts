@@ -50,6 +50,11 @@ export const ERROR_CODES = [
     "opml-empty",
     "import-running",
     "several-feeds",
+    // Muting
+    "mute-rule-not-found",
+    "invalid-mute-rule",
+    "too-many-mute-rules",
+    "shorts-not-supported",
     // Settings and account
     "invalid-timezone",
     "invalid-digest-settings",

@@ -49,6 +49,22 @@ export const featuresOff = {
     },
     archivedImages: noArchivedImages,
     newPosts,
+    muteRules: {
+        async listActive() {
+            return []
+        },
+    },
+    topics: {
+        async holding() {
+            return new Map<string, string[]>()
+        },
+    },
+    /** Nobody can tell a Short whose link doesn't say it. */
+    shorts: {
+        async isShort() {
+            return undefined
+        },
+    },
     olderPosts,
     sourceHistories: {
         async statesByLinks() {

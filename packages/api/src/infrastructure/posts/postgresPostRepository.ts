@@ -25,7 +25,7 @@ import type {
 } from "../../domain/posts/postRepository.js"
 import { batches } from "../db/batches.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
-import { posts, subscriptions } from "../db/schema.js"
+import { posts, subscriptions, userPosts } from "../db/schema.js"
 
 export function toPost(row: typeof posts.$inferSelect): Post {
     return new Post({
@@ -39,6 +39,7 @@ export function toPost(row: typeof posts.$inferSelect): Post {
         summary: row.summary,
         imageUrl: row.imageUrl ?? undefined,
         discoveredAt: row.discoveredAt ?? undefined,
+        isShort: row.isShort ?? undefined,
     })
 }
 
@@ -166,6 +167,13 @@ export class PostgresPostRepository implements PostRepository {
                     eq(subscriptions.userId, userId),
                 ),
             )
+            .leftJoin(
+                userPosts,
+                and(
+                    eq(userPosts.userId, userId),
+                    eq(userPosts.postId, posts.id),
+                ),
+            )
             .where(
                 and(
                     gte(posts.discoveredAt, period.start),
@@ -175,6 +183,7 @@ export class PostgresPostRepository implements PostRepository {
                         isNull(subscriptions.removedAt),
                         lt(posts.discoveredAt, subscriptions.removedAt),
                     ),
+                    isNull(userPosts.mutedAt),
                 ),
             )
             .orderBy(desc(posts.discoveredAt), asc(posts.id))
@@ -204,6 +213,8 @@ export class PostgresPostRepository implements PostRepository {
                         contentSnippet: post.contentSnippet,
                         summary: post.summary,
                         imageUrl: post.imageUrl ?? null,
+                        // Told once, when the Post is found.
+                        isShort: post.isShort ?? null,
                     })),
                 )
                 .onConflictDoUpdate({
@@ -245,6 +256,39 @@ export class PostgresPostRepository implements PostRepository {
             const post = inserted ? byId.get(id) : undefined
             return post ? [post] : []
         })
+    }
+
+    async shortUnknown(
+        rssLink: string,
+        postIds: string[],
+        since: Date,
+    ): Promise<string[]> {
+        if (postIds.length === 0) return []
+        const rows = await this.database.current
+            .select({ id: posts.id })
+            .from(posts)
+            .where(
+                and(
+                    eq(posts.rssLink, rssLink),
+                    inArray(posts.id, postIds),
+                    isNull(posts.isShort),
+                    gte(posts.discoveredAt, since),
+                ),
+            )
+        return rows.map(({ id }) => id)
+    }
+
+    async recordShorts(isShort: ReadonlyMap<string, boolean>): Promise<void> {
+        for (const answer of [true, false]) {
+            const ids = [...isShort].flatMap(([id, short]) =>
+                short === answer ? [id] : [],
+            )
+            if (ids.length > 0)
+                await this.database.current
+                    .update(posts)
+                    .set({ isShort: answer })
+                    .where(and(inArray(posts.id, ids), isNull(posts.isShort)))
+        }
     }
 
     async addOlder(input: Post[]): Promise<Post[]> {

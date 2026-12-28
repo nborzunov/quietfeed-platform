@@ -3,6 +3,12 @@
 	"description": "Exact incumbent exceptions scoped by file. New exceptions require a reason and design review; no automatic baseline-update command.",
 	"exceptions": [
 		{
+			"file": "packages/web/src/lib/components/muting/mute-rule-dialog.svelte",
+			"rule": "arbitrary-utility",
+			"value": "w-[min(34rem,calc(100vw-1.5rem))]",
+			"reason": "Same width as the import and Add a subscription dialogs."
+		},
+		{
 			"file": "packages/web/src/lib/components/import-dialog.svelte",
 			"rule": "arbitrary-utility",
 			"value": "w-[min(34rem,calc(100vw-1.5rem))]",

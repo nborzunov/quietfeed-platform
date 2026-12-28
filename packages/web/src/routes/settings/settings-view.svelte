@@ -32,6 +32,8 @@
 	import SettingsRow from '#lib/components/settings-row.svelte'
 	import ToggleSwitch from '#lib/components/toggle-switch.svelte'
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte'
+	import MutingTab from '#lib/components/muting/muting-tab.svelte'
+	import { muting } from '#lib/muting/state.ts'
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte'
 	import ShortcutsTab from '#lib/components/shortcuts-tab.svelte'
 	import { hiddenActions, shortcutSettingsGroups } from '#lib/shortcuts/list.ts'
@@ -51,7 +53,7 @@
 
 	const groupClass = `mt-6 ${listClass}`
 	const tabClass =
-		'settings-tab shrink-0 rounded-xl px-3 py-3 font-semibold text-muted sm:px-4'
+		'settings-tab shrink-0 rounded-xl px-3 py-3 font-semibold text-muted'
 
 	/**
 	 * Settings for one account. The page keys this view on the account, so a
@@ -77,11 +79,15 @@
 	})
 	onDestroy(notifications.dispose)
 	onMount(() => {
-		if (untrack(() => signedIn)) void notifications.load()
+		if (untrack(() => signedIn)) {
+			void notifications.load()
+			void muting.load()
+		}
 	})
 	const tabs = [
 		'general',
 		'notifications',
+		'muting',
 		'appearance',
 		'shortcuts',
 		'data',
@@ -141,7 +147,7 @@
 	<Tabs.Root bind:value={tab} class="mt-8">
 		<Tabs.List
 			aria-label={m.settings}
-			class="flex flex-wrap gap-1 border-b border-line pb-3 sm:flex-nowrap sm:gap-2"
+			class="flex flex-wrap gap-1 border-b border-line pb-3"
 		>
 			<Tabs.Trigger value="general" class={tabClass}>
 				{m.general}
@@ -149,6 +155,9 @@
 			{#if signedIn}
 				<Tabs.Trigger value="notifications" class={tabClass}>
 					{m.notify.tab}
+				</Tabs.Trigger>
+				<Tabs.Trigger value="muting" class={tabClass}>
+					{m.muting.tab}
 				</Tabs.Trigger>
 			{/if}
 			<Tabs.Trigger value="appearance" class={tabClass}>
@@ -221,6 +230,19 @@
 					onRetry={notifications.load}
 					onSave={() => notifications.save('notifications')}
 					onDiscard={() => notifications.discard('notifications')}
+				/>
+			</Tabs.Content>
+		{/if}
+		{#if signedIn}
+			<Tabs.Content value="muting" class="mt-6">
+				<MutingTab
+					view={$muting}
+					onRetry={() => void muting.load()}
+					onNew={() => muting.startRule()}
+					onEdit={muting.editRule}
+					onDelete={muting.requestDelete}
+					onCancelDelete={muting.cancelDelete}
+					onConfirmDelete={() => void muting.confirmDelete()}
 				/>
 			</Tabs.Content>
 		{/if}

@@ -12,6 +12,8 @@
 	import ConnectionBanner from '#lib/components/connection-banner.svelte'
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { subscriptionImport } from '#lib/imports/state.ts'
+	import { muting } from '#lib/muting/state.ts'
+	import MuteRuleDialog from '#lib/components/muting/mute-rule-dialog.svelte'
 	import { sharedRealtime } from '#lib/realtime/state.ts'
 	import { SESSION_ENDED_PARAM } from '#lib/auth/session.ts'
 	import { page } from '$app/state'
@@ -105,6 +107,7 @@
 		const release = sharedRealtime().connect()
 		notificationFeed.start()
 		const stopImports = subscriptionImport.connect(invalidateAll)
+		const stopMuting = muting.connect(accountId)
 		// The account's keyboard shortcuts, and the ones that work on every page.
 		void shortcuts.load()
 		const stopListening = listenForShortcuts()
@@ -134,6 +137,7 @@
 			stopWatching()
 			notificationFeed.stop()
 			stopImports()
+			stopMuting()
 			release()
 		}
 	}
@@ -174,9 +178,18 @@
 	<ToastRegion
 		toasts={$toasts}
 		onDismiss={toasts.dismiss}
+		onUndo={toasts.undo}
 		onHold={toasts.hold}
 	/>
 	{#if accountId}
+		<MuteRuleDialog
+			form={$muting.form}
+			onChange={muting.change}
+			onSave={() => void muting.save()}
+			onRequestClose={muting.requestClose}
+			onKeepEditing={muting.keepEditing}
+			onDiscard={muting.discard}
+		/>
 		<ShortcutListDialog
 			open={$shortcuts.listOpen}
 			groups={shortcutListGroups(

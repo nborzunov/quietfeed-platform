@@ -581,8 +581,8 @@ test(
                 createdAt: now,
             }),
         )
-        // One query per exported section (Topics made it ten).
-        assert.equal(queries.length, 10)
+        // One query per exported section .
+        assert.equal(queries.length, 13)
         assert.equal(exported.subscriptions?.length, 2)
         assert.equal(exported.sources?.length, 2)
     },

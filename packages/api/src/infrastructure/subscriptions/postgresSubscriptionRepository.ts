@@ -27,6 +27,7 @@ function toSubscription(row: typeof subscriptions.$inferSelect): Subscription {
         rssLink: row.rssLink,
         notify: row.notify,
         notifyEmail: row.notifyEmail,
+        hideShorts: row.hideShorts,
     })
 }
 
@@ -247,6 +248,40 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
         const row = rows[0]
         if (!row) throw new NotSubscribed()
         return toSubscription(row)
+    }
+
+    async saveHideShorts(
+        userId: string,
+        rssLink: string,
+        hide: boolean,
+    ): Promise<void> {
+        const rows = await this.database.current
+            .update(subscriptions)
+            .set({ hideShorts: hide })
+            .where(
+                and(
+                    eq(subscriptions.userId, userId),
+                    eq(subscriptions.rssLink, rssLink),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+            .returning({ rssLink: subscriptions.rssLink })
+        if (rows.length === 0) throw new NotSubscribed()
+    }
+
+    async hidingShorts(rssLink: string): Promise<Set<string>> {
+        const rows = await this.database.current
+            .select({ userId: subscriptions.userId })
+            .from(subscriptions)
+            .where(
+                and(
+                    eq(subscriptions.rssLink, rssLink),
+                    eq(subscriptions.hideShorts, true),
+                    isNull(subscriptions.removedAt),
+                ),
+            )
+            .for("share")
+        return new Set(rows.map(({ userId }) => userId))
     }
 
     async disableSourceEmail(userId: string, rssLink: string): Promise<void> {

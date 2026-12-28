@@ -103,6 +103,8 @@ export function applyLiveItems<T extends PostSummary>(
 		if (!state) return item
 		const next = { ...item }
 		if (state.read !== undefined) next.read = state.read
+		// A muted Post is read: marking it unread unmutes it.
+		if (state.read === false) delete next.muted
 		for (const key of ['favoriteAt', 'laterAt'] as const) {
 			const value = state[key]
 			if (value === null) delete next[key]

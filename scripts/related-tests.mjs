@@ -40,6 +40,7 @@ export const featureSpecs = {
 		'reading-settings.spec.ts',
 		'feed-discovery.spec.ts',
 		'opml-import.spec.ts',
+		'muting.spec.ts',
 		'short-posts.spec.ts',
 		// The guard on the mocks every spec uses.
 		'mock-contracts.spec.ts',

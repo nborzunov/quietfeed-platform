@@ -50,6 +50,8 @@ import type { SubscriptionRepository } from "../domain/subscriptions/subscriptio
 import type { PostRepository } from "../domain/posts/postRepository.js"
 import type { UserPostRepository } from "../domain/userPosts/userPostRepository.js"
 import type { TopicRepository } from "../domain/topics/topicRepository.js"
+import type { ArrivalMuteDeps } from "../application/muting/muteArrivals.js"
+import type { ShortsCheck } from "../application/sources/tellShorts.js"
 import type { FeedFetcher } from "../application/feeds/feedFetcher.js"
 import type { Transaction } from "../application/transaction.js"
 import type { StoredSourceLinks } from "../application/sources/storedSourceLinks.js"
@@ -74,6 +76,8 @@ export type FeedDeps = {
     users: UserRepository
     /** Resolves a Topic's Post list. */
     topics: TopicRepository
+    muteRules: ArrivalMuteDeps["muteRules"]
+    shorts: ShortsCheck
     feeds: FeedFetcher
     transaction: Transaction
     /** Resolves a pasted link, asking its platform: preview and subscribe. */
@@ -351,6 +355,7 @@ export function feedRoutes(
                         notifyEmail: item.notifyEmail,
                         olderPosts: item.olderPosts,
                         partialHistory: item.partialHistory,
+                        hideShorts: item.hideShorts,
                     })),
                 }
             },
@@ -388,6 +393,7 @@ export function feedRoutes(
                     search: query.search,
                     unreadOnly: query.unread,
                     favoritesOnly: query.favorites,
+                    showMuted: query.muted,
                     rssLink: query.source,
                 },
             }
@@ -482,6 +488,7 @@ export function feedRoutes(
                         ...query,
                         unread: true,
                         favorites: favorites ?? false,
+                        muted: false,
                     },
                     linksFor(request, reply),
                 )

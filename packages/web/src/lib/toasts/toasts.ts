@@ -7,13 +7,21 @@ import { writable } from 'svelte/store'
  */
 export type ToastTone = 'success' | 'error'
 
-export type Toast = { id: number; tone: ToastTone; message: string }
+export type Toast = {
+	id: number
+	tone: ToastTone
+	message: string
+	/** Takes the action back. */
+	undo?: () => void
+}
 
 /** How long a toast stays; an error stays longer, to be read and acted on. */
 export const TOAST_MS: Record<ToastTone, number> = {
 	success: 4000,
 	error: 8000,
 }
+/** A toast with Undo stays as long as Mark all as read's. */
+export const UNDO_TOAST_MS = 8000
 
 /** At most this many show at once; the oldest goes first. */
 export const MAX_TOASTS = 3
@@ -44,7 +52,10 @@ export function createToasts(
 		stopTimer(toast.id)
 		timers.set(
 			toast.id,
-			clock.set(() => dismiss(toast.id), TOAST_MS[toast.tone]),
+			clock.set(
+				() => dismiss(toast.id),
+				toast.undo ? UNDO_TOAST_MS : TOAST_MS[toast.tone],
+			),
 		)
 	}
 
@@ -53,17 +64,20 @@ export function createToasts(
 		state.update((list) => list.filter((toast) => toast.id !== id))
 	}
 
-	function show(tone: ToastTone, message: string): number {
+	function show(tone: ToastTone, message: string, undo?: () => void): number {
 		if (!message) return 0
 		// The same message again restarts its toast instead of stacking a copy.
-		const same = shown.find(
-			(toast) => toast.tone === tone && toast.message === message,
-		)
+		const same =
+			!undo &&
+			shown.find(
+				(toast) =>
+					toast.tone === tone && toast.message === message && !toast.undo,
+			)
 		if (same) {
 			startTimer(same)
 			return same.id
 		}
-		const toast = { id: nextId++, tone, message }
+		const toast: Toast = { id: nextId++, tone, message, ...(undo && { undo }) }
 		const kept = [...shown, toast]
 		for (const old of kept.splice(0, Math.max(0, kept.length - MAX_TOASTS)))
 			stopTimer(old.id)
@@ -74,9 +88,16 @@ export function createToasts(
 
 	return {
 		subscribe: state.subscribe,
-		success: (message: string) => show('success', message),
+		success: (message: string, options: { undo?: () => void } = {}) =>
+			show('success', message, options.undo),
 		error: (message: string) => show('error', message),
 		dismiss,
+		/** Undo pressed: the toast goes and the action is taken back. */
+		undo(id: number) {
+			const toast = shown.find((entry) => entry.id === id)
+			dismiss(id)
+			toast?.undo?.()
+		},
 		/** Hover or focus keeps a toast; letting go gives it its full time again. */
 		hold(id: number, held: boolean) {
 			const toast = shown.find((entry) => entry.id === id)

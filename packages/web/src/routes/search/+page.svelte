@@ -20,6 +20,7 @@
 	import ChoiceMenu from '#lib/components/search/choice-menu.svelte'
 	import ResultsList from '#lib/components/search/results-list.svelte'
 	import SearchField from '#lib/components/search/search-field.svelte'
+	import { muting } from '#lib/muting/state.ts'
 	import { scrollMemory } from '#lib/navigation/scroll-memory.ts'
 	import type { KindFilter } from '#lib/reader/href.ts'
 	import { createPagePlayer } from '#lib/reader/player.svelte.ts'
@@ -141,6 +142,8 @@
 	/** Tells the session when the page's data changes, with or without a navigation. */
 	const trackData: Attachment = () => session.received()
 	const trackLive: Attachment = () => session.connect()
+	/** The open Post says whether it is muted. */
+	const trackMuting: Attachment = () => muting.onChanged(invalidateAll)
 	const player = createPagePlayer(playback)
 	const pageKeys: Attachment = () =>
 		useShortcuts({
@@ -182,6 +185,7 @@
 		class="flex h-full min-h-0 bg-reader outline-none"
 		{@attach trackData}
 		{@attach trackLive}
+		{@attach trackMuting}
 		{@attach player.track}
 		{@attach pageKeys}
 	>
@@ -264,6 +268,12 @@
 						reader.setAddOpen(true)
 						reader.setAddLink(openPost.rssLink)
 					}}
+					onMute={() =>
+						muting.startRule({
+							rssLink: openPost.rssLink,
+							title: openPost.sourceTitle,
+						})}
+					onUnmute={() => void muting.unmutePost(openPost.postId)}
 					busy={$reader.busy}
 					onCollection={(collection) =>
 						reader.toggleCollection(openPost.postId, collection)}

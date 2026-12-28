@@ -66,6 +66,8 @@
 		onRetry,
 		onAdd,
 		onUnsubscribe,
+		onMute,
+		onHideShorts,
 		emailEnabled,
 		onNotify,
 		toolbar,
@@ -120,6 +122,9 @@
 		onRetry: () => void
 		onAdd: () => void
 		onUnsubscribe: (rssLink: string) => void
+		/** Opens the Mute rule form for this Subscription. */
+		onMute: (feed: TimelineFeed) => void
+		onHideShorts: (feed: TimelineFeed, hide: boolean) => void
 		emailEnabled: boolean
 		onNotify: (
 			rssLink: string,
@@ -437,6 +442,9 @@
 				{emailEnabled}
 				onNotifyChange={(change) => onNotify(feed.rssLink, change)}
 				onUnsubscribe={() => onUnsubscribe(feed.rssLink)}
+				onMute={() => onMute(feed)}
+				hideShorts={feed.hideShorts}
+				onHideShorts={(hide) => onHideShorts(feed, hide)}
 				move={topicsAvailable
 					? {
 							targets: moveTargets(topics.tree, {

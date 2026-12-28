@@ -44,6 +44,8 @@ export const timelineFeed = z.object({
     olderPosts: olderPostsState.optional(),
     /** The platform keeps only part of the Source's history. */
     partialHistory: z.enum(PARTIAL_HISTORIES).optional(),
+    /** Hide Shorts; only for a Source that may hold Shorts. */
+    hideShorts: z.boolean().optional(),
 })
 
 export const previewPost = z.object({

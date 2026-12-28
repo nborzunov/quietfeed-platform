@@ -20,6 +20,7 @@ export type Scenario = {
 const NEWS = "https://news.example/feed"
 const BLOG = "https://blog.example/feed"
 const SHOW = "https://show.example/feed"
+const VIDEOS = "https://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa"
 
 const sources: World["sources"] = [
     { rssLink: NEWS, title: "News", kind: "posts" },
@@ -1060,6 +1061,269 @@ export const scenarios: Scenario[] = [
             assert.deepEqual(
                 posts.map((item: { short?: true }) => item.short),
                 [undefined, true, undefined],
+            )
+        },
+    },
+    {
+        name: "a Mute rule mutes unread Posts at once, and Undo brings them back",
+        world: library,
+        async run(api) {
+            const created = await api.ok("POST /mute-rules", {
+                phrase: "post  N1",
+                field: "title",
+                scope: { kind: "all" },
+                duration: "forever",
+            })
+            assert.equal(created.count, 1)
+            assert.equal((await unread(api)).total, 3)
+
+            const subscription = { list: "subscription", rssLink: NEWS }
+            const hidden = await list(api, subscription)
+            assert.deepEqual(ids(hidden), ["n3", "n2"])
+            assert.deepEqual([hidden.count, hidden.listCount], [2, 3])
+            const shown = await list(api, { ...subscription, muted: "1" })
+            assert.deepEqual(ids(shown), ["n3", "n2", "n1"])
+            assert.equal(shown.posts[2].muted.phrase, "post N1")
+            // What the reader saved stays where they saved it.
+            const favorites = await list(api, { list: "favorite" })
+            assert.deepEqual(ids(favorites), ["b1", "n1"])
+            const opened = await api.ok("GET /feed/post", { postId: "n1" })
+            assert.equal(opened.post.muted.reason, "rule")
+
+            const { batchId } = created
+            const undone = await api.ok("POST /feed/posts/unread", { batchId })
+            assert.equal(undone.count, 1)
+            assert.equal((await unread(api)).total, 4)
+            const { rules } = await api.ok("GET /mute-rules")
+            assert.equal(rules[0].mutedCount, 0)
+        },
+    },
+    {
+        name: "Mute rules cover their scope and field; deleting one leaves its Posts read",
+        world: {
+            ...library,
+            topics: [
+                { id: "reading", parentId: null, name: "Reading", position: 0 },
+            ],
+            subscriptions: [
+                { rssLink: NEWS },
+                { rssLink: BLOG, topicId: "reading" },
+                { rssLink: SHOW },
+            ],
+        },
+        async run(api) {
+            const rule = { phrase: "all about", duration: "7d" }
+            const create = (field: string, scope: object) =>
+                api.ok("POST /mute-rules", { ...rule, field, scope })
+            const topic = { kind: "topic", topicId: "reading" }
+            assert.equal((await create("title", topic)).count, 0)
+            assert.equal((await create("titleAndText", topic)).count, 1)
+            const show = { kind: "subscription", rssLink: SHOW }
+            const { ruleId, count } = await create("titleAndText", show)
+            assert.equal(count, 1)
+            assert.deepEqual((await unread(api)).counts, {
+                [NEWS]: 2,
+                [BLOG]: 0,
+                [SHOW]: 0,
+            })
+            const { rules } = await api.ok("GET /mute-rules")
+            assert.deepEqual(
+                rules.map((rule: { scopeName: string; mutedCount: number }) => [
+                    rule.scopeName,
+                    rule.mutedCount,
+                ]),
+                [
+                    ["Show", 1],
+                    ["Reading", 1],
+                    ["Reading", 0],
+                ],
+            )
+
+            const deleted = await api.ok(`DELETE /mute-rules/${ruleId}`)
+            assert.equal(deleted.unmuted, 1)
+            const { posts } = await list(api, {
+                list: "subscription",
+                rssLink: SHOW,
+            })
+            assert.deepEqual(
+                posts.map((row: { postId: string; read: boolean }) => [
+                    row.postId,
+                    row.read,
+                ]),
+                [
+                    ["s1", true],
+                    ["s2", true],
+                ],
+            )
+        },
+    },
+    {
+        name: "an edited Mute rule and its refusals",
+        world: library,
+        async run(api) {
+            const rule = {
+                phrase: "Post n1",
+                field: "title",
+                scope: { kind: "subscription", rssLink: NEWS },
+            }
+            const { ruleId } = await api.ok("POST /mute-rules", {
+                ...rule,
+                duration: "forever",
+            })
+            const path = `PUT /mute-rules/${ruleId}`
+            await api.ok(path, { ...rule, phrase: "Post n2" })
+            // Only future Posts follow the change.
+            assert.equal((await unread(api)).counts[NEWS], 1)
+            const [edited] = (await api.ok("GET /mute-rules")).rules
+            assert.deepEqual([edited.phrase, edited.mutedCount], ["Post n2", 1])
+
+            for (const [change, answer] of [
+                [{ phrase: "  " }, "400 invalid-mute-rule"],
+                [{ phrase: "x".repeat(101) }, "400 invalid-mute-rule"],
+                [
+                    { scope: { kind: "topic", topicId: "none" } },
+                    "404 topic-not-found",
+                ],
+                [
+                    {
+                        scope: {
+                            kind: "subscription",
+                            rssLink: "https://other.example/feed",
+                        },
+                    },
+                    "400 not-subscribed",
+                ],
+            ] as const) {
+                const input = { ...rule, ...change }
+                assert.equal(await api.refused(path, input), answer)
+                assert.equal(
+                    await api.refused("POST /mute-rules", {
+                        ...input,
+                        duration: "7d",
+                    }),
+                    answer,
+                )
+            }
+            assert.equal(
+                await api.refused("DELETE /mute-rules/none"),
+                "404 mute-rule-not-found",
+            )
+        },
+    },
+    {
+        name: "a muted Post comes back read when unmuted, and unread when marked unread",
+        world: library,
+        async run(api) {
+            await api.ok("POST /mute-rules", {
+                phrase: "post",
+                field: "title",
+                scope: { kind: "subscription", rssLink: NEWS },
+                duration: "forever",
+            })
+            await api.ok("POST /mute-rules/unmute", { postId: "n1" })
+            await api.ok("POST /feed/items/read", { postId: "n2", read: false })
+            const { posts } = await list(api, {
+                list: "subscription",
+                rssLink: NEWS,
+            })
+            assert.deepEqual(
+                posts.map((row: { postId: string; read: boolean }) => [
+                    row.postId,
+                    row.read,
+                ]),
+                [
+                    ["n3", true],
+                    ["n2", false],
+                    ["n1", true],
+                ],
+            )
+            assert.equal(
+                await api.refused("POST /mute-rules/unmute", {
+                    postId: "none",
+                }),
+                "404 post-not-found",
+            )
+        },
+    },
+    {
+        name: "a matching new Post arrives muted: no unread, no Notification",
+        world: {
+            sources,
+            subscriptions: [{ rssLink: NEWS, notify: true }],
+            posts: [
+                post("w1", NEWS, 20, { waiting: true, title: "A giveaway" }),
+                post("w2", NEWS, 21, { waiting: true, title: "A story" }),
+            ],
+        },
+        async run(api) {
+            await api.ok("POST /mute-rules", {
+                phrase: "Giveaway",
+                field: "title",
+                scope: { kind: "all" },
+                duration: "forever",
+            })
+            await api.ok("POST /feed/refresh", { rawRssLink: NEWS })
+            assert.deepEqual(ids(await list(api, { list: "new" })), ["w2"])
+            const { notifications } = await api.ok("GET /notifications")
+            assert.equal(notifications.length, 1)
+            const { posts } = await list(api, {
+                list: "subscription",
+                rssLink: NEWS,
+                muted: "1",
+            })
+            assert.deepEqual(
+                posts.map((row: { muted?: { phrase: string } }) =>
+                    String(row.muted?.phrase),
+                ),
+                ["undefined", "Giveaway"],
+            )
+        },
+    },
+    {
+        name: "Hide Shorts mutes a YouTube Subscription's Shorts until it is off",
+        world: {
+            sources: [
+                ...sources,
+                { rssLink: VIDEOS, title: "V", kind: "video" },
+            ],
+            subscriptions: [{ rssLink: VIDEOS }, { rssLink: NEWS }],
+            posts: [
+                post("v1", VIDEOS, 10, {
+                    unread: true,
+                    link: "https://www.youtube.com/shorts/aaaaaaaaaaa",
+                }),
+                post("v2", VIDEOS, 11, {
+                    unread: true,
+                    link: "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+                }),
+            ],
+        },
+        async run(api) {
+            const hide = (hide: boolean, rssLink = VIDEOS) =>
+                ["POST /mute-rules/hide-shorts", { rssLink, hide }] as const
+            const { muted } = await api.ok(...hide(true))
+            assert.equal(muted.count, 1)
+            const { feeds } = await api.ok("GET /feed")
+            assert.deepEqual(
+                feeds.map((feed: { hideShorts?: boolean }) =>
+                    String(feed.hideShorts),
+                ),
+                ["true", "undefined"],
+            )
+            const { posts } = await list(api, {
+                list: "subscription",
+                rssLink: VIDEOS,
+                muted: "1",
+            })
+            assert.deepEqual(posts[1].muted, { reason: "short" })
+            await api.ok(...hide(false))
+            assert.deepEqual((await unread(api)).counts, {
+                [VIDEOS]: 1,
+                [NEWS]: 0,
+            })
+            assert.equal(
+                await api.refused(...hide(true, NEWS)),
+                "400 shorts-not-supported",
             )
         },
     },

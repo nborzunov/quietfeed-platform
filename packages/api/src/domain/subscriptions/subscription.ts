@@ -30,6 +30,8 @@ export class Subscription {
     readonly rssLink: string
     readonly notify: boolean
     readonly notifyEmail: boolean
+    /** Mutes this Source's Shorts for the reader. */
+    readonly hideShorts: boolean
 
     remove(now = new Date()): Subscription {
         return new Subscription({ ...this, removedAt: now })
@@ -64,6 +66,7 @@ export class Subscription {
         removedAt?: Date
         notify?: boolean
         notifyEmail?: boolean
+        hideShorts?: boolean
     }) {
         const userId = input.userId.trim()
         const rssLink = input.rssLink.trim()
@@ -78,5 +81,6 @@ export class Subscription {
         this.rssLink = rssLink
         this.notify = input.notify ?? false
         this.notifyEmail = input.notifyEmail ?? false
+        this.hideShorts = input.hideShorts ?? false
     }
 }

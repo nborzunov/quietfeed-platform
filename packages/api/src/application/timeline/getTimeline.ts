@@ -7,6 +7,7 @@ import {
     partialHistoryOf,
     type PartialHistory,
 } from "../../domain/sources/sourceLink.js"
+import { mayHoldShorts } from "../../domain/sources/youtubeVideo.js"
 import type { SourceHistoryState } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import {
@@ -43,6 +44,8 @@ export interface TimelineItem {
     olderPosts?: SourceHistoryState
     /** The platform whose limit ends the Source's history early. */
     partialHistory?: PartialHistory
+    /** Hide Shorts; absent for a Source that holds none. */
+    hideShorts?: boolean
 }
 
 export async function getTimeline(
@@ -95,6 +98,9 @@ export async function getTimeline(
             notify: subscription.notify,
             notifyEmail: subscription.notifyEmail,
             partialHistory: partialHistoryOf(subscription.rssLink),
+            ...(mayHoldShorts(subscription.rssLink)
+                ? { hideShorts: subscription.hideShorts }
+                : {}),
             ...(histories.has(subscription.rssLink)
                 ? { olderPosts: histories.get(subscription.rssLink) }
                 : {}),

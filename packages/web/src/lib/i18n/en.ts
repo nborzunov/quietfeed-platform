@@ -30,6 +30,70 @@ export const messages = {
 		shortcutsReset: 'Shortcuts reset',
 		notifyAllOff: 'Subscription notifications turned off',
 		notificationsRead: 'All Notifications marked as read',
+		ruleCreated: (phrase: string, count: number) =>
+			count === 0
+				? `Muting “${phrase}” from now on`
+				: `Muting “${phrase}”: ${count} unread ${count === 1 ? 'Post' : 'Posts'} muted`,
+		ruleDeleted: (phrase: string, count: number) =>
+			count === 0
+				? `Deleted the rule “${phrase}”`
+				: `Deleted the rule “${phrase}”: ${count} ${count === 1 ? 'Post is' : 'Posts are'} back as read`,
+		postUnmuted: 'Unmuted. The Post is back as read.',
+		shortsHidden: (name: string, count: number) =>
+			`Hiding Shorts in ${name}${count > 0 ? `: ${count} unread muted` : ''}`,
+		shortsShown: (name: string) => `Showing Shorts in ${name}`,
+	},
+	/** Mute rules and Hide Shorts (`lib/muting/state.ts`). */
+	muting: {
+		tab: 'Muting',
+		description:
+			'A Mute rule is a word or phrase. New Posts with it aren’t unread, don’t notify you and stay out of Digests.',
+		newRule: 'New rule',
+		noRules: 'No rules yet.',
+		newTitle: 'New Mute rule',
+		editTitle: 'Edit Mute rule',
+		newDescription:
+			'Mutes matching new Posts, and the unread ones you have now.',
+		editDescription: 'Changes apply to new Posts only.',
+		phrase: 'Word or phrase',
+		phraseHint: 'Matches whole words, in any letter case.',
+		field: 'Look in',
+		fields: { title: 'Title only', titleAndText: 'Title and text' },
+		duration: 'For how long',
+		durations: { '7d': '7 days', '30d': '30 days', forever: 'Forever' },
+		until: (day: string) => `Until ${day}`,
+		expiredOn: (day: string) => `Expired ${day}`,
+		scope: 'Where',
+		allSubscriptions: 'All Subscriptions',
+		topicsGroup: 'Topics',
+		inTopic: (name: string) => `Topic ${name}`,
+		deletedTopic: 'A deleted Topic',
+		cancel: 'Cancel',
+		addRule: 'Mute',
+		saveRule: 'Save rule',
+		saving: 'Saving…',
+		discard: 'Your rule isn’t saved yet.',
+		quoted: (phrase: string) => `“${phrase}”`,
+		summary: (parts: string[]) => parts.join(' · '),
+		mutedCount: (count: number) =>
+			`${count} ${count === 1 ? 'Post' : 'Posts'} muted`,
+		actionsFor: (phrase: string) => `Options for “${phrase}”`,
+		edit: 'Edit',
+		deleteRule: 'Delete rule',
+		deleteConfirm: (phrase: string) => `Delete the rule “${phrase}”?`,
+		deleteDescription: (count: number) =>
+			count === 0
+				? 'New Posts with it will show as usual.'
+				: `${count === 1 ? 'The Post it muted comes' : `The ${count} Posts it muted come`} back as read. New Posts with it will show as usual.`,
+		keepRule: 'Keep rule',
+		likeThis: 'Mute posts like this…',
+		unmute: 'Unmute',
+		mutedBy: (phrase: string) => `Muted by “${phrase}”`,
+		short: 'Short',
+		showMuted: 'Show muted',
+		hideShorts: 'Hide Shorts',
+		allMuted: 'Every Post here is muted',
+		allMutedDescription: 'Turn on Show muted in Filters to see them.',
 	},
 	/** First run: from an empty library to the first opened Post (`lib/onboarding/state.ts`). */
 	onboarding: {
@@ -1213,6 +1277,11 @@ export const messages = {
 		opmlTooManyFeeds:
 			'This file has too many feeds to import. Split it, then import each part.',
 		opmlEmpty: 'There are no feeds in this file. Choose another one.',
+		muteRuleNotFound: 'This rule no longer exists.',
+		invalidMuteRule: 'Enter a word or phrase of up to 100 characters.',
+		tooManyMuteRules:
+			'You have 200 Mute rules, the most there can be. Delete one first.',
+		shortsNotSupported: 'Only YouTube Subscriptions have Shorts.',
 		importRunning: 'An import is still running. Wait until it finishes.',
 		severalFeeds:
 			'This site has several feeds. Paste its link in Add a subscription to pick one.',

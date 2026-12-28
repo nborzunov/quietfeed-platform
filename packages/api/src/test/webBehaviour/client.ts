@@ -73,6 +73,7 @@ export class Client {
 const MOMENTS = new Set([
     "createdAt",
     "dueAt",
+    "expiresAt",
     "favoriteAt",
     "foundBefore",
     "laterAt",
@@ -89,6 +90,7 @@ const NAMES = new Set([
     "nextCursor",
     "notificationId",
     "revision",
+    "ruleId",
 ])
 /** Lists the API sends in no particular order. */
 const UNORDERED = new Set([

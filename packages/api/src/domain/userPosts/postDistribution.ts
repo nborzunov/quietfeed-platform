@@ -1,3 +1,5 @@
+import type { MuteReason, MuteText } from "../muting/muteRule.js"
+import { muteText } from "../muting/muteText.js"
 import type { Post } from "../posts/post.js"
 import type { Subscription } from "../subscriptions/subscription.js"
 import { UserPost } from "./userPost.js"
@@ -28,33 +30,26 @@ export function followedWhenFound(
 
 /**
  * Posts a crawl stores for the first time are unread for everyone already
- * following the Source. Posts it had stored before keep each reader's state.
+ * following the Source, or muted from the start for a reader it `mutes` them
+ * for. Posts it had stored before keep each reader's state.
  */
 export function postsForSubscribers(
     subscribers: readonly Subscription[],
     posts: readonly Post[],
+    mutes: (userId: string, post: MuteText) => MuteReason | undefined,
+    now: Date,
 ): UserPost[] {
-    return distribute(
-        subscribers.map((subscription) => subscription.userId),
-        posts,
-        "unread",
-    )
-}
-
-function distribute(
-    userIds: readonly string[],
-    posts: readonly Post[],
-    readState: "read" | "unread",
-): UserPost[] {
-    return posts.flatMap((post) =>
-        userIds.map(
-            (userId) =>
-                new UserPost({
-                    userId,
-                    postId: post.id,
-                    rssLink: post.rssLink,
-                    readState,
-                }),
-        ),
-    )
+    return posts.flatMap((post) => {
+        const text = muteText(post)
+        return subscribers.map(({ userId }) => {
+            const arrived = new UserPost({
+                userId,
+                postId: post.id,
+                rssLink: post.rssLink,
+                readState: "unread",
+            })
+            const reason = mutes(userId, text)
+            return reason ? arrived.muted(reason, now) : arrived
+        })
+    })
 }
