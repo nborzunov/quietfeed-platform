@@ -4,7 +4,9 @@ import {
     SourceUnavailable,
     UNREACHABLE_AFTER_FAILURES,
 } from "../../domain/sources/refreshPolicy.js"
-import { Source } from "../../domain/sources/source.js"
+import { PrivateProfile, Source } from "../../domain/sources/source.js"
+import { telegramChannelLink } from "../../domain/sources/sourceLink.js"
+import { UnreadableAnswer } from "../../infrastructure/platforms/readAnswer.js"
 import { RssFeedFetcher } from "../../infrastructure/rss/rssFeedFetcher.js"
 import { featuresOff } from "../../test/support/featuresOff.js"
 import { replacing, testStorage } from "../../test/support/testStorage.js"
@@ -79,16 +81,16 @@ test("a removed Source keeps saying so once the app stops checking it", () => {
     )
 })
 
-/** Polls two Sources every 15 minutes for `days`; each fails as `fail` says. */
+/** Polls the Sources every 15 minutes for `days`; each fails as `fail` says. */
 async function pollFor(
     days: number,
     fail: (link: string, day: number) => Error | undefined,
+    links = [rssLink, "https://example.org/feed"],
 ) {
-    const other = "https://example.org/feed"
     const start = Date.parse("2026-11-18T12:00:00Z")
     let now = start
     const store = await testStorage({
-        sources: [rssLink, other].map(
+        sources: links.map(
             (link) => new Source({ rssLink: link, lastFetchAt: new Date(now) }),
         ),
     })
@@ -104,7 +106,7 @@ async function pollFor(
         },
     }
     for (; now < start + days * 86_400_000; now += 900_000)
-        for (const link of [rssLink, other])
+        for (const link of links)
             await refreshSource(link, deps, "automatic", new Date(now)).catch(
                 () => {},
             )
@@ -203,4 +205,46 @@ test("a reader's refresh that joined another instance's run reports the Source a
     }
     assert.equal((await run()).refreshed, true)
     assert.equal((await run("down")).refreshed, false)
+})
+
+const refused = () =>
+    new SourceUnavailable("Provider answered 403", undefined, false, 403)
+const channels = ["one", "two", "three"].map(telegramChannelLink)
+
+test("a platform that fails for all its Sources stops none of them", async () => {
+    for (const failure of [
+        refused,
+        () => new SourceUnavailable("Gone", undefined, false, 404),
+        () => new UnreadableAnswer(),
+        () => new PrivateProfile(),
+    ]) {
+        const error = await pollFor(
+            12,
+            (link) => (link === rssLink ? undefined : failure()),
+            [rssLink, ...channels],
+        )
+        for (const link of channels)
+            assert.notEqual(await error(link), "source-unreachable")
+    }
+})
+
+test("a Source that fails while its platform's others are read becomes unreachable", async () => {
+    const error = await pollFor(
+        12,
+        (link) => (link === channels[0] ? refused() : undefined),
+        channels,
+    )
+    assert.equal(await error(channels[0]), "source-unreachable")
+    assert.equal(await error(channels[1]), undefined)
+})
+
+test("a platform's only Source, and all feeds of a closed site, become unreachable", async () => {
+    const closed = ["https://closed.example/feed", "https://closed.example/two"]
+    const error = await pollFor(
+        12,
+        (link) => (link === rssLink ? undefined : refused()),
+        [rssLink, channels[0]!, ...closed],
+    )
+    for (const link of [channels[0]!, ...closed])
+        assert.equal(await error(link), "source-unreachable")
 })

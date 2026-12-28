@@ -13,6 +13,7 @@ import {
     recorded,
     siteSources,
 } from "../../test/support/siteReplay.js"
+import { UnreadableAnswer } from "../platforms/readAnswer.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
 import { VimeoCreators } from "./vimeoCreators.js"
 import { vimeoTime } from "./vimeoTime.js"
@@ -161,4 +162,15 @@ test("API times are read on New York's clock, summer and winter", () => {
     assert.equal(at("2019-11-14 20:16:13"), "2019-11-15T01:16:13.000Z")
     assert.equal(at("soon"), undefined)
     assert.equal(at(undefined), undefined)
+})
+
+test("videos that are all unreadable are a failure, not an empty Source", async () => {
+    const { creators } = vimeo({
+        [API_PAGE]: JSON.stringify([{ videoId: 1, title: "One" }]),
+        "/user469120/videos/page:6/sort:date": recorded(
+            "vimeo/page-6.html.txt",
+        ).replaceAll("<time", "<span"),
+    })
+    await assert.rejects(creators.latest(CREATOR), UnreadableAnswer)
+    await assert.rejects(creators.readPage(CREATOR, "web:6"), UnreadableAnswer)
 })

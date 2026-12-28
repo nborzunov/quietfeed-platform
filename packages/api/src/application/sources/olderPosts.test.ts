@@ -4,6 +4,7 @@ import { test } from "node:test"
 import type { EventPayloads } from "../../domain/events/payloads.js"
 import { Post } from "../../domain/posts/post.js"
 import { Source } from "../../domain/sources/source.js"
+import { youtubeFeedLink } from "../../domain/sources/sourceLink.js"
 import {
     OLDER_POSTS_RETRY_AFTER_MS,
     SourceHistory,
@@ -1337,6 +1338,31 @@ test("Sources reached before an outage of ours do not stop a load", async () => 
             await failOlderPosts(job, "no answer", w.deps, {
                 fault: last ? "unclear" : "source",
             })
+        }
+        const history = await w.repositories.sourceHistories.find(CHANNEL)
+        assert.equal(history?.state, state)
+    }
+})
+
+test("a platform that fails for its other Sources too does not stop a load", async () => {
+    for (const [error, state] of [
+        ["Provider answered 403", "failed"],
+        [undefined, "unreachable"],
+    ] as const) {
+        const w = await failedWorld()
+        for (let day = 0; day < 5; day += 1) {
+            w.advance(OLDER_POSTS_RETRY_AFTER_MS)
+            await w.repositories.sources.save(
+                new Source({
+                    rssLink: youtubeFeedLink("UCneighbour"),
+                    lastFetchAt: w.now(),
+                    refreshState: { attemptAt: w.now().getTime(), error },
+                }),
+            )
+            await reconcileOlderPosts(w.deps)
+            const job = await takePage(w)
+            if (!job) break
+            await failOlderPosts(job, "failed", w.deps, { fault: "source" })
         }
         const history = await w.repositories.sourceHistories.find(CHANNEL)
         assert.equal(history?.state, state)

@@ -400,3 +400,32 @@ export function carriesShortPosts(rssLink: string): boolean {
 export function partialHistoryOf(rssLink: string): PartialHistory | undefined {
     return platformSources(rssLink)?.partialHistory
 }
+
+/**
+ * The Source links of each platform that is one service, so that it can fail
+ * for all its Sources at once; `*` is any text. RSS sites and Mastodon servers
+ * are not here: when one closes, its Sources are gone.
+ */
+const ONE_SERVICE_LINKS: readonly (readonly string[])[] = [
+    [youtubeFeedLink("*")],
+    [spotifyShowLink("*")],
+    [blueskyProfileLink("*")],
+    [telegramChannelLink("*")],
+    [soundCloudArtistLink("*")],
+    [bandcampSiteLink("*")],
+    [vimeoCreatorLink("*")],
+    ["https://medium.com/feed/*", "https://*.medium.com/feed*"],
+    [twitchChannelLink("*")],
+]
+
+/** The links of every Source on the same service; undefined for a site of its own. */
+export function neighbourLinks(rssLink: string): readonly string[] | undefined {
+    return ONE_SERVICE_LINKS.find((links) =>
+        links.some((link) => {
+            const [start, end] = link.split("*") as [string, string]
+            return (
+                rssLink.startsWith(start) && rssLink.includes(end, start.length)
+            )
+        }),
+    )
+}

@@ -21,7 +21,7 @@ import {
     bandcampSiteLink,
     isBandcampHost,
 } from "../../domain/sources/sourceLink.js"
-import { mediaPost } from "../platforms/mediaPost.js"
+import { listedPosts, mediaPost } from "../platforms/mediaPost.js"
 import {
     readJson,
     readPageHtml,
@@ -140,16 +140,15 @@ export class BandcampSites implements SourcePlatform, OlderPostsReader {
         url.searchParams.set("band_id", site.bandId)
         const details = await sharedAnswer(this.#details(url, signal))
         const siteName = bandcampSiteFromLink(rssLink)!
-        const items = details.discography
-            .flatMap((release) =>
-                releasePost(
-                    release,
-                    siteName,
-                    details.name,
-                    // A site with one release shows it in place of the list.
-                    new URL(site.links.get(releaseKey(release)) ?? "", rssLink),
-                ),
-            )
+        const items = listedPosts(details.discography, (release) =>
+            releasePost(
+                release,
+                siteName,
+                details.name,
+                // A site with one release shows it in place of the list.
+                new URL(site.links.get(releaseKey(release)) ?? "", rssLink),
+            ),
+        )
             // An announced release arrives on the day it comes out.
             .filter((item) => Date.parse(item.pubDate) <= this.now())
             .sort((a, b) => Date.parse(b.pubDate) - Date.parse(a.pubDate))

@@ -21,7 +21,7 @@ import {
     soundCloudArtistFromLink,
     soundCloudArtistLink,
 } from "../../domain/sources/sourceLink.js"
-import { mediaPost } from "../platforms/mediaPost.js"
+import { listedPosts, mediaPost } from "../platforms/mediaPost.js"
 import {
     readJson,
     readPageHtml,
@@ -142,7 +142,7 @@ export class SoundCloudArtists implements SourcePlatform, OlderPostsReader {
                 ? new URL(page.next_href).searchParams.get("offset")
                 : null
         return {
-            items: page.collection.flatMap(trackPost),
+            items: listedPosts(page.collection, trackPost),
             // A page that ends where it was asked to start would never end.
             ...(next && next !== offset && OFFSET.test(next) ? { next } : {}),
         }

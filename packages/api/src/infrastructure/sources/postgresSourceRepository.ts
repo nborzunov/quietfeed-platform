@@ -6,7 +6,9 @@ import {
     gt,
     inArray,
     isNull,
+    like,
     ne,
+    or,
     sql,
 } from "drizzle-orm"
 import {
@@ -125,6 +127,38 @@ export class PostgresSourceRepository implements SourceRepository {
             )
             .limit(1)
         return row !== undefined
+    }
+
+    async neighboursReadable(
+        rssLink: string,
+        links: readonly string[],
+        since: Date,
+    ): Promise<boolean | undefined> {
+        const state = sql`${sources.refreshState}::jsonb`
+        const [row] = await this.database.current
+            .select({
+                readable: sql<
+                    boolean | null
+                >`bool_or(${state} ->> 'error' is null)`,
+            })
+            .from(sources)
+            .where(
+                and(
+                    ne(sources.rssLink, rssLink),
+                    or(
+                        ...links.map((link) =>
+                            like(
+                                sources.rssLink,
+                                link
+                                    .replace(/[\\%_]/g, "\\$&")
+                                    .replaceAll("*", "%"),
+                            ),
+                        ),
+                    ),
+                    sql`(${state} ->> 'attemptAt')::numeric > ${since.getTime()}`,
+                ),
+            )
+        return row?.readable ?? undefined
     }
 
     async save(source: Source): Promise<void> {

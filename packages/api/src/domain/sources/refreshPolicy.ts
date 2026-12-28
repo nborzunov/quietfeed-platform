@@ -135,6 +135,8 @@ export class RefreshPolicy {
  *   counts;
  * - `unclear`: no answer. It counts only while other Sources are reached,
  *   because when nothing answers, our own network is the likely cause.
+ *
+ * Neither of the others counts while a whole platform fails (`failureCounts`).
  */
 export type FailureFault = "source" | "ours" | "unclear"
 
@@ -144,6 +146,12 @@ export type FailureFault = "source" | "ours" | "unclear"
  * earlier may be from before an outage of ours began.
  */
 export const REACHED_WITHIN_MS = 60 * 60 * 1000
+
+/**
+ * A platform's other Sources tried this recently show whether it works. Every
+ * followed Source is tried at least twice in this time.
+ */
+export const NEIGHBOURS_TRIED_WITHIN_MS = 24 * 60 * 60 * 1000
 
 /** A failure of our own storage or queue while handling a Source. */
 export class OwnFailure extends Error {

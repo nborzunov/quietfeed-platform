@@ -20,7 +20,7 @@ import {
     vimeoCreatorLink,
     vimeoNameFromLink,
 } from "../../domain/sources/sourceLink.js"
-import { mediaPost } from "../platforms/mediaPost.js"
+import { listedPosts, mediaPost } from "../platforms/mediaPost.js"
 import {
     readJson,
     readPageHtml,
@@ -133,7 +133,7 @@ export class VimeoCreators implements SourcePlatform, OlderPostsReader {
         if (!Array.isArray(videos)) throw new UnreadableAnswer()
         if (videos.length === 0) return { items: [] }
         return {
-            items: videos.flatMap(videoPost),
+            items: listedPosts(videos, videoPost),
             next:
                 page < LAST_API_PAGE
                     ? `api:${page + 1}`
@@ -170,7 +170,7 @@ export class VimeoCreators implements SourcePlatform, OlderPostsReader {
             return { items: [] }
         }
         return {
-            items: clips.flatMap((clip) => {
+            items: listedPosts(clips, (clip) => {
                 const [link] = DomUtils.getElementsByTagName("a", clip)
                 const [time] = DomUtils.getElementsByTagName("time", clip)
                 const [image] = DomUtils.getElementsByTagName("img", clip)

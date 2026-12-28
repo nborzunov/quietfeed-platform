@@ -15,6 +15,7 @@ import {
     recorded,
     siteSources,
 } from "../../test/support/siteReplay.js"
+import { UnreadableAnswer } from "../platforms/readAnswer.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
 import { TwitchChannels } from "./twitchChannels.js"
 
@@ -326,4 +327,23 @@ test("a refused search for the client id is repeated once", async () => {
         )
         assert.equal(blocked.sources.calls.length, 2)
     }
+})
+
+test("broadcasts that are all unreadable are a failure, not an empty Source", async () => {
+    const answer = (...nodes: object[]) =>
+        twitch(() =>
+            JSON.stringify({
+                data: {
+                    user: {
+                        videos: { edges: nodes.map((node) => ({ node })) },
+                    },
+                },
+            }),
+        ).channels
+    await assert.rejects(
+        answer({ videoId: "1", state: "RECORDED" }).latest(CHANNEL),
+        UnreadableAnswer,
+    )
+    const live = await answer({ id: "1", status: "RECORDING" }).latest(CHANNEL)
+    assert.deepEqual(live.items, [])
 })

@@ -21,6 +21,7 @@ import {
     recorded,
     siteSources,
 } from "../../test/support/siteReplay.js"
+import { UnreadableAnswer } from "../platforms/readAnswer.js"
 import { RssFeedFetcher } from "../rss/rssFeedFetcher.js"
 import { BandcampSites } from "./bandcampSites.js"
 
@@ -243,4 +244,19 @@ test("refreshes read the whole catalogue only once the Source's history is loade
         // From then on, one that is not stored was added later.
         assert.equal(await stored(mode, [complete]), 120, mode)
     }
+})
+
+test("releases that are all unreadable are a failure, not an empty Source", async () => {
+    await assert.rejects(
+        bandcamp({
+            details: catalogue(release(1, { release_date: undefined })),
+        }).sites.latest(SITE),
+        UnreadableAnswer,
+    )
+    const announced = await bandcamp({
+        details: catalogue(
+            release(1, { release_date: "01 Jan 2027 00:00:00 GMT" }),
+        ),
+    }).sites.latest(SITE)
+    assert.deepEqual(announced.items, [])
 })
