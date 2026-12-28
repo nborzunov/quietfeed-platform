@@ -6,18 +6,22 @@
 	import { notificationFeed } from '#lib/notifications/feed.ts'
 	import { unreadTotal } from '#lib/reader/unread.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
+	import { searchOverlay } from '#lib/search/overlay.ts'
 	import { createShellState } from '#lib/shell/state.ts'
 
 	/**
-	 * The rail around a page outside the reader (Notifications, Digests), so
+	 * The rail around a page outside the reader (Notifications, Digests, Search), so
 	 * desktop keeps its navigation and mobile its bottom bar. The page renders
 	 * its own `<main id="reader">` as `children`.
 	 */
 	let {
 		account,
+		view = '',
 		children,
 	}: {
-		account: { id: string; email: string }
+		account: { id: string; email: string; searchEnabled: boolean }
+		/** `search` on the search page, which the rail shows as current. */
+		view?: '' | 'search'
 		children: Snippet
 	} = $props()
 
@@ -35,14 +39,16 @@
 
 <div {@attach trackUnread} class="app-shell mobile-app-shell">
 	<Rail
-		view=""
+		{view}
 		elsewhere
+		searchEnabled={account.searchEnabled}
 		email={account.email}
 		addOpen={false}
 		unread={$unreadTotal}
 		notificationUnread={$notificationFeed.unreadCount}
 		signingOut={$signingOut}
 		shortcutsAvailable={$finePointer}
+		onSearch={searchOverlay.request}
 		onAdd={() => void shell.add()}
 		onShortcuts={() => void shell.shortcuts()}
 		onSignOut={() => void shell.signOut()}

@@ -75,6 +75,10 @@ export const UNAVAILABLE = {
     error: "unavailable",
 } as const satisfies CodedFailure
 
+export const SEARCH_UNAVAILABLE = {
+    error: "search-unavailable",
+} as const satisfies CodedFailure
+
 export const INTERNAL = {
     error: "internal",
 } as const satisfies CodedFailure

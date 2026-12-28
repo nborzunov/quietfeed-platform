@@ -138,10 +138,10 @@ test('collection filters, sorting and empty results stay inside the Posts region
 		region.getByRole('link', { name: startsWith(m.openPost(ANY)) }),
 	).toHaveCount(1)
 	await region
-		.getByRole('searchbox', { name: m.searchPostTitles })
+		.getByRole('searchbox', { name: m.filterByTitle })
 		.fill('No matching title')
 	await expect(
-		region.getByText(m.clearSearchOrFilters, { exact: false }),
+		region.getByText(m.clearYourFilters, { exact: false }),
 	).toBeVisible()
 	await expect(
 		region.getByRole('link', { name: startsWith(m.openPost(ANY)) }),
@@ -205,7 +205,7 @@ test('subscription unread filter composes with search', async ({ page }) => {
 		}),
 	).toHaveCount(3)
 	await subscriptions
-		.getByRole('searchbox', { name: m.searchSourceTitles })
+		.getByRole('searchbox', { name: m.filterSubscriptions })
 		.fill('Increment')
 	await expect(
 		subscriptions.getByRole('link', {
@@ -372,7 +372,12 @@ test('signing in goes straight from the code form to the reader, with no account
 	await page.route('**/api/auth/sign-in/verify', (route) => {
 		signedIn = true
 		return route.fulfill({
-			json: { id: 'visual-review', email: 'reader@local.test' },
+			json: {
+				id: 'visual-review',
+				email: 'reader@local.test',
+				searchEnabled: false,
+				searchText: true,
+			},
 		})
 	})
 	// A slow Subscriptions load widens the window in which an intermediate
@@ -850,7 +855,7 @@ test('filtered subscriptions retain their controls instead of entering the new-a
 		exact: true,
 	})
 	await subscriptions
-		.getByRole('searchbox', { name: m.searchSourceTitles })
+		.getByRole('searchbox', { name: m.filterSubscriptions })
 		.fill('No matching source')
 	await expect(
 		subscriptions.getByRole('heading', { name: m.noMatchingSubscriptions }),
@@ -862,7 +867,7 @@ test('filtered subscriptions retain their controls instead of entering the new-a
 		subscriptions.getByRole('tab', { name: startsWith(`${m.all}:`) }),
 	).toBeVisible()
 	await subscriptions
-		.getByRole('searchbox', { name: m.searchSourceTitles })
+		.getByRole('searchbox', { name: m.filterSubscriptions })
 		.fill('')
 	await expect(
 		subscriptions.getByRole('link', {

@@ -7,7 +7,6 @@ import { messages as m } from '../i18n/en.ts'
 import {
 	applyShortcutChange,
 	resetShortcut,
-	effectiveBindings,
 	SEQUENCE_TIMEOUT_MS,
 	shortcutAction,
 	SHORTCUT_ACTIONS,
@@ -16,6 +15,7 @@ import {
 	type ShortcutBindings,
 } from '../../../../api/src/domain/shortcuts/shortcutCatalog.ts'
 import { shortcutBindings, showShortcutBindings } from './bindings.ts'
+import { deviceBindings } from './device.ts'
 import { createShortcutDispatcher } from './dispatch.ts'
 import { bindingText, eventStep, type KeyPress } from './keys.ts'
 
@@ -53,7 +53,7 @@ function view(
 ): Pick<ShortcutView, 'custom' | 'bindings' | 'changedCount'> {
 	return {
 		custom,
-		bindings: effectiveBindings(custom),
+		bindings: deviceBindings(custom),
 		changedCount: Object.keys(custom).length,
 	}
 }
@@ -283,7 +283,7 @@ export const shortcuts = createShortcutState()
 
 export { shortcutBindings }
 
-let bindingsNow = effectiveBindings({})
+let bindingsNow = deviceBindings({})
 let recordingNow = false
 shortcuts.subscribe((s) => {
 	if (s.bindings !== bindingsNow) showShortcutBindings(s.bindings)

@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto"
 import { count, inArray } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
+import type { SearchBacklog } from "../../domain/search/searchChangeRepository.js"
 import { emailDeliveries } from "../db/schema.js"
 import type { QueueName } from "../../domain/events/catalog.js"
 
@@ -12,6 +13,7 @@ export interface QueueMetrics {
     /** Absent when Redis cannot be read. */
     deadLetter?: Record<QueueName, number>
     email?: Record<EmailStatus, number>
+    search?: SearchBacklog
 }
 
 /** Renders metrics in the Prometheus text exposition format. */
@@ -41,6 +43,18 @@ export function prometheusMetrics(metrics: QueueMetrics): string {
             ),
         )
     }
+    if (metrics.search) {
+        const { waiting, rejected, oldestSeconds } = metrics.search
+        lines.push(
+            "# HELP media_crawler_search_changes Posts the search index has to catch up with, or refused.",
+            "# TYPE media_crawler_search_changes gauge",
+            `media_crawler_search_changes{state="waiting"} ${waiting}`,
+            `media_crawler_search_changes{state="rejected"} ${rejected}`,
+            "# HELP media_crawler_search_oldest_change_seconds How long the oldest waiting change has waited.",
+            "# TYPE media_crawler_search_oldest_change_seconds gauge",
+            `media_crawler_search_oldest_change_seconds ${oldestSeconds}`,
+        )
+    }
     return `${lines.join("\n")}\n`
 }
 
@@ -64,16 +78,17 @@ export function registerMetrics(
         ) {
             return reply.callNotFound()
         }
-        const [redisUp, email] = await Promise.all([
+        const [redisUp, email, search] = await Promise.all([
             app.redis.checkRedisHealth(),
             deliveryCounts(app).catch(() => undefined),
+            app.repositories.searchChanges.backlog().catch(() => undefined),
         ])
         const deadLetter = redisUp
             ? await app.jobs.deadLetterCounts().catch(() => undefined)
             : undefined
         return reply
             .header("content-type", "text/plain; version=0.0.4")
-            .send(prometheusMetrics({ redisUp, deadLetter, email }))
+            .send(prometheusMetrics({ redisUp, deadLetter, email, search }))
     })
 }
 

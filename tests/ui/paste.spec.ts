@@ -207,7 +207,7 @@ test('pasted search text filters the list like typed text', async ({
 	await readerFixture(page)
 	await page.goto(`/?source=${encodeURIComponent(source)}`)
 	await expect(page.locator('[data-post-id]').first()).toBeVisible()
-	await page.getByPlaceholder(m.searchPosts).click()
+	await page.getByPlaceholder(m.filterByTitle).click()
 	await paste(page, ' craft\n')
 	await expect(page.locator('[data-post-id]')).toHaveCount(1)
 	await expect(page.locator('[data-post-id]')).toContainText('The quiet craft')

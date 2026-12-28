@@ -1,5 +1,6 @@
 import { messages as m } from '../i18n/en.ts'
 import { ADD_SOURCE_HREF } from '../reader/href.ts'
+import { SEARCH_PATH } from '../search/place.ts'
 
 export type GuideSlug = keyof typeof m.help.guides
 
@@ -7,6 +8,7 @@ export type GuideSlug = keyof typeof m.help.guides
 const ACTIONS: Record<GuideSlug, string | null> = {
 	'getting-started': ADD_SOURCE_HREF,
 	'favorites-and-later': null,
+	'find-a-post': SEARCH_PATH,
 	topics: null,
 	notify: '/settings?tab=notifications',
 	digests: '/settings?tab=notifications',
@@ -38,10 +40,15 @@ function guide(slug: GuideSlug): Guide {
 	}
 }
 
-export const guides: readonly Guide[] = (
-	Object.keys(ACTIONS) as GuideSlug[]
-).map(guide)
+const guides: readonly Guide[] = (Object.keys(ACTIONS) as GuideSlug[]).map(
+	guide,
+)
 
-export function findGuide(slug: string): Guide | null {
-	return guides.find((entry) => entry.slug === slug) ?? null
+/** The guides that describe what this reader has: the search guide needs global search. */
+export function guidesFor(searchEnabled: boolean): readonly Guide[] {
+	return guides.filter((entry) => searchEnabled || entry.slug !== 'find-a-post')
+}
+
+export function findGuide(slug: string, searchEnabled: boolean): Guide | null {
+	return guidesFor(searchEnabled).find((entry) => entry.slug === slug) ?? null
 }

@@ -124,8 +124,22 @@
     {
       "idx": 17,
       "version": "7",
-      "when": 1798020970491,
-      "tag": "0017_unreachable_sources",
+      "when": 1798103332160,
+      "tag": "0017_search_index_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798103630556,
+      "tag": "0018_search_text_setting",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798452083506,
+      "tag": "0019_unreachable_sources",
       "breakpoints": true
     }
   ]

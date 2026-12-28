@@ -433,7 +433,14 @@ test('when another tab signs in as someone else, Settings drops the old drafts a
 	await readerFixture(page)
 	await page.route('**/api/auth/me', (route) =>
 		options.other
-			? route.fulfill({ json: { id: 'other', email: 'other@local.test' } })
+			? route.fulfill({
+					json: {
+						id: 'other',
+						email: 'other@local.test',
+						searchEnabled: false,
+						searchText: true,
+					},
+				})
 			: route.fallback(),
 	)
 	const writes: string[] = []

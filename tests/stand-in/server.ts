@@ -182,6 +182,8 @@ type Handler = (input: Input) => unknown
 export class StandInServer {
 	readonly user: { id: string; email: string }
 	signedIn = true
+	/** Global search is on. Its answers need Elasticsearch, so a spec gives them. */
+	searchEnabled = false
 	sources: SourceRow[] = []
 	posts: PostRow[] = []
 	/** Active and ended, in the order they were first made. */
@@ -199,6 +201,7 @@ export class StandInServer {
 			time: '12:00',
 			email: false,
 		} as DigestSettings,
+		search: { text: true },
 	}
 	/** Posts per list page; the API sends 50. */
 	pageSize = POST_PAGE_SIZE
@@ -1042,7 +1045,11 @@ export class StandInServer {
 
 	/** Every route the stand-in answers. The rest a spec answers itself. */
 	readonly #routes: Record<string, Handler> = {
-		'GET /auth/me': () => this.user,
+		'GET /auth/me': () => ({
+			...this.user,
+			searchEnabled: this.searchEnabled,
+			searchText: this.settings.search.text,
+		}),
 		'POST /auth/sign-in/request': () => ({ ok: true }),
 		'POST /auth/sign-out': () => this.#signOut(),
 		'GET /account/export': () =>
@@ -1138,6 +1145,10 @@ export class StandInServer {
 		},
 		'PATCH /settings/digest': ({ body }) => {
 			Object.assign(this.settings.digest, body)
+			return this.#settingsAnswer()
+		},
+		'PUT /settings/search': ({ body }) => {
+			this.settings.search = { text: body['text'] }
 			return this.#settingsAnswer()
 		},
 		'GET /settings/subscriptions': () => this.#listNotify(),

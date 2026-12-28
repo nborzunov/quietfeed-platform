@@ -190,3 +190,19 @@ storageScenario(
         )
     },
 )
+
+storageScenario(
+    "existing Posts are told from ones that are gone, whatever their Source",
+    async ({ open, id, link }) => {
+        const [first, second] = [link("first"), link("second")]
+        const { posts } = await open({
+            sources: [source(first), source(second)],
+            posts: [post(id("a"), first), post(id("b"), second)],
+        })
+        assert.deepEqual(
+            await posts.existingIds([id("a"), id("b"), id("gone")]),
+            new Set([id("a"), id("b")]),
+        )
+        assert.deepEqual(await posts.existingIds([]), new Set())
+    },
+)

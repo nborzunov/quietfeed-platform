@@ -70,7 +70,8 @@ export function timezoneOptions(current: string | null): string[] {
 }
 
 /**
- * Settings tabs with an explicit Save: General holds the time zone; Notifications
+ * Settings tabs with an explicit Save: General holds the time zone and whether
+ * global search looks inside Posts; Notifications
  * holds Email, the Digest and per-Subscription Notify.
  */
 export type SettingsScope = 'general' | 'notifications'
@@ -84,6 +85,7 @@ export type SettingsValues = {
 /** The writes a Save sends; each maps to one existing endpoint. */
 export type PendingChanges = {
 	timezone?: string
+	search?: NotificationSettings['search']
 	channels?: Channels
 	digest?: Partial<DigestSettings>
 	/** Explicit choices, so the API's Notify-on preselection never applies twice. */
@@ -101,6 +103,8 @@ export function pendingChanges(
 		const timezone = draft.settings.timezone
 		if (timezone && timezone !== saved.settings.timezone)
 			changes.timezone = timezone
+		if (draft.settings.search.text !== saved.settings.search.text)
+			changes.search = { text: draft.settings.search.text }
 		return changes
 	}
 	if (draft.settings.channels.email !== saved.settings.channels.email)
@@ -133,6 +137,7 @@ export function pendingChanges(
 export function hasPendingChanges(changes: PendingChanges): boolean {
 	return (
 		changes.timezone !== undefined ||
+		changes.search !== undefined ||
 		changes.channels !== undefined ||
 		changes.digest !== undefined ||
 		changes.subscriptions.length > 0
@@ -148,10 +153,18 @@ export function discardChanges(
 	if (scope === 'general')
 		return {
 			...draft,
-			settings: { ...draft.settings, timezone: saved.settings.timezone },
+			settings: {
+				...draft.settings,
+				timezone: saved.settings.timezone,
+				search: saved.settings.search,
+			},
 		}
 	return {
-		settings: { ...saved.settings, timezone: draft.settings.timezone },
+		settings: {
+			...saved.settings,
+			timezone: draft.settings.timezone,
+			search: draft.settings.search,
+		},
 		subscriptions: saved.subscriptions,
 	}
 }

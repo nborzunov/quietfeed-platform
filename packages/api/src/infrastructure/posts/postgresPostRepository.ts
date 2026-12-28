@@ -125,6 +125,15 @@ export class PostgresPostRepository implements PostRepository {
         return new Set(rows.map((row) => row.id))
     }
 
+    async existingIds(postIds: string[]): Promise<Set<string>> {
+        if (postIds.length === 0) return new Set()
+        const rows = await this.database.current
+            .select({ id: posts.id })
+            .from(posts)
+            .where(inArray(posts.id, postIds))
+        return new Set(rows.map((row) => row.id))
+    }
+
     async listAfter(
         afterId: string | undefined,
         limit: number,

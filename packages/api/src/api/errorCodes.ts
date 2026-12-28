@@ -36,6 +36,7 @@ export const ERROR_CODES = [
     "notification-not-found",
     "digest-not-found",
     "invalid-cursor",
+    "search-unavailable",
     // Topics
     "topic-not-found",
     "invalid-topic",
