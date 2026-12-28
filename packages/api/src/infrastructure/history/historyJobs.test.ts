@@ -141,6 +141,7 @@ async function loads(
             return {
                 histories: store.sourceHistories,
                 sources: store.sources,
+                siteWaits: store.siteWaits,
                 posts: store.posts,
                 readers,
                 queue,
@@ -194,6 +195,36 @@ describe("older-Posts queue", () => {
                 (await world.store.sourceHistories.find(rssLink))?.state,
                 "complete",
             )
+    })
+
+    test("a page waits out its site's wait without spending an attempt", async () => {
+        const queues = await testQueues()
+        const world = await loads(1)
+        Object.defineProperty(world.control, "now", { get: () => new Date() })
+        const [link] = world.links
+        const until = new Date(Date.now() + 700)
+        await world.store.siteWaits.hold("youtube.com", until)
+        const jobs = queues.instance()
+        const queue = bullmqOlderPostsQueue(jobs)
+        registerHistoryJobs(jobs, world.deps(queue), {
+            log: quietLog,
+            pagesPerSecond: 100,
+        })
+        jobs.start()
+        await queue.enqueuePage(pageOf(link!))
+        await eventually(() => assert.equal(world.runs.length, 1))
+        assert.ok(world.runs[0]!.start >= until.getTime())
+        await eventually(async () => {
+            const job = await jobs
+                .queue("history")
+                .getJob(historyPageJobId(pageOf(link!)))
+            assert.equal(await job?.getState(), "completed")
+            assert.equal(job?.attemptsMade, 1)
+        })
+        assert.equal(
+            (await world.store.sourceHistories.find(link!))?.state,
+            "complete",
+        )
     })
 
     test("a hurried page runs before the other waiting pages, at most two pages a second", async (t) => {

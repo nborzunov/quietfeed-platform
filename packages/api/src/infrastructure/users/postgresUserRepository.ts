@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { and, eq, lt } from "drizzle-orm"
 import { User } from "../../domain/users/user.js"
 import type { UserRepository } from "../../domain/users/userRepository.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
@@ -35,6 +35,14 @@ export class PostgresUserRepository implements UserRepository {
         const row = rows[0]
         if (!row) return null
         return toUser(row)
+    }
+
+    async recordActivity(id: string, at: Date): Promise<void> {
+        const hourAgo = new Date(at.getTime() - 60 * 60 * 1000)
+        await this.database.current
+            .update(users)
+            .set({ lastActiveAt: at })
+            .where(and(eq(users.id, id), lt(users.lastActiveAt, hourAgo)))
     }
 
     async save(user: User): Promise<void> {

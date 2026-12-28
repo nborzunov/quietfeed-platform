@@ -1,3 +1,4 @@
+import { siteOf } from "../../domain/sources/site.js"
 import { faultOf } from "../../domain/sources/refreshPolicy.js"
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -136,6 +137,7 @@ async function world(options: { history?: Post[]; reader?: boolean } = {}) {
     const deps: OlderPostsDeps = {
         histories: repositories.sourceHistories,
         sources: repositories.sources,
+        siteWaits: repositories.siteWaits,
         posts: repositories.posts,
         readers,
         queue,
@@ -1388,4 +1390,21 @@ test("a neighbour read before an outage of ours does not stop a load", async () 
     }
     const history = await w.repositories.sourceHistories.find(CHANNEL)
     assert.equal(history?.state, "failed")
+})
+
+test("a reader's retry does not wait out a site's wait: it ends, to try again the next day", async () => {
+    const w = await unreachableWorld()
+    w.advance(60_000)
+    await w.hook.retry(CHANNEL)
+    await w.deps.siteWaits.hold(
+        siteOf(CHANNEL),
+        new Date(w.deps.now().getTime() + 3_600_000),
+    )
+    await w.runPages(1)
+    assert.deepEqual(await w.waitingPages(), [])
+    assert.equal(
+        (await w.repositories.sourceHistories.find(CHANNEL))?.state,
+        "failed",
+    )
+    assert.equal(w.eventsNamed("source.olderPosts").at(-1)?.state, "failed")
 })

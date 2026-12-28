@@ -10,8 +10,11 @@ import {
 import {
     type FailureFault,
     ownWork,
+    siteWaitAfter,
     REACHED_WITHIN_MS,
 } from "../../domain/sources/refreshPolicy.js"
+import { siteOf } from "../../domain/sources/site.js"
+import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
@@ -86,6 +89,7 @@ export interface OlderPostsDeps {
     histories: SourceHistoryRepository
     /** Tells an outage of ours from a Source that does not answer. */
     sources: Pick<SourceRepository, "anyReachedSince" | "neighboursReadable">
+    siteWaits: SiteWaitRepository
     posts: Pick<PostRepository, "addOlder" | "olderImagePosts">
     readers: OlderPostsReaders
     queue: OlderPostsQueue
@@ -198,6 +202,8 @@ export type OlderPostsPageResult =
     | { status: "stored"; history: SourceHistory; stored: number }
     /** Another run stored this page, or the load had already finished. */
     | { status: "skipped" }
+    /** The Source's site asked us to wait: nothing was read. */
+    | { status: "held"; until: Date }
 
 /**
  * Reads and stores one page of a Source's older Posts: the job behind
@@ -232,10 +238,24 @@ export async function loadOlderPostsPage(
         })
         return { status: "skipped" }
     }
+    const site = siteOf(rssLink)
+    const until = await ownWork(() =>
+        deps.siteWaits.heldUntil(site, deps.now()),
+    )
+    if (until && input.readerWaiting) {
+        // The Source shows as refreshing until this ends, so it ends now.
+        await failOlderPosts(input, "The site asked for a wait", deps, {
+            fault: "ours",
+        })
+        return { status: "skipped" }
+    }
+    if (until) return { status: "held", until }
     let page: OlderPostsPage
     try {
         page = await reader.readPage(rssLink, history.cursor, options)
     } catch (error) {
+        const siteWait = siteWaitAfter(error, deps.now())
+        if (siteWait) await ownWork(() => deps.siteWaits.hold(site, siteWait))
         if (!(error instanceof InvalidOlderPostsCursor)) throw error
         // A stored cursor a retry cannot read never will be: the next retry
         // starts again from the newest page. A cursor this load just read is

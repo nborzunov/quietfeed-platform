@@ -218,8 +218,9 @@ export class PostgresPostRepository implements PostRepository {
                         imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
                     },
                     // A Post stays with the Source that first stored it: another
-                    // Source listing the same id changes nothing.
-                    setWhere: sql`${posts.rssLink} = excluded.rss_link`,
+                    // Source listing the same id changes nothing. Nor is a Post
+                    // that did not change written again.
+                    setWhere: sql`${posts.rssLink} = excluded.rss_link and (${posts.title}, ${posts.link}, ${posts.pubDate}, ${posts.content}, ${posts.contentSnippet}, ${posts.summary}, ${posts.imageUrl}) is distinct from (excluded.title, excluded.link, excluded.pub_date, excluded.content, excluded.content_snippet, excluded.summary, coalesce(excluded.image_url, ${posts.imageUrl}))`,
                 })
                 // A row this statement inserted has no deleting transaction yet.
                 .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })

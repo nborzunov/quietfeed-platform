@@ -54,6 +54,7 @@ import type { SourceLinkResolver } from "../application/sources/resolveSourceLin
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
 import type { OlderPostsHook } from "../application/sources/olderPosts.js"
+import type { SiteWaitRepository } from "../domain/sources/siteWaitRepository.js"
 import type { SourceHistoryRepository } from "../domain/sources/sourceHistoryRepository.js"
 import type { NotificationReadDeps } from "../application/notifications/notificationFeed.js"
 import {
@@ -83,6 +84,7 @@ export type FeedDeps = {
     newPosts: NewPostsHook
     /** Starts loading a Source's older Posts on its first Subscription. */
     olderPosts: OlderPostsHook
+    siteWaits: SiteWaitRepository
     /** Where each Source's older-Posts load stands, for `GET /feed`. */
     sourceHistories: Pick<SourceHistoryRepository, "statesByLinks" | "find">
 } & NotificationReadDeps

@@ -976,7 +976,7 @@ export const messages = {
 					heading: 'Your account and reading activity',
 					paragraphs: [
 						'We use your email address to create your account and send sign-in codes. We store sign-in challenge records and use a session cookie to keep you signed in. Your browser also stores preferences such as your theme.',
-						'We store your Subscriptions and Topics, what you have read, your Favorites, Later list, and playback progress. We also store your settings, Notifications and Digests, and delivery records for their emails. The service uses IP addresses to limit sign-in requests and help prevent abuse.',
+						'We store your Subscriptions and Topics, what you have read, your Favorites, Later list, and playback progress. We store when you last opened the app, to check your Sources more often while you use it. We also store your settings, Notifications and Digests, and delivery records for their emails. The service uses IP addresses to limit sign-in requests and help prevent abuse.',
 						'TODO: Confirm the legal basis for each use of personal data and add the retention periods for security logs and expired sign-in records.',
 					],
 				},

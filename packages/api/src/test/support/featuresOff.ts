@@ -52,6 +52,12 @@ export const featuresOff = {
             return null
         },
     },
+    siteWaits: {
+        async hold() {},
+        async heldUntil() {
+            return undefined
+        },
+    },
     events: { async publish() {} },
     emailQueue: {
         async enqueue() {

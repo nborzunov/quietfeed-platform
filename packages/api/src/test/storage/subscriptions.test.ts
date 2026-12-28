@@ -5,8 +5,12 @@ import {
     Subscription,
 } from "../../domain/subscriptions/subscription.js"
 import { MissingUser, User } from "../../domain/users/user.js"
+import { subscribeToSource } from "../../application/subscriptions/subscribeToSource.js"
+import { Source } from "../../domain/sources/source.js"
+import { featuresOff } from "../support/featuresOff.js"
+import { replacing } from "../support/testStorage.js"
 import { testUser } from "../support/testUser.js"
-import { PAST, source, storageScenario } from "./storageScenario.js"
+import { hoursAfter, PAST, source, storageScenario } from "./storageScenario.js"
 
 const notifying = { notify: true, notifyEmail: true }
 
@@ -168,20 +172,13 @@ storageScenario(
             await subscriptions.listActiveLinks([ada, grace]),
             new Map([[ada, new Set([news])]]),
         )
-        const crawled = (await sources.listForCrawl()).filter((row) =>
-            [news, left].includes(row.source.rssLink),
-        )
+        const due = await sources.listDue(new Date(), {
+            limit: 10,
+            perSite: 10,
+        })
         assert.deepEqual(
-            new Map(
-                crawled.map((row) => [
-                    row.source.rssLink,
-                    row.hasActiveSubscribers,
-                ]),
-            ),
-            new Map([
-                [news, true],
-                [left, false],
-            ]),
+            due.map((row) => row.rssLink),
+            [news],
         )
     },
 )
@@ -231,3 +228,84 @@ storageScenario("an email belongs to one user", async ({ open, id }) => {
     assert.deepEqual(await users.findByEmail(ada.email), ada)
     assert.equal(await users.findById(id("second")), null)
 })
+
+storageScenario(
+    "readers who subscribe to one quiet Source at the same moment all succeed, and it becomes due",
+    async ({ open, id, link }) => {
+        const users = Array.from({ length: 6 }, (_, n) => id(`reader${n}`))
+        const quiet = link("quiet")
+        const later = hoursAfter(new Date(), 9)
+        const storage = await open({
+            users: users.map((user) => testUser(user)),
+            sources: [
+                new Source({
+                    rssLink: quiet,
+                    lastFetchAt: PAST,
+                    refreshState: { attemptAt: 1, dueAt: later.getTime() },
+                }),
+            ],
+        })
+        // Each has locked the Source before any goes on.
+        const allLocked = Promise.withResolvers<void>()
+        let locked = 0
+        const sources = replacing(storage.sources, {
+            async lockForSubscribe(rssLink) {
+                const found = await storage.sources.lockForSubscribe(rssLink)
+                locked += 1
+                if (locked === users.length) allLocked.resolve()
+                await allLocked.promise
+                return found
+            },
+        })
+        await Promise.all(
+            users.map((userId) =>
+                subscribeToSource(
+                    { userId, rawRssLink: quiet },
+                    {
+                        ...featuresOff,
+                        ...storage,
+                        sources,
+                        sourceLinks: { resolve: async (raw) => raw },
+                    },
+                ),
+            ),
+        )
+        assert.equal(
+            (await storage.subscriptions.audienceOf(quiet)).subscribers,
+            6,
+        )
+        const { dueAt } = (await storage.sources.findByLink(quiet))!.refresh
+            .state
+        assert.ok(dueAt! <= Date.now())
+    },
+)
+
+storageScenario(
+    "a reader is subscribed, without an error, when the Source cannot be brought forward",
+    async ({ open, id, link }) => {
+        const ada = id("ada")
+        const quiet = link("quiet")
+        const storage = await open({
+            users: [testUser(ada)],
+            sources: [new Source({ rssLink: quiet, lastFetchAt: PAST })],
+        })
+        const sources = replacing(storage.sources, {
+            async bringForward() {
+                throw new Error("storage is busy")
+            },
+        })
+        await subscribeToSource(
+            { userId: ada, rawRssLink: quiet },
+            {
+                ...featuresOff,
+                ...storage,
+                sources,
+                sourceLinks: { resolve: async (raw) => raw },
+            },
+        )
+        assert.equal(
+            (await storage.subscriptions.audienceOf(quiet)).subscribers,
+            1,
+        )
+    },
+)

@@ -62,6 +62,7 @@ export async function startLoad(
     const deps: OlderPostsDeps = {
         histories: store.sourceHistories,
         sources: store.sources,
+        siteWaits: store.siteWaits,
         posts: store.posts,
         readers,
         queue,

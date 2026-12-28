@@ -486,7 +486,7 @@ export class Stack {
 	/** Makes the scheduled crawl pick the Source on its next tick (instead of in 15 min). */
 	async makeDue(rssLink: string) {
 		await this.sql(
-			`UPDATE sources SET refresh_state = jsonb_set(COALESCE(refresh_state, '{}')::jsonb, '{dueAt}', '0')::text WHERE rss_link = $1`,
+			`UPDATE sources SET due_at = now(), refresh_state = jsonb_set(COALESCE(refresh_state, '{}')::jsonb, '{dueAt}', '0')::text WHERE rss_link = $1`,
 			[rssLink],
 		)
 	}

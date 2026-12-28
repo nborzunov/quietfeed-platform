@@ -1,4 +1,7 @@
+import type { Validator } from "../../domain/sources/refreshPolicy.js"
 import type { SourceKind } from "../../domain/sources/source.js"
+
+export type { Validator }
 
 export interface FetchedFeed {
     title?: string
@@ -13,6 +16,8 @@ export interface FetchedFeed {
     withdrawn?: FetchedFeedItem[]
     /** The platform answered, but asks not to be polled again before this time. */
     retryAt?: number
+    /** What `fetchIfChanged` asks with next time; empty when the site offers none. */
+    validators?: Validator[]
 }
 
 export interface FetchedFeedItem {
@@ -40,4 +45,10 @@ export interface FeedFetchOptions {
 
 export interface FeedFetcher {
     fetch(rssLink: string, options?: FeedFetchOptions): Promise<FetchedFeed>
+    /** `fetch`, or undefined when the site says nothing changed since `known`. */
+    fetchIfChanged?(
+        rssLink: string,
+        known: readonly Validator[],
+        options?: FeedFetchOptions,
+    ): Promise<FetchedFeed | undefined>
 }

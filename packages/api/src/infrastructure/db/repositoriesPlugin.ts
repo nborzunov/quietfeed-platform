@@ -12,6 +12,7 @@ import type { PostRepository } from "../../domain/posts/postRepository.js"
 import type { SearchChangeRepository } from "../../domain/search/searchChangeRepository.js"
 import type { SearchSettingsRepository } from "../../domain/search/searchSettingsRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
+import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
 import type { UserPostRepository } from "../../domain/userPosts/userPostRepository.js"
@@ -39,6 +40,7 @@ declare module "fastify" {
             digests: DigestRepository
             emailDeliveries: EmailDeliveryRepository
             imageAssets: ImageAssetRepository
+            siteWaits: SiteWaitRepository
             sourceHistories: SourceHistoryRepository
             searchSettings: SearchSettingsRepository
             searchChanges: SearchChangeRepository

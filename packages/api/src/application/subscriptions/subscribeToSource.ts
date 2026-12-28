@@ -25,20 +25,27 @@ export async function subscribeToSource(
     },
 ): Promise<Subscription> {
     const rssLink = await deps.sourceLinks.resolve(input.rawRssLink)
+    const now = deps.now?.() ?? new Date()
     const subscription = new Subscription({
         userId: input.userId,
         rssLink,
         subscribedAt: deps.now?.(),
     })
-    const history = await deps.transaction(async () => {
+    const { history, quiet } = await deps.transaction(async () => {
         const source = await deps.sources.lockForSubscribe(rssLink)
         if (!source?.canSubscribe()) throw new SourceNotLoaded(rssLink)
         // Before the Subscription is stored, so it can tell a first one.
         const history = await deps.olderPosts.record(rssLink)
         // Nothing else is stored: the Source's Posts start in the default state, read.
         await deps.subscriptions.create(subscription)
-        return history
+        return { history, quiet: source.refresh.dueForReader(now) }
     })
+    // Nobody may have come for a while, so its next check may be a day away.
+    // After commit: readers subscribing together share the Source's lock, and
+    // would each wait for the others to let them change it.
+    // The reader is subscribed by now: without this the Source is only checked
+    // at its old time, which is no reason to answer with an error.
+    if (quiet) await deps.sources.bringForward([rssLink], now).catch(() => {})
     if (history) await deps.olderPosts.announce(history)
     return subscription
 }

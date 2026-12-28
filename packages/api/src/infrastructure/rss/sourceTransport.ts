@@ -1,6 +1,9 @@
 import { showIdFromLink } from "../../domain/sources/sourceLink.js"
 import { crawlerUserAgent } from "../http/crawlerUserAgent.js"
-import { SourceUnavailable } from "../../domain/sources/refreshPolicy.js"
+import {
+    LONGEST_WAIT_MS,
+    SourceUnavailable,
+} from "../../domain/sources/refreshPolicy.js"
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
 import {
@@ -23,13 +26,10 @@ function askedRetryAt(response: Response): number | undefined {
             : Date.parse(retry)
     else if (response.status === 429 && /^\d+$/.test(reset))
         at = resetTime(Number(reset))
-    // A mistaken header must not stop a Source for good.
     return Number.isNaN(at)
         ? undefined
         : Math.min(at, Date.now() + LONGEST_WAIT_MS)
 }
-
-const LONGEST_WAIT_MS = 24 * 60 * 60 * 1000
 
 /** The standard gives the seconds left; Bluesky a Unix time; others that in ms. */
 function resetTime(value: number): number {

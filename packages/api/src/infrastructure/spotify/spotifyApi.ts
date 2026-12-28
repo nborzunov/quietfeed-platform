@@ -1,6 +1,7 @@
 import {
     apiFault,
     type FailureFault,
+    LONGEST_WAIT_MS,
     SourceUnavailable,
 } from "../../domain/sources/refreshPolicy.js"
 
@@ -307,5 +308,5 @@ function retryAt(value: string | null, now: number): number | undefined {
     const at = /^\d+$/.test(value.trim())
         ? now + Number(value.trim()) * 1000
         : Date.parse(value)
-    return Number.isFinite(at) ? at : undefined
+    return Number.isFinite(at) ? Math.min(at, now + LONGEST_WAIT_MS) : undefined
 }
