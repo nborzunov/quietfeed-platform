@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { mostRefreshesFail } from "../../domain/sources/platformHealth.js"
+import { PlatformsOff } from "../../domain/sources/platformsOff.js"
 import { Source } from "../../domain/sources/source.js"
 import { telegramChannelLink } from "../../domain/sources/sourceLink.js"
 import { testStorage } from "../../test/support/testStorage.js"
@@ -25,12 +26,15 @@ function channels(total: number, failing: number, attemptAt = NOW - HOUR) {
     )
 }
 
-async function watching(sources: Source[]) {
+async function watching(sources: Source[], off = PlatformsOff.none) {
     const { platformHealth } = await testStorage({ sources })
     return async (at = NOW) => {
         const reported: string[] = []
-        await watchPlatforms(platformHealth, new Date(at), ({ platform }) =>
-            reported.push(platform),
+        await watchPlatforms(
+            platformHealth,
+            off,
+            new Date(at),
+            ({ platform }) => reported.push(platform),
         )
         return reported
     }
@@ -69,6 +73,11 @@ test("of several instances looking at once, one tells the operator", async () =>
 
 test("one broken Source, however often it is tried, raises nothing", async () => {
     const watch = await watching(channels(1, 1))
+    assert.deepEqual(await watch(), [])
+})
+
+test("a platform the operator switched off is not reported", async () => {
+    const watch = await watching(channels(5, 5), PlatformsOff.from("telegram"))
     assert.deepEqual(await watch(), [])
 })
 

@@ -125,6 +125,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             SESSION_SECRET: "composed-app-test-secret-at-least-32-chars",
             LOG_LEVEL: "fatal",
             METRICS_TOKEN,
+            PLATFORMS_OFF: "vimeo",
             IMAGE_BUCKET: "images",
             IMAGE_PUBLIC_BASE_URL: ARCHIVE,
             OLDER_POSTS_PAGES_PER_SECOND: "50",
@@ -273,6 +274,34 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         assert.match(
             body,
             /source_refreshes\{platform="rss",result="worked"\} [1-9]/,
+        )
+    })
+
+    test("a platform switched off by its setting takes no new Sources", async () => {
+        const ada = await reader("state.example")
+        const response = await app.inject({
+            method: "POST",
+            url: "/feed/preview",
+            headers: { cookie: ada.cookie },
+            payload: {
+                userId: ada.userId,
+                rawRssLink: "https://vimeo.com/someone",
+            },
+        })
+        assert.equal(response.statusCode, 422)
+        assert.deepEqual(response.json(), { error: "platform-off" })
+    })
+
+    test("an unknown platform in the setting stops the start", async () => {
+        await assert.rejects(
+            buildApp(
+                { ...config, PLATFORMS_OFF: "vimeo, telegrm" },
+                {
+                    tracking: undefined,
+                    onCreate: () => assert.fail("nothing starts"),
+                },
+            ),
+            /PLATFORMS_OFF: Unknown platform: telegrm\. Known platforms: youtube, /,
         )
     })
 

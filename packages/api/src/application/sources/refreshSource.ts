@@ -21,6 +21,10 @@ import {
     platformGroupOf,
 } from "../../domain/sources/platformHealth.js"
 import type { PlatformHealthRepository } from "../../domain/sources/platformHealthRepository.js"
+import {
+    PlatformOff,
+    type PlatformsOff,
+} from "../../domain/sources/platformsOff.js"
 import { checkPace } from "../../domain/sources/audience.js"
 import { siteOf } from "../../domain/sources/site.js"
 import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
@@ -51,6 +55,8 @@ export class InvalidRssLink extends Error {
 export interface RefreshSourceDeps {
     sources: SourceRepository
     siteWaits: SiteWaitRepository
+    /** Their Sources are not refreshed. */
+    platformsOff: PlatformsOff
     /** Counts how refreshes end, for the operator. */
     platformHealth: Pick<PlatformHealthRepository, "record">
     sourceHistories: Pick<SourceHistoryRepository, "find">
@@ -252,7 +258,8 @@ export async function refreshSource(
 /**
  * Refreshes a Source and returns its Posts plus the Source state the refresh
  * read or stored (refresh time, cooldown), so callers need not read it again.
- * Overlapping refreshes of one Source share a single run.
+ * Overlapping refreshes of one Source share a single run. Throws `PlatformOff`
+ * while its platform is switched off, which is no failure of the Source.
  */
 export async function refreshPostsAndSource(
     rssLink: string,
@@ -260,6 +267,11 @@ export async function refreshPostsAndSource(
     mode: RefreshMode,
     now = new Date(),
 ): Promise<RefreshResult> {
+    if (deps.platformsOff.holds(rssLink)) {
+        // The crawl postpones them; this one became due just now.
+        if (mode === "automatic") return { posts: [] }
+        throw new PlatformOff(platformGroupOf(rssLink))
+    }
     const requestedAt = performance.timeOrigin + performance.now()
     let requests = running.get(deps.sources)
     if (!requests) {

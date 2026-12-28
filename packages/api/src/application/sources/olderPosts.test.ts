@@ -138,6 +138,7 @@ async function world(options: { history?: Post[]; reader?: boolean } = {}) {
         histories: repositories.sourceHistories,
         sources: repositories.sources,
         siteWaits: repositories.siteWaits,
+        platformsOff: featuresOff.platformsOff,
         posts: repositories.posts,
         readers,
         queue,

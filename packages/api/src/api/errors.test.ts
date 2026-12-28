@@ -21,6 +21,7 @@ import {
     InvalidPostList,
 } from "../domain/posts/postList.js"
 import { InvalidPost } from "../domain/posts/post.js"
+import { PlatformOff } from "../domain/sources/platformsOff.js"
 import {
     RefreshesBusy,
     SourceUnavailable,
@@ -116,6 +117,7 @@ const userTriggerable: Array<[string, Error, number, string]> = [
         "invalid-profile-link",
     ],
     ["UnreadableProfile", new UnreadableProfile(), 422, "profile-unreadable"],
+    ["PlatformOff", new PlatformOff("telegram"), 422, "platform-off"],
     ["PrivateProfile", new PrivateProfile(), 422, "profile-private"],
     [
         "SourceUnavailable",

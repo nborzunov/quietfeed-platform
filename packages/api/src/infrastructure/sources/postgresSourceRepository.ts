@@ -20,6 +20,7 @@ import {
 } from "../../domain/sources/source.js"
 import { platformGroupOf } from "../../domain/sources/platformHealth.js"
 import { siteOf } from "../../domain/sources/site.js"
+import type { PlatformName } from "../../domain/sources/sourceLink.js"
 import type {
     DueSource,
     SourceRepository,
@@ -142,6 +143,25 @@ export class PostgresSourceRepository implements SourceRepository {
             .where(lte(due.place, options.perSite))
             .orderBy(due.rank, due.rssLink)
             .limit(options.limit)
+    }
+
+    async postponeDue(
+        platforms: readonly PlatformName[],
+        now: Date,
+        withinMs: number,
+    ): Promise<void> {
+        if (platforms.length === 0) return
+        await this.database.current
+            .update(sources)
+            .set({
+                dueAt: sql`${now.toISOString()}::timestamptz + random() * ${withinMs} * interval '1 millisecond'`,
+            })
+            .where(
+                and(
+                    lte(sources.dueAt, now),
+                    inArray(sources.platform, [...platforms]),
+                ),
+            )
     }
 
     async bringForward(rssLinks: readonly string[], at: Date): Promise<void> {

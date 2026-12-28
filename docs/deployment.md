@@ -40,6 +40,7 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; the API doesn't start in production without them                                      |
 | `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                                |
 | `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                              |
+| `PLATFORMS_OFF`                                                 | optional; platforms switched off, such as `telegram,twitch` (see "Platforms" below)                |
 | `ELASTICSEARCH_URL`                                             | `http://${{elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200`                                            |
 | `ELASTICSEARCH_PASSWORD`                                        | `${{elasticsearch.ELASTIC_PASSWORD}}`; `ELASTICSEARCH_USERNAME` is unset and defaults to `elastic` |
 | `SEARCH_ENABLED`                                                | `true`; `false` hides search from readers                                                          |
@@ -229,6 +230,14 @@ curl -fsS -H "Authorization: Bearer ${METRICS_TOKEN:?set the metrics token}" \
 ```
 
 **When `platform_failing` arrives**, most of that platform's Sources tried in the last six hours failed. The counts above say why. `blocked`, `rate-limited` and `unreadable` do not pass by themselves.
+
+**To switch a platform off**, set `PLATFORMS_OFF` on `api` to its name, or to several separated by commas, and redeploy the running version; no new release is needed. The names are `youtube`, `spotify`, `bluesky`, `telegram`, `soundcloud`, `bandcamp`, `vimeo`, `twitch`, `mastodon` and `medium`. The API doesn't start with an unknown name, and the error lists the known ones. While a platform is off:
+
+- its Sources aren't checked, refreshed by readers or loaded further back, and readers who add or refresh one are told that the platform is paused;
+- Subscriptions and stored Posts stay, and no Source fails or becomes unreachable;
+- `platform_failing` isn't sent for it.
+
+Remove the name and redeploy to switch it on. Its Sources come back over about three hours, not all at once, and their older Posts go on within the hour. Feeds that readers follow as plain RSS, such as a SoundCloud or Vimeo RSS link, count as `rss` and aren't switched off with the platform.
 
 ### External readiness monitor
 

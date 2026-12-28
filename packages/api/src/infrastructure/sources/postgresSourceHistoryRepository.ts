@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lte } from "drizzle-orm"
+import { and, asc, eq, inArray, lte, notExists, sql } from "drizzle-orm"
 import {
     InvalidSourceHistory,
     SOURCE_HISTORY_STATES,
@@ -6,6 +6,7 @@ import {
     type SourceHistoryState,
 } from "../../domain/sources/sourceHistory.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
+import type { PlatformName } from "../../domain/sources/sourceLink.js"
 import type { DatabaseHandle } from "../db/databaseHandle.js"
 import { sourceHistories, sources } from "../db/schema.js"
 
@@ -98,11 +99,32 @@ export class PostgresSourceHistoryRepository implements SourceHistoryRepository 
             .where(eq(sourceHistories.rssLink, history.rssLink))
     }
 
-    async listLoading(limit: number): Promise<SourceHistory[]> {
+    /** Not of these platforms. */
+    #except(platforms: readonly PlatformName[]) {
+        if (platforms.length === 0) return undefined
+        return notExists(
+            this.database.current
+                .select({ one: sql`1` })
+                .from(sources)
+                .where(
+                    and(
+                        eq(sources.rssLink, sourceHistories.rssLink),
+                        inArray(sources.platform, [...platforms]),
+                    ),
+                ),
+        )
+    }
+
+    async listLoading(
+        limit: number,
+        except: readonly PlatformName[],
+    ): Promise<SourceHistory[]> {
         const rows = await this.database.current
             .select()
             .from(sourceHistories)
-            .where(eq(sourceHistories.state, "loading"))
+            .where(
+                and(eq(sourceHistories.state, "loading"), this.#except(except)),
+            )
             .orderBy(asc(sourceHistories.updatedAt))
             .limit(limit)
         return rows.map(toHistory)
@@ -111,6 +133,7 @@ export class PostgresSourceHistoryRepository implements SourceHistoryRepository 
     async listFailedBefore(
         failedBefore: Date,
         limit: number,
+        except: readonly PlatformName[],
     ): Promise<SourceHistory[]> {
         // One row per Source that ever loaded older Posts: a scan stays small.
         const rows = await this.database.current
@@ -120,6 +143,7 @@ export class PostgresSourceHistoryRepository implements SourceHistoryRepository 
                 and(
                     eq(sourceHistories.state, "failed"),
                     lte(sourceHistories.updatedAt, failedBefore),
+                    this.#except(except),
                 ),
             )
             .orderBy(asc(sourceHistories.updatedAt))

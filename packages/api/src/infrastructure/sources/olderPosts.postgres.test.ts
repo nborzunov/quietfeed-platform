@@ -95,6 +95,7 @@ async function world(historyLength = 120) {
         histories: repositories.sourceHistories,
         sources: repositories.sources,
         siteWaits: featuresOff.siteWaits,
+        platformsOff: featuresOff.platformsOff,
         posts: repositories.posts,
         readers,
         queue,
@@ -373,6 +374,7 @@ test(
                 await w.repositories.sourceHistories.listFailedBefore(
                     before,
                     10_000,
+                    [],
                 )
             ).some((history) => history.rssLink === w.rssLink)
         assert.equal(await listed(new Date(w.now.getTime() - 1)), false)

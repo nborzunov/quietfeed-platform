@@ -93,7 +93,7 @@
 		{
 			"file": "packages/api/src/application/sources/olderPosts.ts",
 			"rule": "unlisted-text",
-			"value": "The site asked for a wait",
+			"value": "The site asked for a wait, or its platform is off",
 			"reason": "Failure reason stored for operators; readers get a code."
 		},
 		{

@@ -55,6 +55,7 @@ async function start(t: TestContext) {
             histories: repositories.sourceHistories,
             subscriptions: repositories.subscriptions,
             readers: { readerFor: () => undefined },
+            platformsOff: featuresOff.platformsOff,
             queue,
             transaction: repositories.transaction,
             events: featuresOff.events,

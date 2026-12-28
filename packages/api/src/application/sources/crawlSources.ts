@@ -1,4 +1,5 @@
 import { setTimeout as pause } from "node:timers/promises"
+import { OFF_SOURCES_SPREAD_MS } from "../../domain/sources/platformsOff.js"
 import type { DueSource } from "../../domain/sources/sourceRepository.js"
 import type { RefreshSourceDeps } from "./refreshSource.js"
 import { refreshSource } from "./refreshSource.js"
@@ -29,6 +30,7 @@ export interface CrawlOptions {
 /**
  * Checks every due Source that someone follows, until none is left: several
  * at once, but never two of one site, so a slow site holds up only its own.
+ * Those of a platform that is off are given a later time instead.
  */
 export async function crawlSources(
     deps: CrawlSourcesDeps,
@@ -57,6 +59,11 @@ export async function crawlSources(
         for (const [rssLink, at] of tried)
             if (now.getTime() - at >= TRIED_AGAIN_AFTER_MS)
                 tried.delete(rssLink)
+        await deps.sources.postponeDue(
+            deps.platformsOff.names,
+            now,
+            OFF_SOURCES_SPREAD_MS,
+        )
         const listed = await deps.sources.listDue(now, DUE_AT_A_TIME)
         readAt = performance.now()
         due = listed.filter(({ rssLink }) => !tried.has(rssLink))
