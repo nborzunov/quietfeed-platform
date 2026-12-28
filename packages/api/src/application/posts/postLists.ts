@@ -80,6 +80,8 @@ export type OpenedPost = PostListItem & {
     content: string
     /** What the app's own player plays: an RSS podcast's episode. */
     audioUrl?: string
+    /** The content is the whole article, loaded from the Post's page. */
+    fullArticle?: true
 }
 
 export type PostListPage = Page<PostListItem> & {
@@ -265,6 +267,9 @@ export async function openPost(
         ...posts[0]!,
         // An article read aloud opens as an article.
         ...(audioUrl && found.source?.kind === "podcast" ? { audioUrl } : {}),
+        ...(found.post.article === "ready"
+            ? { fullArticle: true as const }
+            : {}),
     }
 }
 

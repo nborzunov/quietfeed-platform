@@ -14,6 +14,7 @@ import { muting, type Muting } from '../muting/state.ts'
 import { createStructureDialog } from '../topics/structure.ts'
 import { subscriptionsUnder } from '../topics/tree.ts'
 import { createFilters, type Filters } from './filters.ts'
+import { createFullArticle } from './full-article.ts'
 import {
 	ADD_PARAM,
 	readerHref,
@@ -209,6 +210,8 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 			void unreadTotal.refresh()
 		},
 	})
+	/** The open Post's full article, when its feed sends only summaries. */
+	const fullArticle = createFullArticle()
 	/** Live counts, refresh status, new Posts and read/Favorite/Later sync. */
 	const live = createReaderLive({
 		context: () => ({
@@ -264,10 +267,14 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 		if (opened && id && account) {
 			postList.open(opened)
 			onboarding.openedPost(opened.rssLink)
+			fullArticle.open(opened, account.id)
 			// Only videos and podcasts keep a position (not a video linked from an article).
 			if (keepsPlayback(opened.kind)) playback.open(id, account.id)
 			else playback.leave()
-		} else playback.leave()
+		} else {
+			fullArticle.leave()
+			playback.leave()
+		}
 	}
 
 	/** Everything the page may do with each module; the rest belongs to the rules above. */
@@ -286,6 +293,7 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 			| 'resumeUndo'
 		>
 		playback: Omit<typeof playback, 'open' | 'leave'>
+		fullArticle: Pick<typeof fullArticle, 'subscribe'>
 		live: Pick<typeof live, 'subscribe'>
 		filters: Pick<typeof filters, 'subscribe'>
 		sourceFilters: Pick<typeof sourceFilters, 'subscribe' | 'set'>
@@ -296,6 +304,7 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 		reader,
 		postList,
 		playback,
+		fullArticle,
 		live,
 		filters,
 		sourceFilters,
@@ -388,6 +397,7 @@ export function createReaderSession(page: () => ReaderPage, seams: Seams) {
 		/** The page closed: the open video's position is saved, later answers are dropped. */
 		dispose() {
 			playback.leave()
+			fullArticle.leave()
 			reader.dispose()
 			postList.dispose()
 		},

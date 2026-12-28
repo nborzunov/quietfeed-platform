@@ -347,6 +347,7 @@ export const scenarios: Scenario[] = [
         async run(api) {
             for (const [route, input] of [
                 ["GET /feed/post", {}],
+                ["POST /feed/post/article", {}],
                 ["POST /feed/items/read", { read: false }],
                 ["POST /feed/items/collection", { collection: "later" }],
                 ["POST /feed/items/playback", { position: 1, duration: 9 }],
@@ -355,6 +356,25 @@ export const scenarios: Scenario[] = [
                     await api.refused(route, { postId: "b2", ...input }),
                     "404 post-not-found",
                 )
+        },
+    },
+    {
+        name: "opening a Post of a Source that sends summaries starts loading its article; a podcast's or a whole one is all there is",
+        world: {
+            ...library,
+            posts: [
+                post("n1", NEWS, 10),
+                post("b1", BLOG, 11, { content: "Whole text. ".repeat(200) }),
+                post("s1", SHOW, 13),
+            ],
+        },
+        async run(api) {
+            const article = async (postId: string) =>
+                (await api.ok("POST /feed/post/article", { postId })).article
+            assert.equal(await article("n1"), "loading")
+            assert.equal(await article("n1"), "loading")
+            assert.equal(await article("b1"), "none")
+            assert.equal(await article("s1"), "none")
         },
     },
     {

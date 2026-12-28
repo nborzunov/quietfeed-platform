@@ -1,4 +1,5 @@
 import { inlineImageUrls } from "../images/imageOrigins.js"
+import type { ArticleState } from "./fullArticle.js"
 
 export class InvalidPost extends Error {
     constructor(message: string) {
@@ -30,6 +31,8 @@ export class Post {
     readonly audioUrl?: string
     /** How long the Post takes, in seconds; absent while unknown. */
     readonly lengthSeconds?: number
+    /** Where loading the full article from its page stands; absent before anyone asked. */
+    readonly article?: ArticleState
 
     constructor(input: {
         id: string
@@ -46,6 +49,7 @@ export class Post {
         isShort?: boolean
         audioUrl?: string
         lengthSeconds?: number
+        article?: ArticleState
     }) {
         const id = input.id.trim()
         const rssLink = input.rssLink.trim()
@@ -67,6 +71,7 @@ export class Post {
         if (input.isShort !== undefined) this.isShort = input.isShort
         if (input.audioUrl) this.audioUrl = input.audioUrl
         if (input.lengthSeconds) this.lengthSeconds = input.lengthSeconds
+        if (input.article) this.article = input.article
     }
 }
 

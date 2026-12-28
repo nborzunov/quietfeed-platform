@@ -93,6 +93,8 @@ export const openedPost = postSummary.extend({
     content: z.string(),
     /** An RSS podcast episode's audio file, over https, on its host's own site. */
     audioUrl: z.string().optional(),
+    /** The content is the whole article, loaded from the Post's page. */
+    fullArticle: z.literal(true).optional(),
 })
 
 export type PostSummaryView = z.infer<typeof postSummary>
@@ -141,6 +143,26 @@ export const getPostContract = {
         querystring: z.object({ userId: z.string(), postId: z.string() }),
         response: {
             200: z.object({ ok: z.literal(true), post: openedPost }),
+            404: failure,
+        },
+    },
+} as const
+
+/**
+ * The reader opened a Post (a list may load one ahead with `GET /feed/post`): when
+ * its feed sends only summaries, its full article starts loading. `loading`: ask
+ * again shortly; `ready`: `GET /feed/post` has it; `none`: the feed's text stays.
+ */
+export const askForArticleContract = {
+    method: "POST",
+    url: "/feed/post/article",
+    schema: {
+        body: z.object({ userId: z.string(), postId: z.string() }),
+        response: {
+            200: z.object({
+                ok: z.literal(true),
+                article: z.enum(["loading", "ready", "none"]),
+            }),
             404: failure,
         },
     },

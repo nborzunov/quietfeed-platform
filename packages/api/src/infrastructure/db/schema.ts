@@ -1,3 +1,4 @@
+import type { ArticleState } from "../../domain/posts/fullArticle.js"
 import { sql } from "drizzle-orm"
 import {
     bigint,
@@ -261,6 +262,13 @@ export const posts = pgTable(
         audioUrl: text("audio_url"),
         /** How long the Post takes, in seconds; null while unknown. */
         lengthSeconds: integer("length_seconds"),
+        /** Where loading the full article stands (`ArticleState`); null before anyone asked. */
+        articleState: text("article_state").$type<ArticleState>(),
+        articleTries: integer("article_tries").notNull().default(0),
+        articleTriedAt: timestamp("article_tried_at", {
+            withTimezone: true,
+            mode: "date",
+        }),
     },
     (table) => [
         unique("posts_id_rss_link_unique").on(table.id, table.rssLink),

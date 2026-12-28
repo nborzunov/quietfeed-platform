@@ -27,6 +27,14 @@ import {
     registerImportJobs,
 } from "./infrastructure/imports/importJobs.js"
 import { readImportFile } from "./infrastructure/imports/readImportFile.js"
+import {
+    bullmqArticleQueue,
+    registerArticleJobs,
+} from "./infrastructure/articles/articleJobs.js"
+import {
+    articlePages,
+    MAX_PAGE_BYTES,
+} from "./infrastructure/articles/articlePages.js"
 import { sitePace } from "./infrastructure/imports/sitePace.js"
 import { feedRoutes } from "./api/feed.js"
 import { unsubscribeRoutes } from "./api/unsubscribe.js"
@@ -357,6 +365,7 @@ export async function buildApp(
             events: app.events,
             log: app.log.child({ component: "new-posts" }),
         }),
+        articleQueue: bullmqArticleQueue(app.jobs),
         olderPosts: olderPostsHook({
             ...olderPosts,
             subscriptions: app.repositories.subscriptions,
@@ -369,6 +378,8 @@ export async function buildApp(
         now: () => new Date(),
     }
 
+    /** One site is asked for its pages and imported feeds a second apart. */
+    const takeTurn = sitePace(1_000)
     const importLog = app.log.child({ component: "imports" })
     const importDeps = {
         ...deps,
@@ -379,7 +390,7 @@ export async function buildApp(
             maxFeeds: config.OPML_IMPORT_MAX_FEEDS,
         },
         readImportFile,
-        takeTurn: sitePace(1_000),
+        takeTurn,
         errorCode: (error: unknown) => domainFailure(error)?.body.error,
         log: importLog,
     }
@@ -546,6 +557,19 @@ export async function buildApp(
         }),
     )
     registerImportJobs(app.jobs, importDeps, { log: importLog })
+    registerArticleJobs(app.jobs, {
+        ...deps,
+        readArticle: articlePages(
+            createSourceFetch({
+                fetchPage:
+                    outside.fetch ??
+                    publicFetch({ trustedHosts, maxBytes: MAX_PAGE_BYTES }),
+                trustedHosts,
+                userAgent: crawlerUserAgent(config.WEB_ORIGIN),
+            }),
+        ),
+        takeTurn,
+    })
     await app.register(
         digestRoutes({
             deps: {

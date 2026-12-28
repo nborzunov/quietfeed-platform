@@ -96,5 +96,6 @@ export const featuresOff = {
     },
     pushQueue: { async enqueue() {} },
     olderPostsQueue,
+    articleQueue: { async enqueueArticle() {} },
     log: { info() {}, warn() {} },
 }

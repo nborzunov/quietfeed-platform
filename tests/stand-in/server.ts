@@ -115,6 +115,9 @@ export type PostRow = {
 	content: string
 	/** An RSS podcast episode's audio file. */
 	audioUrl?: string
+	/** The article on the Post's page, which its feed only sums up. */
+	article?: string
+	fullArticle?: true
 	foundAt?: string
 	/** Published by the Source, not stored by a crawl or refresh yet. */
 	waiting: boolean
@@ -652,6 +655,7 @@ export class StandInServer {
 			...(post.audioUrl && this.source(post.rssLink).kind === 'podcast'
 				? { audioUrl: post.audioUrl }
 				: {}),
+			...(post.fullArticle ? { fullArticle: true as const } : {}),
 		}
 	}
 
@@ -834,6 +838,19 @@ export class StandInServer {
 		if (!post.read) delete post.mute
 		this.#announcePost(post, true)
 		return { ok: true, postId, read: post.read }
+	}
+
+	/** Its page never answers, unless a test gives it an `article`. */
+	#askForArticle(postId: string) {
+		const post = this.#postOf(postId)
+		const { kind } = this.source(post.rssLink)
+		const isSummary = kind === 'posts' && post.content.length < 1000
+		const article = post.fullArticle ? 'ready' : isSummary ? 'loading' : 'none'
+		if (article === 'loading' && post.article) {
+			post.content = post.article
+			post.fullArticle = true
+		}
+		return { ok: true, article }
 	}
 
 	#toggleCollection(postId: string, collection: 'favorite' | 'later') {
@@ -1372,6 +1389,8 @@ export class StandInServer {
 				post: this.#openedView(post),
 			}
 		},
+		'POST /feed/post/article': ({ body }) =>
+			this.#askForArticle(body['postId']),
 		'GET /feed/posts': ({ query }) => this.#listPage(query),
 		'POST /feed/posts/end': ({ body }) => this.#reachListEnd(body),
 		'POST /feed/posts/read': ({ body }) => this.#markListRead(body),

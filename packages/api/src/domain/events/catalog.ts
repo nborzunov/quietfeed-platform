@@ -36,6 +36,7 @@ export const QUEUE_NAMES = [
     "history",
     "search",
     "imports",
+    "articles",
 ] as const
 
 export type QueueName = (typeof QUEUE_NAMES)[number]
@@ -54,6 +55,7 @@ export const JOB_NAMES = [
     "import.run",
     "import.reconcile",
     "platforms.watch",
+    "post.article",
 ] as const
 
 export type JobName = (typeof JOB_NAMES)[number]

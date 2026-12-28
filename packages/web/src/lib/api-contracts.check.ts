@@ -218,6 +218,12 @@ export type ContractChecks = [
 	>,
 	Expect<
 		Same<
+			{ article: api.ArticleAnswer },
+			Ok<C.ContractResponse<typeof C.askForArticleContract>>
+		>
+	>,
+	Expect<
+		Same<
 			{ batchId: string; count: number },
 			Ok<C.ContractResponse<typeof C.markListReadContract>>
 		>

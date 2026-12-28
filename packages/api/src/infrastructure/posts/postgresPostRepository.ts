@@ -9,6 +9,7 @@ import {
     isNotNull,
     isNull,
     lt,
+    lte,
     ne,
     notExists,
     or,
@@ -22,7 +23,13 @@ import {
     Post,
     type PostSummary,
 } from "../../domain/posts/post.js"
+import {
+    ARTICLE_LOST_MS,
+    ARTICLE_RETRY_MS,
+    ARTICLE_TRIES,
+} from "../../domain/posts/fullArticle.js"
 import type {
+    ArticleClaim,
     DiscoveryPeriod,
     OlderImagePost,
     PostRepository,
@@ -46,6 +53,7 @@ export function toPost(row: typeof posts.$inferSelect): Post {
         isShort: row.isShort ?? undefined,
         audioUrl: row.audioUrl ?? undefined,
         lengthSeconds: row.lengthSeconds ?? undefined,
+        article: row.articleState ?? undefined,
     })
 }
 
@@ -77,6 +85,9 @@ export function toPostSummary(
         ...(row.discoveredAt ? { discoveredAt: row.discoveredAt } : {}),
     }
 }
+
+/** What a saved Post's content becomes: a loaded full article outlives the feed's text. */
+const keptContent = sql`case when ${posts.articleState} = 'ready' then ${posts.content} else excluded.content end`
 
 export class PostgresPostRepository implements PostRepository {
     constructor(private readonly database: DatabaseHandle) {}
@@ -273,7 +284,7 @@ export class PostgresPostRepository implements PostRepository {
                         title: sql`excluded.title`,
                         link: sql`excluded.link`,
                         pubDate: sql`excluded.pub_date`,
-                        content: sql`excluded.content`,
+                        content: keptContent,
                         contentSnippet: sql`excluded.content_snippet`,
                         summary: sql`excluded.summary`,
                         imageUrl: sql`coalesce(excluded.image_url, ${posts.imageUrl})`,
@@ -283,7 +294,7 @@ export class PostgresPostRepository implements PostRepository {
                     // A Post stays with the Source that first stored it: another
                     // Source listing the same id changes nothing. Nor is a Post
                     // that did not change written again.
-                    setWhere: sql`${posts.rssLink} = excluded.rss_link and (${posts.title}, ${posts.link}, ${posts.pubDate}, ${posts.content}, ${posts.contentSnippet}, ${posts.summary}, ${posts.imageUrl}, ${posts.audioUrl}, ${posts.lengthSeconds}) is distinct from (excluded.title, excluded.link, excluded.pub_date, excluded.content, excluded.content_snippet, excluded.summary, coalesce(excluded.image_url, ${posts.imageUrl}), coalesce(excluded.audio_url, ${posts.audioUrl}), coalesce(excluded.length_seconds, ${posts.lengthSeconds}))`,
+                    setWhere: sql`${posts.rssLink} = excluded.rss_link and (${posts.title}, ${posts.link}, ${posts.pubDate}, ${posts.content}, ${posts.contentSnippet}, ${posts.summary}, ${posts.imageUrl}, ${posts.audioUrl}, ${posts.lengthSeconds}) is distinct from (excluded.title, excluded.link, excluded.pub_date, ${keptContent}, excluded.content_snippet, excluded.summary, coalesce(excluded.image_url, ${posts.imageUrl}), coalesce(excluded.audio_url, ${posts.audioUrl}), coalesce(excluded.length_seconds, ${posts.lengthSeconds}))`,
                 })
                 // A row this statement inserted has no deleting transaction yet.
                 .returning({ id: posts.id, inserted: sql<boolean>`xmax = 0` })
@@ -308,6 +319,65 @@ export class PostgresPostRepository implements PostRepository {
             const post = inserted ? byId.get(id) : undefined
             return post ? [post] : []
         })
+    }
+
+    async claimArticle(postId: string, now: Date): Promise<ArticleClaim> {
+        const before = (ms: number) => new Date(now.getTime() - ms)
+        const db = this.database.current
+        const [claimed] = await db
+            .update(posts)
+            .set({
+                articleState: "loading",
+                articleTries: sql`${posts.articleTries} + 1`,
+                articleTriedAt: now,
+            })
+            .where(
+                and(
+                    eq(posts.id, postId),
+                    lt(posts.articleTries, ARTICLE_TRIES),
+                    or(
+                        isNull(posts.articleState),
+                        and(
+                            eq(posts.articleState, "failed"),
+                            lte(posts.articleTriedAt, before(ARTICLE_RETRY_MS)),
+                        ),
+                        and(
+                            eq(posts.articleState, "loading"),
+                            lte(posts.articleTriedAt, before(ARTICLE_LOST_MS)),
+                        ),
+                    ),
+                ),
+            )
+            .returning({ tries: posts.articleTries })
+        if (claimed) return { claimed: true, tries: claimed.tries }
+        const [row] = await db
+            .select({
+                state: posts.articleState,
+                triedAt: posts.articleTriedAt,
+            })
+            .from(posts)
+            .where(eq(posts.id, postId))
+        // Lost with its last try.
+        const isLost =
+            row?.state === "loading" && row.triedAt! <= before(ARTICLE_LOST_MS)
+        return {
+            claimed: false,
+            state: isLost ? "failed" : (row?.state ?? "none"),
+        }
+    }
+
+    async endArticle(
+        postId: string,
+        result:
+            { state: "ready"; content: string } | { state: "none" | "failed" },
+    ): Promise<void> {
+        await this.database.current
+            .update(posts)
+            .set({
+                articleState: result.state,
+                ...("content" in result ? { content: result.content } : {}),
+            })
+            .where(and(eq(posts.id, postId), eq(posts.articleState, "loading")))
     }
 
     async shortUnknown(

@@ -342,11 +342,12 @@ export const messages = {
 						'All posts for Substack and most WordPress blogs. Other feeds often hold only their newest ones.',
 					],
 					reading: [
-						'Articles open in the app, with as much text as the feed gives.',
+						'Articles open in the app. When a feed gives only the start, we load the whole article from its page the first time someone opens it or saves it to Later.',
 						'Podcast episodes play in the app, with their notes. You can change the speed and skip, and an episode continues where you stopped.',
 					],
 					limits: [
 						'Paid Substack posts show only their preview.',
+						'Some sites refuse to give the whole article, or keep it for their subscribers. You then see the feed’s text and can open the original.',
 						'A feed address that is personal to your membership, such as Patreon’s, can’t be followed: Sources are shared, so your paid episodes would reach other people.',
 						'Some sites have no feed, or keep it where we can’t find it.',
 					],

@@ -225,6 +225,8 @@ export type OpenedPost = PostSummary & {
 	content: string
 	/** An RSS podcast episode's audio file, on its host's own site. */
 	audioUrl?: string
+	/** The content is the whole article, loaded from the Post's page. */
+	fullArticle?: true
 }
 
 /** A Post as a row or as the opened Post (with `content`). */
@@ -815,6 +817,26 @@ export async function getPost(
 		fetchImpl,
 	)
 	return body.post
+}
+
+export type ArticleAnswer = 'loading' | 'ready' | 'none'
+
+/** The reader opened a Post: loads its full article if its feed sends only summaries. */
+export async function askForArticle(
+	userId: string,
+	postId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ArticleAnswer> {
+	const body = await request<{ article: ArticleAnswer }>(
+		'/feed/post/article',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ userId, postId }),
+		},
+		fetchImpl,
+	)
+	return body.article
 }
 
 /** Mark all as read; returns the batch Undo names and how many Posts it changed. */

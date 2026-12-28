@@ -254,3 +254,63 @@ storageScenario(
         assert.deepEqual(await stored("older"), Object.values(facts))
     },
 )
+
+storageScenario(
+    "a Post's full article: one claim at a time, tried again an hour after a failure, kept by later saves",
+    async ({ open, id, link }) => {
+        const rssLink = link("news")
+        const [a, b] = [id("a"), id("b")]
+        const { posts } = await open({
+            sources: [source(rssLink)],
+            posts: [post(a, rssLink), post(b, rssLink)],
+        })
+        const claims = await Promise.all(
+            [1, 2, 3].map(() => posts.claimArticle(a, PAST)),
+        )
+        assert.deepEqual(
+            claims.toSorted((x) => (x.claimed ? -1 : 1)),
+            [
+                { claimed: true, tries: 1 },
+                { claimed: false, state: "loading" },
+                { claimed: false, state: "loading" },
+            ],
+        )
+        // Lost with its server: another opening takes over.
+        const later = hoursAfter(PAST, 1)
+        assert.deepEqual(await posts.claimArticle(a, later), {
+            claimed: true,
+            tries: 2,
+        })
+        await posts.endArticle(a, { state: "failed" })
+        assert.deepEqual(await posts.claimArticle(a, later), {
+            claimed: false,
+            state: "failed",
+        })
+        assert.deepEqual(await posts.claimArticle(a, hoursAfter(PAST, 2)), {
+            claimed: true,
+            tries: 3,
+        })
+        await posts.endArticle(a, { state: "ready", content: "Whole" })
+        await posts.saveAll([
+            post(a, rssLink, { title: "New", content: "Start" }),
+            post(b, rssLink, { content: "Start" }),
+        ])
+        const stored = await posts.listByIds([a, b])
+        const byId = new Map(stored.map((found) => [found.id, found]))
+        assert.partialDeepStrictEqual(byId.get(a), {
+            title: "New",
+            content: "Whole",
+            article: "ready",
+        })
+        assert.equal(byId.get(b)?.content, "Start")
+
+        await posts.claimArticle(b, PAST)
+        await posts.claimArticle(b, hoursAfter(PAST, 1))
+        await posts.claimArticle(b, hoursAfter(PAST, 2))
+        // Lost with its last try.
+        assert.deepEqual(await posts.claimArticle(b, hoursAfter(PAST, 3)), {
+            claimed: false,
+            state: "failed",
+        })
+    },
+)

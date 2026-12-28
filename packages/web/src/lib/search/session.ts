@@ -6,6 +6,7 @@ import { createOnboarding } from '../onboarding/state.ts'
 import type { Realtime } from '../realtime/state.ts'
 import { resolveRouteKey, type KindFilter } from '../reader/href.ts'
 import { createReaderLive } from '../reader/live.ts'
+import { createFullArticle } from '../reader/full-article.ts'
 import { createPlaybackSession, keepsPlayback } from '../reader/playback.ts'
 import { readsOnLeaving, type LeftPost } from '../reader/post-list.ts'
 import { createReaderState } from '../reader/state.ts'
@@ -145,6 +146,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			},
 		},
 	)
+	const fullArticle = createFullArticle()
 	const playback = createPlaybackSession({
 		onSaved: (postId, { finished, playback: position }, userId) => {
 			if (userId !== visit.account) return
@@ -243,6 +245,8 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		openData.set({ postId: next?.postId ?? '', askedAt })
 		if (next && keepsPlayback(next.kind)) playback.open(next.postId, account.id)
 		else playback.leave()
+		if (next) fullArticle.open(next, account.id)
+		else fullArticle.leave()
 		if (!next) return
 		onboarding.open(account.id)
 		onboarding.openedPost(next.rssLink)
@@ -261,6 +265,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		openData.set({ postId: '', askedAt: changes.now() })
 		live.loaded()
 		playback.leave()
+		fullArticle.leave()
 		return true
 	}
 
@@ -276,6 +281,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 		reader,
 		/** Its Post changes are already in `results` and `openChange`. */
 		live: { subscribe: live.subscribe },
+		fullArticle: { subscribe: fullArticle.subscribe },
 		playback: {
 			attach: playback.attach,
 			whenOpened: playback.whenOpened,
@@ -323,6 +329,7 @@ export function createSearchSession(page: () => SearchPage, seams: Seams) {
 			address.dispose()
 			stopRecording()
 			playback.leave()
+			fullArticle.leave()
 			reader.dispose()
 			results.clear()
 		},

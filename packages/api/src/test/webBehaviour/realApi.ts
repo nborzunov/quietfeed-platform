@@ -221,6 +221,7 @@ export async function realApi(
             log,
         }),
         platformsOff: featuresOff.platformsOff,
+        articleQueue: featuresOff.articleQueue,
         olderPosts: olderPostsHook({
             histories: storage.sourceHistories,
             subscriptions: storage.subscriptions,

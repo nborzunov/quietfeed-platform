@@ -116,6 +116,11 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             return new Response(null, { status: 201 })
         }
         const blog = blogs.get(url.host)
+        if (blog && url.pathname === "/latest")
+            return new Response(
+                `<html><head><title>latest</title></head><body><article><p>${"The latest story, told whole. ".repeat(40)}</p></article></body></html>`,
+                { headers: { "content-type": "text/html" } },
+            )
         if (!blog || url.pathname !== "/feed")
             return new Response("", { status: 404 })
         const page = url.searchParams.get("paged")
@@ -155,7 +160,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             VAPID_SUBJECT: "mailto:push@example.com",
             // Without a DNS lookup: the blogs only exist here.
             DEV_TRUSTED_FEED_HOSTS:
-                "older.example,state.example,push-news.example,images.example,email.example,digest.example,live.example,search.example,waiting.example,import.example,muting.example,www.youtube.com",
+                "older.example,state.example,push-news.example,images.example,email.example,digest.example,live.example,search.example,waiting.example,import.example,muting.example,article.example,www.youtube.com",
         })
         app = await buildApp(config, {
             tracking: undefined,
@@ -440,6 +445,23 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             [ada.userId],
         )
         assert.deepEqual(rows, [])
+    })
+
+    test("opening a Post of a feed with summaries loads its full article", async () => {
+        const ada = await reader("article.example")
+        await ada.preview()
+        await ada.subscribe()
+        const [post] = await ada.posts()
+        const input = { userId: ada.userId, postId: post!.postId }
+        await eventually(async () => {
+            const asked = await ada.call("POST", "/feed/post/article", input)
+            assert.equal(asked.json().article, "ready")
+        })
+        const opened = await ada.call(
+            "GET",
+            `/feed/post?${new URLSearchParams(input)}`,
+        )
+        assert.match(opened.json().post.content, /told whole/)
     })
 
     test("a Digest shows archived images", async () => {
