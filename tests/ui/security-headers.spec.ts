@@ -131,7 +131,7 @@ window.Twitch = { Player: class {
 	constructor(host, { video }) {
 		const frame = document.createElement('iframe')
 		frame.src = 'https://player.twitch.tv/?video=' + video
-		host.append(frame)
+		host.appendChild(frame)
 	}
 	addEventListener() {}
 	destroy() {}

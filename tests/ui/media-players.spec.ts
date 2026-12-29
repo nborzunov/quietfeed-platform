@@ -51,15 +51,16 @@ window.SC = { Widget: () => {
 /**
  * A stand-in for Twitch's player, which makes its own frame. As the real one,
  * it pauses, naming its old place, before each move while it plays, and when
- * paused it tells a new place only with the event.
+ * paused it tells a new place only with the event. The frame's address names
+ * the open page, whatever the options say.
  */
 const twitchStub = `
 window.Twitch = { Player: class {
 	constructor(host, options) {
 		this.options = options; this.time = 0; this.playing = false; this.listeners = {}
 		const frame = document.createElement('iframe')
-		frame.src = 'https://player.twitch.tv/?' + new URLSearchParams(options)
-		host.append(frame)
+		frame.src = 'https://player.twitch.tv/?' + new URLSearchParams({ ...options, referrer: document.location.href })
+		host.appendChild(frame)
 		window.__player = this
 		const start = Number(options.time.slice(0, -1))
 		setTimeout(() => {
@@ -242,6 +243,64 @@ test('a Twitch broadcast continues from its saved position and saves on pause', 
 	expect(await page.evaluate('window.__player.first')).toBe(true)
 	await inPlayer(page, 'player.time = 420; player.pause()')
 	await expect.poll(() => playbackRequests).toEqual(['bridges 420/1000'])
+})
+
+/** Every request to Twitch: its address and the page it says it comes from. */
+function twitchRequests(page: Page) {
+	const requests: { url: string; referer: string | undefined }[] = []
+	page.on('request', (request) => {
+		if (new URL(request.url()).hostname.endsWith('twitch.tv'))
+			requests.push({
+				url: request.url(),
+				referer: request.headers().referer,
+			})
+	})
+	return requests
+}
+
+test('Twitch learns the broadcast and the app, not the open page', async ({
+	page,
+}) => {
+	const requests = twitchRequests(page)
+	await players(page, 'stub', twitchLink)
+	await page.goto(videoPost)
+	await played(page, 'next').toBe(300)
+	await expect.poll(() => requests.length).toBe(2)
+	const { origin, hostname } = new URL(page.url())
+	expect(requests.map(({ url }) => url)).toEqual([
+		'https://player.twitch.tv/js/embed/v1.js',
+		`https://player.twitch.tv/?video=2960555530&parent=${hostname}&time=300s&autoplay=false`,
+	])
+	for (const { referer } of requests)
+		expect([undefined, `${origin}/`]).toContain(referer)
+	expect(
+		await page
+			.locator('article iframe')
+			.contentFrame()
+			.locator('html')
+			.evaluate(() => document.referrer),
+	).toBe(`${origin}/`)
+})
+
+test('a Twitch script that places its frame another way leaves the plain player', async ({
+	page,
+}) => {
+	const requests = twitchRequests(page)
+	await players(page, 'stub', twitchLink)
+	await page.route('https://player.twitch.tv/js/**', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: twitchStub.replace('host.appendChild(', 'host.prepend('),
+		}),
+	)
+	await page.goto(videoPost)
+	await expect(page.locator('article iframe')).toHaveAttribute(
+		'src',
+		/^https:\/\/player\.twitch\.tv\/\?video=2960555530&parent=[^&]+&time=300s&autoplay=false$/,
+	)
+	await played(page, 'destroyed').toBe(true)
+	await expect(page.locator('[data-player-keys]')).toHaveCount(0)
+	expect(requests.filter(({ url }) => url.includes('referrer'))).toEqual([])
 })
 
 test('the player keys move a paused Twitch broadcast from its new place', async ({
