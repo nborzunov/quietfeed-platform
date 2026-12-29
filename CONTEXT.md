@@ -33,6 +33,12 @@ A reader for chosen RSS, YouTube, and Spotify Sources, supporting mindful consum
 - **Nothing new**: `RefreshState.lastAnswer` holds a fingerprint of the last result, so an equal one writes no Posts, for every integration; and the `ETag`/`Last-Modified` values to ask "only if changed" with (`infrastructure/http/onlyIfChanged.ts`). The whole answer is read once a day all the same.
 - **Load test**: `src/bench/crawlLoad.ts`, against a disposable database.
 
+## YouTube's Notices (#138)
+
+- [#138](https://github.com/nborzunov/quietfeed-platform/issues/138) is on branch `nborzunov/feat/youtube-notices-138`, migration 0030: YouTube tells us about new videos, and channels are polled once a day. How it works is in the API README ("Notices"); the try-out's results are on the issue.
+- **Before the merge**: end the try-out's six registrations, which go to the route this branch removes. **After it**: remove `YOUTUBE_NOTICE_TRIAL_SECRET` from `api`, and check with a real upload on production.
+- **Known limit**: a hub that confirms leases but sends nothing is not noticed; such channels are checked once a day.
+
 ## Reader control (#74)
 
 - [#74](https://github.com/nborzunov/quietfeed-platform/issues/74) came in through PR [#153](https://github.com/nborzunov/quietfeed-platform/pull/153), migration 0026 (import runs and muting). Reviewed range and checks are recorded in the PR.

@@ -28,6 +28,8 @@ import {
     type PlatformsOff,
 } from "../../domain/sources/platformsOff.js"
 import { checkPace } from "../../domain/sources/audience.js"
+import { leaseActive } from "../../domain/sources/noticeLease.js"
+import type { NoticeLeaseRepository } from "../../domain/sources/noticeLeaseRepository.js"
 import { siteOf } from "../../domain/sources/site.js"
 import { youtubeVideo } from "../../domain/sources/youtubeVideo.js"
 import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
@@ -61,6 +63,8 @@ export class InvalidRssLink extends Error {
 export interface RefreshSourceDeps {
     sources: SourceRepository
     siteWaits: SiteWaitRepository
+    /** What was agreed for Sources whose platform tells us about new Posts. */
+    noticeLeases: Pick<NoticeLeaseRepository, "find">
     /** Their Sources are not refreshed. */
     platformsOff: PlatformsOff
     /** Counts how refreshes end, for the operator. */
@@ -211,6 +215,7 @@ async function fetchAndStoreSource(
     deps: RefreshSourceDeps,
     now: Date,
     followed: boolean,
+    pastCache: boolean,
 ) {
     const { rssLink } = attemptedSource
     const { feeds } = deps
@@ -220,6 +225,7 @@ async function fetchAndStoreSource(
         const options = {
             existingSourceImageUrl: attemptedSource.imageUrl,
             wholeHistory: history?.state === "complete",
+            pastCache,
         }
         const known = attemptedSource.refresh.validators(now)
         fetched =
@@ -345,6 +351,19 @@ async function fetchAndStoreSource(
     }
 }
 
+/** Makes the Source due again for a Notice that came since `checkedAt`. */
+async function remindOfNotice(
+    source: Source,
+    deps: RefreshSourceDeps,
+    checkedAt: Date,
+): Promise<void> {
+    const { rssLink, refresh } = source
+    const noticedAt = (await deps.noticeLeases.find(rssLink))?.noticedAt
+    if (!noticedAt || noticedAt.getTime() <= checkedAt.getTime()) return
+    const due = refresh.dueForNotice(noticedAt)
+    if (due) await deps.sources.bringForward([rssLink], due)
+}
+
 type RefreshResult = {
     /**
      * The Posts of the answer it read. When it read none (not due, held, or
@@ -457,8 +476,15 @@ export async function refreshPostsAndSource(
             }
         }
         const audience = await deps.subscriptions.audienceOf(rssLink)
+        const lease = await deps.noticeLeases.find(rssLink)
+        const noticed =
+            (lease?.noticedAt?.getTime() ?? 0) >
+            (source.refresh.state.attemptAt ?? 0)
         const attempted = source.refresh
             .paced(checkPace(audience, now))
+            .announcedUntil(
+                lease && leaseActive(lease, now) ? lease.leaseUntil : undefined,
+            )
             .attempt(now, mode)
         const attemptedSource = new Source({
             ...source,
@@ -477,6 +503,7 @@ export async function refreshPostsAndSource(
                 deps,
                 now,
                 audience.subscribers > 0,
+                noticed,
             )
             const { newPosts, storedSource, discovery, retryAt } = fetched
             // The crawl, which has no use for them, does not read them again.
@@ -499,6 +526,8 @@ export async function refreshPostsAndSource(
                 refreshState: policy.state,
             })
             await deps.sources.save(finalSource)
+            // Storing the outcome undid one that came during this check.
+            if (lease) await remindOfNotice(finalSource, deps, now)
             const imageOrigins = [
                 ...sourceImageOrigins(finalSource),
                 ...newPosts.flatMap(postImageOrigins),

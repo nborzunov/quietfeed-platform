@@ -20,6 +20,8 @@ export const JOB_QUEUES: Record<JobName, QueueName> = {
     "import.run": "imports",
     "import.reconcile": "reconcile",
     "platforms.watch": "reconcile",
+    // Its own queue: a slow hub never delays another job.
+    "notices.ask": "notices",
     // Its own queue: a slow site's pages never delay another job.
     "post.article": "articles",
 }

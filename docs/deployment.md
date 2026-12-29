@@ -21,32 +21,31 @@ MinIO's start command creates the bucket on every boot; it is idempotent.
 
 `api`:
 
-| Variable                                                        | Value                                                                                                                                                        |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                                                  | `${{Postgres.DATABASE_URL}}`                                                                                                                                 |
-| `REDIS_URL`                                                     | `${{Redis.REDIS_URL}}`                                                                                                                                       |
-| `HOST` / `PORT`                                                 | `::` / `3000` (private networking needs the IPv6 bind)                                                                                                       |
-| `NODE_ENV`                                                      | `production`                                                                                                                                                 |
-| `SESSION_SECRET`                                                | random, at least 32 characters                                                                                                                               |
-| `WEB_ORIGIN`                                                    | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}`                                                                                                                     |
-| `COOKIE_SECURE`                                                 | `true`                                                                                                                                                       |
-| `TRUST_PROXY_HOPS`                                              | `1` (the web Caddy)                                                                                                                                          |
-| `RESEND_API_KEY` / `MAIL_FROM`                                  | set by the owner; `MAIL_FROM` uses `onboarding@resend.dev` until a domain is verified                                                                        |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`      | set by the owner to turn on Push; see below                                                                                                                  |
-| `IMAGE_BUCKET` / `IMAGE_BUCKET_ENDPOINT`                        | `media-crawler-images` / `http://${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`                                                                                     |
-| `IMAGE_BUCKET_ACCESS_KEY_ID` / `IMAGE_BUCKET_SECRET_ACCESS_KEY` | `${{minio.MINIO_ROOT_USER}}` / `${{minio.MINIO_ROOT_PASSWORD}}`                                                                                              |
-| `IMAGE_BUCKET_FORCE_PATH_STYLE`                                 | `true`                                                                                                                                                       |
-| `IMAGE_PUBLIC_BASE_URL`                                         | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}/media/media-crawler-images`                                                                                          |
-| `YOUTUBE_API_KEY`                                               | set by the owner; the API doesn't start in production without it                                                                                             |
-| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; the API doesn't start in production without them                                                                                                |
-| `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                                                                                          |
-| `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                                                                                        |
-| `OPML_IMPORT_MAX_BYTES` / `OPML_IMPORT_MAX_FEEDS`               | optional; default `2000000` and `2000`                                                                                                                       |
-| `PLATFORMS_OFF`                                                 | optional; platforms switched off, such as `telegram,twitch` (see "Platforms" below)                                                                          |
-| `ELASTICSEARCH_URL`                                             | `http://${{elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200`                                                                                                      |
-| `ELASTICSEARCH_PASSWORD`                                        | `${{elasticsearch.ELASTIC_PASSWORD}}`; `ELASTICSEARCH_USERNAME` is unset and defaults to `elastic`                                                           |
-| `SEARCH_ENABLED`                                                | `true`; `false` hides search from readers                                                                                                                    |
-| `YOUTUBE_NOTICE_TRIAL_SECRET`                                   | random, at least 32 characters; only during the try-out of [#138](https://github.com/nborzunov/quietfeed-platform/issues/138), without it the try-out is off |
+| Variable                                                        | Value                                                                                              |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                  | `${{Postgres.DATABASE_URL}}`                                                                       |
+| `REDIS_URL`                                                     | `${{Redis.REDIS_URL}}`                                                                             |
+| `HOST` / `PORT`                                                 | `::` / `3000` (private networking needs the IPv6 bind)                                             |
+| `NODE_ENV`                                                      | `production`                                                                                       |
+| `SESSION_SECRET`                                                | random, at least 32 characters                                                                     |
+| `WEB_ORIGIN`                                                    | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}`                                                           |
+| `COOKIE_SECURE`                                                 | `true`                                                                                             |
+| `TRUST_PROXY_HOPS`                                              | `1` (the web Caddy)                                                                                |
+| `RESEND_API_KEY` / `MAIL_FROM`                                  | set by the owner; `MAIL_FROM` uses `onboarding@resend.dev` until a domain is verified              |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`      | set by the owner to turn on Push; see below                                                        |
+| `IMAGE_BUCKET` / `IMAGE_BUCKET_ENDPOINT`                        | `media-crawler-images` / `http://${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`                           |
+| `IMAGE_BUCKET_ACCESS_KEY_ID` / `IMAGE_BUCKET_SECRET_ACCESS_KEY` | `${{minio.MINIO_ROOT_USER}}` / `${{minio.MINIO_ROOT_PASSWORD}}`                                    |
+| `IMAGE_BUCKET_FORCE_PATH_STYLE`                                 | `true`                                                                                             |
+| `IMAGE_PUBLIC_BASE_URL`                                         | `https://${{web.RAILWAY_PUBLIC_DOMAIN}}/media/media-crawler-images`                                |
+| `YOUTUBE_API_KEY`                                               | set by the owner; the API doesn't start in production without it                                   |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`                   | owner's app; the API doesn't start in production without them                                      |
+| `SPOTIFY_MARKET`                                                | optional; default `US` (the country the Spotify catalog is read in)                                |
+| `OLDER_POSTS_PAGES_PER_SECOND`                                  | optional; default `2`                                                                              |
+| `OPML_IMPORT_MAX_BYTES` / `OPML_IMPORT_MAX_FEEDS`               | optional; default `2000000` and `2000`                                                             |
+| `PLATFORMS_OFF`                                                 | optional; platforms switched off, such as `telegram,twitch` (see "Platforms" below)                |
+| `ELASTICSEARCH_URL`                                             | `http://${{elasticsearch.RAILWAY_PRIVATE_DOMAIN}}:9200`                                            |
+| `ELASTICSEARCH_PASSWORD`                                        | `${{elasticsearch.ELASTIC_PASSWORD}}`; `ELASTICSEARCH_USERNAME` is unset and defaults to `elastic` |
+| `SEARCH_ENABLED`                                                | `true`; `false` hides search from readers                                                          |
 
 `web`: `PORT=8080`, `API_HOST=${{api.RAILWAY_PRIVATE_DOMAIN}}`, `API_PORT=3000`, `MEDIA_HOST=${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`.
 
@@ -247,6 +246,12 @@ Remove the name and redeploy to switch it on. Its Sources come back over about t
 **Once a platform works again**, Sources that became unreachable meanwhile stay so until a reader refreshes them. To try them all, run `node dist/infrastructure/sources/retrySources.js telegram` (any of the names, or `rss`) in an `api` container, as for the search rebuild above. It spreads the checks over up to three hours and prints how many Sources and stopped loads of older Posts it changed.
 
 **Every Monday** the `Platforms` workflow (`.github/workflows/platforms.yml`) reads one known public account on each platform, so a changed page is noticed even where few Sources are followed. A failed run is the notice: its log has a line for each platform. Start it by hand with "Run workflow" once it is on the default branch. It reports YouTube and Spotify as skipped until the repository has the Actions secrets `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. A platform may refuse GitHub's servers and still work from ours: compare with `media_crawler_source_refreshes` before switching it off.
+
+### YouTube's Notices
+
+YouTube's hub tells the API when a channel has something new, at `<API_PUBLIC_URL, or WEB_ORIGIN/api>/youtube-notices/<address>`. It needs no setting: it is on whenever that address is a public https one, and off on a developer's computer. Each channel's address and secret are in the `notice_leases` table.
+
+A changed public address stops the Notices until each lease is renewed, at most 8 days later; until then channels are checked once a day. To ask for all of them at once, run `update notice_leases set ask_at = now(), lease_until = null`.
 
 ### External readiness monitor
 

@@ -45,6 +45,11 @@ export interface FeedFetchOptions {
      * date. Without it, the newest Posts only: older ones would pass for new.
      */
     wholeHistory?: boolean
+    /**
+     * Something new was announced, so an answer the platform kept from
+     * earlier won't do. Not for every check: the platform has to make it anew.
+     */
+    pastCache?: boolean
 }
 
 export interface FeedFetcher {

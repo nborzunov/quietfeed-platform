@@ -14,6 +14,7 @@ import type { SearchChangeRepository } from "../../application/search/searchChan
 import type { SearchSettingsRepository } from "../../domain/search/searchSettingsRepository.js"
 import type { SourceRepository } from "../../domain/sources/sourceRepository.js"
 import type { PlatformHealthRepository } from "../../domain/sources/platformHealthRepository.js"
+import type { NoticeLeaseRepository } from "../../domain/sources/noticeLeaseRepository.js"
 import type { SiteWaitRepository } from "../../domain/sources/siteWaitRepository.js"
 import type { SourceHistoryRepository } from "../../domain/sources/sourceHistoryRepository.js"
 import type { SubscriptionRepository } from "../../domain/subscriptions/subscriptionRepository.js"
@@ -48,6 +49,7 @@ declare module "fastify" {
             pushDevices: PushDeviceRepository
             imageAssets: ImageAssetRepository
             platformHealth: PlatformHealthRepository
+            noticeLeases: NoticeLeaseRepository
             siteWaits: SiteWaitRepository
             sourceHistories: SourceHistoryRepository
             searchSettings: SearchSettingsRepository

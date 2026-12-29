@@ -84,6 +84,16 @@ A platform is one of `PLATFORM_NAMES` (`domain/sources/sourceLink.ts`); every ot
 
 - **Weekly check**: `pnpm --filter api platforms:check` reads one known public account on each platform with the real adapters (`infrastructure/platforms/checkPlatforms.ts`): its link, its newest Posts and a page of older ones. It needs no database, asks a platform that failed once more, and fails when one still does. YouTube and Spotify are skipped without their keys. `.github/workflows/platforms.yml` runs it every Monday.
 
+## Notices (YouTube)
+
+A **Notice** is the message of YouTube's hub (WebSub, `pubsubhubbub.appspot.com`) that a channel uploaded or changed a video. A **lease** is how long the hub sends them for one channel before we must ask again (`NoticeLease`, `domain/sources/noticeLease.ts`; table `notice_leases`) (#138).
+
+- **Leases**: the `notices.ask` job (`keepNoticeLeases`, every minute, up to 100 requests) compares the leases with who follows what, and asks the hub to start, renew (after 60 to 80 per cent of the lease) or end them. Nothing else talks to the hub, so subscribing, unsubscribing and erasing an account never wait for it. A hub that doesn't answer ends the run; that channel is asked for again an hour later, after the others. The hub confirms by asking us back (`confirmLease`), which is answered only within an hour of our own request.
+- **A Notice** (`receiveNotice`) counts only when signed with the lease's secret. It makes the Source due and stores the time, nothing else: the ordinary check reads the feed. Notices within five minutes of a check share the next one. A site's wait, the backoff after a failure and the unreachable rule stand.
+- **Past the cache**: YouTube serves a feed up to 15 minutes old. A check after a Notice asks for it with an extra parameter (`pastCache`), which gives a fresh one.
+- **Pace**: while a lease runs (`RefreshState.noticesUntil`) the channel is checked once a day, without the daily reset and without a check when a reader opens the app. The last check comes when the lease ends, and from then on the usual paces apply.
+- **What the hub does** (tried on 2026-12-29): a lease is 5 days unless asked for, 10 at most; Notices are signed with SHA-1. It confirms channels under both addresses of their feed, but sent Notices only for the older one, `/xml/feeds/videos.xml`. Playlists have none, so they are polled.
+
 ## Redis, jobs and events
 
 Redis coordinates API instances; PostgreSQL stays the source of truth. `src/infrastructure/redis/` opens connections per role (`command` and `producer` fail fast while Redis is down, `worker` and `subscriber` wait and reconnect) and accepts `redis://`, `rediss://` and `redis+sentinel://` URLs. Sign-in rate limits use the Redis store and fail closed (503); account export limits fail open.

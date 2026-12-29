@@ -138,6 +138,7 @@ describe("job runtime", { skip: skipWithoutDocker() }, () => {
                 history: 0,
                 search: 0,
                 imports: 0,
+                notices: 0,
                 articles: 0,
             })
             const failures = entries.filter(

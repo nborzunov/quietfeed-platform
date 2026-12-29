@@ -162,6 +162,36 @@ export const siteWaits = pgTable("site_waits", {
     until: timestamp("until", { withTimezone: true, mode: "date" }).notNull(),
 })
 
+/**
+ * What we agreed with YouTube's hub for each channel (`NoticeLease`). It names
+ * no Source by a foreign key: a lease outlives an erased Source until the hub
+ * was told to stop.
+ */
+export const noticeLeases = pgTable(
+    "notice_leases",
+    {
+        rssLink: text("rss_link").primaryKey(),
+        address: text("address").notNull().unique(),
+        secret: text("secret").notNull(),
+        /** When to ask the hub next: to start, renew or end the lease. */
+        askAt: timestamp("ask_at", {
+            withTimezone: true,
+            mode: "date",
+        }).notNull(),
+        askedAt: timestamp("asked_at", { withTimezone: true, mode: "date" }),
+        leaseUntil: timestamp("lease_until", {
+            withTimezone: true,
+            mode: "date",
+        }),
+        noticedAt: timestamp("noticed_at", {
+            withTimezone: true,
+            mode: "date",
+        }),
+        ending: boolean("ending").notNull().default(false),
+    },
+    (table) => [index("notice_leases_ask_at_idx").on(table.askAt)],
+)
+
 /** How many refreshes of each platform ended how, by the hour (`platformHealth.ts`). */
 export const platformRefreshes = pgTable(
     "platform_refreshes",

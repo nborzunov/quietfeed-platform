@@ -45,15 +45,19 @@ export async function fetchYoutubeFeed(
     rssLink: string,
     fetchPage: typeof fetch = createSourceFetch(),
     existingSourceImageUrl?: string,
+    pastCache = false,
 ): Promise<FetchedFeed> {
     let feed
     try {
-        const response = await fetchPage(rssLink, {
-            headers: {
-                accept: "application/atom+xml, application/xml, text/xml",
+        const response = await fetchPage(
+            pastCache ? uncached(rssLink) : rssLink,
+            {
+                headers: {
+                    accept: "application/atom+xml, application/xml, text/xml",
+                },
+                signal: AbortSignal.timeout(15_000),
             },
-            signal: AbortSignal.timeout(15_000),
-        })
+        )
         if (!response.ok) throw new UnreadableYouTubeChannel()
         feed = await newParser().parseString(await response.text())
     } catch {
@@ -71,6 +75,17 @@ export async function fetchYoutubeFeed(
         imageUrl,
         playlistIdFromLink(rssLink),
     )
+}
+
+/**
+ * YouTube answers with a copy up to 15 minutes old, which can lack the video
+ * a Notice was about. An address it has not seen has no copy (tried on
+ * 2026-12-29).
+ */
+function uncached(rssLink: string): string {
+    const link = new URL(rssLink)
+    link.searchParams.set("at", String(Date.now()))
+    return link.toString()
 }
 
 function toYoutubeFeed(

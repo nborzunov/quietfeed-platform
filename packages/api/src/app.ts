@@ -38,7 +38,7 @@ import {
 import { sitePace } from "./infrastructure/imports/sitePace.js"
 import { feedRoutes } from "./api/feed.js"
 import { unsubscribeRoutes } from "./api/unsubscribe.js"
-import { youtubeNoticeTrialRoutes } from "./api/youtubeNoticeTrial.js"
+import { youtubeNoticeRoutes } from "./api/youtubeNotices.js"
 import { unsubscribeTokens } from "./application/notifications/unsubscribeTokens.js"
 import { deliveryPlugin } from "./infrastructure/delivery/deliveryPlugin.js"
 import { emailTemplates } from "./infrastructure/mail/templates/index.js"
@@ -68,6 +68,7 @@ import type { ErrorTracking } from "./infrastructure/observability/errorTracking
 import { onlyIfChanged } from "./infrastructure/http/onlyIfChanged.js"
 import { crawlPlugin } from "./infrastructure/crawl/crawlPlugin.js"
 import { eventsPlugin } from "./infrastructure/events/eventsPlugin.js"
+import { registerNoticeJobs } from "./infrastructure/crawl/noticeJobs.js"
 import { registerPlatformWatch } from "./infrastructure/crawl/platformWatch.js"
 import { registerDigestTick } from "./infrastructure/queue/digestTick.js"
 import { queuePlugin } from "./infrastructure/queue/queuePlugin.js"
@@ -93,6 +94,10 @@ import {
     postIndexFromConfig,
 } from "./infrastructure/search/searchConfig.js"
 import { youtubeLengths } from "./infrastructure/youtube/youtubeLengths.js"
+import {
+    publicApiUrl,
+    YouTubeNoticeHub,
+} from "./infrastructure/youtube/youtubeNoticeHub.js"
 import { youtubeShorts } from "./infrastructure/youtube/youtubeShorts.js"
 import { muteRuleRoutes } from "./api/muteRules.js"
 import { registerSearchJobs } from "./infrastructure/search/searchJobs.js"
@@ -345,6 +350,7 @@ export async function buildApp(
 
     const deps = {
         sources: app.repositories.sources,
+        noticeLeases: app.repositories.noticeLeases,
         siteWaits: app.repositories.siteWaits,
         platformsOff: off,
         platformHealth: app.repositories.platformHealth,
@@ -488,13 +494,23 @@ export async function buildApp(
             transaction: app.transaction,
         }),
     )
-    if (config.YOUTUBE_NOTICE_TRIAL_SECRET)
-        await app.register(
-            youtubeNoticeTrialRoutes({
-                secret: config.YOUTUBE_NOTICE_TRIAL_SECRET,
-                log: app.log,
-            }),
-        )
+    const noticesUrl = publicApiUrl(
+        config.API_PUBLIC_URL ?? `${config.WEB_ORIGIN}/api`,
+    )
+    if (noticesUrl) {
+        const notices = {
+            noticeLeases: app.repositories.noticeLeases,
+            sources: app.repositories.sources,
+            platformsOff: off,
+            hub: new YouTubeNoticeHub(
+                noticesUrl,
+                outside.fetch ?? publicFetch(),
+            ),
+            log: app.log.child({ component: "notices" }),
+        }
+        await app.register(youtubeNoticeRoutes(notices))
+        registerNoticeJobs(app.jobs, notices)
+    }
     await app.register(
         notificationRoutes({
             deps,

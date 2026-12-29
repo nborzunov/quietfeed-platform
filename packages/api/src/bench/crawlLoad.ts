@@ -9,11 +9,17 @@
  * quarter on five others, the rest each on their own. An answer takes 100 to
  * 900 ms and one Source in ten has a new Post. `BENCH_SECONDS` (50) ends it.
  *
+ * `BENCH_NOTICES=1` (#138): the site with half of them tells us about new
+ * Posts. Its Sources then have a lease, are due once a day, and get Notices at
+ * `BENCH_NOTICES_PER_MINUTE` (15: about four a day each); the result says how
+ * long the slowest of those waited for its check.
+ *
  * Never point it at a database you keep: it migrates and inserts Sources.
  */
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 import { crawlSources } from "../application/sources/crawlSources.js"
+import { receiveNotice } from "../application/sources/receiveNotice.js"
 import type { FetchedFeed } from "../application/feeds/feedFetcher.js"
 import { DatabaseHandle } from "../infrastructure/db/databaseHandle.js"
 import { migrateWithLock } from "../infrastructure/db/migrateWithLock.js"
@@ -28,6 +34,10 @@ if (!url) throw new Error("Set BENCH_DATABASE_URL to a disposable database")
 const count = Number(process.env.BENCH_SOURCES ?? 10_000)
 const seconds = Number(process.env.BENCH_SECONDS ?? 50)
 const POSTS = 15
+const withNotices = process.env.BENCH_NOTICES === "1"
+const noticesPerMinute = Number(process.env.BENCH_NOTICES_PER_MINUTE ?? 15)
+const DAY_MS = 24 * 60 * 60 * 1000
+const noticed = (index: number) => withNotices && index % 2 === 0
 
 const linkOf = (index: number) => {
     if (index % 2 === 0)
@@ -98,13 +108,26 @@ async function seed() {
                 rssLink: linkOf(index),
                 site: siteOf(linkOf(index)),
                 lastFetchAt: new Date(0),
+                // Not by the same chance as how slowly it answers.
                 dueAt: new Date(
-                    // Not by the same chance as how slowly it answers.
-                    now.getTime() - chance(index + count) * 60_000,
+                    now.getTime() +
+                        chance(index + count) *
+                            (noticed(index) ? DAY_MS : -60_000),
                 ),
                 popular: index % 20 < 1,
             })),
         )
+        const leased = batch.filter(noticed)
+        if (leased.length > 0)
+            await db.insert(schema.noticeLeases).values(
+                leased.map((index) => ({
+                    rssLink: linkOf(index),
+                    address: `address${index}`,
+                    secret: "secret",
+                    askAt: new Date(now.getTime() + DAY_MS),
+                    leaseUntil: new Date(now.getTime() + 5 * DAY_MS),
+                })),
+            )
         await db.insert(schema.subscriptions).values(
             // One Source in twenty is followed by 30 readers, the others by one.
             batch.flatMap((index) =>
@@ -139,6 +162,32 @@ const stop = new AbortController()
 const began = performance.now()
 queries.count = queries.ms = 0
 setTimeout(() => stop.abort(), seconds * 1000)
+/** When a Notice came for a Source, until its check. */
+const waiting = new Map<number, number>()
+const noticeWaits: number[] = []
+const notices = withNotices
+    ? setInterval(() => {
+          const index = 2 * Math.floor(Math.random() * (count / 2))
+          if (waiting.has(index)) return
+          waiting.set(index, performance.now())
+          receiveNotice(
+              {
+                  address: `address${index}`,
+                  signature: "",
+                  body: new Uint8Array(),
+              },
+              {
+                  ...storage,
+                  hub: {
+                      topicOf: () => undefined,
+                      async ask() {},
+                      signed: () => true,
+                  },
+              },
+              new Date(),
+          ).catch((error: unknown) => errors.push(error))
+      }, 60_000 / noticesPerMinute)
+    : undefined
 await crawlSources(
     {
         ...featuresOff,
@@ -147,6 +196,11 @@ await crawlSources(
         feeds: {
             async fetch(rssLink) {
                 const index = indexOf.get(rssLink)!
+                const noticedAt = waiting.get(index)
+                if (noticedAt !== undefined) {
+                    noticeWaits.push(performance.now() - noticedAt)
+                    waiting.delete(index)
+                }
                 await new Promise((done) =>
                     setTimeout(done, 100 + 800 * chance(index)),
                 )
@@ -159,6 +213,7 @@ await crawlSources(
     },
     { signal: stop.signal, onFeedError: (_link, error) => errors.push(error) },
 )
+clearInterval(notices)
 const minutes = (performance.now() - began) / 60_000
 const started = performance.now()
 for (let run = 0; run < 20; run += 1)
@@ -176,10 +231,28 @@ console.log({
         (
             Math.max(
                 count / (checked.all / minutes),
-                count / 2 / (checked.big / minutes),
+                // Told of new Posts, it is not checked as fast as it can be.
+                withNotices ? 0 : count / 2 / (checked.big / minutes),
             ) / 60
         ).toFixed(1),
     ),
+    ...(withNotices
+        ? {
+              noticesChecked: noticeWaits.length,
+              noticesWaiting: waiting.size,
+              longestNoticeWaitSeconds: Number(
+                  (
+                      Math.max(
+                          0,
+                          ...noticeWaits,
+                          ...[...waiting.values()].map(
+                              (at) => performance.now() - at,
+                          ),
+                      ) / 1000
+                  ).toFixed(1),
+              ),
+          }
+        : {}),
     popularChecked: checked.popular,
     errors: errors.length,
     poolQueries: queries.count,
