@@ -1,4 +1,13 @@
 import { MAX_TOPIC_NAME_LENGTH } from "../topics/topicTree.js"
+import {
+    MAX_IMPORTED_TITLE_LENGTH,
+    NoImportedFeeds,
+    TooManyImportedFeeds,
+    importedText,
+    type ImportedFeed,
+    type ImportedGroup,
+    type ImportedSubscriptions,
+} from "./importedSubscriptions.js"
 
 /*
  * What an OPML file means here: which outlines are feeds and which are groups.
@@ -13,52 +22,8 @@ export type OpmlOutline = {
     attributes: Readonly<Record<string, string>>
 }
 
-export type OpmlFeed = {
-    link: string
-    title?: string
-    /** Index in `groups`; null outside any group. */
-    group: number | null
-}
-
-/** A group becomes a Topic. */
-export type OpmlGroup = { name: string; parent: number | null }
-
-export type OpmlSubscriptions = { feeds: OpmlFeed[]; groups: OpmlGroup[] }
-
-export class InvalidOpml extends Error {
-    constructor() {
-        super("This file is not OPML")
-    }
-}
-
-export class OpmlTooLarge extends Error {
-    constructor() {
-        super("This file is larger than an import may be")
-    }
-}
-
-export class TooManyOpmlFeeds extends Error {
-    constructor() {
-        super("This file lists more feeds than an import may hold")
-    }
-}
-
-export class NoOpmlFeeds extends Error {
-    constructor() {
-        super("This file lists no feeds")
-    }
-}
-
-const MAX_TITLE_LENGTH = 500
-
 /** The Source link of our own export, which the feed's address may differ from. */
 const OWN_SOURCE_LINK = "mc:sourcelink"
-
-function clean(value: string | undefined, length: number): string {
-    // PostgreSQL stores no NUL.
-    const text = (value ?? "").replaceAll("\0", "").trim()
-    return [...text].slice(0, length).join("").trim()
-}
 
 /** A plain link names a Source without a feed only in our own export. */
 function linkOf(
@@ -87,9 +52,9 @@ function linkOf(
 export function opmlSubscriptions(
     outlines: readonly OpmlOutline[],
     { maxFeeds, ownExport = false }: { maxFeeds: number; ownExport?: boolean },
-): OpmlSubscriptions {
-    const feeds = new Map<string, OpmlFeed>()
-    const groups: OpmlGroup[] = []
+): ImportedSubscriptions {
+    const feeds = new Map<string, ImportedFeed>()
+    const groups: ImportedGroup[] = []
     const groupsByName = new Map<string, number>()
     /** The group each outline's children are in. */
     const inside: (number | null)[] = []
@@ -101,7 +66,7 @@ export function opmlSubscriptions(
         const link = linkOf(outline, ownExport)
         inside.push(group)
         if (link) {
-            const name = clean(title || text, MAX_TITLE_LENGTH)
+            const name = importedText(title || text, MAX_IMPORTED_TITLE_LENGTH)
             if (!feeds.has(link))
                 feeds.set(link, {
                     link,
@@ -115,7 +80,7 @@ export function opmlSubscriptions(
             ["text", "title"].includes(name),
         )
         if (!parents.has(index) && !empty) return
-        const name = clean(text || title, MAX_TOPIC_NAME_LENGTH)
+        const name = importedText(text || title, MAX_TOPIC_NAME_LENGTH)
         if (!name) return
         const key = JSON.stringify([group, name.toLowerCase()])
         const known = groupsByName.get(key)
@@ -126,7 +91,7 @@ export function opmlSubscriptions(
     })
 
     if (feeds.size > maxFeeds || groups.length > maxFeeds)
-        throw new TooManyOpmlFeeds()
-    if (feeds.size === 0) throw new NoOpmlFeeds()
+        throw new TooManyImportedFeeds()
+    if (feeds.size === 0) throw new NoImportedFeeds()
     return { feeds: [...feeds.values()], groups }
 }

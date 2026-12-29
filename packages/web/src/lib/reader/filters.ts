@@ -1,6 +1,6 @@
 import { messages as m } from '#lib/i18n/en.ts'
 import { writable } from 'svelte/store'
-import type { TimelineFeed } from '../api.ts'
+import type { LengthFilter, ProgressFilter, TimelineFeed } from '../api.ts'
 export type Filters = {
 	search: string
 	unread: boolean
@@ -9,12 +9,18 @@ export type Filters = {
 	showMuted?: boolean
 	kind: string
 	source: string
+	/** Later only; none is any length. */
+	length?: LengthFilter
+	/** Later only; none is any progress. */
+	progress?: ProgressFilter
 	sort: string
 	/** Subscriptions only: the Topic tree (on) or a flat list with Topic paths (off). */
 	showTopics: boolean
 }
 /** The Subscriptions sort that keeps the order from the structure dialog. */
 export const ORGANIZED_SORT = 'organized'
+const LENGTHS = ['short', 'medium', 'long'] as const
+const PROGRESSES = ['not-started', 'in-progress'] as const
 const defaults = (view: string): Filters => ({
 	search: '',
 	unread: false,
@@ -54,6 +60,10 @@ export function createFilters(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
 					if (typeof saved[field] === 'boolean') value[field] = saved[field]
 				for (const field of ['kind', 'source', 'sort'] as const)
 					if (typeof saved[field] === 'string') value[field] = saved[field]
+				value.length = LENGTHS.find((length) => length === saved.length)
+				value.progress = PROGRESSES.find(
+					(progress) => progress === saved.progress,
+				)
 				value.sort =
 					saved.reverse === true ? oppositeSort(value.sort) : value.sort
 			} catch {

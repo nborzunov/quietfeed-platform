@@ -145,6 +145,13 @@ test('each view asks the server for its own list, filters and order', () => {
 		),
 		{ list: 'favorite', kind: 'podcast', source: 's' },
 	)
+	const lengthy = filters({ length: 'short', progress: 'in-progress' })
+	assert.deepEqual(listQuery('later', lengthy, 'all'), {
+		list: 'later',
+		length: 'short',
+		progress: 'in-progress',
+	})
+	assert.deepEqual(listQuery('favorite', lengthy, 'all'), { list: 'favorite' })
 	assert.equal(listOrder(NEW_POSTS, 'publication-asc'), 'oldest')
 	assert.equal(listOrder('favorite', 'favorite'), 'favorited-newest')
 	assert.equal(listOrder('later', 'oldest'), 'added-oldest')

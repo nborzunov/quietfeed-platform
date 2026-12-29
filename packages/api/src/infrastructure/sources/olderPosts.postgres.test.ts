@@ -96,6 +96,7 @@ async function world(historyLength = 120) {
         sources: repositories.sources,
         siteWaits: featuresOff.siteWaits,
         platformsOff: featuresOff.platformsOff,
+        videoLengths: featuresOff.videoLengths,
         posts: repositories.posts,
         readers,
         queue,

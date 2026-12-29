@@ -163,16 +163,16 @@ test('a refused file says why, and another can be picked', async () => {
 	let refuse = true
 	const { state, view } = setup({
 		preview: async () => {
-			if (refuse) throw new ApiError(400, 'invalid-opml')
+			if (refuse) throw new ApiError(400, 'invalid-import-file')
 			return { feeds: 1, groups: 0, alreadySubscribed: 0 }
 		},
 	})
 	await state.openDialog()
 	await state.pick(file())
-	assert.equal(view().message, m.errors.invalidOpml)
+	assert.equal(view().message, m.errors.invalidImportFile)
 	assert.equal(view().summary, null)
 	await state.pick(file('', 50_000_000))
-	assert.equal(view().message, m.errors.opmlTooLarge)
+	assert.equal(view().message, m.errors.importTooLarge)
 	refuse = false
 	await state.pick(file())
 	assert.equal(view().message, '')

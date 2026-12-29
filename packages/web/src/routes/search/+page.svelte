@@ -25,6 +25,7 @@
 	import type { KindFilter } from '#lib/reader/href.ts'
 	import { createPagePlayer } from '#lib/reader/player.svelte.ts'
 	import { postLinks } from '#lib/reader/post-link.ts'
+	import { withFullArticle } from '#lib/reader/full-article.ts'
 	import { latestOpenedPost } from '#lib/reader/session.ts'
 	import { textButtonClass } from '#lib/reader/styles.ts'
 	import { sourceKind, sourceTitle } from '#lib/reader/text.ts'
@@ -74,8 +75,16 @@
 			reloadPage: invalidateAll,
 		},
 	)
-	const { results, typed, reader, live, playback, focusPost, openChange } =
-		session
+	const {
+		results,
+		typed,
+		reader,
+		live,
+		playback,
+		fullArticle,
+		focusPost,
+		openChange,
+	} = session
 
 	/** The reader asked for the field while a Post covered it. */
 	let wantsField = false
@@ -114,7 +123,10 @@
 	let openPost = $derived(
 		latestOpenedPost(
 			{
-				openedPost: withOpenChange(data.openedPost, $openChange),
+				openedPost: withOpenChange(
+					withFullArticle(data.openedPost, $fullArticle),
+					$openChange,
+				),
 				post: place.post,
 			},
 			posts,

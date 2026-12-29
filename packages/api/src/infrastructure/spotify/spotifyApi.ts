@@ -70,6 +70,7 @@ export type SpotifyEpisode = {
     description?: string
     release_date?: string
     release_date_precision?: string
+    duration_ms?: number
     images?: SpotifyImage[]
 }
 

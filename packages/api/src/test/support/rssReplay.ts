@@ -14,6 +14,11 @@ export const SUBSTACK_ARCHIVE = "https://simonw.substack.com/api/v1/archive"
 export const SUBSTACK_DOMAIN_FEED = "https://www.slowboring.com/feed"
 export const SUBSTACK_DOMAIN_ARCHIVE =
     "https://www.slowboring.com/api/v1/archive"
+/** Reads some of its articles aloud. */
+export const SUBSTACK_VOICEOVERS =
+    "https://heathercoxrichardson.substack.com/feed"
+/** Most of its newest articles have audio. */
+export const SUBSTACK_MOSTLY_AUDIO = "https://www.dwarkesh.com/feed"
 
 const directory = new URL(
     "../../infrastructure/rss/responses/",

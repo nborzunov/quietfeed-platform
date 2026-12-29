@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { plainSnippet, postSnippet } from './text.ts'
+import { messages as m } from '../i18n/en.ts'
+import { plainSnippet, postLength, postSnippet } from './text.ts'
 
 test('a snippet loses its HTML tags but none of its words', () => {
 	assert.equal(
@@ -59,4 +60,16 @@ test('rarer markup goes too', () => {
 		plainSnippet('see <https://a.example> for more'),
 		'see <https://a.example> for more',
 	)
+})
+
+test('a length is told in whole minutes, and nothing while unknown', () => {
+	for (const [lengthSeconds, text] of [
+		[20, m.length(0, 1)],
+		[480, m.length(0, 8)],
+		[3600, m.length(1, 0)],
+		[4800, m.length(1, 20)],
+		[undefined, ''],
+	] as const)
+		assert.equal(postLength({ lengthSeconds }), text)
+	assert.equal(postLength({ lengthSeconds: 20, short: true }), '')
 })

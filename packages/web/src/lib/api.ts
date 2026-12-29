@@ -198,6 +198,8 @@ export type PostSummary = {
 	/** ISO time, or "" when the Source gave no readable date. */
 	pubDate: string
 	contentSnippet: string
+	/** How long the Post takes, in seconds; absent while unknown. */
+	lengthSeconds?: number
 	imageUrl?: string
 	read: boolean
 	favoriteAt?: string
@@ -223,6 +225,10 @@ export type Playback = { position: number; duration: number }
 /** An opened Post: its row plus its article HTML. */
 export type OpenedPost = PostSummary & {
 	content: string
+	/** An RSS podcast episode's audio file, on its host's own site. */
+	audioUrl?: string
+	/** The content is the whole article, loaded from the Post's page. */
+	fullArticle?: true
 }
 
 /** A Post as a row or as the opened Post (with `content`). */
@@ -253,7 +259,15 @@ export type PostListQuery = {
 	muted?: boolean
 	/** One Source within a collection. */
 	source?: string
+	/** Later only: how long its Posts take. */
+	length?: LengthFilter
+	/** Later only: its videos and episodes by how far the reader is. */
+	progress?: ProgressFilter
 }
+
+/** Under 20 minutes, 20 to 60 minutes, over an hour. */
+export type LengthFilter = 'short' | 'medium' | 'long'
+export type ProgressFilter = 'not-started' | 'in-progress'
 
 export type PostPage = {
 	posts: PostSummary[]
@@ -599,7 +613,7 @@ export function setHideShorts(
 	)
 }
 
-/** What a picked OPML file holds, before anything is imported. */
+/** What a picked file holds, before anything is imported. */
 export type ImportSummary = {
 	feeds: number
 	groups: number
@@ -628,19 +642,19 @@ export type ImportRun = {
 }
 
 export function previewImport(
-	opml: string,
+	file: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<ImportSummary> {
-	return request('/import/preview', jsonInit('POST', { opml }), fetchImpl)
+	return request('/import/preview', jsonInit('POST', { file }), fetchImpl)
 }
 
 export async function startImport(
-	opml: string,
+	file: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<ImportRun> {
 	const { run } = await request<{ run: ImportRun }>(
 		'/import',
-		jsonInit('POST', { opml }),
+		jsonInit('POST', { file }),
 		fetchImpl,
 	)
 	return run
@@ -703,6 +717,8 @@ function postListParams(userId: string, query: PostListQuery) {
 	if (query.favorites) params.set('favorites', '1')
 	if (query.muted) params.set('muted', '1')
 	if (query.source) params.set('source', query.source)
+	if (query.length) params.set('length', query.length)
+	if (query.progress) params.set('progress', query.progress)
 	return params
 }
 
@@ -813,6 +829,26 @@ export async function getPost(
 		fetchImpl,
 	)
 	return body.post
+}
+
+export type ArticleAnswer = 'loading' | 'ready' | 'none'
+
+/** The reader opened a Post: loads its full article if its feed sends only summaries. */
+export async function askForArticle(
+	userId: string,
+	postId: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<ArticleAnswer> {
+	const body = await request<{ article: ArticleAnswer }>(
+		'/feed/post/article',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ userId, postId }),
+		},
+		fetchImpl,
+	)
+	return body.article
 }
 
 /** Mark all as read; returns the batch Undo names and how many Posts it changed. */

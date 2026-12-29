@@ -5,7 +5,7 @@ import { connectLiveEvents } from './live-events'
 import { m } from '../copy'
 import type { ImportRun } from '../../packages/web/src/lib/api.ts'
 
-/** Importing Subscriptions from another reader's OPML file (Settings → Data). */
+/** Importing Subscriptions from a file: another reader's OPML, or YouTube's list (Settings → Data). */
 
 const opml = {
 	name: 'feeds.opml',
@@ -190,11 +190,32 @@ test('closing with a file picked asks first, and a refused file says why', async
 	await expect(dialog.getByText(m.imports.summary(3, 1))).toBeVisible()
 
 	await page.route('**/api/import/preview', (route) =>
-		route.fulfill({ status: 400, json: { error: 'invalid-opml' } }),
+		route.fulfill({ status: 400, json: { error: 'invalid-import-file' } }),
 	)
 	await pick()
-	await expect(dialog.getByRole('alert')).toHaveText(m.errors.invalidOpml)
+	await expect(dialog.getByRole('alert')).toHaveText(m.errors.invalidImportFile)
 	await page.keyboard.press('Escape')
 	await expect(page.getByRole('dialog')).toHaveCount(0)
 	expect(api.started).toBe(0)
 })
+
+test(
+	'YouTube’s list can be picked, and the dialog says where it is',
+	{ tag: '@visual' },
+	async ({ page }, info) => {
+		const { dialog } = await openData(page)
+		await expect(dialog.getByText(m.imports.youtubeDescription)).toBeVisible()
+		await page.screenshot({ path: info.outputPath('import-pick.png') })
+		const text = `Channel Id,Channel Url,Channel Title\r\n`
+		const sent = page.waitForRequest('**/api/import/preview')
+		const input = dialog.getByLabel(m.imports.chooseFile)
+		await expect(input).toHaveAttribute('accept', /\.csv/)
+		await input.setInputFiles({
+			name: 'subscriptions.csv',
+			mimeType: 'text/csv',
+			buffer: Buffer.from(text),
+		})
+		expect((await sent).postDataJSON()).toEqual({ file: text })
+		await expect(dialog.getByText(m.imports.summary(3, 1))).toBeVisible()
+	},
+)

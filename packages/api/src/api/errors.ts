@@ -12,11 +12,12 @@ import {
 } from "../domain/muting/muteRule.js"
 import { ShortsNotSupported } from "../domain/sources/youtubeVideo.js"
 import {
-    InvalidOpml,
-    NoOpmlFeeds,
-    OpmlTooLarge,
-    TooManyOpmlFeeds,
-} from "../domain/imports/opmlSubscriptions.js"
+    InvalidImportFile,
+    NoImportedFeeds,
+    ImportFileTooLarge,
+    TooManyImportedFeeds,
+} from "../domain/imports/importedSubscriptions.js"
+import { PersonalFeed } from "../domain/sources/personalFeed.js"
 import { InvalidUnsubscribeToken } from "../domain/notifications/unsubscribeToken.js"
 import { InvalidPageCursor } from "../domain/pagination.js"
 import {
@@ -36,6 +37,8 @@ import {
     InvalidYouTubeChannel,
     InvalidYouTubePlaylist,
     NoFeedFound,
+    PodcastWithoutFeed,
+    UnknownPodcast,
     SourceNotLoaded,
     PrivateProfile,
     UnreadableProfile,
@@ -160,6 +163,9 @@ export const domainFailures: ReadonlyArray<
     ],
     [InvalidRssLink, 422, { error: "not-a-feed" }],
     [NoFeedFound, 422, { error: "no-feed-found" }],
+    [PersonalFeed, 422, { error: "personal-feed" }],
+    [UnknownPodcast, 422, { error: "podcast-not-found" }],
+    [PodcastWithoutFeed, 422, { error: "podcast-without-feed" }],
     [
         UnreadableYouTubeChannel,
         422,
@@ -261,10 +267,10 @@ export const domainFailures: ReadonlyArray<
         },
     ],
     // Importing Subscriptions
-    [InvalidOpml, 400, { error: "invalid-opml" }],
-    [OpmlTooLarge, 413, { error: "opml-too-large" }],
-    [TooManyOpmlFeeds, 400, { error: "opml-too-many-feeds" }],
-    [NoOpmlFeeds, 400, { error: "opml-empty" }],
+    [InvalidImportFile, 400, { error: "invalid-import-file" }],
+    [ImportFileTooLarge, 413, { error: "import-too-large" }],
+    [TooManyImportedFeeds, 400, { error: "import-too-many-feeds" }],
+    [NoImportedFeeds, 400, { error: "import-empty" }],
     [ImportRunning, 409, { error: "import-running" }],
     [MissingImportRun, 404, NOT_FOUND],
     // Muting

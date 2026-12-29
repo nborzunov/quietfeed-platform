@@ -6,12 +6,14 @@ import {
 } from "../domain/muting/muteRule.js"
 import { ShortsNotSupported } from "../domain/sources/youtubeVideo.js"
 import { ImportRunning, MissingImportRun } from "../domain/imports/importRun.js"
+import { PersonalFeed } from "../domain/sources/personalFeed.js"
+import { PodcastWithoutFeed, UnknownPodcast } from "../domain/sources/source.js"
 import {
-    InvalidOpml,
-    NoOpmlFeeds,
-    OpmlTooLarge,
-    TooManyOpmlFeeds,
-} from "../domain/imports/opmlSubscriptions.js"
+    InvalidImportFile,
+    NoImportedFeeds,
+    ImportFileTooLarge,
+    TooManyImportedFeeds,
+} from "../domain/imports/importedSubscriptions.js"
 import { Writable } from "node:stream"
 import { test } from "node:test"
 import rateLimit from "@fastify/rate-limit"
@@ -174,10 +176,23 @@ const userTriggerable: Array<[string, Error, number, string]> = [
     ["InvalidPostList", new InvalidPostList("order"), 400, "invalid-request"],
     ["CannotMarkListRead", new CannotMarkListRead(), 400, "invalid-request"],
     ["TopicNotFound", new TopicNotFound("t"), 404, "topic-not-found"],
-    ["InvalidOpml", new InvalidOpml(), 400, "invalid-opml"],
-    ["OpmlTooLarge", new OpmlTooLarge(), 413, "opml-too-large"],
-    ["TooManyOpmlFeeds", new TooManyOpmlFeeds(), 400, "opml-too-many-feeds"],
-    ["NoOpmlFeeds", new NoOpmlFeeds(), 400, "opml-empty"],
+    ["PersonalFeed", new PersonalFeed(), 422, "personal-feed"],
+    ["UnknownPodcast", new UnknownPodcast(), 422, "podcast-not-found"],
+    [
+        "PodcastWithoutFeed",
+        new PodcastWithoutFeed(),
+        422,
+        "podcast-without-feed",
+    ],
+    ["InvalidImportFile", new InvalidImportFile(), 400, "invalid-import-file"],
+    ["ImportFileTooLarge", new ImportFileTooLarge(), 413, "import-too-large"],
+    [
+        "TooManyImportedFeeds",
+        new TooManyImportedFeeds(),
+        400,
+        "import-too-many-feeds",
+    ],
+    ["NoImportedFeeds", new NoImportedFeeds(), 400, "import-empty"],
     ["MissingMuteRule", new MissingMuteRule(), 404, "mute-rule-not-found"],
     ["InvalidMuteRule", new InvalidMuteRule("x"), 400, "invalid-mute-rule"],
     ["TooManyMuteRules", new TooManyMuteRules(), 409, "too-many-mute-rules"],

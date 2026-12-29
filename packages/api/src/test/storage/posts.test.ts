@@ -226,3 +226,124 @@ storageScenario(
         assert.deepEqual(await posts.existingIds([]), new Set())
     },
 )
+
+storageScenario(
+    "a stored Post gains its audio and length, and keeps them when a later answer has none",
+    async ({ open, id, link }) => {
+        const show = link("show")
+        const { posts } = await open({
+            sources: [source(show)],
+            posts: [post(id("episode"), show)],
+        })
+        const facts = {
+            audioUrl: "https://audio.example/1.mp3",
+            lengthSeconds: 3723,
+        }
+        const stored = async (name: string) => {
+            const [found] = await posts.listByIds([id(name)])
+            return [found?.audioUrl, found?.lengthSeconds]
+        }
+        assert.deepEqual(
+            await posts.saveAll([post(id("episode"), show, facts)]),
+            [],
+            "it is not new",
+        )
+        await posts.saveAll([post(id("episode"), show, { title: "Later" })])
+        assert.deepEqual(await stored("episode"), Object.values(facts))
+        await posts.addOlder([post(id("older"), show, facts)])
+        assert.deepEqual(await stored("older"), Object.values(facts))
+    },
+)
+
+storageScenario(
+    "lengths are asked for, told once and forgotten within one Source",
+    async ({ open, id, link }) => {
+        const [channel, other] = [link("channel"), link("other")]
+        const [a, b, c] = [id("a"), id("b"), id("c")]
+        const { posts } = await open({
+            sources: [source(channel), source(other)],
+            posts: [post(a, channel), post(b, channel), post(c, other)],
+        })
+        const lengths = async () => {
+            const found = await posts.listByIds([a, b, c])
+            const byId = new Map(found.map((row) => [row.id, row]))
+            return [a, b, c].map((name) => byId.get(name)?.lengthSeconds)
+        }
+        assert.deepEqual(
+            (await posts.lengthUnknown(channel, [a, b, c])).toSorted(),
+            [a, b].toSorted(),
+        )
+        await posts.recordLengths(new Map())
+        await posts.recordLengths(
+            new Map([
+                [a, 60],
+                [c, 90],
+            ]),
+        )
+        await posts.recordLengths(new Map([[a, 61]]))
+        assert.deepEqual(await lengths(), [60, undefined, 90])
+        assert.deepEqual(await posts.lengthUnknown(channel, [a, b]), [b])
+        await posts.forgetLengths(channel)
+        assert.deepEqual(await lengths(), [undefined, undefined, 90])
+    },
+)
+
+storageScenario(
+    "a Post's full article: one claim at a time, tried again an hour after a failure, kept by later saves",
+    async ({ open, id, link }) => {
+        const rssLink = link("news")
+        const [a, b] = [id("a"), id("b")]
+        const { posts } = await open({
+            sources: [source(rssLink)],
+            posts: [post(a, rssLink), post(b, rssLink)],
+        })
+        const claims = await Promise.all(
+            [1, 2, 3].map(() => posts.claimArticle(a, PAST)),
+        )
+        assert.deepEqual(
+            claims.toSorted((x) => (x.claimed ? -1 : 1)),
+            [
+                { claimed: true, tries: 1 },
+                { claimed: false, state: "loading" },
+                { claimed: false, state: "loading" },
+            ],
+        )
+        // Lost with its server: another opening takes over.
+        const later = hoursAfter(PAST, 1)
+        assert.deepEqual(await posts.claimArticle(a, later), {
+            claimed: true,
+            tries: 2,
+        })
+        await posts.endArticle(a, { state: "failed" })
+        assert.deepEqual(await posts.claimArticle(a, later), {
+            claimed: false,
+            state: "failed",
+        })
+        assert.deepEqual(await posts.claimArticle(a, hoursAfter(PAST, 2)), {
+            claimed: true,
+            tries: 3,
+        })
+        await posts.endArticle(a, { state: "ready", content: "Whole" })
+        await posts.saveAll([
+            post(a, rssLink, { title: "New", content: "Start" }),
+            post(b, rssLink, { content: "Start" }),
+        ])
+        const stored = await posts.listByIds([a, b])
+        const byId = new Map(stored.map((found) => [found.id, found]))
+        assert.partialDeepStrictEqual(byId.get(a), {
+            title: "New",
+            content: "Whole",
+            article: "ready",
+        })
+        assert.equal(byId.get(b)?.content, "Start")
+
+        await posts.claimArticle(b, PAST)
+        await posts.claimArticle(b, hoursAfter(PAST, 1))
+        await posts.claimArticle(b, hoursAfter(PAST, 2))
+        // Lost with its last try.
+        assert.deepEqual(await posts.claimArticle(b, hoursAfter(PAST, 3)), {
+            claimed: false,
+            state: "failed",
+        })
+    },
+)

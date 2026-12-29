@@ -1,3 +1,4 @@
+import { ANSWER_READING } from "../../domain/sources/refreshPolicy.js"
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { sql } from "drizzle-orm"
@@ -120,6 +121,7 @@ test("a refresh that takes nothing new, and the preview, read only the newest Po
             lastAnswer: {
                 fingerprint: "",
                 readAt: now.getTime(),
+                reading: ANSWER_READING,
                 validators: [{ url: rssLink, etag: '"1"' }],
             },
         },

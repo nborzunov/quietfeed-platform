@@ -5,8 +5,9 @@
  *
  *   pnpm --filter api exec tsx src/infrastructure/rss/recordResponses.ts
  *
- * With `substack` it records only the Substack responses, keeping the rest
- * of `recorded.json` as it is.
+ * With `substack` or `audio` it records only the Substack responses, or only
+ * the feeds with audio that are no podcast, keeping the rest of
+ * `recorded.json` as it is.
  *
  * Long text (full post content, episode notes) is shortened so the files stay
  * small; the structure, ids, dates and links are kept as served. Keep the
@@ -31,6 +32,10 @@ const SUBSTACK_ARCHIVE = "https://simonw.substack.com/api/v1/archive"
 const SUBSTACK_DOMAIN_FEED = "https://www.slowboring.com/feed"
 const SUBSTACK_DOMAIN_ARCHIVE = "https://www.slowboring.com/api/v1/archive"
 
+/** A publication that reads some articles aloud, and one whose newest are mostly audio. */
+const SUBSTACK_VOICEOVERS = "https://heathercoxrichardson.substack.com/feed"
+const SUBSTACK_MOSTLY_AUDIO = "https://www.dwarkesh.com/feed"
+
 type Entry = {
     status: number
     headers: Record<string, string>
@@ -40,11 +45,13 @@ type Entry = {
 const KEPT_HEADERS = ["content-type", "x-wp-total", "x-wp-totalpages"]
 const directory = new URL("./responses/", import.meta.url)
 const onlySubstack = process.argv.includes("substack")
-const manifest: Record<string, Entry> = onlySubstack
-    ? (JSON.parse(
-          readFileSync(new URL("recorded.json", directory), "utf8"),
-      ) as Record<string, Entry>)
-    : {}
+const onlyAudio = process.argv.includes("audio")
+const manifest: Record<string, Entry> =
+    onlySubstack || onlyAudio
+        ? (JSON.parse(
+              readFileSync(new URL("recorded.json", directory), "utf8"),
+          ) as Record<string, Entry>)
+        : {}
 const bodies = new Map<string, string>()
 /** Body files to write, only once every request has been recorded. */
 const files = new Map<string, string>()
@@ -73,10 +80,14 @@ async function record(
     console.log(response.status, url)
 }
 
-/** Drops full post content and shortens long text elements to 200 characters. */
+/** Drops full post content and people's addresses, and shortens long text elements to 200 characters. */
 function shortenXml(xml: string): string {
     return xml
         .replace(/<content:encoded>[\s\S]*?<\/content:encoded>/g, "")
+        .replace(
+            /<(itunes:email|googleplay:owner|googleplay:email|webMaster)>[\s\S]*?<\/\1>/g,
+            "",
+        )
         .replace(
             /<(description|itunes:summary|itunes:subtitle|content|summary)(\s[^>]*)?>([\s\S]*?)<\/\1>/g,
             (
@@ -204,6 +215,20 @@ async function recordSubstack() {
     )
 }
 
+/** Feeds with audio that are no podcast; a podcast is recorded above. */
+async function recordAudio() {
+    await record(
+        SUBSTACK_VOICEOVERS,
+        "substack-voiceovers-feed.xml",
+        shortenXml,
+    )
+    await record(
+        SUBSTACK_MOSTLY_AUDIO,
+        "substack-mostly-audio-feed.xml",
+        shortenXml,
+    )
+}
+
 async function recordAll() {
     await record(WORDPRESS_FEED, "wordpress-feed.xml", shortenXml)
     await record(
@@ -244,9 +269,11 @@ async function recordAll() {
     await recordOther(BLOG_FEED, "blog")
     await recordOther(PODCAST_FEED, "podcast")
     await recordSubstack()
+    await recordAudio()
 }
 
 if (onlySubstack) await recordSubstack()
+else if (onlyAudio) await recordAudio()
 else await recordAll()
 for (const [file, body] of files) writeFileSync(new URL(file, directory), body)
 writeFileSync(

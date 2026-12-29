@@ -209,6 +209,19 @@ test('the player keys work only with a player, and Space only with the reader fo
 	assert.equal(keys['playback.toggle']?.(), false)
 })
 
+test('a player ready before its Post is opened is told when it is, once', () => {
+	const { session } = setup()
+	const opened: string[] = []
+	session.open('v', 'u')
+	session.whenOpened('w', () => opened.push('w'))
+	session.whenOpened('x', () => opened.push('x'))()
+	assert.deepEqual(opened, [])
+	session.open('w', 'u')
+	session.open('x', 'u')
+	session.open('w', 'u')
+	assert.deepEqual(opened, ['w'])
+})
+
 test('a player from a Post left is not attached to the next one', () => {
 	const { session } = setup()
 	const keys = session.shortcuts({

@@ -16,6 +16,10 @@ import {
 } from "../../domain/posts/postList.js"
 import { postgresTestDatabase } from "../../test/support/postgresTestDatabase.js"
 import * as schema from "../db/schema.js"
+import {
+    playbackState,
+    type Playback,
+} from "../../domain/userPosts/playback.js"
 import type { UserPost } from "../../domain/userPosts/userPost.js"
 import { PostgresUserPostRepository } from "./postgresUserPostRepository.js"
 
@@ -58,6 +62,16 @@ async function seed() {
     const cutoff = new Date(base.getTime() + 100 * hour)
     const titles = ["Rust 100% fast", "rust_lang notes", "Go news", "Weekly"]
     const entries: PostListEntry[] = []
+    // On both sides of each limit of the Length filter.
+    const lengths = [60, undefined, 1199, 1200, 3600, 3601, 9000]
+    const playbacks: (Playback | undefined)[] = [
+        undefined,
+        { position: 0, duration: 100 },
+        { position: 1, duration: 100 },
+        { position: 89, duration: 100 },
+        { position: 90, duration: 100 },
+    ]
+    const positions = new Map<string, Playback>()
     const sourceOf = [links.articles, links.videos, links.gone]
     for (let index = 0; index < 130; index++) {
         const rssLink = sourceOf[index % 3]!
@@ -89,6 +103,13 @@ async function seed() {
         }
         // Some read Posts are muted.
         if (entry.read && index % 4 === 0) entry.muted = true
+        const lengthSeconds = lengths[index % lengths.length]
+        if (lengthSeconds) entry.lengthSeconds = lengthSeconds
+        // Articles keep no position, though an old row may hold one.
+        const playback = playbacks[index % playbacks.length]
+        if (playback && storesState(entry)) positions.set(id, playback)
+        const progress = playbackState(entry.kind, positions.get(id))
+        if (progress) entry.progress = progress
         entries.push(entry)
     }
     await db.insert(schema.posts).values(
@@ -102,6 +123,7 @@ async function seed() {
             contentSnippet: "s",
             summary: "s",
             discoveredAt: entry.discoveredAt ?? null,
+            lengthSeconds: entry.lengthSeconds ?? null,
         })),
     )
     // Only states that differ from the default are stored; the rest read as read.
@@ -114,6 +136,13 @@ async function seed() {
             favoriteAt: entry.favoriteAt ?? null,
             laterAt: entry.laterAt ?? null,
             ...(entry.muted ? { mutedAt: base, muteReason: "short" } : {}),
+            ...(positions.has(entry.id)
+                ? {
+                      playbackPosition: positions.get(entry.id)!.position,
+                      playbackDuration: positions.get(entry.id)!.duration,
+                      playbackUpdatedAt: base,
+                  }
+                : {}),
         })),
         // Another reader's states never leak into this user's lists.
         ...entries
@@ -195,6 +224,12 @@ test(
             { showMuted: true, search: "RUST" },
             { showMuted: true, favoritesOnly: true },
             { rssLink: links.gone },
+            { length: "short" as const },
+            { length: "medium" as const },
+            { length: "long" as const },
+            { progress: "not-started" as const },
+            { progress: "in-progress" as const },
+            { length: "short" as const, progress: "in-progress" as const },
         ]
         // Ids sort by the database collation; compare membership and the time order.
         for (const scope of scopes)

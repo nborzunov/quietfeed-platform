@@ -1,5 +1,6 @@
 import { expect, test } from './test'
 import { readerFixture } from './fixtures.ts'
+import { serveAudio } from './audio.ts'
 import { m } from '../copy'
 
 test.skip(
@@ -192,3 +193,25 @@ for (const [video, videoHost, videoScript] of [
 		await expect.poll(() => scripts).toEqual(hosts)
 		expect(violations).toEqual([])
 	})
+
+test('Caddy lets a podcast’s audio play from any host', async ({ page }) => {
+	const violations: string[] = []
+	page.on('console', (message) => {
+		if (/Content Security Policy/.test(message.text()))
+			violations.push(message.text())
+	})
+	const { server } = await readerFixture(page)
+	const audioUrl = 'https://audio.example/episode.wav'
+	server.posts.find(({ postId }) => postId === 'material')!.audioUrl = audioUrl
+	await serveAudio(page, audioUrl, 30)
+	await page.goto('/?source=later&post=material')
+	await page.getByRole('button', { name: m.audio.play, exact: true }).click()
+	await expect
+		.poll(() =>
+			page
+				.locator('audio')
+				.evaluate((audio: HTMLAudioElement) => audio.currentTime),
+		)
+		.toBeGreaterThan(0)
+	expect(violations).toEqual([])
+})

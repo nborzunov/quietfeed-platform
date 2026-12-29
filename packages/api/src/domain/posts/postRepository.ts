@@ -1,3 +1,4 @@
+import type { ArticleState } from "./fullArticle.js"
 import type { Post } from "./post.js"
 
 /** A loaded older Post's image with what tells its uses apart (#80). */
@@ -10,6 +11,10 @@ export type OlderImagePost = {
 
 /** A time range: `start` inclusive, `end` exclusive. */
 export type DiscoveryPeriod = { start: Date; end: Date }
+
+/** `tries` counts this one; without the claim, where the other one stands. */
+export type ArticleClaim =
+    { claimed: true; tries: number } | { claimed: false; state: ArticleState }
 
 export interface PostRepository {
     /** Post count and newest publication time per Source; undated Posts count but never are the newest. */
@@ -29,9 +34,28 @@ export interface PostRepository {
     /**
      * Stores the Posts and updates the ones already stored under the same
      * Source (a Post never moves to another Source that lists its id);
-     * returns the ones stored for the first time.
+     * returns the ones stored for the first time. A loaded full article stays:
+     * the feed's text no longer replaces it.
      */
     saveAll(posts: Post[]): Promise<Post[]>
+    /**
+     * Claims loading the Post's full article, for one caller only: never asked
+     * for yet, failed long enough ago with tries left, or lost by its server.
+     */
+    claimArticle(postId: string, now: Date): Promise<ArticleClaim>
+    /** Ends a claimed load; `content` takes the place of the feed's text. */
+    endArticle(
+        postId: string,
+        result:
+            | { state: "ready"; content: string; lengthSeconds?: number }
+            | { state: "none" | "failed" },
+    ): Promise<void>
+    /** The Source's Posts among the given ones whose length is not known. */
+    lengthUnknown(rssLink: string, postIds: string[]): Promise<string[]>
+    /** Records lengths in seconds, by Post id; one already known stays. */
+    recordLengths(lengths: ReadonlyMap<string, number>): Promise<void>
+    /** Makes the length of all the Source's Posts unknown again. */
+    forgetLengths(rssLink: string): Promise<void>
     /**
      * The Source's Posts found since then whose format nobody could tell yet
      * (`Post.isShort`), of the given ones.

@@ -26,7 +26,15 @@ import {
     bullmqImportQueue,
     registerImportJobs,
 } from "./infrastructure/imports/importJobs.js"
-import { readOpml } from "./infrastructure/imports/readOpml.js"
+import { readImportFile } from "./infrastructure/imports/readImportFile.js"
+import {
+    bullmqArticleQueue,
+    registerArticleJobs,
+} from "./infrastructure/articles/articleJobs.js"
+import {
+    articlePages,
+    MAX_PAGE_BYTES,
+} from "./infrastructure/articles/articlePages.js"
 import { sitePace } from "./infrastructure/imports/sitePace.js"
 import { feedRoutes } from "./api/feed.js"
 import { unsubscribeRoutes } from "./api/unsubscribe.js"
@@ -84,6 +92,7 @@ import {
     noPostIndex,
     postIndexFromConfig,
 } from "./infrastructure/search/searchConfig.js"
+import { youtubeLengths } from "./infrastructure/youtube/youtubeLengths.js"
 import { youtubeShorts } from "./infrastructure/youtube/youtubeShorts.js"
 import { muteRuleRoutes } from "./api/muteRules.js"
 import { registerSearchJobs } from "./infrastructure/search/searchJobs.js"
@@ -306,10 +315,16 @@ export async function buildApp(
         }),
     )
 
+    const videoLengths = youtubeLengths({
+        apiKey: config.YOUTUBE_API_KEY,
+        fetchApi: outside.fetch,
+        log: app.log.child({ component: "youtube-lengths" }),
+    })
     const historyLog = app.log.child({ component: "older-posts" })
     const olderPosts = {
         histories: app.repositories.sourceHistories,
         sources: app.repositories.sources,
+        videoLengths,
         siteWaits: app.repositories.siteWaits,
         platformsOff: off,
         posts: app.repositories.posts,
@@ -340,6 +355,7 @@ export async function buildApp(
         topics: app.repositories.topics,
         muteRules: app.repositories.muteRules,
         shorts: youtubeShorts(fetchSource),
+        videoLengths,
         feeds: sourceReader,
         sourceLinks: sourceReader,
         feedPages: sourceReader,
@@ -357,6 +373,7 @@ export async function buildApp(
             events: app.events,
             log: app.log.child({ component: "new-posts" }),
         }),
+        articleQueue: bullmqArticleQueue(app.jobs),
         olderPosts: olderPostsHook({
             ...olderPosts,
             subscriptions: app.repositories.subscriptions,
@@ -369,6 +386,8 @@ export async function buildApp(
         now: () => new Date(),
     }
 
+    /** One site is asked for its pages and imported feeds a second apart. */
+    const takeTurn = sitePace(1_000)
     const importLog = app.log.child({ component: "imports" })
     const importDeps = {
         ...deps,
@@ -378,8 +397,8 @@ export async function buildApp(
             maxBytes: config.OPML_IMPORT_MAX_BYTES,
             maxFeeds: config.OPML_IMPORT_MAX_FEEDS,
         },
-        readOpml,
-        takeTurn: sitePace(1_000),
+        readImportFile,
+        takeTurn,
         errorCode: (error: unknown) => domainFailure(error)?.body.error,
         log: importLog,
     }
@@ -546,6 +565,19 @@ export async function buildApp(
         }),
     )
     registerImportJobs(app.jobs, importDeps, { log: importLog })
+    registerArticleJobs(app.jobs, {
+        ...deps,
+        readArticle: articlePages(
+            createSourceFetch({
+                fetchPage:
+                    outside.fetch ??
+                    publicFetch({ trustedHosts, maxBytes: MAX_PAGE_BYTES }),
+                trustedHosts,
+                userAgent: crawlerUserAgent(config.WEB_ORIGIN),
+            }),
+        ),
+        takeTurn,
+    })
     await app.register(
         digestRoutes({
             deps: {

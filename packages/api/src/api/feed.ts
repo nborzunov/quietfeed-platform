@@ -9,6 +9,11 @@ import { getTimeline } from "../application/timeline/getTimeline.js"
 import { previewFeed } from "../application/feeds/previewFeed.js"
 import { refreshPostsAndSource } from "../application/sources/refreshSource.js"
 import {
+    askForArticle,
+    type ArticleQueue,
+} from "../application/posts/fullArticle.js"
+import {
+    askForArticleContract,
     getPostContract,
     getTimelineContract,
     getUnreadTotalContract,
@@ -57,6 +62,7 @@ import type { Transaction } from "../application/transaction.js"
 import type { StoredSourceLinks } from "../application/sources/storedSourceLinks.js"
 import type { FeedPages } from "../application/feeds/feedPages.js"
 import type { SourceLinkResolver } from "../application/sources/resolveSourceLink.js"
+import type { VideoLengths } from "../application/sources/videoLengths.js"
 import type { ImageArchiveRequests } from "../application/images/imageArchive.js"
 import type { NewPostsHook } from "../application/notifications/newPostNotifications.js"
 import type { OlderPostsHook } from "../application/sources/olderPosts.js"
@@ -80,6 +86,7 @@ export type FeedDeps = {
     topics: TopicRepository
     muteRules: ArrivalMuteDeps["muteRules"]
     shorts: ShortsCheck
+    videoLengths: VideoLengths
     feeds: FeedFetcher
     transaction: Transaction
     /** Resolves a pasted link, asking its platform: preview and subscribe. */
@@ -94,6 +101,8 @@ export type FeedDeps = {
     archivedImages: ArchivedImageReader
     /** Notifies readers of new Posts after a refresh. */
     newPosts: NewPostsHook
+    /** Loads full articles in the background. */
+    articleQueue: ArticleQueue
     /** Starts loading a Source's older Posts on its first Subscription. */
     olderPosts: OlderPostsHook
     siteWaits: SiteWaitRepository
@@ -273,6 +282,15 @@ export function feedRoutes(
             ...toggleCollectionContract,
             handler: async (request) => {
                 const post = await toggleCollection(request.body, deps)
+                // Saved to read later: the article is there by then.
+                if (request.body.collection === "later" && post.laterAt)
+                    await askForArticle(request.body, deps).catch(
+                        (error: unknown) =>
+                            request.log.warn(
+                                { err: error },
+                                "full article not asked for",
+                            ),
+                    )
                 return {
                     ok: true as const,
                     postId: post.postId,
@@ -402,6 +420,8 @@ export function feedRoutes(
                     favoritesOnly: query.favorites,
                     showMuted: query.muted,
                     rssLink: query.source,
+                    length: query.length,
+                    progress: query.progress,
                 },
             }
         }
@@ -481,9 +501,21 @@ export function feedRoutes(
                     post: {
                         ...postSummaryView(post, POST_IMAGE_SIZE),
                         content: post.content,
+                        ...(post.audioUrl ? { audioUrl: post.audioUrl } : {}),
+                        ...(post.fullArticle
+                            ? { fullArticle: true as const }
+                            : {}),
                     },
                 }
             },
+        })
+
+        app.route({
+            ...askForArticleContract,
+            handler: async (request) => ({
+                ok: true as const,
+                article: await askForArticle(request.body, deps),
+            }),
         })
 
         app.route({

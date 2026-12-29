@@ -321,7 +321,8 @@ key, a used-up quota, storage, or an outage in which no Source answers) never
 count, so polling resumes by itself. A Source's manual refresh has a
 five-minute cooldown and also honors the provider retry time. Image downloads
 use a bounded, deduplicated queue and handle HTTP 429 as retryable. The crawler
-fetches reader-selected public Sources and their linked artwork. It does not
+fetches reader-selected public Sources, their linked artwork and, for feeds that
+send only summaries, the pages of the Posts readers open or save. It does not
 currently parse `robots.txt` or enforce per-host quotas across different Sources.
 
 ## Legal copy

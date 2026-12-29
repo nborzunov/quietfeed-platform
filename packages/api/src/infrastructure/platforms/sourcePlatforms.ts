@@ -3,6 +3,8 @@ import type {
     SourcePlatform,
 } from "../../application/feeds/sourcePlatform.js"
 import type { PlatformName } from "../../domain/sources/sourceLink.js"
+import type { TrustedFeedHosts } from "../../domain/sources/canonicalizeRssLink.js"
+import { ApplePodcastsLinks } from "../applePodcasts/applePodcastsLinks.js"
 import { BandcampSites } from "../bandcamp/bandcampSites.js"
 import { BlueskyAccounts } from "../bluesky/blueskyAccounts.js"
 import { MastodonAccounts } from "../mastodon/mastodonAccounts.js"
@@ -60,6 +62,11 @@ export function sourcePlatforms(
 export function platformLinks(
     platforms: readonly SourcePlatform[],
     fetchSource: typeof fetch,
+    trustedHosts?: TrustedFeedHosts,
 ): PlatformLinks[] {
-    return [new MediumLinks(fetchSource), ...platforms]
+    return [
+        new MediumLinks(fetchSource),
+        new ApplePodcastsLinks(fetchSource, trustedHosts),
+        ...platforms,
+    ]
 }

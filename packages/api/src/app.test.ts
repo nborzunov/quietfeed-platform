@@ -109,6 +109,16 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         const url = new URL(input instanceof Request ? input.url : input)
         // Every video of the channel is a Short.
         if (url.pathname.startsWith("/shorts/")) return new Response("")
+        if (url.pathname === "/youtube/v3/videos")
+            return Response.json({
+                items: url.searchParams
+                    .get("id")!
+                    .split(",")
+                    .map((id) => ({
+                        id,
+                        contentDetails: { duration: "PT45S" },
+                    })),
+            })
         if (url.pathname === "/feeds/videos.xml")
             return new Response(channelXml(url.searchParams.get("channel_id")!))
         if (url.host === "push.example") {
@@ -116,6 +126,11 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             return new Response(null, { status: 201 })
         }
         const blog = blogs.get(url.host)
+        if (blog && url.pathname === "/latest")
+            return new Response(
+                `<html><head><title>latest</title></head><body><article><p>${"The latest story, told whole. ".repeat(40)}</p></article></body></html>`,
+                { headers: { "content-type": "text/html" } },
+            )
         if (!blog || url.pathname !== "/feed")
             return new Response("", { status: 404 })
         const page = url.searchParams.get("paged")
@@ -147,6 +162,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             LOG_LEVEL: "fatal",
             METRICS_TOKEN,
             PLATFORMS_OFF: "vimeo",
+            YOUTUBE_API_KEY: "test-key",
             IMAGE_BUCKET: "images",
             IMAGE_PUBLIC_BASE_URL: ARCHIVE,
             OLDER_POSTS_PAGES_PER_SECOND: "50",
@@ -155,7 +171,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             VAPID_SUBJECT: "mailto:push@example.com",
             // Without a DNS lookup: the blogs only exist here.
             DEV_TRUSTED_FEED_HOSTS:
-                "older.example,state.example,push-news.example,images.example,email.example,digest.example,live.example,search.example,waiting.example,import.example,muting.example,www.youtube.com",
+                "older.example,state.example,push-news.example,images.example,email.example,digest.example,live.example,search.example,waiting.example,import.example,muting.example,article.example,www.youtube.com",
         })
         app = await buildApp(config, {
             tracking: undefined,
@@ -442,6 +458,23 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         assert.deepEqual(rows, [])
     })
 
+    test("opening a Post of a feed with summaries loads its full article", async () => {
+        const ada = await reader("article.example")
+        await ada.preview()
+        await ada.subscribe()
+        const [post] = await ada.posts()
+        const input = { userId: ada.userId, postId: post!.postId }
+        await eventually(async () => {
+            const asked = await ada.call("POST", "/feed/post/article", input)
+            assert.equal(asked.json().article, "ready")
+        })
+        const opened = await ada.call(
+            "GET",
+            `/feed/post?${new URLSearchParams(input)}`,
+        )
+        assert.match(opened.json().post.content, /told whole/)
+    })
+
     test("a Digest shows archived images", async () => {
         const ada = await reader("digest.example")
         await ada.subscribeWithArchivedPicture()
@@ -528,7 +561,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         })
         t.after(() => stream.close())
         await ada.call("POST", "/import", {
-            opml: `<opml version="2.0"><body><outline text="Blog" xmlUrl="${ada.rssLink}"/></body></opml>`,
+            file: `<opml version="2.0"><body><outline text="Blog" xmlUrl="${ada.rssLink}"/></body></opml>`,
         })
         await eventually(async () => {
             const { run } = (await ada.call("GET", "/import")).json() as {
@@ -543,7 +576,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         )
     })
 
-    test("new Posts arrive muted by a Mute rule, and as Shorts YouTube is asked about", async () => {
+    test("new Posts arrive muted by a Mute rule, and as Shorts YouTube is asked about, with their length", async () => {
         const ada = await reader("muting.example")
         await ada.preview()
         await ada.subscribe()
@@ -597,10 +630,10 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
         })
         const { posts } = (
             await ada.call("GET", `/feed/posts?${query}`)
-        ).json() as { posts: { muted?: object }[] }
+        ).json() as { posts: { muted?: object; lengthSeconds?: number }[] }
         assert.deepEqual(
-            posts.map(({ muted }) => muted),
-            [{ reason: "short" }],
+            posts.map(({ muted, lengthSeconds }) => [muted, lengthSeconds]),
+            [[{ reason: "short" }, 45]],
         )
     })
 

@@ -21,6 +21,7 @@ export function postSummaryView(
         link: item.link,
         pubDate: publicationText(item.publishedAt),
         contentSnippet: item.contentSnippet,
+        ...(item.lengthSeconds ? { lengthSeconds: item.lengthSeconds } : {}),
         ...(imageUrl ? { imageUrl } : {}),
         read: item.read,
         ...(item.favoriteAt

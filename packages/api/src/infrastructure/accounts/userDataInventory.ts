@@ -151,7 +151,19 @@ export const userDataInventory: InventoryEntry[] = [
             section: "posts",
             rows: (db, scope) =>
                 db
-                    .select()
+                    .select({
+                        id: posts.id,
+                        rssLink: posts.rssLink,
+                        title: posts.title,
+                        link: posts.link,
+                        pubDate: posts.pubDate,
+                        content: posts.content,
+                        contentSnippet: posts.contentSnippet,
+                        summary: posts.summary,
+                        imageUrl: posts.imageUrl,
+                        discoveredAt: posts.discoveredAt,
+                        isShort: posts.isShort,
+                    })
                     .from(posts)
                     .where(within(posts.rssLink, scope.sourceLinks)),
         },

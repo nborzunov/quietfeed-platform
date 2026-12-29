@@ -97,6 +97,20 @@ export class PrivateProfile extends Error {
     }
 }
 
+/** Apple Podcasts lists no such show. */
+export class UnknownPodcast extends Error {
+    constructor() {
+        super("Apple Podcasts has no such show")
+    }
+}
+
+/** A show that plays only in Apple Podcasts, such as a paid one. */
+export class PodcastWithoutFeed extends Error {
+    constructor() {
+        super("This show has no public feed")
+    }
+}
+
 const RESET_SPREAD_MS = 60 * 60 * 1000
 
 /** A place below `size` that is always the same for one text (FNV-1a). */
@@ -157,7 +171,9 @@ export class Source {
             refreshState: this.refresh.state,
             rssLink: this.rssLink,
             title: input.title ?? this.title,
-            kind: input.kind ?? this.kind,
+            // A podcast stays one: a single odd answer must not flip it.
+            kind:
+                this.kind === "podcast" ? this.kind : (input.kind ?? this.kind),
             imageUrl:
                 input.imageUrl === undefined
                     ? this.imageUrl

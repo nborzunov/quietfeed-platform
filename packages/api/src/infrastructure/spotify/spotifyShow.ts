@@ -3,6 +3,7 @@ import type {
     FetchedFeed,
     FetchedFeedItem,
 } from "../../application/feeds/feedFetcher.js"
+import { lengthInSeconds } from "../../domain/posts/postLength.js"
 import { UnreadableSpotifyShow } from "../../domain/sources/source.js"
 import { showIdFromLink } from "../../domain/sources/sourceLink.js"
 import { feedText } from "../rss/feedText.js"
@@ -111,6 +112,10 @@ function episode(
     const title = text(data.name)
     if (id.length === 0 || title.length === 0) return undefined
 
+    const duration = isRecord(data.duration) ? data.duration : {}
+    const lengthSeconds = lengthInSeconds(
+        Number(duration.totalMilliseconds) / 1000,
+    )
     const release = isRecord(data.releaseDate) ? data.releaseDate : undefined
     const description = text(data.description)
     const imageUrl = spotifyImage(data) ?? safeImageUrl(fallbackImageUrl)
@@ -121,6 +126,7 @@ function episode(
         pubDate: text(release?.isoString),
         ...feedText(description),
         ...(imageUrl ? { imageUrl } : {}),
+        ...(lengthSeconds ? { lengthSeconds } : {}),
     }
 }
 

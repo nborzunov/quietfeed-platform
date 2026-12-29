@@ -7,7 +7,10 @@ import type { createPlaybackSession, PlayerControls } from './playback.ts'
  * closed.
  */
 export function createPagePlayer(
-	playback: Pick<ReturnType<typeof createPlaybackSession>, 'attach' | 'flush'>,
+	playback: Pick<
+		ReturnType<typeof createPlaybackSession>,
+		'attach' | 'flush' | 'whenOpened'
+	>,
 ) {
 	let keys = $state(false)
 	const track: Attachment = () => {
@@ -27,10 +30,18 @@ export function createPagePlayer(
 			return keys
 		},
 		attach(controls: PlayerControls, postId: string) {
-			const release = playback.attach(controls, postId)
-			if (!release) return () => {}
-			keys = true
+			let release: (() => void) | null = null
+			const attach = () => {
+				release = playback.attach(controls, postId)
+				if (release) keys = true
+				return release !== null
+			}
+			const stopWaiting = attach()
+				? undefined
+				: playback.whenOpened(postId, attach)
 			return () => {
+				stopWaiting?.()
+				if (!release) return
 				release()
 				keys = false
 			}

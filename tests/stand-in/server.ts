@@ -38,10 +38,12 @@ import {
 	positionOf,
 	postList,
 	type PostListEntry,
+	type PostListFilters,
 	type PostListOrder,
 	type PostListPosition,
 	type PostListScope,
 } from '../../packages/api/src/domain/posts/postList.ts'
+import { playbackState } from '../../packages/api/src/domain/userPosts/playback.ts'
 import {
 	applyShortcutChange,
 	isShortcutActionId,
@@ -113,6 +115,12 @@ export type PostRow = {
 	publishedAt?: string
 	contentSnippet: string
 	content: string
+	/** An RSS podcast episode's audio file. */
+	audioUrl?: string
+	lengthSeconds?: number
+	/** The article on the Post's page, which its feed only sums up. */
+	article?: string
+	fullArticle?: true
 	foundAt?: string
 	/** Published by the Source, not stored by a crawl or refresh yet. */
 	waiting: boolean
@@ -630,6 +638,7 @@ export class StandInServer {
 			link: post.link,
 			pubDate: pubDate(post),
 			contentSnippet: post.contentSnippet,
+			lengthSeconds: post.lengthSeconds,
 			read: post.read,
 			favoriteAt: post.favoriteAt,
 			laterAt: post.laterAt,
@@ -643,11 +652,22 @@ export class StandInServer {
 		}
 	}
 
+	#openedView(post: PostRow): OpenedPost {
+		return {
+			...this.summary(post),
+			content: post.content,
+			...(post.audioUrl && this.source(post.rssLink).kind === 'podcast'
+				? { audioUrl: post.audioUrl }
+				: {}),
+			...(post.fullArticle ? { fullArticle: true as const } : {}),
+		}
+	}
+
 	/** The Post with its content, or null when it is not in the reader's feed. */
 	opened(postId: string): OpenedPost | null {
 		try {
 			const post = this.#postOf(postId)
-			return { ...this.summary(post), content: post.content }
+			return this.#openedView(post)
 		} catch (error) {
 			if (refusalOf(error)) return null
 			throw error
@@ -668,6 +688,8 @@ export class StandInServer {
 			laterAt: date(post.laterAt),
 			muted: !!post.mute,
 			subscribed: this.follows(post.rssLink),
+			lengthSeconds: post.lengthSeconds,
+			progress: playbackState(this.source(post.rssLink).kind, post.playback),
 		}
 	}
 
@@ -701,6 +723,10 @@ export class StandInServer {
 				favoritesOnly: params.get('favorites') === '1',
 				showMuted: params.get('muted') === '1',
 				rssLink: params.get('source') ?? undefined,
+				length: (params.get('length') ??
+					undefined) as PostListFilters['length'],
+				progress: (params.get('progress') ??
+					undefined) as PostListFilters['progress'],
 			},
 		})
 	}
@@ -822,6 +848,19 @@ export class StandInServer {
 		if (!post.read) delete post.mute
 		this.#announcePost(post, true)
 		return { ok: true, postId, read: post.read }
+	}
+
+	/** Its page never answers, unless a test gives it an `article`. */
+	#askForArticle(postId: string) {
+		const post = this.#postOf(postId)
+		const { kind } = this.source(post.rssLink)
+		const isSummary = kind === 'posts' && post.content.length < 1000
+		const article = post.fullArticle ? 'ready' : isSummary ? 'loading' : 'none'
+		if (article === 'loading' && post.article) {
+			post.content = post.article
+			post.fullArticle = true
+		}
+		return { ok: true, article }
 	}
 
 	#toggleCollection(postId: string, collection: 'favorite' | 'later') {
@@ -1357,9 +1396,11 @@ export class StandInServer {
 			const post = this.#postOf(query.get('postId') ?? '')
 			return {
 				ok: true,
-				post: { ...this.summary(post), content: post.content },
+				post: this.#openedView(post),
 			}
 		},
+		'POST /feed/post/article': ({ body }) =>
+			this.#askForArticle(body['postId']),
 		'GET /feed/posts': ({ query }) => this.#listPage(query),
 		'POST /feed/posts/end': ({ body }) => this.#reachListEnd(body),
 		'POST /feed/posts/read': ({ body }) => this.#markListRead(body),

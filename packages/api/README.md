@@ -139,9 +139,34 @@ A **Mute rule** is a reader's word or phrase that mutes matching new Posts (`dom
 - **Shorts:** `tellShorts` (`application/sources/tellShorts.ts`) decides `posts.is_short`. A `/shorts/` link says so itself; other new videos are asked for at YouTube (`infrastructure/youtube/youtubeShorts.ts`). A video nobody can tell counts as a normal one.
 - **Counts:** a list's count subtracts its muted Posts instead of asking each Post, and `src/bench/postListPlans.ts` measures both with muted rows seeded.
 
+## Podcasts in RSS feeds
+
+An RSS feed is a podcast's when its channel has an `itunes:category`, which podcast directories require, and most of its items have an audio enclosure (`isPodcastFeed`, `domain/posts/episodeAudio.ts`). Substack publications attach voice-overs and name an iTunes author and owner, but no category. A Source that became a podcast stays one (`Source.recordFetch`). `posts.audio_url` holds the file's address over https and `posts.length_seconds` its `itunes:duration`; the browser gets the file straight from its host. `ANSWER_READING` (`domain/sources/refreshPolicy.ts`) is raised when the app learns to read more of a feed, so that the next check of each Source reads the whole answer, not "not changed".
+
+## Full articles
+
+A **summary-only Source** is an RSS feed whose recent Posts are short (`isSummaryOnly`, `domain/posts/fullArticle.ts`): it sends the start of each article, not the whole. Social accounts, videos and podcasts never count.
+
+- **When:** `POST /feed/post/article` (the reader opened the Post; `GET /feed/post` also runs when the pointer rests on a row, so it asks for nothing) and saving to Later call `askForArticle`. `PostRepository.claimArticle` lets one caller through per Post, for all readers and instances. The web app shows the summary and asks again until the answer is `ready` or `none`.
+- **Fetch:** the `articles` queue reads the page through the guarded Source transport (5 MB, 15 seconds), one page per second and site per instance, and not while the site asks us to wait.
+- **Extract:** `extractWorker.ts` runs Mozilla's Readability on linkedom, a DOM without scripts, styles or network, in a worker thread that is stopped after 5 seconds: a deeply nested page can take a parser much longer. The result loses its reader-counting pictures like a feed's article; the web sanitizer cleans it when shown.
+- **Keep:** the article replaces `posts.content` only when it is clearly longer and speaks of the Post's title (`replacesSummary`). Refreshes then leave the content alone (`saveAll`). Search follows through its trigger, and inline pictures are archived.
+- **Failures:** they are stored with the Post only and never touch the Source. A refusal is final; a temporary failure may be tried on an opening an hour later, three times in all.
+
+## Post lengths
+
+`posts.length_seconds` is how long a Post takes, shared by every reader and null while unknown. A player's own number is never written there.
+
+- **Videos and episodes:** what the answer already read says: `itunes:duration` in a podcast's feed, `duration_ms` from Spotify, and the durations Vimeo's API, Twitch and SoundCloud list. Bandcamp's list and Vimeo's web pages say none.
+- **YouTube:** its feed has none, so `videos.list` is asked for 50 videos at once (`infrastructure/youtube/youtubeLengths.ts`), for new videos and stored ones still without a length. Without `YOUTUBE_API_KEY`, or after a refusal such as a used-up quota (nothing is asked for an hour then), the videos have no length and the refresh goes on.
+- **Articles:** reading time at 230 words a minute, or 500 characters a minute in scripts without spaces. In a summary-only Source a short Post has none until its article is loaded.
+- **Stored before migration 0029:** articles got theirs from the stored text; videos and episodes get theirs when a refresh lists them again, so ones that left the feed stay unknown.
+
+Later's `length` and `progress` filters follow `isInPostList`, like every filter; other lists ignore them.
+
 ## Imports
 
-`POST /import/preview` and the confirmation, `POST /import`, read an OPML file (`domain/imports/opmlSubscriptions.ts`). The confirmation stores an **import run**, one confirmed import with an outcome per feed. Runs take turns on the `imports` queue, a few feeds per turn and three runs at once, so a large file never holds up another reader's. Requests to one site are spaced per API instance. The reconciler queues a run whose job was lost, and "Try failed again" gives only the failed feeds another turn.
+`POST /import/preview` and the confirmation, `POST /import`, read a file: OPML (`domain/imports/opmlSubscriptions.ts`), or Google Takeout's `subscriptions.csv` of YouTube channels (`domain/imports/takeoutSubscriptions.ts`), whose columns are told apart by their values because its header is translated. Both end as `ImportedSubscriptions` and share everything after that. The confirmation stores an **import run**, one confirmed import with an outcome per feed. Runs take turns on the `imports` queue, a few feeds per turn and three runs at once, so a large file never holds up another reader's. Requests to one site are spaced per API instance. The reconciler queues a run whose job was lost, and "Try failed again" gives only the failed feeds another turn.
 
 ## Digests
 

@@ -46,6 +46,7 @@ type Video = {
     url?: string
     upload_date?: string
     thumbnail_large?: string
+    duration?: number
 }
 
 /**
@@ -199,5 +200,6 @@ function videoPost(video: Video): FetchedFeedItem[] {
         publishedAt: vimeoTime(video.upload_date),
         description: video.description?.replace(/<br\s*\/?>\n?/g, "\n"),
         imageUrl: video.thumbnail_large,
+        length: video.duration,
     })
 }

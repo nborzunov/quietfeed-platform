@@ -146,11 +146,12 @@ export class RssOlderPosts implements OlderPostsReader {
             if (page) return page
         }
         const wordpress = isWordPressGenerator(feed.generator)
-        for (const endpoint of wordpressPostsEndpoints(
-            feed.siteLink,
-            rssLink,
-            wordpress,
-        )) {
+        // The REST API leaves out an episode's audio, which `?paged=` has.
+        const endpoints =
+            feed.feed.kind === "podcast"
+                ? []
+                : wordpressPostsEndpoints(feed.siteLink, rssLink, wordpress)
+        for (const endpoint of endpoints) {
             const page = await this.#probe(endpoint, feed, job)
             if (page) {
                 const ids = polledIds(feed)

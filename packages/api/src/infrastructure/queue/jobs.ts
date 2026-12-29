@@ -20,6 +20,8 @@ export const JOB_QUEUES: Record<JobName, QueueName> = {
     "import.run": "imports",
     "import.reconcile": "reconcile",
     "platforms.watch": "reconcile",
+    // Its own queue: a slow site's pages never delay another job.
+    "post.article": "articles",
 }
 
 /** Retry delays of 2 s, 4 s, 8 s, ... between attempts. */

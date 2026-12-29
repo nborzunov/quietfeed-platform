@@ -55,6 +55,7 @@ function toPost(post: WorldPost): Post {
         contentSnippet: post.contentSnippet ?? "",
         summary: "",
         discoveredAt: date(post.foundAt),
+        lengthSeconds: post.lengthSeconds,
     })
 }
 
@@ -209,6 +210,7 @@ export async function realApi(
         },
         feedPages: featuresOff.feedPages,
         shorts: featuresOff.shorts,
+        videoLengths: featuresOff.videoLengths,
         newPosts: newPostsHook({
             notify: {
                 recordSourceNotifications: (input) =>
@@ -221,6 +223,7 @@ export async function realApi(
             log,
         }),
         platformsOff: featuresOff.platformsOff,
+        articleQueue: featuresOff.articleQueue,
         olderPosts: olderPostsHook({
             histories: storage.sourceHistories,
             subscriptions: storage.subscriptions,

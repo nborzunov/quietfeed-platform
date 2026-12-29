@@ -7,6 +7,7 @@ import {
     type OlderPostsPage,
     type OlderPostsReader,
 } from "../../application/feeds/olderPostsReader.js"
+import { lengthInSeconds } from "../../domain/posts/postLength.js"
 import { UnreadableSpotifyShow } from "../../domain/sources/source.js"
 import { showIdFromLink } from "../../domain/sources/sourceLink.js"
 import { feedText } from "../rss/feedText.js"
@@ -138,6 +139,7 @@ function toItem(
     const pubDate = releaseDate(episode.release_date)
     if (!EPISODE_ID.test(id) || title.length === 0 || !pubDate) return []
     const imageUrl = largestImage(episode.images) ?? showImageUrl
+    const lengthSeconds = lengthInSeconds((episode.duration_ms ?? 0) / 1000)
     return [
         {
             id,
@@ -146,6 +148,7 @@ function toItem(
             pubDate,
             ...feedText(episode.description ?? ""),
             ...(imageUrl ? { imageUrl } : {}),
+            ...(lengthSeconds ? { lengthSeconds } : {}),
         },
     ]
 }

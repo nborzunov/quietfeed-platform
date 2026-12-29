@@ -20,6 +20,8 @@
 		sourceTitle?: string
 		/** Where the reader stopped a video or podcast. */
 		playback?: { position: number; duration: number }
+		/** How long it takes, in seconds. */
+		lengthSeconds?: number
 		/** Why it is muted. */
 		muted?: MutedBy
 	}
@@ -36,6 +38,7 @@
 	import {
 		formatFullDateTime,
 		formatWhen,
+		postLength,
 		postSnippet,
 	} from '#lib/reader/text.ts'
 	import { rowPlayback } from '#lib/reader/playback.ts'
@@ -81,6 +84,8 @@
 	let snippet = $derived(postSnippet(item))
 	let title = $derived(item.title?.trim() || m.untitledPost)
 	let progress = $derived(rowPlayback(item.kind ?? sourceKind, item.playback))
+	/** A started video or episode shows its progress instead. */
+	let length = $derived(progress ? '' : postLength(item))
 </script>
 
 {#snippet bar(trackClass: string)}
@@ -147,6 +152,7 @@
 		{item.favoriteAt ? m.inFavorites : ''}
 		{item.laterAt ? m.savedForLaterDescription : ''}
 		{progress ? m.minutesLeftDescription(progress.minutesLeft) : ''}
+		{length ? m.lengthDescription(length) : ''}
 	</span>
 	<div
 		class={[
@@ -212,6 +218,9 @@
 				{/if}
 				{#if progress}<span class="shrink-0 whitespace-nowrap" data-time-left>
 						{m.minutesLeft(progress.minutesLeft)}
+					</span>{/if}
+				{#if length}<span class="shrink-0 whitespace-nowrap" data-length>
+						{length}
 					</span>{/if}
 			</span>
 			{#if progress && !artwork}<span class="mt-2 block w-28">

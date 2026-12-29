@@ -42,7 +42,22 @@ export type PostListFilters = {
     showMuted: boolean
     /** One Source's Posts within a collection. */
     rssLink?: string
+    /** Later only: how long its Posts take; unknown lengths are left out. */
+    length?: LengthRange
+    /** Later only: its videos and episodes by how far the user is. */
+    progress?: "not-started" | "in-progress"
 }
+
+/** Under 20 minutes, 20 to 60 minutes, and over an hour. */
+export type LengthRange = "short" | "medium" | "long"
+
+/** The seconds a range covers, both ends included. */
+export const LENGTH_RANGES: Record<LengthRange, { from: number; to?: number }> =
+    {
+        short: { from: 0, to: 20 * 60 - 1 },
+        medium: { from: 20 * 60, to: 60 * 60 },
+        long: { from: 60 * 60 + 1 },
+    }
 
 export type PostList = {
     userId: string
@@ -63,6 +78,9 @@ export type PostListEntry = {
     favoriteAt?: Date
     laterAt?: Date
     muted?: boolean
+    lengthSeconds?: number
+    /** Videos and episodes only (`playbackState`). */
+    progress?: "not-started" | "in-progress" | "finished"
     /** The user has an active Subscription to the Post's Source. */
     subscribed: boolean
 }
@@ -124,6 +142,12 @@ export function postList(input: {
             ...(collection && input.filters?.rssLink
                 ? { rssLink: input.filters.rssLink }
                 : {}),
+            ...(input.scope.list === "later" && input.filters?.length
+                ? { length: input.filters.length }
+                : {}),
+            ...(input.scope.list === "later" && input.filters?.progress
+                ? { progress: input.filters.progress }
+                : {}),
         },
     }
 }
@@ -147,6 +171,18 @@ export function kindOf(entry: Pick<PostListEntry, "kind">): SourceKind {
     return entry.kind ?? "posts"
 }
 
+function hasLength(
+    range: LengthRange,
+    { lengthSeconds }: Pick<PostListEntry, "lengthSeconds">,
+): boolean {
+    const { from, to = Infinity } = LENGTH_RANGES[range]
+    return (
+        lengthSeconds !== undefined &&
+        lengthSeconds >= from &&
+        lengthSeconds <= to
+    )
+}
+
 /** The list's rule; the PostgreSQL repository mirrors it in SQL. */
 export function isInPostList(list: PostList, entry: PostListEntry): boolean {
     const { scope, filters } = list
@@ -167,6 +203,8 @@ export function isInPostList(list: PostList, entry: PostListEntry): boolean {
         (!filters.favoritesOnly || entry.favoriteAt !== undefined) &&
         (!filters.kind || kindOf(entry) === filters.kind) &&
         (!filters.rssLink || entry.rssLink === filters.rssLink) &&
+        (!filters.length || hasLength(filters.length, entry)) &&
+        (!filters.progress || entry.progress === filters.progress) &&
         (!filters.search ||
             entry.title
                 .toLocaleLowerCase()

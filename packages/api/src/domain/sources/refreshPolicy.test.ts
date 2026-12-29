@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
+    ANSWER_READING,
     RefreshPolicy,
     siteWaitAfter,
     SourceUnavailable,
@@ -194,4 +195,21 @@ test("a site is left alone when it refuses us for asking too often or says when 
 test("a stored failure holds no NUL, which PostgreSQL cannot read back as JSON", () => {
     const failed = new RefreshPolicy().failed(new Date(), "bad \0 text")
     assert.equal(failed.state.error, "bad  text")
+})
+
+test("an answer read before the app learned to read more of it is asked for whole", () => {
+    const now = new Date()
+    const validators = [{ url: "https://a.example/feed", etag: '"1"' }]
+    const asks = (reading?: number) =>
+        new RefreshPolicy()
+            .answered({
+                fingerprint: "",
+                readAt: now.getTime(),
+                validators,
+                ...(reading === undefined ? {} : { reading }),
+            })
+            .validators(now)
+    assert.deepEqual(asks(ANSWER_READING), validators)
+    assert.deepEqual(asks(ANSWER_READING - 1), [])
+    assert.deepEqual(asks(), [])
 })

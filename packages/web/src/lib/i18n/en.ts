@@ -99,7 +99,7 @@ export const messages = {
 	onboarding: {
 		title: 'Start with one Source you already follow',
 		description:
-			'A channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
+			'A channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, Apple Podcasts, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS feed.',
 		suggestedLabel: 'Try one of these:',
 		/** The suggested Sources' own names (`onboarding/suggested.ts`). */
 		suggestedNames: {
@@ -335,17 +335,20 @@ export const messages = {
 					links: [
 						'A site’s ordinary address, or any page of it: we look for its feed. If it has several, you pick one.',
 						'The address of an RSS or Atom feed itself.',
+						'A show or an episode in Apple Podcasts: we follow the show’s own feed.',
 					],
 					posts: ['Everything the feed lists.'],
 					older: [
 						'All posts for Substack and most WordPress blogs. Other feeds often hold only their newest ones.',
 					],
 					reading: [
-						'Articles open in the app, with as much text as the feed gives.',
-						'Podcast episodes show their notes. Open the original to listen.',
+						'Articles open in the app. When a feed gives only the start, we load the whole article from its page the first time someone opens it or saves it to Later.',
+						'Podcast episodes play in the app, with their notes. You can change the speed and skip, and an episode continues where you stopped.',
 					],
 					limits: [
 						'Paid Substack posts show only their preview.',
+						'Some sites refuse to give the whole article, or keep it for their subscribers. You then see the feed’s text and can open the original.',
+						'A feed address that is personal to your membership, such as Patreon’s, can’t be followed: Sources are shared, so your paid episodes would reach other people.',
 						'Some sites have no feed, or keep it where we can’t find it.',
 					],
 				},
@@ -360,7 +363,7 @@ export const messages = {
 						heading: 'Add your first Subscription',
 						steps: [
 							'Choose Add a subscription: the plus in the navigation, or More on a phone.',
-							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or to any site or blog. The Source shows up under it. If you type the link, choose Continue.',
+							'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, Apple Podcasts, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or to any site or blog. The Source shows up under it. If you type the link, choose Continue.',
 							'If a site has several feeds, such as posts and comments, pick the one you want.',
 							'Choose Subscribe.',
 						],
@@ -402,6 +405,8 @@ export const messages = {
 						paragraphs: [
 							'Save a Post for another time with the clock, or with Save for Later in its options menu.',
 							'Later in the navigation lists them. Opening or reading a Post doesn’t take it off the list; choose Remove from Later when you’re done with it.',
+							'To find something that fits the time you have, open Filters and choose a Length: under 20 minutes, 20 to 60 minutes, or over an hour. Progress narrows the list to videos and episodes you haven’t started, or have.',
+							'A Post shows how long it takes to read, watch or hear when we know it. With a Length chosen, Posts without one are left out.',
 						],
 					},
 					{
@@ -617,7 +622,7 @@ export const messages = {
 						heading: 'Import your feeds',
 						steps: [
 							'In your other reader, export your feeds. The file is called OPML.',
-							'Here, open Settings → Data and choose Import OPML.',
+							'Here, open Settings → Data and choose Import a file.',
 							'Choose the file, check what it holds, then confirm.',
 						],
 						paragraphs: [
@@ -628,9 +633,20 @@ export const messages = {
 						],
 					},
 					{
+						heading: 'Bring your YouTube channels',
+						steps: [
+							'Open takeout.google.com and choose Deselect all.',
+							'Select YouTube and YouTube Music. Under All YouTube data included, keep only subscriptions.',
+							'Create the export. Google emails you when it is ready to download.',
+							'Unpack the zip. The file is subscriptions.csv, in the subscriptions folder. The names can be in your Google account’s language.',
+							'Here, open Settings → Data, choose Import a file, and choose that file.',
+						],
+						paragraphs: ['The channels are added outside your Topics.'],
+					},
+					{
 						heading: 'If some feeds failed',
 						steps: [
-							'Open Settings → Data, choose Import OPML, then Show the last import.',
+							'Open Settings → Data, choose Import a file, then Show the last import.',
 							'Each failed feed says why. For sites that were down, wait a few minutes, then choose Try failed again.',
 						],
 					},
@@ -1166,6 +1182,21 @@ export const messages = {
 	posts: 'Posts',
 	video: 'Video',
 	podcast: 'Podcast',
+	lengthFilter: 'Length',
+	anyLength: 'Any length',
+	lengths: {
+		short: 'Under 20 min',
+		medium: '20–60 min',
+		long: 'Over 1 h',
+	},
+	progressFilter: 'Progress',
+	anyProgress: 'Any progress',
+	progresses: {
+		'not-started': 'Not started',
+		'in-progress': 'In progress',
+	},
+	/** Under the Progress filter: articles have none. */
+	progressHint: 'Videos and episodes only.',
 	clearFilters: 'Clear filters',
 	sortBy: 'Sort by',
 	filterSubscriptionsByKind: 'Filter subscriptions by Kind',
@@ -1230,7 +1261,7 @@ export const messages = {
 					paragraphs: [
 						'The app and its data are hosted on Railway in EU West. Resend receives your address and email contents to deliver sign-in codes, account deletion notices and optional Digests and Notifications.',
 						'If you turn on Push, notifications go through your browser’s push service, such as Google’s, Mozilla’s or Apple’s. They are encrypted, so that service can’t read them, but it sees when one is sent.',
-						'We fetch public Sources, save their Posts and archive some images. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. Those providers can receive your IP address and handle those requests under their own privacy policies. Twitch’s player also receives the address of the page it’s opened on, which names the Post and the list you opened it from.',
+						'We fetch public Sources, save their Posts and archive some images. When a feed gives only the start of an article, we also load the article from its page. Your browser may request images from their original hosts or connect to YouTube, Vimeo, Twitch, Spotify, SoundCloud and Bandcamp to load their players. An RSS podcast’s episode comes straight from the podcast’s own host, and from any service that host sends it through, once you press play. Those providers can receive your IP address and handle those requests under their own privacy policies. Twitch’s player also receives the address of the page it’s opened on, which names the Post and the list you opened it from.',
 						'TODO: Confirm Resend’s processing locations, retention and any safeguards for transfers outside the European Economic Area.',
 					],
 				},
@@ -1335,6 +1366,12 @@ export const messages = {
 		invalidYouTubePlaylist:
 			'Only public playlists can be followed, not Watch Later, Liked videos or a Mix. Paste a public YouTube playlist link.',
 		invalidSpotifyLink: 'Paste a link to a Spotify show.',
+		personalFeed:
+			'This address is personal to your membership. Sources here are shared, so following it would give your paid episodes to other people.',
+		podcastNotFound:
+			'Couldn’t find this show in Apple Podcasts. Check the link.',
+		podcastWithoutFeed:
+			'This show plays only in Apple Podcasts: it has no public feed.',
 		noFeedFound:
 			'We couldn’t find a feed on this page, so the site may not have one.',
 		notAFeed: 'This link isn’t a feed. Try the Source’s RSS link.',
@@ -1363,11 +1400,12 @@ export const messages = {
 		invalidTopic: 'A Topic needs a name and can’t go inside itself.',
 		staleTopicStructure:
 			'Your Topics changed while you were editing. Reload the page.',
-		invalidOpml: 'This isn’t an OPML file. Export one from your other reader.',
-		opmlTooLarge: 'This file is too large to import.',
-		opmlTooManyFeeds:
+		invalidImportFile:
+			'This is neither an OPML file nor YouTube’s subscriptions.csv. Choose another one.',
+		importTooLarge: 'This file is too large to import.',
+		importTooManyFeeds:
 			'This file has too many feeds to import. Split it, then import each part.',
-		opmlEmpty: 'There are no feeds in this file. Choose another one.',
+		importEmpty: 'There are no feeds in this file. Choose another one.',
 		muteRuleNotFound: 'This rule no longer exists.',
 		invalidMuteRule: 'Enter a word or phrase of up to 100 characters.',
 		tooManyMuteRules:
@@ -1481,10 +1519,31 @@ export const messages = {
 	addToFavorites: 'Add to Favorites',
 	savedForLater: 'Saved for Later',
 	savedForLaterDescription: 'Saved for Later.',
+	/** How long a Post takes to read, watch or hear. */
+	length: (hours: number, minutes: number) =>
+		[hours ? `${hours} h` : '', minutes ? `${minutes} min` : '']
+			.filter(Boolean)
+			.join(' '),
+	/** The same, in the row's description for screen readers. */
+	lengthDescription: (length: string) => `Length: ${length}.`,
 	/** A video or podcast row's progress: whole minutes left, at least one. */
 	minutesLeft: (minutes: number) => `${minutes} min left`,
 	/** The same, in the row's description for screen readers. */
 	minutesLeftDescription: (minutes: number) => `${minutes} min left.`,
+	/** The app's own player, for an RSS podcast's episode. */
+	audio: {
+		player: (title: string) => `Player: ${title}`,
+		play: 'Play',
+		pause: 'Pause',
+		back: (seconds: number) => `Back ${seconds} seconds`,
+		ahead: (seconds: number) => `Ahead ${seconds} seconds`,
+		position: 'Position',
+		time: (position: string, duration: string) => `${position} of ${duration}`,
+		speed: 'Speed',
+		times: (speed: number) => `${speed}×`,
+		failed: 'Couldn’t play this episode.',
+		retry: 'Try again',
+	},
 	/** Under the player, beside the arrow keys: how far they move. */
 	playerKeys: 'Player keys',
 	playerKeysTip: (
@@ -1524,7 +1583,7 @@ export const messages = {
 	noMatchingSubscriptions: 'No matching subscriptions',
 	tryOtherWordsOrClearYourFilters: 'Try other words or clear your filters.',
 	addAYouTubeChannelASpotifyShowOrAnRSSLink:
-		'Add a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS link.',
+		'Add a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, Apple Podcasts, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or an RSS link.',
 	all: 'All',
 	noSubscriptionsYet: 'No subscriptions yet',
 	noPostSubscriptions: 'No post subscriptions',
@@ -1571,7 +1630,7 @@ export const messages = {
 	subscriptionPreviewEmptyDescription:
 		'No posts yet. Subscribe to get new ones.',
 	subscriptionLinkHelp:
-		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or any site with an RSS feed.',
+		'Paste a link to a channel, show, artist or account on YouTube, Vimeo, Twitch, Spotify, Apple Podcasts, SoundCloud, Bandcamp, Bluesky, Mastodon, Medium or Telegram, or any site with an RSS feed.',
 	unsubscribeSource: (title: string) => `Unsubscribe from ${title}`,
 	subscriptionActionsFor: (title: string) =>
 		`Subscription actions for ${title}`,
@@ -1585,10 +1644,12 @@ export const messages = {
 	account: 'Account',
 	imports: {
 		title: 'Import subscriptions',
-		description: 'From an OPML file that another reader exported.',
-		action: 'Import OPML',
+		description: 'From another reader’s OPML file, or from YouTube.',
+		action: 'Import a file',
 		dialogDescription:
 			'Most readers can export your feeds as an OPML file. Groups in it become Topics.',
+		youtubeDescription:
+			'For YouTube, choose the subscriptions.csv file from Google Takeout. If you downloaded a zip, unpack it first.',
 		chooseFile: 'Choose a file',
 		chooseAnother: 'Choose another file',
 		reading: 'Reading the file…',

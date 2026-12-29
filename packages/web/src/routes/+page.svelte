@@ -81,6 +81,7 @@
 		focusVisibleSearch,
 		readerHasFocus,
 	} from '#lib/shortcuts/focus.ts'
+	import { withFullArticle } from '#lib/reader/full-article.ts'
 	import { createPagePlayer } from '#lib/reader/player.svelte.ts'
 	import { finePointer } from '#lib/shortcuts/pointer.ts'
 	import { shortcuts, useShortcuts } from '#lib/shortcuts/state.ts'
@@ -122,6 +123,7 @@
 		onboarding,
 		live,
 		playback,
+		fullArticle,
 		scopeFeeds,
 		selectKind,
 	} = session
@@ -279,7 +281,16 @@
 			: null,
 	)
 	/** The open Post with the list's and other tabs' latest read, Favorite and Later. */
-	let selectedPost = $derived(latestOpenedPost(data, liveItems, $live))
+	let selectedPost = $derived(
+		latestOpenedPost(
+			{
+				openedPost: withFullArticle(data.openedPost, $fullArticle),
+				post: data.post,
+			},
+			liveItems,
+			$live,
+		),
+	)
 	let openTitle = $derived(
 		openTopicId
 			? (openTopic?.name ?? m.topics.topicUnavailable)

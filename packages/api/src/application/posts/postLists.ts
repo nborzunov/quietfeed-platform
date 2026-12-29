@@ -56,6 +56,8 @@ export type PostListItem = {
     link: string
     publishedAt?: Date
     contentSnippet: string
+    /** How long the Post takes, in seconds; absent while unknown. */
+    lengthSeconds?: number
     imageUrl?: string
     archivedImage?: ArchivedImage
     read: boolean
@@ -78,6 +80,10 @@ export type PostListItem = {
 /** An opened Post: its row plus its content (inline images point at archives). */
 export type OpenedPost = PostListItem & {
     content: string
+    /** What the app's own player plays: an RSS podcast's episode. */
+    audioUrl?: string
+    /** The content is the whole article, loaded from the Post's page. */
+    fullArticle?: true
 }
 
 export type PostListPage = Page<PostListItem> & {
@@ -136,6 +142,7 @@ function toItem(row: ListedPost) {
         link: post.link,
         ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
         contentSnippet: post.contentSnippet,
+        ...(post.lengthSeconds ? { lengthSeconds: post.lengthSeconds } : {}),
         ...(post.imageUrl || post.leadImageUrl
             ? { imageUrl: post.imageUrl ?? post.leadImageUrl }
             : {}),
@@ -258,7 +265,15 @@ export async function openPost(
             },
         ],
     })
-    return posts[0]!
+    const { audioUrl } = found.post
+    return {
+        ...posts[0]!,
+        // An article read aloud opens as an article.
+        ...(audioUrl && found.source?.kind === "podcast" ? { audioUrl } : {}),
+        ...(found.post.article === "ready"
+            ? { fullArticle: true as const }
+            : {}),
+    }
 }
 
 export type ReadChangeDeps = {

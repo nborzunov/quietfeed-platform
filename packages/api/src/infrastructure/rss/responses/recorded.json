@@ -119,5 +119,19 @@
       "content-type": "application/json; charset=utf-8"
     },
     "file": "substack-domain-archive-1.json"
+  },
+  "https://heathercoxrichardson.substack.com/feed": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/xml; charset=utf-8"
+    },
+    "file": "substack-voiceovers-feed.xml"
+  },
+  "https://www.dwarkesh.com/feed": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/xml; charset=utf-8"
+    },
+    "file": "substack-mostly-audio-feed.xml"
   }
 }

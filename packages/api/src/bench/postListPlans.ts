@@ -204,6 +204,15 @@ async function main() {
         postList({ userId, scope: topic, filters: { unreadOnly: true } }),
     )
     await report("Favorites", postList({ userId, scope: { list: "favorite" } }))
+    await report("Later", postList({ userId, scope: { list: "later" } }))
+    await report(
+        "Later, Length and Progress filters",
+        postList({
+            userId,
+            scope: { list: "later" },
+            filters: { length: "short", progress: "not-started" },
+        }),
+    )
 }
 
 try {

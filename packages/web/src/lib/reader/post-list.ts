@@ -50,6 +50,10 @@ export function listQuery(
 			...(kind ? { kind } : {}),
 			...searched,
 			...(filters.source ? { source: filters.source } : {}),
+			...(view === 'later' && filters.length ? { length: filters.length } : {}),
+			...(view === 'later' && filters.progress
+				? { progress: filters.progress }
+				: {}),
 		}
 	}
 	const favorites = filters.favorites ? { favorites: true } : {}
@@ -861,7 +865,8 @@ export function listSummary(input: {
 		!!filters.search.trim() ||
 		(!collection && filters.favorites) ||
 		(!collection && !holdsUnread(view) && filters.unread) ||
-		(collection && (filters.kind !== 'all' || !!filters.source))
+		(collection && (filters.kind !== 'all' || !!filters.source)) ||
+		(view === 'later' && (!!filters.length || !!filters.progress))
 	const loaded = state.view === view && !state.loading
 	const anyUnreadShown = items.some((item) => !item.read)
 	const offersNewPosts =
