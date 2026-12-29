@@ -36,6 +36,11 @@ export type RefreshState = {
     /** Left out while regular. */
     pace?: Exclude<CheckPace, "regular">
     lastAnswer?: LastAnswer
+    /**
+     * The platform tells us about new Posts until then (`NoticeLease`), so
+     * checks are only the safety net.
+     */
+    noticesUntil?: number
 }
 /**
  * After this many automatic refreshes in a row fail, about three days with
@@ -46,6 +51,12 @@ export const UNREACHABLE_AFTER_FAILURES = 14
 const intervals = [15, 30, 60, 120, 240, 480, 720]
 /** Minutes between checks that find nothing, at most (owner decision, #134). */
 const LONGEST_INTERVAL = { popular: 60, regular: 720, idle: 1440 }
+/** Minutes between checks of a Source whose platform sends Notices (#138). */
+const NOTICED_INTERVAL = 1440
+/** Notices that come within this time of a check share the next one. */
+const NOTICE_REST_MS = 5 * 60 * 1000
+/** A Notice counts as due this long ago, so it goes ahead when checks are behind. */
+const NOTICE_AHEAD_MS = 60 * 60 * 1000
 const WHOLE_ANSWER_EVERY_MS = 24 * 60 * 60 * 1000
 /** A Source checked within this time is fresh enough for a reader who opens the app. */
 const CHECKED_LATELY_MS = 60 * 60 * 1000
@@ -70,6 +81,13 @@ export class RefreshPolicy {
             pace: pace === "regular" ? undefined : pace,
         })
     }
+    /** Until when the platform tells us about new Posts; undefined when it doesn't. */
+    announcedUntil(until: Date | undefined) {
+        return new RefreshPolicy({
+            ...this.state,
+            noticesUntil: until?.getTime(),
+        })
+    }
     /** The Source's site asked for a wait, which holds this Source too. */
     held(until: Date) {
         return new RefreshPolicy({
@@ -77,11 +95,23 @@ export class RefreshPolicy {
             retryAt: Math.max(this.state.retryAt ?? 0, until.getTime()),
         })
     }
-    /** The daily reset does not wake an idle Source: once a day is its pace. */
+    /** The daily reset does not wake a Source whose pace is once a day. */
     get #resetsDaily() {
-        return this.state.pace !== "idle"
+        return (
+            this.state.pace !== "idle" && this.state.noticesUntil === undefined
+        )
     }
-    #interval(emptyCount: number) {
+    #interval(emptyCount: number, now: Date) {
+        const { noticesUntil } = this.state
+        // At the lease's end at the latest: from there on it is polled again.
+        if (noticesUntil !== undefined)
+            return Math.max(
+                intervals[0]! * 60000,
+                Math.min(
+                    NOTICED_INTERVAL * 60000,
+                    noticesUntil - now.getTime(),
+                ),
+            )
         const pace = this.state.pace ?? "regular"
         const minutes =
             pace === "idle"
@@ -112,14 +142,25 @@ export class RefreshPolicy {
      * failure or because the platform asked.
      */
     dueForReader(now: Date): boolean {
-        const { attemptAt = 0, error, pace } = this.state
+        const { attemptAt = 0, error, pace, noticesUntil = 0 } = this.state
         return (
+            now.getTime() >= noticesUntil &&
             pace !== "popular" &&
             !this.unreachable &&
             !error &&
             !this.waiting(now) &&
             now.getTime() - attemptAt >= CHECKED_LATELY_MS
         )
+    }
+    /**
+     * When a Notice makes the Source due. Undefined when it changes nothing:
+     * the Source is unreachable, or waits after a failure.
+     */
+    dueForNotice(now: Date): Date | undefined {
+        const { attemptAt = 0, retryAt = 0, error } = this.state
+        if (this.unreachable || error) return undefined
+        const from = Math.max(attemptAt + NOTICE_REST_MS, retryAt)
+        return new Date(Math.max(now.getTime() - NOTICE_AHEAD_MS, from))
     }
     /**
      * What to ask "only if this changed" with. Once a day the whole answer is
@@ -183,7 +224,7 @@ export class RefreshPolicy {
             dueAt: Math.max(
                 retryAt ?? 0,
                 discovered || mode === "automatic" || !this.state.dueAt
-                    ? now.getTime() + this.#interval(emptyCount)
+                    ? now.getTime() + this.#interval(emptyCount, now)
                     : this.state.dueAt,
             ),
         })

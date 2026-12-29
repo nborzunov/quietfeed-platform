@@ -95,6 +95,7 @@ export class YouTubeChannels implements SourcePlatform {
                     rssLink,
                     fetchSource,
                     options?.existingSourceImageUrl,
+                    options?.pastCache,
                 ),
             UnreadableYouTubeChannel,
         )

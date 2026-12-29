@@ -100,8 +100,6 @@ const schema = Type.Object({
     VAPID_PUBLIC_KEY: Type.Optional(Type.String()),
     VAPID_PRIVATE_KEY: Type.Optional(Type.String()),
     VAPID_SUBJECT: Type.Optional(Type.String()),
-    /** Try-out of YouTube's notifications (#138): with it the API logs what YouTube's hub sends it. Removed with the try-out. */
-    YOUTUBE_NOTICE_TRIAL_SECRET: Type.Optional(Type.String({ minLength: 32 })),
     /** Reverse-proxy hops in front of the API whose X-Forwarded-For entries are trusted for the client IP (Fastify `trustProxy`); 0 trusts none, so clients cannot spoof their IP. */
     TRUST_PROXY_HOPS: Type.Integer({ default: 0, minimum: 0 }),
 })

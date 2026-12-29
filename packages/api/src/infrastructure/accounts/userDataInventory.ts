@@ -18,6 +18,7 @@ import {
     pushDevices,
     searchIndexChanges,
     sessions,
+    noticeLeases,
     siteWaits,
     signInCodes,
     sourceHistories,
@@ -135,6 +136,17 @@ export const userDataInventory: InventoryEntry[] = [
                 "When the operator was told about a platform: no account data",
         },
         erase: { retained: "Operator state that names platforms, not readers" },
+    },
+    {
+        table: noticeLeases,
+        export: {
+            excluded:
+                "What we agreed with YouTube's hub for a channel: no account data",
+        },
+        erase: {
+            retained:
+                "Names channels, not readers; one nobody follows any more is deleted once the hub was told to stop, or when its lease ends",
+        },
     },
     {
         table: siteWaits,

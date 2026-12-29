@@ -81,6 +81,12 @@ export const featuresOff = {
             return null
         },
     },
+    /** No platform tells us about new Posts. */
+    noticeLeases: {
+        async find() {
+            return undefined
+        },
+    },
     siteWaits: {
         async hold() {},
         async heldUntil() {

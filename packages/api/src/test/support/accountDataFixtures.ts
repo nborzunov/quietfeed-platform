@@ -137,6 +137,18 @@ export function accountFixtures(
             shared: [sourceHistory(ids.sharedSource)],
             other: [sourceHistory(ids.otherOnlySource)],
         },
+        notice_leases: {
+            owner: [],
+            shared: [
+                {
+                    rssLink: `https://${p("noticed")}.example`,
+                    address: p("address"),
+                    secret: "secret",
+                    askAt: later,
+                },
+            ],
+            other: [],
+        },
         site_waits: {
             owner: [],
             shared: [{ site: `${p("waiting")}.example`, until: later }],

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
+import { createHmac, randomUUID } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import type { FastifyInstance } from "fastify"
@@ -9,7 +9,11 @@ import { buildApp } from "./app.js"
 import type { OutgoingEmail } from "./application/delivery/deliveryDeps.js"
 import { Digest } from "./domain/digests/digest.js"
 import { Source } from "./domain/sources/source.js"
-import { telegramChannelLink } from "./domain/sources/sourceLink.js"
+import {
+    telegramChannelLink,
+    youtubeFeedLink,
+} from "./domain/sources/sourceLink.js"
+import { Subscription } from "./domain/subscriptions/subscription.js"
 import {
     configFrom,
     type Config,
@@ -69,8 +73,8 @@ function feedXml(host: string, items: Item[]): string {
 
 function channelXml(id: string): string {
     return `<feed xmlns="http://www.w3.org/2005/Atom"><title>Channel</title>
-        <entry><id>yt:video:shortvideo1</id><title>A video</title>
-        <link rel="alternate" href="https://www.youtube.com/watch?v=shortvideo1"/>
+        <entry><id>yt:video:video${id.slice(-6)}</id><title>A video</title>
+        <link rel="alternate" href="https://www.youtube.com/watch?v=video${id.slice(-6)}"/>
         <published>${hoursAgo(1).toISOString()}</published></entry>
         <author><name>${id}</name></author></feed>`
 }
@@ -96,6 +100,8 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
     const emails: OutgoingEmail[] = []
     /** What the push service received, by its path. */
     const pushes = new Map<string, Uint8Array>()
+    /** What YouTube's hub was asked for. */
+    const hubRequests: URLSearchParams[] = []
     const vapid = generateVAPIDKeys()
     let redis: RedisContainer | undefined
     let elastic: TestPostIndex | undefined
@@ -119,6 +125,10 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
                         contentDetails: { duration: "PT45S" },
                     })),
             })
+        if (url.host === "pubsubhubbub.appspot.com") {
+            hubRequests.push(new URLSearchParams(String(init!.body)))
+            return new Response(null, { status: 202 })
+        }
         if (url.pathname === "/feeds/videos.xml")
             return new Response(channelXml(url.searchParams.get("channel_id")!))
         if (url.host === "push.example") {
@@ -161,6 +171,7 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
             SESSION_SECRET: "composed-app-test-secret-at-least-32-chars",
             LOG_LEVEL: "fatal",
             METRICS_TOKEN,
+            API_PUBLIC_URL: "https://app.example/api",
             PLATFORMS_OFF: "vimeo",
             YOUTUBE_API_KEY: "test-key",
             IMAGE_BUCKET: "images",
@@ -376,6 +387,65 @@ describe("the composed app", { skip, timeout: 240_000 }, () => {
                 "select platform from platform_alerts",
             )
             assert.deepEqual(rows, [{ platform: "telegram" }])
+        })
+    })
+
+    test("a followed YouTube channel is registered for Notices, and one brings its check forward", async () => {
+        const channel = `UC${"n".repeat(22)}`
+        const rssLink = youtubeFeedLink(channel)
+        const ada = await reader("state.example")
+        await app.repositories.sources.save(
+            new Source({
+                rssLink,
+                lastFetchAt: hoursAgo(1),
+                refreshState: {
+                    attemptAt: hoursAgo(1).getTime(),
+                    dueAt: Date.now() + 3_600_000,
+                },
+            }),
+        )
+        await app.repositories.subscriptions.create(
+            new Subscription({ userId: ada.userId, rssLink }),
+        )
+        await app.jobs.enqueue("notices.ask", {})
+        const request = await eventually(() => {
+            const found = hubRequests.find((asked) =>
+                asked.get("hub.topic")?.endsWith(channel),
+            )
+            assert.ok(found, "the hub was not asked")
+            return found
+        })
+        const url = request
+            .get("hub.callback")!
+            .replace("https://app.example/api", "")
+        const answer = await app.inject({
+            url,
+            query: {
+                "hub.mode": "subscribe",
+                "hub.topic": request.get("hub.topic")!,
+                "hub.challenge": "challenge",
+                "hub.lease_seconds": "864000",
+            },
+        })
+        assert.equal(answer.body, "challenge")
+        const body = "<feed/>"
+        const signature = createHmac("sha1", request.get("hub.secret")!)
+            .update(body)
+            .digest("hex")
+        const notice = await app.inject({
+            method: "POST",
+            url,
+            headers: {
+                "content-type": "application/atom+xml",
+                "x-hub-signature": `sha1=${signature}`,
+            },
+            body,
+        })
+        assert.equal(notice.statusCode, 204)
+        await app.jobs.enqueue("crawl.run", {})
+        await eventually(async () => {
+            const posts = await app.repositories.posts.listNewest(rssLink, 5)
+            assert.equal(posts.length, 1)
         })
     })
 

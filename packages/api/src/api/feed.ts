@@ -68,6 +68,7 @@ import type { NewPostsHook } from "../application/notifications/newPostNotificat
 import type { OlderPostsHook } from "../application/sources/olderPosts.js"
 import type { PlatformHealthRepository } from "../domain/sources/platformHealthRepository.js"
 import type { PlatformsOff } from "../domain/sources/platformsOff.js"
+import type { NoticeLeaseRepository } from "../domain/sources/noticeLeaseRepository.js"
 import type { SiteWaitRepository } from "../domain/sources/siteWaitRepository.js"
 import type { SourceHistoryRepository } from "../domain/sources/sourceHistoryRepository.js"
 import type { NotificationReadDeps } from "../application/notifications/notificationFeed.js"
@@ -105,6 +106,7 @@ export type FeedDeps = {
     articleQueue: ArticleQueue
     /** Starts loading a Source's older Posts on its first Subscription. */
     olderPosts: OlderPostsHook
+    noticeLeases: Pick<NoticeLeaseRepository, "find">
     siteWaits: SiteWaitRepository
     /** The platforms whose Sources are neither read nor added. */
     platformsOff: PlatformsOff
