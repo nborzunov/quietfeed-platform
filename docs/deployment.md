@@ -283,6 +283,10 @@ The main document therefore permits string evaluation for player compatibility.
 Remove `'unsafe-eval'` once testing confirms the provider bundle no longer needs it.
 Inline scripts in the main document require a build hash.
 
+Twitch's script would tell Twitch the full address of the open page.
+`packages/web/src/lib/reader/players-twitch.ts` writes the player frame's address
+itself, so no page of the app needs an exception to the framing rules.
+
 Caddy takes the client IP from `X-Real-IP` on trusted peers and passes a single
 `X-Forwarded-For` value to the private API. Railway replaces caller-supplied values
 on public HTTP ingress. Caddy defaults to private and shared carrier-grade peer
