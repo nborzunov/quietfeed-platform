@@ -42,7 +42,7 @@ function twitchApi(): Promise<TwitchApi> {
 
 const startTime = (start: number) => `${Math.floor(start)}s`
 
-/** The embed address for a Twitch broadcast, for when the script is blocked. */
+/** The embed address for a Twitch broadcast: all that Twitch is told about it. */
 export function twitchEmbedSrc(videoId: string, start: number): string {
 	return `https://player.twitch.tv/?${new URLSearchParams({
 		video: videoId,
@@ -50,6 +50,24 @@ export function twitchEmbedSrc(videoId: string, start: number): string {
 		time: startTime(start),
 		autoplay: 'false',
 	})}`
+}
+
+/**
+ * The box Twitch's script puts its frame in, kept outside the page. The script
+ * writes the whole address of the open page (the Post and the list) into the
+ * frame's address, and no option of its own prevents that. So the frame it
+ * appends here moves on to `host` with the address `src`, before it loads. A
+ * frame added any other way stays outside the page, where it loads nothing.
+ */
+function frameSlot(host: HTMLElement, src: string, title: string): HTMLElement {
+	const slot = document.createElement('div')
+	slot.appendChild = <T extends Node>(node: T): T => {
+		if (!(node instanceof HTMLIFrameElement)) return node
+		node.src = src
+		node.title = title
+		return host.appendChild(node)
+	}
+	return slot
 }
 
 /**
@@ -118,7 +136,8 @@ export function connectTwitch(
 	twitchApi()
 		.then(({ Player }) => {
 			if (stopped) return
-			player = new Player(host, {
+			const src = twitchEmbedSrc(options.videoId, options.start)
+			player = new Player(frameSlot(host, src, options.title), {
 				video: options.videoId,
 				parent: [location.hostname],
 				time: startTime(options.start),
@@ -126,7 +145,10 @@ export function connectTwitch(
 				width: '100%',
 				height: '100%',
 			})
-			host.querySelector('iframe')?.setAttribute('title', options.title)
+			if (!host.querySelector('iframe')) {
+				guard(() => player?.destroy())
+				throw new Error('Twitch placed its frame another way')
+			}
 			follow(player)
 		})
 		.catch(() => {
